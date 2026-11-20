@@ -186,7 +186,7 @@ export default async function OperationsTemplateEdit({ params }: PageProps<"/adm
           <Field label="Notes" name="d_notes">
             <Textarea name="d_notes" rows={2} defaultValue={d.notes ?? ""} />
           </Field>
-          <Field label="Lines" name="lines" hint='Up to 8, one per line: "Description; quantity; unit price; product name". The product is optional.'>
+          <Field label="Lines" name="lines" hint='Up to 100, one per line: "Description; quantity; unit price; product name". The product is optional.'>
             <Textarea name="lines" rows={6} defaultValue={purchaseLinesAsText(purchaseTemplateLines(row?.lines), products)} />
             <FieldError name="lines" />
           </Field>

@@ -11,7 +11,7 @@ import { copyProblem } from "@/lib/copy-records";
 import { sendProblemNotification } from "@/lib/problems/notify";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
-import { readInvolved } from "@/lib/involved";
+import { involvedWithin, readInvolved } from "@/lib/involved";
 import { PROBLEM_STATUSES } from "@/lib/problems/labels";
 import { oneProblemWhere, problemWhereFor } from "@/lib/problems/scope";
 import { ProblemError, createProblem, linkRequest, restoreProblem, revokeProblemLifeCycle, trashProblem, type ProblemActor, type ProblemPatch, unlinkRequest, updateProblem } from "@/lib/problems/service";
@@ -25,6 +25,7 @@ import { releaseWhereFor } from "@/lib/releases/scope";
 import { linkReleaseProblem, unlinkReleaseProblem } from "@/lib/record-links";
 import { checkFormFiles, formFiles, formRemovals, saveWithFormFiles } from "@/lib/record-attachments";
 import { setKnownError } from "@/lib/problems/known-error";
+import { seenOptions } from "@/lib/edit-collisions";
 
 const actorOf = (u: CurrentUser): ProblemActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -94,7 +95,10 @@ export async function saveProblem(id: string | null, fromRequestId: string | nul
           return { error: "You cannot change who this problem is assigned to." };
         }
       }
-      number = (await saveWithFormFiles(user, "problem", files, removals, () => updateProblem(id, patch, actorOf(user), { custom: readRecordFieldInput(formData) }), (p) => p.id)).number;
+      // Phase 274: a page opened before someone else's change asks before putting their values back.
+      // Phase 278: links the form could not show the person stay linked.
+      const options = { custom: readRecordFieldInput(formData), ...seenOptions(formData, user), involvedWithin: involvedWithin(user) };
+      number = (await saveWithFormFiles(user, "problem", files, removals, () => updateProblem(id, patch, actorOf(user), options), (p) => p.id)).number;
     } else {
       if (!can(user, "problems", "create")) return { error: "You cannot create problems." };
       // The source request must be one the user may edit.

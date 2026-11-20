@@ -12,6 +12,7 @@ import { purchaseWhereFor } from "@/lib/purchases/service";
 import { trailingRecordNumber } from "@/lib/record-number";
 import { addContractNote, cancelContract, sendContractEmail, type ComposeKind } from "@/lib/contracts/mails";
 import { formToObject, type FormState } from "@/lib/form";
+import { seenOptions } from "@/lib/edit-collisions";
 
 const actorOf = (u: CurrentUser): Actor => ({ id: u.id, name: u.name, type: "user" });
 function fail(err: unknown): FormState {
@@ -55,7 +56,8 @@ export async function saveContractAction(id: string | null, _: FormState, formDa
         },
         actorOf(user),
         // Save Draft keeps it a draft; Save makes a draft active.
-        { custom: readRecordFieldInput(formData), siteIds: formData.getAll("siteIds").map(String).filter(Boolean), draft: formData.get("draft") === "1" },
+        // Phase 275: an edit page opened before someone else's change asks before putting their values back.
+        { custom: readRecordFieldInput(formData), siteIds: formData.getAll("siteIds").map(String).filter(Boolean), draft: formData.get("draft") === "1", ...(id ? seenOptions(formData, user) : {}) },
       )
     ).id;
   } catch (err) {

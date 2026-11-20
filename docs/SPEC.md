@@ -262,6 +262,7 @@ Built and tested (unit, integration and browser tests):
   group, so narrower grants mean "own" (owner, requester or member); purchases with SITE use
   the delivery site.
 Purchase order forms hold up to 8 lines at a time (edit the order again to replace them).
+(Phase 277: the form now has a row for every line, Add line for more, up to 100.)
 Not built in Stage 6: maintenance for tasks (only requests and changes), SQL / query
 reports. (Report drill-down came in Phase 14.)
 
@@ -477,7 +478,7 @@ Still pending against the reference after Phase 11: see the Phase 12 section.
   dates counted in days from the project's start (undated when it has none). Tasks name
   their milestone; unknown or duplicate milestone names are refused when saving.
 - Purchase order templates (header values and up to 8 lines, as many as the order form
-  has) and contract templates (values and a usual length in months; the end date is
+  has; from Phase 277, up to 100, as many as an order holds) and contract templates (values and a usual length in months; the end date is
   counted in the desk's time zone). They prefill the New forms, whose own checks apply.
 - Project, purchase order and contract templates are managed under Assets & CMDB
   (`admin.assets`); the fields for problems, changes, releases and assets under the
@@ -1395,7 +1396,7 @@ grid of View, Edit and Approve per stage.
 - Solution topics have an owner (Solutions > Topics: on the Add topic form, defaulting to the
   person adding it, and on each topic's row). The reference names a topic owner but shows no
   field for it. Existing topics have no owner until one is set.
-- Not built: forwarding a solution by email (the reference's "Solution Forward" template).
+- Forwarding a solution by email (the reference's "Solution Forward" template) came in Phase 73.
 
 ## Phase 51 — Asset notification rules
 - The Assets tab of Setup > Notification rules gains the reference's rules. The new ones are
@@ -3119,8 +3120,8 @@ Call Resolution (FCR) box. Nothing was saved there.
   It is ticked at first when the request was never reopened or reassigned (what was worked out
   before), and the person's answer is what reports count. Bulk close from the list, the portal
   and the system's own closes keep working it out.
-- Not built: the reference's free "Comments" on a status change beyond the reason that the
-  request settings ask for.
+- Built in Phase 269: the reference's free "Comments" on a status change beyond the reason that
+  the request settings ask for.
 
 ## Phase 158 — The maintenance list's Template View and row colours
 Seen in the reference on 7 November 2026: its maintenance list's Template View, and its Row Color
@@ -3515,7 +3516,7 @@ Seen in the reference on 11 November 2026: its change and release lists' views, 
 - **Table settings** (the sliders icon): sort by Change or Release ID, Title, Created time, Last updated time, Scheduled start or end, or Completed time, either way (empty dates last, ties by number); records per page 10, 25, 50, 75 or 100. Both stay in the address and through views, search and layouts. Without a column picked each view keeps its own order (scheduled ones soonest first, the rest newest first).
 - **Close on the list** (next to Assign, for people who may edit and close): Completed or Cancelled, a status comment, a closure code (or keep each record's) and closure comments. Each selected record goes through its own page's checks: its edit scope, the change or release roles for its stage, and the close permission. Completed closes only records already in their Close (changes) or Closure (releases) stage, with every task done, the closure code when required and the closure rules met; Cancelled closes any open record and needs the comment. The closure code and comments are written in the same step as the status, so a record that is not closed keeps them as they were. The result names each record that was not closed and why ("CH-5: it is not in its Close stage yet; move it there from its page"). The reference offers Close on a change still in Submission; we keep the stages, as on the record's page.
 - After a list action, every box of the list's form goes back to its default, so "Select all" clears with the rows (before, it could stay ticked while the rows were cleared).
-- Not built: pinned views, row colours, and Print. Saved views came in Phase 173 as custom views; favourites came in Phase 218.
+- Not built: pinned views, row colours, and Print. Saved views came in Phase 173 as custom views; favourites came in Phase 218; row colours on the release list in Phase 232 (the change list in the reference showed none).
 - **Tests:** unit tests for the page sizes, sort columns and order, every view's filter, the approved rule and the column sets; an integration test for completing with a closure code that a setting requires (and nothing written when the close is refused), an inactive code, cancelling with a code and without a reason, the same for releases, the cancelled releases view, and the approved and my-unapproved views against CAB and approval-level fixtures; a browser test for the List view and its column chooser, sort and page size kept in the address, a new view, Close with one change refused by name, and Cancelled needing a comment, then the release List view and a release view.
 
 ## Phase 173 — Custom views on the change and release lists
@@ -3555,7 +3556,7 @@ Seen in the reference on 14 November 2026: its project list's views and Trashed 
 - **Search** over the title, the project code and the number. **Table settings:** sort by Project ID, Title, Project code, Schedule start or end, Actual start or end, Projected end, Estimated hours, Estimated cost, Created time or Updated time, either way (empty values last); 10, 25, 50, 75 or 100 to a page. Before it was always 25, soonest schedule end first, which stays the order when no column is picked.
 - **Custom views,** the Phase 173 builder and view menu with the project's columns: Title, Description, Project code, Status (the project status list), Priority, Project type, Project template, Project manager and Project requester (by name: anyone can be either), Department, Site, Created by, Schedule start and end, Actual start and end, Projected end, Created and Updated time, and the project's additional fields. Saved views are kept to the project list, and saving one needs the project view permission.
 - **Trash:** Delete on the list (Phase 146) already moved projects to a trash nobody could see. Trash, for people who may delete projects, lists them; Restore brings the selected ones back, each checked against the person's delete scope on the trash itself, and the project's history says "Restored from the trash" (Project feeds: "Project restored").
-- Deleting from the trash for good, the purge after 30 days and the Deleted time column came in Phase 189, and Refresh frequency in Phase 193. Not built: conditions and sorting on % completed, actual hours and actual cost (worked out from tasks and the time log, or stored only at closure), and conditions on the estimated hours and cost (no number conditions yet). Pinned views are not built here either; favourites came in Phase 218.
+- Deleting from the trash for good, the purge after 30 days and the Deleted time column came in Phase 189, and Refresh frequency in Phase 193. Conditions on the estimated hours and cost came in Phase 223, sorting on % completed, actual hours and actual cost in Phase 211, and conditions on them in Phase 227. Pinned views are not built here either; favourites came in Phase 218.
 - **Tests:** unit tests for the views (the reference's names and order, every older key, the default), each view's filter, the order and sort columns, the default columns, and the project catalogue (the status list, the manager by name, a schedule day in the desk's time zone, another list's column refused); an integration test on real projects for every view, a status added in Setup in Pending, My projects for the manager and for a member, Restore within the delete scope only with its history entry, conditions on status, manager, code, schedule end, an additional field and any-of, the builder's columns and statuses, a saved view kept to its list, and the List view columns per person and per list; a browser test for the views, the List view with the column chooser, sorting by title, the feeds keeping the layout, a custom view on status, and Delete then Restore from the Trash.
 
 ## Phase 176 — A project's Milestones tab
@@ -3616,7 +3617,7 @@ Seen in the reference on 14 November 2026: its purchase order list's views, List
 - **Search** over the name, the PO number and the vendor. **Table settings:** sort by PO #, Name, Created date, Required by, Expected date, Ordered date, Closed date or Updated date, either way (empty dates last); 10, 25, 50, 75 or 100 to a page.
 - **Custom views,** the Phase 173 builder with the order's columns: Name, Status (the order's own list), Vendor, Requested by, Owner and Approved by (by name), Cost center, GL code, Site, Required by, Expected, Ordered, Closed, Created and Updated dates, and the order's additional fields. Saved views are kept to the purchase list.
 - The status labels moved to `src/lib/purchases/labels.ts` (pure), still exported from the purchase service as before.
-- Delete and Trashed Purchase Orders came in Phase 192, the list's export in Phase 195, sorting on the total cost (and on status, vendor, owner and requester) in Phase 196. Not built: filtering on the total cost, and the reference's item-level cost center and GL code (ours are the order's).
+- Delete and Trashed Purchase Orders came in Phase 192, the list's export in Phase 195, sorting on the total cost (and on status, vendor, owner and requester) in Phase 196. Not built: filtering on the total cost, and the reference's item-level cost center and GL code (built in Phase 266).
 - **Tests:** unit tests for the views (every older key, Draft for the reference's Open, the overdue and next-days windows), paid in full against the order's total (a payment matching an invoice short of the total is not), the two billing views never both, the sort columns, the default columns and the catalogue; an integration test on real orders for every status view, overdue and the next 7 and 30 days, the billing views with real invoices and payments, conditions on status, vendor, owner and requester by name, an empty date and an additional field, a saved view kept to its list, and the List view columns per person; a browser test for the views, the List view with the column chooser and the total with tax, sorting by name, the Template view, and a custom view on status.
 
 ## Phase 181 — Attachments on each milestone and each project task
@@ -3642,7 +3643,7 @@ Seen in the reference on 14 November 2026: a project's Tasks tab with its views 
 - **On the selected tasks** (`src/lib/projects/task-bulk.ts`), each task going through its own page's or the board's code (closure rules, the project's rules, notices, history, its files on delete): **Close** (completed, 100 %), **Pick up** (for members of the project), **Assign owner** (a member, or nobody; not offered to a role that sees only its own tasks, and refused if it would hand one away), **Assign milestone** (one of the project's milestones the person sees, or none; someone limited to their own milestones cannot move a task out of them), and **Delete** (asks first; needs the delete right). Tasks of another project, or that the role does not show, are left out. The message says how many were done and why the others were not ("1 task(s) moved. 1 could not be moved: This task is complete ..."); closing a closed task or picking up one's own changes nothing and is not counted.
 - **Table settings:** sort by title, scheduled end or start, % completed, actual start or end, additional cost, created date, owner, priority, status (in its workflow order) or task type, either way (empty values last); without a choice the tab keeps its own order (scheduled start, then task order). 10, 25 (the default), 50, 75 or 100 to a page, with paging.
 - The column chooser's save now refreshes a list inside a record page (its route pattern with the page type).
-- Not built: Trigger (custom actions on tasks), the reference's ID, Maintenance and WorkLog Timer columns and sorts, sorting on the task template (its column came in Phase 187, its sort in Phase 217), Add Task as a dialog (the tab keeps its "Add a task" form), and the 10-row default page. Refresh frequency came in Phase 193.
+- Not built: Trigger (custom actions on tasks), the reference's ID, Maintenance and WorkLog Timer columns and sorts (WorkLog Timer came in Phase 235), sorting on the task template (its column came in Phase 187, its sort in Phase 217), Add Task as a dialog (the tab keeps its "Add a task" form), and the 10-row default page. Refresh frequency came in Phase 193.
 - **Tests:** unit tests for the sorts (status in its workflow order, task type, empty values last, no sort for the tab's own order), the layouts, the page bounds and the bulk messages; an integration test on real tasks and project roles for the rights needed (task edit or delete, a watcher and an outsider refused), Close with another project's task and an unknown id left out and a closed task not counted, Pick up for members only and within what the role shows, Assign owner to members only and never away from a doer, Assign milestone within the project and the person's milestones, a project rule's refusal reported in the message, and Delete; a browser test for Quick add, the view counts, Assign milestone and a milestone's view, Pick up, Assign owner, Close, the completed and pending views, the List view keeping the view, the column chooser, sorting by title in both views, Delete after asking, and the board layout.
 
 ## Phase 183 — The task dependency rule
@@ -3794,7 +3795,7 @@ Seen in the reference while checking this phase (nothing was saved there): its p
 - **New sort columns** in Table settings (`PURCHASE_SORTS`, `src/lib/purchases/list.ts`): **Status**, in the order's life (draft, approval pending, approved, rejected, ordered, partly received, received, closed, cancelled), by the database; **Vendor**, **Requested by** and **Owner** by name; **Total cost** by amount; and **Cost center** and **GL code**, the order's own, standing in for the reference's item-level ones. The dates, PO # and Name stay as they were.
 - **Worked out per order** (`src/lib/purchases/sort.ts`, pure, and `computedSortIds` in `src/lib/purchases/list-query.ts`): the names and the total are sorted in code, since the database cannot put an order without a vendor or owner last both ways and the total is not stored (it is worked out from the lines, discount, taxes, shipping and adjustment, as the order's page does). Names go alphabetically, case and accents aside, numbers in order; orders without one come last whichever way; ties go by PO number, newest first, so a row keeps its place between pages. Such a sort reads only what it needs and looks through the newest 5,000 orders of the view, as the billing views do; the page then reads its rows by id.
 - **Everywhere the list goes:** both layouts, paging and the Data Export of the current view or of ticked rows (Phase 195) follow the chosen sort; All data stays newest first, as the reference's choice says nothing of the view. Sorted by one of these columns, the view (on the list and in its export) holds at most the 5,000 orders the sort looks through, not the export's 10,000.
-- Not built: the reference's Template sort (an order does not record the template it was made from), its item-level cost center and GL code, and filtering on the total cost.
+- Not built: the reference's Template sort (an order does not record the template it was made from), its item-level cost center and GL code (built in Phase 266), and filtering on the total cost.
 - **Tests:** unit tests for which sorts are worked out per order and that each is a column, the reference's column names, an order's value (a trimmed name, nothing, its total), the order by name (case aside, numbers in order, ties newest first, no vendor last both ways) and by total, and the Phase 180 test now expecting the total and status sorts; an integration test on real orders for status in the order's life both ways, vendor (a tie newest first, none last both ways), owner, requester and cost center by name, total cost both ways, the view and search kept, an unknown column meaning the view's order, and the export of the view and of ticked rows in the sort with All data newest first; a browser test for the columns offered, total cost both ways from Table settings with the address kept, the Template view in the sort, paging, and the export following the sort.
 
 ## Phase 197 — Record pages' header buttons and Actions as the reference has them
@@ -3862,7 +3863,7 @@ Seen in the reference while checking this phase (nothing was changed there): a r
 - **On the stage's card** (the Stage notes tab; `src/components/release-stage-schedule.tsx`): Development, Testing, UAT, Deployment, Training and Review (`SCHEDULED_STAGES`, `src/lib/releases/stage-schedule.ts`, pure) show a Schedule block above their notes. People who may edit that stage (as their release roles in Setup decide) get, unlike its notes, the stage's dates before the release reaches it too, so a stage can be planned ahead and its actual dates filled in afterwards: the four dates as inputs in their own time zone and Save schedule; others read them, "Not configured" until set. A date can be cleared.
 - **Checked on save** (`saveReleaseStageSchedule`, `src/lib/releases/service.ts`): only those six stages, readable dates, each end after its start, and a release neither in the trash nor closed; a refused save keeps what was typed and changes nothing. The history says "Stage schedule changed" with each date that changed ("Testing scheduled start", from and to); a save changing nothing writes nothing.
 - **Copy release** (Phase 199): each of those stages offers "Scheduled start and end", unticked to start with as in the reference; ticked, the copy takes that stage's scheduled dates, never its actual ones.
-- Not built: the reference's in-place editing of each date (ours is a small form), the stages' windows on the release calendar, and actual dates filled in on their own when a stage starts or ends (they are set by hand, as the reference's appear to be).
+- Not built: the reference's in-place editing of each date (ours is a small form), the stages' windows on the release calendar (built in Phase 268), and actual dates filled in on their own when a stage starts or ends (they are set by hand, as the reference's appear to be).
 - **Tests:** unit tests for the six stages and the four dates, the checks (none, any, an end before its start for both pairs, an unreadable date), the history's lines, and the copy choices (the Phase 199 test now lists each stage's scheduled dates, the only ones unticked); an integration test for saving two stages with the history's lines, the actual dates added later, the same dates again writing nothing, a date cleared, the refusals (an end before its start, Submission, Planning, Closure or an unknown stage, an unreadable date, a release in the trash) saving nothing, and a copy taking a ticked stage's scheduled dates without its actual one and nothing for another stage; a browser test for the six blocks, an end before its start refused with the typed dates kept, three dates saved and kept after a reload, the history, and Copy release with the Testing dates unticked, then ticked and found on the copy without the actual date. The Phase 199 browser test waits longer for a release template to be listed on a cold server.
 
 ## Phase 203 — A release's stage and Planning file boxes
@@ -3895,7 +3896,7 @@ Seen in the reference while checking Phase 204 (CH-3, every stage; nothing was c
 - **Storage** (migration `20261216190000_phase205_change_stage_schedule`: a new table and two empty columns; no rows change): a change's stage schedules (one row per change and stage once set), and the Next review on of changes and releases.
 - **A change's schedules** (`CHANGE_SCHEDULE_FIELDS`, `src/lib/changes/stage-schedule.ts`, pure; `saveChangeStageSchedule`, `src/lib/changes/service.ts`): on the UAT card of the Stage notes tab, the four dates; on the Release card, the actual start and end only (any scheduled date sent for it is left empty). As a release's (Phase 202, whose block and checks they share, `src/components/release-stage-schedule.tsx`): set by people who may edit that stage, ahead of time too, in their own time zone; read by others ("Not configured"); readable dates, each end after its start; only on a stage of the change's workflow (a Standard change has neither), never on a closed change or one in the trash; the history says "Stage schedule changed" with each date ("UAT scheduled start", "Release actual end"), and a save changing nothing writes nothing.
 - **Next review on** on the Review card of a change and of a release, first on the card as in the reference: a date and time for people who may edit the Review stage (the record's own save, so its history says "Next review on" from and to), read by others. Copy change does not copy it (nor the stage schedules); Copy release's form never had it.
-- Not built: reminders or notices when a Next review on comes, the change's schedules on the change calendar, and the reference's in-place editing (ours is a small form).
+- Not built: reminders or notices when a Next review on comes (built in Phase 270), the change's schedules on the change calendar (built in Phase 268), and the reference's in-place editing (ours is a small form).
 - **Tests:** unit tests for a change's stages with a schedule and their dates, the Release stage keeping only its actual dates, and the history's lines in the change's stage names; an integration test for UAT's four dates and the Release stage's actual ones with the history (scheduled dates sent for Release dropped, the same dates again writing nothing), the refusals (Planning, Review, Close or an unknown stage, UAT on a Standard change, an end before its start, a closed change) saving nothing, and Next review on saved on a change and a release with their history and not copied with a change; a browser test for a Normal change's UAT and Release blocks (only Release's actual dates, an end before its start refused, both kept after a reload), its Next review on kept, the history, and a release's Review card's Next review on.
 
 ## Phase 206 — Who last updated a stage, and Refresh schedule conflicts
@@ -3915,7 +3916,7 @@ Seen in the reference while checking this phase (CH-3; the Add Downtime dialog w
 - **The Downtime schedule** at the foot of a change's Planning tab (`ChangeDowntimes`, `src/components/change-downtimes.tsx`): first the downtime window from the change's own form, read-only here (it is still edited with the change, so nothing moves); then the change's own downtimes, each with its services and CIs, Edit and Delete; then the downtimes of releases that name the change (Phase 136), among the releases the person may see, with the release linked as their Associated release. Add downtime opens a form with the reference's fields.
 - **Adding and changing them** (`saveChangeDowntime` and `deleteChangeDowntime`, `src/lib/changes/downtimes.ts`): on every change, as the plan's sections on the same tab are, whether or not its workflow has a Planning stage; by people who may edit Planning under their change roles (the right those sections use), ahead of time too, in their own time zone; a description, an optional active downtime type, the services affected as text, the CIs involved among the change's own CIs (none is allowed), and a scheduled start and end, the end after the start. Never on a closed change or one in the trash. The change's history says "Downtime added", "Downtime changed" or "Downtime deleted" with its description; each CI's history says it was added, changed, removed or deleted, as for any downtime.
 - **Elsewhere:** each CI involved lists it on its Downtimes tab with "Change" as its origin, linking to the change's Planning tab, without Edit or Delete there (the CI's own save and delete refuse it); a release's Downtime list shows its changes' own downtimes as from the change; the CMDB rules (Phase 52) tell the CIs' owners, managers and picked technicians when one is scheduled, moved or covers more CIs, and the hourly start and end notices cover it; a change in the trash takes its downtimes off its CIs' Downtimes tabs, the business views, its releases' lists and the notices until it is restored. Copy change does not copy them.
-- Not built: the reference's in-place dialog (ours is a form under the list), and the change's own downtimes on the change calendar.
+- Not built: the reference's in-place dialog (ours is a form under the list), and the change's own downtimes on the change calendar (built in Phase 267).
 - **Tests:** an integration test for a change's downtime (a CI not the change's, an end before its start and an empty description refused; the change's CIs, services and history; none of its CIs needed; an edit taking a CI off with the CI's history; the CI's own save and delete and another change refused; delete with both histories), and for one going with a change in the trash and back, refused on a closed change, and deleted with the change; a browser test for the form's window read-only, an end before its start refused, adding, editing, the CI's Downtimes tab showing it from the change without Edit or Delete, a release started from the change listing it, deleting, and the history.
 
 ## Phase 208 — The change list's sorts and columns as the reference has them
@@ -4118,7 +4119,7 @@ Ours had five fixed sorts in the filter panel (Newest first, Oldest first, Due s
 - **The column heads** that sorted the list (ID, Due by, Created) lead to the same columns, with the arrow showing which way.
 - **Refresh frequency:** kept for each person, as on the other lists (Phase 193). The request list is now one of the lists that have it.
 - Not built:
-  - **Sorts:** Total Cost, Service Cost, Last Updated By, On Behalf Of User, Workflow, Scheduled Start and End Time, Completed by Denial, Editor, Maintenance and Project ID. None has a field to sort by here.
+  - **Sorts:** Total Cost, Service Cost, Last Updated By, On Behalf Of User, Workflow, Scheduled Start and End Time, Completed by Denial, Editor, Maintenance and Project ID. None has a field to sort by here. (Phase 228 adds Total cost, Last updated by, Editor, Maintenance and Project ID.)
   - **Other settings:** sorting by additional fields, and Display Density.
 - **Tests:**
   - **Unit tests:**
@@ -4410,7 +4411,7 @@ The views opened there agreed with the readings below: All My Requests, My Open 
 - **Not changed:**
   - Our Open requests stays every open request; the reference's Open Requests is the Open status alone, and its Pending Requests is ours.
   - Our names stay where the views were already there (Unassigned, Overdue, Due today), so links and saved views keep them.
-- **Not built:** the reference's grouping of the views under Public views and Shared request (ours are one list), and its My groups for a person outside every group (it lists them; ours hides the section).
+- **Not built:** the reference's My groups for a person outside every group (it lists them; ours hides the section). The grouping under Public views and Shared request came in Phase 242.
 - **Tests:**
   - **An integration test on real requests:**
     - The new views' names.
@@ -4464,6 +4465,2020 @@ Phase 216 left the column search row (Phase 80, the reference's search under the
     - With the Subject box, nothing matches.
     - Clear brings both requests back.
     - The field is switched off at the end.
+
+## Phase 223 — Number conditions in custom views
+
+Seen in the reference while checking this phase: its project list's New Custom View offers Estimated Cost, Estimated Hours, Actual Cost, Actual Hours and % Completed. For a number column, its operators are is, is not, is empty, is not empty, greater than, lesser than, greater or equal, lesser or equal, between and not between. Nothing was saved there.
+
+Before this phase, custom views had no number conditions. The projects' estimated hours and cost were left out (Phase 175), and number additional fields took only is, is not and empty.
+
+- **Number columns** (`kind: "number"`, `src/lib/record-criteria.ts`) take the reference's operators, worded for numbers: is, is not, greater than, less than, greater than or equal to, less than or equal to, between, not between, is empty, is not empty (`NUMBER_OPS`, `operatorLabel`).
+  - **Between and not between** take two numbers, in either order.
+  - **Is not and not between** keep records with no number, as "is not" does for the other columns.
+  - A whole-number column takes whole numbers only ("Enter a whole number.").
+- **On the project list:** Estimated hours (whole numbers) and Estimated cost.
+  - Still left out: % completed and actual cost, because the list shows figures worked out from the tasks or at closure, which a condition on the stored value would not match. Actual hours (summed from the time log) is left out too.
+- **Number additional fields** on the change, release, problem, project and purchase order lists take the same operators.
+  - They are compared as JSON numbers in the database.
+  - A value kept as text never compares.
+- **The builder:**
+  - Number boxes, two of them ("From" and "To") for a range.
+  - Its row check names a missing end ("Row 1: enter both numbers.").
+  - The server checks the conditions again whenever they are read, and leaves out a condition that is not a number.
+- **Not built:**
+  - Number conditions on the request list's advanced filter (its own criteria; built in Phase 224).
+  - The purchase order's total cost, which is worked out from the lines and not stored (its stored amounts and rates came in Phase 225).
+- **Tests:**
+  - **Unit tests:**
+    - The number operators and their words.
+    - Range checks (both numbers, either order) and whole numbers.
+    - Number columns' filters, with empty records kept for "is not" and "not between", and not added where every record has a number.
+    - Number fields' comparisons and ranges.
+    - The project columns.
+    - Older tests now expect number fields to take the comparisons.
+  - **An integration test on real projects:**
+    - The estimated cost compared, decimals included.
+    - The hours in a range either way round, with projects without a figure kept by "not between" and "is not".
+    - "Is empty".
+    - A number additional field compared and in ranges.
+    - Joined with all and any.
+    - A fraction for the hours, and a range with one end, left out.
+  - **A browser test:**
+    - The operators' words for Estimated cost.
+    - "Between" refused with one end.
+    - Then 2,000 and 100 keep the two cheaper projects.
+    - "Greater than 1,500" keeps only the dearest.
+
+## Phase 224 — Number comparisons in request conditions
+
+Phase 223 gave custom views the reference's number operators. The request conditions are a separate language (`src/lib/requests/criteria.ts`) shared by the request list's Advanced filter, SLAs, business rules, auto-assign, form rules, triggers, notifications, custom actions and the archive's exclusions, and it had only the text and pick-list operators.
+
+- **Number additional fields** take the same operators as in custom views: is, is not, greater than, less than, greater than or equal to, less than or equal to, between, not between, is empty, is not empty (`NUMBER_OPERATORS`).
+  - A comparison takes a number, a range two in either order. Anything else is refused when the conditions are saved or read from the address.
+  - The comparisons apply to additional fields only; the request's own fields keep their operators.
+  - The reference's request conditions were not opened for this phase; these are the operators its custom views use for numbers (Phase 223).
+- **The same answer in the list and the rules:**
+  - The Advanced filter compares in the database (JSON numbers, `criteria-where.ts`).
+  - The rules compare on the request as they run (`evaluateCriteria`).
+  - A value that is not a number is never greater, less or between; "not between" keeps it, and an empty value.
+- **Fixed:** "is" on a number field in the Advanced filter looked for the text "12" while the field keeps the number 12, so it found nothing. It now finds either; "is not" leaves both out.
+- **The condition editor:**
+  - Offers the comparisons on number fields only, with number boxes and two for a range ("From" and "To").
+  - Text, text area and date fields keep the text operators, as before (date fields compare days from Phase 264).
+  - A saved condition keeps an operator the field no longer offers, such as a number field's old "contains".
+- **Not built:** comparisons on dates kept as text in additional fields (built in Phase 264), and on the request's own numbers (none are offered in the conditions).
+- **Tests:**
+  - **Unit tests:**
+    - Number fields compared as numbers ("12" is not less than "9").
+    - Ranges either way round.
+    - A value that is not a number, a list and an empty value.
+    - Comparisons refused on the request's own fields, without a number, or with one end of a range.
+  - **An integration test on real requests:** the Advanced filter and the rules give the same requests for greater than, less than or equal to, between and not between; "is" finds the number and decimals; "is not" and "is empty"; comparisons joined with a subject condition, all or any.
+  - **A browser test:**
+    - A number field made in Setup, with the operators' words.
+    - "Greater than 9" keeps 12 and 120, not 3.
+    - Between 100 and 10, the other way round, keeps 12.
+    - "Is 120" finds that request.
+    - The field is switched off at the end.
+
+## Phase 225 — The purchase order's other columns in custom views
+
+Seen in the reference while checking this phase: its purchase order list's New Custom View offers Additional Tax, Additional Tax Rate, Billing address, Cost Adjustment, Cost Center, Created Date, Currency, Discount, Discount Rate, Exchange Rate, GL Code, Name, Owner, Place, PO #, Received Date, Remarks, Requested by, Required By, Sales Tax, Sales Tax Rate, Shipping address, Shipping Cost, Signing Authority, Sites, Status, Sub Total, Template, Terms, Total (Net), Total Cost and Vendor. Nothing was saved there.
+
+Ours (Phase 180) offered the people, vendor, status, cost center, GL code, site and dates.
+
+- **New columns,** all kept on the order (`PURCHASE_CRITERIA`):
+  - **Numbers** (Phase 223's operators): PO number (whole numbers), Discount rate, Shipping cost, Sales tax rate, Additional tax rate and Cost adjustment.
+    - Every order holds them (0 by default), so they have no empty test.
+  - **Currency:** the currencies listed in Setup, by code and name.
+    - An order in the base currency keeps none, which "is empty" finds.
+  - **Text:** Shipping address, Billing address, Terms, Place, Signing authority and Notes (the reference's Remarks), matched in any case.
+- **Not built:**
+  - The totals worked out from the lines: Sub total, Discount and Sales and Additional tax as amounts, Total (net) and Total cost (built in Phase 226).
+  - Exchange rate: the order keeps none; it is the currency's, in Setup.
+  - Received date: an order keeps the quantity received on each line, not a date.
+  - Template: an order does not record the template it was made from.
+- **Tests:**
+  - **Unit tests:**
+    - The new columns' names.
+    - No empty test on amounts; whole numbers for the PO number.
+    - The currency's operators.
+    - The filters for a range of shipping costs, a discount rate that is not 0, terms in any case and a currency.
+    - The worked-out totals still not offered.
+  - **An integration test on real orders:**
+    - Shipping cost over an amount, in a range and 0.
+    - A discount rate that is not 0.
+    - The sales and additional tax rates together.
+    - A negative cost adjustment.
+    - The PO number from one order on, and a fraction refused.
+    - A listed currency, and the base one as empty, with the builder offering the listed currency by code and name.
+    - Each text column in any case, and an empty one.
+  - **A browser test:**
+    - Two orders made with a shipping cost and terms.
+    - The builder lists the new columns.
+    - Shipping cost has no empty test.
+    - "Greater than 100" keeps the dearer delivery.
+    - "Terms contains NET 30" keeps the other.
+
+## Phase 226 — A purchase order's totals in custom views
+
+Phase 225 left out the reference's Sub Total, Discount, Sales Tax, Additional Tax, Total (Net) and Total Cost. An order does not store them: they are worked out from its lines, as its page shows them.
+
+- **Six new columns** of the purchase order custom views, named as the order's page names them: Sub total, Discount, Total (net), Sales tax, Additional tax and Total cost.
+  - They take the number operators of Phase 223.
+  - There is no empty test: an order without lines has totals of 0.
+- **Worked out as the page works them out:**
+  - A new kind of column, `worked` (`src/lib/record-criteria.ts`), names a value worked out per record.
+  - Before the list filters, the custom view step (`customViewState`, `workedMatches` in `src/lib/custom-view-worked.ts`) works out every order's totals with the page's own `orderTotals`.
+  - It turns each such condition into the orders it matches, to the cent (`numberMatches`), and the rest of the view filters as before.
+  - The list, its export and its counts follow the same view.
+- **Cost:**
+  - A view with such a condition reads every order's lines once, however many total conditions it has.
+  - A view without one reads nothing more.
+  - There is no cap; a desk with very many orders would see such views take longer.
+- **Not built:** sorting a custom view by a total beyond the list's own Total cost sort (Phase 196), and the reference's item-level cost center and GL code (built in Phase 266).
+- **Tests:**
+  - **Unit tests:**
+    - A worked-out number matched to the cent, a range either way round, and a value that is not a number.
+    - A worked-out condition filtering by the records worked out first, or matching nothing without them.
+    - The six columns and their operators.
+    - A range with one end left out.
+    - An older test now expects Total cost as a worked-out column.
+  - **An integration test on real orders through the list's custom view step:**
+    - The totals as the page works them out (line tax, discount, sales and additional tax, shipping).
+    - The total cost compared, in a range outside, and to the cent.
+    - The sub total, discount, net and taxes.
+    - Worked-out and stored conditions joined, all or any.
+    - A condition that is not a number left out.
+  - **A browser test:**
+    - Two orders of one and ten monitors.
+    - The totals offered with no empty test.
+    - "Total cost greater than 1,000" keeps the ten.
+    - "Sub total between 500 and 100" keeps the one.
+
+## Phase 227 — A project's % completed, actual hours and actual cost in custom views
+
+Seen in the reference while checking Phase 223: its project custom views offer % Completed, Actual Hours and Actual Cost. Phase 175 left them out, as the list shows them worked out rather than stored. Phase 226's worked-out columns now carry them.
+
+- **Three new columns** of the project custom views, worked out as the project list and page show them (`projectFigures`, `src/lib/custom-view-worked.ts`):
+  - **% completed:** the figure entered on the project, else its live tasks' progress (a trashed milestone's tasks left out). There is no empty test: a project without tasks is at 0%.
+  - **Actual hours:** the time logged on the project, in hours.
+  - **Actual cost:** the cost worked out at closure when there is one, else the cost logged with its other charges.
+  - Actual hours and cost are empty until time is logged, as the page shows none. They take "is empty" and "is not empty"; "is not" and "not between" keep the empty ones, as they keep an empty stored number.
+- **The worked-out columns** (Phase 226) may now be empty (`nullable`), and `numberMatches` reads a record without the value as empty.
+  - Each source is read once for all of a view's conditions on it: every project with its live tasks' progress and its logged time.
+- **Tests:**
+  - **Unit tests:** an empty worked-out value for every operator; the project columns and which take the empty test.
+  - **An integration test on real projects through the list's custom view step:**
+    - % completed from tasks (a trashed task left out), from the figure entered, at 0 and in a range.
+    - Actual hours from the time logged, and empty.
+    - Actual cost from closure over the time logged, and from the time logged with other charges.
+    - Joined with stored columns, all or any.
+  - **A browser test:**
+    - Two projects at 85% and 10%.
+    - % completed has no empty test.
+    - "Greater than 50" keeps the first.
+    - "Actual hours is empty" keeps both (nothing logged).
+
+## Phase 228 — More of the reference's request list sorts
+
+Phase 213 left out ten of the reference's request list sorts as having no field here. Five now have something behind them.
+
+- **New sort columns** in the request list's Table settings, worked out over the view's newest 5,000 as the other worked-out sorts are (empty last whichever way, ties newest first):
+  - **Editor:** the request editor's name (Phase 61).
+  - **Last updated by:** the last person in the request's history; automation and the system do not count.
+  - **Maintenance:** the name of the maintenance schedule whose latest successful run raised the request.
+  - **Project ID:** the number of the project the request is linked to, the lowest when there are several.
+  - **Total cost:** its worklogs' cost and other charges. A request without worklogs has none.
+- **How they are read:**
+  - Each is looked up in its own table for the candidates only (`lookedUpValues`, `src/lib/requests/sort-ids.ts`): the history, the maintenance runs, the project links, the worklogs.
+  - The export follows these sorts over the rows it writes, as it follows the others.
+- **Still not built:** Workflow, Scheduled start and end time, Service cost, On behalf of user and Completed by denial, which have nothing behind them here.
+- **Tests:**
+  - **Unit tests:**
+    - The new labels offered and the five still left out.
+    - A looked-up value sorted both ways, with ties newest first and none last.
+    - The editor's name trimmed.
+    - A sort read from the address.
+  - **An integration test on real requests:**
+    - Editors by name.
+    - Who last updated each, a later system entry ignored.
+    - The raising schedule's name.
+    - The lowest linked project number.
+    - Worklog totals with other charges, and none without worklogs.
+    - Each both ways where the order differs.
+  - **A browser test:**
+    - Three requests, two with a worklog's other charges.
+    - The five new sorts offered.
+    - Total cost most first and least first, the unlogged one last both times.
+
+## Phase 229 — More of the reference's request list columns
+
+The reference's column chooser for the request list offers about seventy columns; ours had ten. Twenty-three more are now columns here, each one whose value in the reference is clear and has a field here.
+
+- **New columns** in the request list's Columns menu, all off by default and shown after the first ten, before additional fields:
+  - **Times:** Response due date, Responded time, Resolved time and Completed time, in the request's site's time zone.
+  - **Records the request points to:** Created by, Department, Request type, Mode, Level, Impact, Urgency, Sub category, Item, Template, Service category (its template's), SLA and Editor.
+  - **Approval status:** Pending approval, Approved or Rejected; none while the request has no approvals.
+  - **Kept in other tables,** read as their sorts are (Phase 228): Last updated by, Maintenance, Project ID (with the project prefix) and Total cost (in the desk's currency).
+  - **Linked requests:** the request this one is linked to, as the reference shows it.
+- **How they are read:**
+  - Only for the requests on the page and only for the columns shown (`src/lib/requests/list-cells-data.ts`): one query for the request's own values, and one per looked-up column.
+  - The column texts are worked out in `src/lib/requests/list-cells.ts`.
+  - The chosen columns stay in the address and in saved views, as the first ten do.
+  - The Columns menu scrolls, now that it lists over thirty columns.
+- **Not changed:** the export keeps its own fixed columns, and the new columns have no box in the column search row.
+- **Still not built:**
+  - **Not yet checked against how the reference shows them,** though there is something here they could read: Email id (the requester's address, or the addresses to notify), Tasks, Editor status and Worklog timer.
+  - **Nothing behind them here:** On behalf of user, Completed by denial, Service cost, Workflow, and Scheduled start and end time.
+  - **The demo's own additional fields:** Employee ID, Employee name, Employee type, Resolvers involved, Role, Address, Root cause, Workaround and the like. Our own additional fields are columns since Phase 216.
+- **Tests:**
+  - **Unit tests:**
+    - The new columns off by default, after the first ten, with the sorts' names.
+    - Their place in the address and a saved view.
+    - What each reads.
+    - The texts for names, dates, the approval, the linked request, a project and an amount, and none when empty.
+  - **An integration test on real requests:**
+    - Nothing read when none is shown.
+    - Every pointed-to record's name, the dates and the approval.
+    - Last updated by, the raising schedule, the project with its prefix and the worklogs' total with other charges.
+    - None on a request without them, and the request it is linked to.
+  - **A browser test:**
+    - A request with a worklog's other charges.
+    - The new columns offered and off in the Columns menu.
+    - Total cost, Created by and Approval status ticked, shown in that order after Created, with the cost and no approval.
+
+## Phase 230 — The worklog timer in the request's Properties, and the Tasks and Worklog timer columns
+
+Seen in the reference on 17 November 2026: the request's Properties end with a Worklog Timer row; its list's Tasks and Worklog Timer columns show a request's tasks done and who is timing it. We had a timer on the Worklogs tab only (a worklog without an end while it runs).
+
+- **Worklog timer row** in the request's Properties, after Due by:
+  - It says who is working on the request, worded for the viewer: "No one is working on this request", "I am working on this request", "1 technician is working on this request", "I and one other technician are working on this request" and so on.
+  - Opened, it lists each running timer, the viewer's own first: how long it has run ("00h 05m", the time it would log now, so without non-operational hours when Request settings leave them out), whose it is and when it started.
+  - **Start my timer** takes optional comments, kept with the timer. A second start of a running timer is refused ("Your timer is already running."), two at once included.
+  - **Add my worklog** opens the Worklogs tab's Log time form, filled from the timer: its hours, minutes and comments.
+  - **Stop my timer** asks first, then stops the timer without logging its time ("Timer stopped without logging time" in the history).
+  - Only people who may edit the request start or stop a timer. It is a new panel property, shown by default, so the default panel now uses 19 of the 20 properties allowed; layouts saved before keep their own choice.
+  - The Worklogs tab's Start timer and Start my timer take the same lock on the request, so one person never has two timers running on it.
+- **Logging time while one's timer runs** on the request stops that timer, as the reference's "Adding worklog will stop the worklog timer": the timer's entry becomes the logged one, from the timer's start. The form says so. Time logged on a task leaves the timer running. The Worklogs tab's Stop timer button still logs the time at once.
+- **Request list columns,** off by default:
+  - **Tasks:** the share of the request's tasks completed, a bar and "done / total". A task at 100% that is not completed does not count, as in the reference.
+  - **Worklog timer:** a timer icon with how many are working on the request, named for the viewer as in the Properties.
+  - Both are read only for the page's requests and only when shown (`requestListActivity`, `src/lib/requests/list-cells-data.ts`). The wording and counts are in `src/lib/requests/worklog-timer.ts`.
+- **Still not built:**
+  - The reference's per-timer "Include non operational hours" switch: Request settings decide it for every timer.
+  - Email id and Editor status: no request in the reference demo has a value in them, so what they show is not known.
+- **Tests:**
+  - **Unit tests:**
+    - Every wording of who is working, each technician counted once.
+    - The elapsed time.
+    - Tasks done of all, none without tasks.
+    - The panel property's place and default, and the columns off.
+  - **An integration test on real requests:**
+    - Two starts at once making one timer, with its comments, and the same with the Worklogs tab's start.
+    - Stopping without logging, and an error when none runs.
+    - Logging time turning the timer's entry into the log, while another technician's timer and a task's time leave theirs running.
+    - The Tasks column counting completed tasks only.
+    - The Worklog timer column worded for two viewers.
+  - **A browser test:**
+    - Start my timer with comments.
+    - The list's Worklog timer column for the viewer.
+    - Add my worklog filling Log time from the timer, which stops it.
+    - Stop my timer logging nothing.
+
+## Phase 231 — Row colours on the request list
+
+Seen in the reference on 17 November 2026: its request list has the Row Color Settings that Phase 158 built for the maintenance lists. There the rows are coloured by Status, Priority or Category; the field is the editor's first visible choice. Its editor was opened and closed without saving.
+
+- **The same Row colours menu and editor** as the maintenance lists (Phase 158), on the request list's toolbar beside Table settings, and on the Card view's:
+  - The rows are coloured by **Status, Priority or Category**: a colour per value, a default colour for the rest, at an opacity.
+  - **Applies to** offers the checkbox, the actions, ID, Subject and every column of the list, the Phase 229 and 230 columns included. None ticked colours every column, additional field columns too.
+  - A request is coloured by its own status, priority or category; one without a priority or category takes the default colour.
+  - The second switch is **Row colours in Card view**: the request list's cards are its Template View. A coloured card keeps its white ground under the colour.
+  - The colours are each person's own, kept beside their maintenance list colours.
+- **Fixed along the way:** the row colour editor opened in the top left corner, here and on the maintenance lists: Tailwind's reset had taken the browser's centring off modal dialogs. It is back for every modal dialog, which also centres the quick incident dialog (built the same way, not seen); the business view's dialog centred itself already.
+- **A selected row** in a strong colour keeps the colour, so its tick box is what shows it is selected, as on the maintenance lists.
+- **How it is built:**
+  - The editor's contents exist only while it is open, so the list's column names it shows are not hidden in the page otherwise.
+  - The request list's own columns moved to `src/lib/requests/list-column-defs.ts`, so the browser's row colours can name them.
+- **Still not built:** separate colours for the light and dark display modes, as in Phase 158. The reference keeps the colours per display mode.
+- **Tests:**
+  - **Unit tests:**
+    - The three fields, Status first, and others refused.
+    - Applies to over the list's columns.
+    - The path and the switch's name.
+    - A request's value by each field.
+    - The request colours kept beside the maintenance lists'.
+  - **An integration test on real data:**
+    - The desk's statuses, priorities and categories offered.
+    - The editor's form checked against them.
+    - Each person's colours kept and reset apart from their maintenance colours.
+    - A real request coloured by its status, not in the Card view until switched on, and the default colour without a category.
+  - **A browser test:**
+    - Open coloured red on the Status column only.
+    - Off and on again, the Card view's switch disabled while off.
+    - The Card view coloured by its own switch.
+    - Reset first and last.
+
+## Phase 232 — Row colours on the problem and release lists
+
+Seen in the reference on 17 November 2026: its problem and release lists have the same Row Color Settings. Problems are coloured by Status, Priority or Category; releases by Stage, Type, Priority, Impact, Workflow, Template or Risk. Its project list has none, and its change list showed none. The editors were opened and closed without saving.
+
+- **The same Row colours menu and editor** (Phases 158 and 231) on the problem and release lists, in the List view and, by its own switch, the Template view:
+  - **Problems** are coloured by their **Status** (the fixed set, all always offered), **Priority** or **Category**.
+  - **Releases** are coloured by their **Stage** (the fixed set), **Type**, **Priority**, **Impact**, **Template** or **Risk**.
+  - **Applies to** offers the checkbox, the actions, Problem ID or Release ID, Title and every column of the list.
+  - In the Template view each cell stands for the columns it shows: the first for the checkbox and actions, the record for the ID and title, then status (and stage for releases), release engineer and tasks.
+  - The colours are each person's own, per list, beside their other lists' colours.
+- **Not built:** the reference's Workflow colouring of releases, as our releases have no workflow; separate light and dark colours, as on the other lists.
+- **Tests:**
+  - **Unit tests:**
+    - Each list's fields, a field it does not offer refused.
+    - Applies to and the paths.
+    - A problem's and a release's value by each field.
+  - **An integration test on real data:**
+    - Problem statuses and release stages offered as fixed sets, the rest from Setup.
+    - The editor's form checked against them.
+    - A real problem coloured by status and a real release by stage, in the views switched on.
+    - The default colour without a risk.
+    - Each list's colours kept apart.
+  - **A browser test:**
+    - A problem coloured by status on the Status column, then in the Template view by its switch.
+    - A release coloured by stage on the Title column.
+    - Reset first and last.
+
+## Phase 233 — The request list's data export as the reference has it
+
+Seen in the reference on 17 November 2026: its request list's export opens "Data Export (CSV)". You pick All data (up to 10000 records), All data from the current view, or Selected data from the current view; the last was disabled with nothing ticked. The file is sent by email and push notification later. The dialog was opened and cancelled; nothing was exported.
+
+- **The export icon** on the request list (and its other layouts) opens **Data export (CSV)** with the same three choices:
+  - **All data (up to 10,000 records):** every request the person may see, whatever the view, search or filters.
+  - **All data from the current view:** the view, filters, search and sort, as the export did before. It is the default.
+  - **Selected data from the current view:** the requests ticked in the list, still within the view and the person's scope. Offered (with how many) only once some are ticked, and only in the list, which knows the ticks.
+- **The file downloads at once**, as ours did; the reference sends its file by email instead. Its columns are ours as before. The reference's file was not seen, so whether it has the list's columns is not known.
+- **How it is built:** `src/lib/requests/export-scope.ts` reads and writes the choice in the export's address (`scope=all|selected`, `ids=`); `src/lib/requests/export-where.ts` turns it into the requests to read for the export route.
+- **Tests:**
+  - **Unit tests:**
+    - The three choices, the current view as before.
+    - All data ignoring the view.
+    - Ticked ids read once each and well formed, at most 500.
+    - Each choice's address and the round trip.
+  - **An integration test on real requests:**
+    - The current view.
+    - All data beyond the view's search.
+    - Ticked requests limited to the view, others and unknown ids left out, none ticked giving none.
+  - **A browser test:**
+    - Two requests.
+    - Selected data disabled until one is ticked, then offered with its count.
+    - The current view's file with both, the selected one with only the ticked request, and all data with more.
+
+## Phase 234 — The request list's search row for its newer columns
+
+Seen in the reference on 17 November 2026: with its Phase 229 columns shown, its search row has a text box under these columns: Created By, Department, Mode, Request Type, SLA, Template, Impact, Item, Last Updated By, Level, Maintenance, Service Category, Sub Category and Urgency. The dates, Tasks, Approval Status, Linked Requests and Worklog Timer have none. Columns were ticked there to see this and put back after.
+
+- **New boxes** in the request list's search row (Phase 80), under the same columns: Created by, Department, Request type, Mode, Level, Impact, Urgency, Sub category, Item, Service category, Template, SLA and Editor. Each matches the record's name, ignoring case. Service category is the request template's.
+- **Last updated by and Maintenance** are looked up first, as their sorts are (Phase 228):
+  - **Last updated by:** the requests whose last person in the history has a name containing the text.
+  - **Maintenance:** those raised by a schedule whose name contains it.
+  - Each looks through the newest 5,000 matches at most, as the sorts do (`columnSearchIds`, `src/lib/requests/sort-ids.ts`).
+- The boxes stay in the address and saved views, and the export takes them, as the others do.
+- **Not seen in the reference** (they could not be ticked there): Editor has a box here, a person's name like Created by; Project ID and Total cost have none.
+- **Tests:**
+  - **Unit tests:**
+    - The columns with boxes and those without.
+    - The name and service category conditions.
+    - The looked-up ones matching their ids, or none.
+    - The boxes kept in the address.
+  - **An integration test on real requests:**
+    - Department, level, editor and service category.
+    - Last updated by (the last person only).
+    - Maintenance, alone and with another box.
+  - **A browser test:**
+    - Boxes under Created by and Last updated by, none under Response due date.
+    - Each filtering the list.
+
+## Phase 235 — The Worklog timer column and sort on a project's Tasks tab
+
+Phase 182 left out the reference's WorkLog Timer column and sort on a project's Tasks tab. A project task's timer is each person's own (the task page's Start timer). On 17 November 2026 the reference's project, problem and release pages did not open (its request pages did), so the look follows the request list's Worklog timer column (Phase 230).
+
+- **Worklog timer column** in the Tasks tab's List view, off by default: a timer icon with how many are timing the task, its name worded for the viewer ("I am working on this task", "2 technicians are working on this task"); a dash when nobody is.
+- **Worklog timer sort** in Table settings: by how many are timing the task, either way, the tasks nobody times last.
+- The timers are read only when the column or the sort needs them (`projectTaskTimers`, `src/lib/projects/task-timers.ts`). The wording is shared with the request's (`workingText`, now with a noun).
+- **Still not built:** the reference's task ID column (tasks here have no number) and its Maintenance column (what it shows on project tasks was not seen).
+- **Tests:**
+  - **Unit tests:**
+    - The sort offered and read from the address.
+    - Most or fewest first, a person counted once, none and empty last.
+    - The task wording.
+  - **An integration test on real tasks:**
+    - Three tasks, timers started through the task page's own code.
+    - Who times each.
+    - The wording for two viewers.
+    - The sort both ways, and after a timer stops.
+  - **A browser test:**
+    - Two quick-added tasks, one timed from its page.
+    - The column ticked in the Columns menu, showing "I am working on this task" for the timed one only.
+    - The sort putting it first.
+
+## Phase 236 — Requester details on a request's page
+
+Seen in the reference on 17 November 2026: a request's page ends its side panel with Requester Details. It shows the requester's name and email, then:
+- **View Full Details:** expands in place to Employee ID, Phone, Mobile, Job Title, Site, Department and Reporting Manager, and reads "Hide Full details" while open.
+- **Previous Requests:** opens "View Requests by <requester>", a dialog with the views All, Pending, On Hold, Completed, Open and Closed Requests, paging, and the columns ID, Subject, Requester Name, Technician, Due by date, Status and Created Date. The current request is included.
+- **Assets Owned:** was seen earlier for a requester with assets.
+- **Remote Connection.**
+
+The dialog was opened and closed; nothing was changed.
+
+- **The side panel's previous-requests card is now Requester details,** with the same parts:
+  - **View full details / Hide full details:** the seven fields, a dash when empty.
+  - **Assets owned (N):** the requester's assets the viewer may see, up to twenty, each linking to its page. Shown only when there are some.
+  - **Previous requests:** opens the dialog.
+  - **The latest few,** listed under it as before ("Previous requests from …").
+  - The request layout's block is now called Requester details.
+- **The dialog** "View requests by <requester>":
+  - **Views:** All requests, Pending (not completed), On hold (a status that stops the clock), Completed, Open (the Open status itself) and Closed (the Closed status).
+  - **Rows:** ten to a page, newest first, with the reference's columns. The current request is highlighted.
+  - **Scope:** only requests the viewer may see; never the trash or the archive.
+  - **How it reads them:** from `/requests/<number>/requester-requests` when opened (`src/lib/requests/requester-requests.ts` and `-data.ts`). Its contents exist only while open.
+- **Not built:** Remote Connection (no remote control here).
+- **Tests:**
+  - **Unit tests:**
+    - The six views and their filters.
+    - Paging bounds and the range.
+    - The layout block's name.
+  - **An integration test on real requests:**
+    - Twelve of a requester's, one trashed and one of someone else's.
+    - All views, newest first, ten to a page.
+    - Closed, completed, on hold, pending and open, each with only its own.
+    - The row's fields.
+  - **A browser test:**
+    - The card and the full details on demand.
+    - The dialog with the newest request first, the six views, Closed without and Open with the new request.
+    - A row opening its request.
+
+## Phase 237 — Stop timer and Start timer in a request's Actions menu
+
+Seen in the reference on 17 November 2026: a request's Actions menu starts with Stop Timer while the request's clock runs:
+- **Stop Timer** opens a dialog with Comments and Schedule status change (To, On). Saving puts the request On Hold and shows "Timer stopped".
+- **Start Timer** takes its place while the request is On Hold. It has no dialog: it puts the request back to Open and shows "Timer started".
+- **The menu's other entries:** Add Note, Add Task, Add Task from Template, Add Reminder, Add Worklog, Share, Follow, Manage Followers, Merge Request, Duplicate Request, Delete, Submit for Approval and Make an announcement.
+
+- **Which one the menu offers** (`src/lib/requests/request-timer.ts`), to people who may edit the request:
+  - **Stop timer** while the request's status lets the clock run.
+  - **Start timer** while its status stops the clock (On Hold, or any status set to stop the timer).
+  - **Neither** once the request is completed (resolved, closed or canceled).
+- **Stop timer** holds Comments (up to 500 characters) and the same Schedule status change fields as the status dialog. Saving:
+  - Moves the request to On Hold. The comments become the status change's reason in the history.
+  - Pauses the SLA, as any status that stops the clock does.
+  - Schedules the later status change, if one was chosen; it is checked before anything changes.
+  - Reads "Timer stopped." (or "Timer stopped; the status change is scheduled.").
+- **Start timer** moves the request back to Open, and the SLA runs again. It reads "Timer started."
+- **The life cycle applies** to both, as to any status change: a move the life cycle forbids is refused with its message.
+- **The confirmation stays in the menu.** Saving swaps Stop timer for Start timer (and back), so the message is kept below whichever is showing (`requests/[number]/timer-control.tsx`). The Stop timer form exists only while it is open.
+- **Add task from template** opens the Tasks tab at its template form.
+- **Submit for approval** opens the Approvals tab, where approvers are chosen.
+  - Both are offered to people who may edit the request.
+- **Different from the reference:** the confirmation is a line in the menu, not a toast; the app has no toasts.
+- **Tests:**
+  - **Unit tests:** which action each kind of status offers, and the target statuses.
+  - **An integration test on real statuses and a request:**
+    - Open offers Stop, On Hold offers Start, Closed offers neither.
+    - Stopping pauses the SLA and keeps the comments in the history; starting resumes it.
+  - **A browser test:**
+    - The menu's links to the template form and the Approvals tab.
+    - Stop timer with comments: the confirmation, Start timer in its place, On Hold after a reload, the comments in the history.
+    - Start timer: the confirmation, Stop timer back, Open after a reload.
+
+## Phase 238 — The request list's Time Filter
+
+Seen in the reference on 17 November 2026: the request list's toolbar has a Time Filter.
+- **Choices:** Last 30 days, Last 24 hours, This week, Last week, Last 90 days, This month, This quarter, This year, Last quarter, Last year and All.
+- **What it filters:** each request's last updated time. The list's own call asks for `last_updated_time` in the chosen period.
+- **Kept for the person:** the choice is saved to their personalisation. It survives a reload and holds on every view: set to All on All Requests, Open Requests showed All too.
+- **The button** shows the chosen period's name, and only its icon on All.
+
+The filter was set to Last 30 days and back to All, as found.
+
+This is Phase 77's "Updated during", whose choices the reference has since changed and which here lived only in the address.
+- **The menu** (`src/lib/requests/time-filter.ts`) offers the reference's eleven choices, in its order, under a "Time filter" heading. The custom range of days stays below them.
+- **The choice is kept** on the person's user record (`listTimeFilter`, migration 141), for every view of the list, until they change it:
+  - Choosing one saves it and reopens the list on the same view, filters and columns.
+  - Neither the address nor the links on the page carry the choice. So paging, views, saved views and export addresses keep only what the address itself says.
+- **A range in the address wins for that page:** an older link, a saved view that holds one, or the custom range. The person's choice is left as it was.
+- **Phase 77's other choices** (Today, Yesterday, Last 7 days, Last month) are no longer in the menu. They are still read from older links and saved views, and show their names on the button.
+- **The periods:**
+  - Last N days run from the start of the day N - 1 days ago to the end of today, as Phase 77's did.
+  - Last 24 hours is to the minute.
+  - Weeks start on the desk's first weekday (Setup).
+  - Months, quarters and years are whole ones, in the desk's time zone.
+- **The trash** has no Time Filter (as before) and is never filtered by the choice.
+- **The export:**
+  - All data from the current view, and the selected requests, follow the Time Filter.
+  - All data takes every request, whatever the view.
+- **The button** shows the chosen period's name, and only its icon on All. Its accessible name is always "Time filter: <choice>".
+- **Different from the reference:**
+  - Ours starts at All, so nobody's list changes until they choose (as display density did in Phase 214). The reference starts at Last 30 days.
+  - The custom range is ours, and is not kept.
+- **Tests:**
+  - **Unit tests:**
+    - The choices in the reference's order.
+    - Every period against a fixed Wednesday, with weeks from Monday and from Sunday; the older choices and the custom range.
+    - Keys (own ones only, and which may be saved).
+    - The stored choice: All until chosen, unknown values ignored.
+    - The address winning, and the trash.
+  - **An integration test on real requests** (last activity an hour, 45 days and 200 days ago):
+    - The new choices narrowing the list.
+    - The choice stored and cleared on the user record.
+    - The choice applied unless the address names a range.
+    - The current view's export following it, and all data not.
+    - The trash unfiltered.
+  - **A browser test:**
+    - All at first (the icon alone) and the eleven choices in order.
+    - A choice kept with no range in the address, after a reload and on another view.
+    - A range in the address winning for that page only.
+    - A period that hides a new request on every view.
+    - The trash showing it with no Time Filter.
+    - Phase 77's test now opens an older "today" link.
+
+## Phase 239 — Auto notifications in a request's conversation
+
+Seen in the reference on 17 November 2026: a request's Conversations filter reads "Filter : Emails, Auto Notifications, Notes". Emails and Notes are ticked at first; Auto Notifications is not. The demo has sent no notifications on any request (its API lists none), so what the box adds was not seen; it is read from its name and from the problems' System notifications (Phase 197).
+
+- **The filter gains Auto notifications,** between Emails and Notes, unticked at first:
+  - Ticking it adds `show=auto` to the address, beside the `hide=` that Emails and Notes use. An open composer stays open.
+- **What it adds:** the mails the request's notification rules sent (Setup > Notification templates), among the messages by date. They sit on the desk's side, under a bell.
+  - Each shows its rule's name ("Request received", "Request assigned", an SLA escalation…), when it was sent and to whom (never the blind copies), then its subject and text.
+  - One notification goes out as one mail per date format and time zone among its readers. The mails of one rule sent in the same second read as one entry, with every reader named.
+- **Which mails they are** (`src/lib/requests/auto-notifications.ts`): every mail a rule sent about the request, through `notifyRequest` or `notifyEvent`. That includes received, assigned, updates, escalations, approvals, notes and mentions, surveys, follower notices and task reminders.
+  - **Left out:** the Technician reply rule's mail, which is the reply itself and shows under Emails.
+  - **Also left out:** mail sent by hand (Forward, Email the technician), which no rule sent.
+- **Each mail now keeps the rule that sent it** (`EmailMessage.notificationEvent`, migration 142). Mails queued before this phase have none and do not show.
+- **A survey's link is never shown:** it answers the survey as the requester, so any survey link in the text reads "(the requester's own survey link, not shown)".
+- **Not built:** remembering the box between visits (the address keeps it, as it keeps Emails and Notes).
+- **Tests:**
+  - **Unit tests:**
+    - Which rules' mails count, and the rules' names.
+    - One entry per notification, oldest first, readers merged and copies named.
+    - The same rule at different times kept apart.
+    - The survey link hidden.
+  - **An integration test on a real request:**
+    - The rule recorded on Request received and on the reply's mail, and none on a mail sent by hand.
+    - The list holding Request received to the requester, without the reply's mail or the hand-sent one.
+    - A survey mail's link hidden.
+  - **A browser test:**
+    - The three boxes, Auto notifications unticked.
+    - Ticking it shows Request received to the requester; unticking hides it.
+    - An open note composer stays open when it is ticked.
+
+## Phase 240 — A request conversation's order
+
+Seen in the reference on 17 November 2026, on the demo's request #36 with a note added for the purpose (and deleted after):
+- **The toggle:** an icon beside the conversation filter switches between newest first and oldest first. Its title names the order it switches to ("Ascending Order", "Descending").
+- **Newest first:** the note came first under a "Today" heading and the description last.
+- **Oldest first:** the description came first.
+- **Remembered:** the choice held after a reload, kept on the server (nothing in the browser's storage). The demo's user was on newest first, and was put back to it.
+- **Collapsing:** the message at the top was shown in full and the others only by their header.
+
+- **The conversation gains the toggle,** after its filter. It is named "Show newest first" or "Show oldest first", for the order it switches to.
+- **The choice is kept on the person's user record** (`conversationOrder`, migration 143), for every request, until they change it. It is saved by a server action, so the address (filters, an open composer) stays as it was.
+- **Newest first:**
+  - The latest message comes first, and the description, which opens every conversation, comes last under its pill.
+  - Auto notifications (Phase 239) take their places by date either way.
+  - Messages of the same moment keep their order (`src/lib/requests/conversation-order.ts`).
+- **Different from the reference:** ours starts at oldest first, as the conversation always read here, so nobody's conversations change until they choose. The demo's user was on newest first.
+- **Not built:** day headings ("Today") and folding messages, both added in Phase 241.
+- **Tests:**
+  - **Unit tests:** reading a stored order, the toggle, and the order of messages either way (ties kept, the input untouched).
+  - **An integration test:**
+    - Oldest first until chosen.
+    - Newest first kept for that person only.
+    - Oldest first stored as nothing.
+    - Anything unknown read as oldest first.
+  - **A browser test:**
+    - A request with a note: description then note at first.
+    - Show newest first: note then description, after a reload too, and the toggle the same on another request.
+    - Back to oldest first.
+
+## Phase 241 — Day pills and folding in a request's conversation
+
+Seen in the reference on 18 November 2026, on the demo's request #36 with a note added for the purpose (and deleted after; the demo's user was left on newest first, as found):
+- **Day pills:** the note sat under a "Today" pill, in either order. The description kept its own "Description" pill and had no day pill.
+- **Folding:** only the top message was open: the note newest first, the description oldest first. The others showed their header alone. Clicking a header opened or shut its message.
+- **Not seen:** the pill for yesterday or an earlier day, and a later message on the description's own day. Today's note was the only message in the whole demo.
+
+- **Messages are grouped by day** (`src/lib/requests/conversation-days.ts`). The replies, notes and Auto notifications (Phase 239) of one day sit under a pill:
+  - "Today", "Yesterday", then the date in the reader's date format (My account, else Instance settings), without the time: "16 Nov 2026" on the standard one.
+  - Days are the reader's: their own time zone (My account), else the desk's.
+  - Each day's list is named by its pill.
+  - In either order (Phase 240) the days follow the messages: newest first, today comes first and the description last.
+  - The description keeps its "Description" pill, as in the reference, even when a message shares its day.
+- **Each message's header folds it,** the description's too. Clicking the header shuts the message, leaving the header alone; clicking again opens it.
+  - The links under a message (Reply to this message, Add a note) fold with it and never sit in the header.
+  - A message is folded only on the page in front of the reader; a reload opens it again.
+- **Different from the reference:**
+  - Every message starts open; the reference opens only the top one. So nobody's conversation hides text it used to show.
+  - "Yesterday" and the date for earlier days are ours, as the reference's were not seen.
+- **Not changed:** the portal's conversation, which has no day pills and no folding (the reference's portal was not looked at).
+- **Tests:**
+  - **Unit tests:**
+    - A day without its time in every date format.
+    - A message's day in the reader's zone (a note at 00:15 in India is the day before in UTC).
+    - Today, Yesterday and earlier dates, in a chosen format too.
+    - A 23-hour day (summer time) counted as one.
+    - Runs of one day each, in either order.
+  - **An integration test** on a request with three notes stored around midnight in India, read back as the tab reads them:
+    - The moments kept as written.
+    - The days for a reader in India and one in New York, from the zone on each user record.
+    - Newest first keeping today on top.
+  - **A browser test** on a request raised four days ago, with notes three days ago, yesterday (moved back by a test-only task in `e2e/db-tasks.ts`) and now:
+    - Oldest first: the date, Yesterday and Today, each list holding its note and Today not holding the description.
+    - Every message open at first.
+    - A note's header folding it (its text and links hidden, the header and other notes still shown) and opening it again.
+    - The description folding the same way.
+    - Newest first: Today, Yesterday, then the date, and the description last.
+
+## Phase 242 — The request list's view menu in the reference's sections
+
+Seen in the reference on 18 November 2026, on the request list's view menu:
+- **The order:** the Search Views box, then Favorites, My Groups (a view per group and All My Groups), Public Views and Shared Request (Pending Requests Shared with me, Requests Shared with Me).
+- **Trashed Requests and Archived Requests** sit at the foot, each with an icon, after a divider.
+- **Public Views are listed by name,** from All My Requests to Unassigned Requests.
+- **A search** ("shared") left only Shared Request with its two views. Favorites, My Groups and Public Views went, and the foot's two links stayed.
+
+Ours had one "Views" list, in an order of our own, with Trash and Archived requests in it and My groups below it.
+- **The menu now has the reference's sections,** in its order (`ViewSelector`'s `sections` and `foot`, `src/lib/requests/view-menu.ts`):
+  - Favourites, then My groups, Public views and Shared requests.
+  - Each section is a list named by its heading.
+  - My groups shows only for people in a group, as before (Phase 221).
+- **Public views are by name,** as in the reference. Shared requests holds Pending requests shared with me and Shared with me.
+- **Trash and Archived requests sit at the foot,** after My views, Save this view and Request type, each with its icon. They have no star there; an existing favourite of either stays in Favourites.
+- **A search** (Phase 219) hides a section, Favourites and My views included, when none of its views match. The foot's two links stay.
+- **Different from the reference:**
+  - The heading reads "Shared requests".
+  - Our view names stay as they were (Phase 221), and the order follows them. Our views the reference has no match for (Awaiting update, Cancel flag raised, Waiting for the editor) sort in by name too.
+- **Not changed:** the other lists' view menus, which keep their one list.
+- **Tests:**
+  - **Unit tests:** the public views by name, the shared views apart, the foot's order, My groups left out, and no view lost.
+  - **An integration test** on real requests:
+    - Every view the sections and the foot offer opens for a technician.
+    - The Shared requests views hold what was shared (open only in Pending).
+    - Trash and Archived requests hold the trashed and archived requests, which All requests leaves out.
+  - **A browser test:**
+    - The sections in order, the public views by name, and the two shared views apart.
+    - The foot's two links last, without stars.
+    - A search ("shared") leaving only Shared requests and the foot, and clearing it bringing the sections back.
+    - The foot's links opening Trash and Archived requests.
+    - No My groups for a person in no group.
+
+## Phase 243 — A request's History as the reference shows it
+
+Seen in the reference on 18 November 2026, on the demo's request #36:
+- **By day:** a block for each day ("2026 / NOV 18"), newest first, under the column heads Date Time, Operation and Description.
+- **Each entry:** its time ("08:54 AM"), the operation ("Note Deleted", "Timer Stopped", "Updated"), what changed ("Status updated from On Hold to Open", "Reason : …"), and "Performed by srikanth".
+- **A filter** (a multi-select) offers three groups:
+  - Operation: 25 kinds, from Announcements to Worklog Timer.
+  - Fields: the request's own, from Category to Urgency.
+  - Additional Fields: the desk's own fields.
+  - Choosing Notes left only the notes' entries. The choice did not survive a reload.
+- **A period:** All, Today, Last 7 days, Last 30 days, This month, Last month and Custom range.
+- **Paging:** the list loads ten at a time (its `_history` call).
+
+The filter was cleared after the look, as found.
+
+Ours was one list, newest first, each entry headed by who did it, what and when.
+- **By day, newest first** (`src/lib/requests/history-view.ts`):
+  - Each day under a pill with its date, in the reader's format and time zone (the date part of Phase 241's formats).
+  - Each entry shows its time (the time part of the format, `formatTime`), what was done, its details as before, and "Performed by …".
+  - Each day's list is named by its pill.
+- **Operations and fields:** a menu offering what this request's history holds, each group by name:
+  - Operation: the actions recorded, by our names ("Note added", "Updated", "Checklist item done"…).
+  - Fields: the request's own fields that changed.
+  - Additional fields: the desk's own fields (`cf.` keys) that changed.
+  - Ticking some and choosing Apply keeps the entries of a chosen operation, or changing a chosen field (either one).
+  - Each choice shows as a chip that takes it off. Clear filters takes everything off.
+  - The menu's choices exist only while it is open, so a closed menu adds nothing to the page.
+- **The period:** the reference's seven choices. They apply at once; Custom range asks for its From and To days first, then Apply period.
+  - The periods are the request list's own (Phase 238): whole days in the reader's zone; Last 7 days runs from six days ago to today.
+- **In the address:** `hop` and `hfield` for operations and fields, `hrange`, and `hfrom` / `hto` for a custom range. A link keeps the filter and a reload keeps it too; the reference's did not survive a reload.
+- **Different from the reference:**
+  - Its filter lists every operation and field; ours lists the ones this history holds, so no choice comes back empty.
+  - Our operation names stay our own.
+  - The page shows up to 1000 entries at once, where the reference loads ten at a time.
+- **Not changed:** the History tabs of problems, changes, releases, projects and the other records, and the portal's.
+- **Tests:**
+  - **Unit tests:**
+    - A time without its day in every format.
+    - The periods in the reference's order, and reading the address (unknown values dropped; days only with a custom range).
+    - Only well-formed stored changes read.
+    - The choices by name, additional fields apart.
+    - Filtering by operation, field, either, and each period against a fixed day.
+    - Days newest first, named by their dates.
+  - **An integration test** on a real request raised 45 days ago, renamed and given a note today:
+    - The choices holding the three operations and Subject.
+    - Subject keeping only the edit, and Note added only the note.
+    - Today and Last 30 days leaving out the request's creation, which All keeps.
+    - Today first and the creation's day last.
+  - **A browser test** on a request raised 45 days ago (moved back by a test-only task in `e2e/db-tasks.ts`), with a note and a new subject today:
+    - Two days, today's holding the note and the subject's change, the other the request's creation.
+    - "Performed by".
+    - The menu's choices absent until it opens.
+    - Note added alone, and its chip taking it off.
+    - Subject alone.
+    - Last 30 days keeping Subject, and Clear filters.
+    - Today leaving out the creation.
+    - A custom range around the creation keeping only it.
+
+## Phase 244 — A request's Time elapsed analysis
+
+Seen in the reference on 18 November 2026, on the demo's request #36 (raised Monday 16 November at 11:20, looked at Wednesday 18 November about 10:43), in its "Time Elapsed Analysis" tab:
+- **Totals:**
+  - Life Of Request: 17Hrs 23Mins. Total Time Elapsed: 17Hrs 22Mins. OnHold Time: less than a minute.
+  - Assigned Time: 17Hrs 22Mins in Groups, "-" by Technicians.
+  - SLA - N/A, with Response Time and Resolution Time "-".
+- **Three breakdowns:**
+  - Status: Open 17Hrs 22Mins, On Hold less than a minute.
+  - Group: Maintenance 17Hrs 22Mins.
+  - Technician: Unassigned 17Hrs 22Mins.
+- **Working time, not the clock:** about 47 hours had passed. 17 hours 23 minutes is exactly Monday 11:20 to 18:00, Tuesday 09:00 to 18:00 and Wednesday 09:00 to 10:43, so the reference counts working hours.
+
+Ours had Phase 17's "Time in status": clock time by status alone.
+- **The tab is renamed "Time elapsed analysis".** Its key stays `status-time`, so saved layouts keep it.
+- **Totals** (`src/lib/requests/time-elapsed.ts`, `time-elapsed-data.ts`):
+  - Life of request: from when it was raised to now, or to its completion (closed, else resolved) once it is completed.
+  - Total time elapsed: the life less the time on hold.
+  - On hold time: the stays in a status that stops the clock (Setup > Statuses).
+  - Assigned time in groups and by technicians: the stays with a group, and with a technician.
+  - Response time: to the first response. Resolution time: to resolution. Each is shown with the request's SLA, or N/A.
+- **By status, by group and by technician:** each value's time, share and stays, the current one marked "(now)".
+  - "No group" and "Unassigned" count as values.
+  - The stays come from the history's recorded changes (`statusId`, `groupId`, `technicianId`). Every status, group and technician change goes through the request service, which records them.
+- **Working time:** all of it is counted in the working hours of the request's site (Setup > Operational hours and holidays), as the SLA clock counts. A site working around the clock counts every hour.
+- **Shown as hours and minutes** ("17h 22m"), never days. Under a minute reads "Less than a minute"; no such time reads "—".
+- **Our readings:**
+  - Group and technician time, and the breakdowns by group and technician, leave out the time on hold. The reference's 17Hrs 22Mins in Groups is its life less its time on hold, though one minute is within rounding.
+  - Response and resolution time leave out the time on hold, as the SLA clock does. The reference's were "-" and could not be checked.
+- **Different from before:** Phase 17's tab counted clock time and kept counting after a request closed. Everyone's figures now read in working hours and stop at completion.
+- **Not built:** the reference's round charts beside each breakdown (ours keep the bars).
+- **Tests:**
+  - **Unit tests** on a fixed Monday-to-Friday, 09:00-18:00 calendar in India:
+    - The reference's own example coming out at 17 hours 23 minutes, a weekend and a day off.
+    - Reading a field's changes.
+    - Stays, unassigned counting.
+    - Each value's time and stays.
+    - The totals (the reference's figures again), response and resolution with the hold left out.
+    - A measure without the hold.
+    - Where the life ends.
+    - The hours-and-minutes wording.
+  - **An integration test** on a real request given a group and a technician, put on hold and back to work through the request service:
+    - Its status, group and technician stays rebuilt from the history, the unassigned ones included.
+    - The totals' shape.
+    - A closed request's life not growing a month later.
+    - Minutes depend on the time of day, so they are left to the unit tests.
+  - **A browser test:**
+    - The totals' labels.
+    - Open and Unassigned marked "(now)".
+    - After Pick up, E2E Admin "(now)" with Unassigned still listed.
+    - Phase 17's test opens the tab by its new name.
+
+## Phase 245 — Adding a worklog as the reference does
+
+Seen in the reference on 18 November 2026, on the demo's request #36. The form was opened and cancelled; nothing was saved, as its API confirmed.
+- **The Worklog tab** opens with a totals table:
+  - Columns Worklog, Time Spent and Charges($).
+  - Rows Technicians, Others and TOTAL.
+- **Add Worklog** asks for:
+  - Owner (the person by default) and Worklog Type.
+  - Include non operational hours, and Executed Time (a start and an end).
+  - Time Taken To Resolve (hrs, mins).
+  - Currency and Exchange Rate.
+  - Technician's Cost per Hour, Tech Charges, Other Charges and Total Charges.
+  - Description, and "Consider this Worklog addition as first response".
+- **Its note:** Tech Charges = Time Taken To Resolve x Technician's Cost per Hour, and Total Charge = Tech Charges + Other Charges.
+
+Ours had Hours, Minutes, Type, Description and Other charges, logged as the person, and a line of totals.
+- **The totals table:** Technicians (time logged, labour charges), Others (other charges) and Total.
+- **Log time** (`src/lib/requests/worklog-entry.ts`, `addWorklog`):
+  - **Owner:** any active technician, the person first. Time logged for someone else names them in History ("on behalf of").
+  - **Worklog type**, renamed from Type.
+  - **Start and End** (the executed time), and Include non operational hours.
+  - **Hours and Minutes** (the time taken), now blank at first unless the person's timer is running (Phase 230).
+    - Left blank with a start and an end, the time taken is worked out from them: in the working hours of the request's site, or every minute with non-operational hours included.
+    - With a start alone, the time taken runs from it; with an end alone, it runs up to it; with neither, it ends now.
+  - **Cost per hour:** the owner's own (Setup > Technicians), changing with the owner, and editable for the entry.
+  - **Other charges.**
+  - **Tech charges and Total charges:** worked out as they are typed ("worked out on saving" while the time taken is blank).
+  - **Description**, and Consider this worklog addition as first response. That sets the request's first response, as a reply would, when none was made yet.
+- **Refused:**
+  - An end not after the start.
+  - Work ending in the future.
+  - A span with no working time and no time typed.
+  - No time at all.
+  - More than a week.
+  - An owner who is not an active technician.
+- **The person's running timer** is the entry's only when they log their own time (Phase 230). Logging for someone else leaves it running.
+- **Different from the reference:**
+  - No Currency and Exchange Rate: the desk keeps one currency (Setup > Operations).
+  - Our labels are "Cost per hour" and "Hours" / "Minutes".
+- **Not changed:** the time logged from a task, on problems and on projects.
+- **Tests:**
+  - **Unit tests:** reading the time taken; working it out from the start and end, in working hours and with non-operational hours; from a start alone, an end alone, or now; what is refused; the charges; the totals.
+  - **An integration test:**
+    - Time logged for a colleague over an executed time, at their rate, and named in History.
+    - A rate given for the entry.
+    - The first response set once.
+    - A requester or an inactive technician refused as owner.
+    - The person's running timer left alone for someone else's time, and stopped by their own.
+  - **A browser test:**
+    - The charges following what is typed.
+    - An end before the start refused.
+    - Ninety minutes for E2E Tech at 100 an hour plus 50 logged.
+    - The totals' rows.
+    - "On behalf of E2E Tech" in History.
+  - Phases 228 and 229's tests now find Hours exactly, as "Include non operational hours" holds the word too.
+
+## Phase 246 — Global variables
+
+Seen in the reference on 18 November 2026, under Setup > Developer Space > Global Variables (the demo has none):
+- **The list:** groups with their Group Name and Description, with New Group and Delete.
+- **Add Group:** a Name, a Description and its Variables (a Name and a Value each), with "Maximum limit on variable count: 10".
+- **Where they are used:** the page does not say. It sits in Developer Space beside Custom Menu, and the reference's scripting (custom functions) is out of scope here (SPEC: Out of scope).
+
+The form was opened and cancelled; nothing was saved. On the same visit:
+- Its Approval Settings turned out to be our approval settings already: the status while waiting, approved and rejected, notifying the other approvers, and approving automatically.
+- Its Privacy Settings is switched off in the demo behind an "Enable privacy settings" button. It was left alone, as switching it on may start anonymising data. Its PII/ePHI Log follows it.
+
+- **Setup > Automation > Global variables** (`/admin/global-variables`):
+  - Groups by name, each listing its variables' placeholders. Edit opens the group's form; Delete asks first.
+  - New group asks for a Name and Description, and up to ten Variables (Name and Value).
+  - Names start with a letter, then letters, digits or underscores, so they read as placeholders.
+  - Group names are unique across the desk, and variable names within their group, whatever their case.
+  - Every variable needs a value.
+  - Admins see the values as typed.
+- **Where ours are used:** webhook actions, in their URL, parameters and headers, as `{{global.<group>.<name>}}` (`src/lib/automation/global-variables.ts`, `-data.ts`). A key is kept in one place, not copied into each webhook.
+  - **Missing or unreadable:** a webhook naming a variable that does not exist, or one that cannot be read (the settings key changed), is refused, logged with the reason. It is never sent with an empty key.
+  - The webhook's Headers say so.
+- **Kept sealed:** the values are sealed in the database whenever `SETTINGS_SECRET_KEY` is set, as webhook header values are. The page says which.
+  - The audit log records groups and variable names, never values.
+  - A webhook's call log keeps header values sealed, but its URL and parameters as sent, so the page advises keys in headers.
+- **Different from the reference:** ours serve webhooks, as there are no scripts here, and they sit under Automation beside Custom menu.
+- **Not built:** Privacy Settings and the PII/ePHI Log (left switched off in the demo).
+- **Tests:**
+  - **Unit tests:**
+    - The form's rows read, blank ones dropped.
+    - Names that read as placeholders.
+    - Uniqueness whatever the case.
+    - A value for each name, one variable at least and ten at most.
+    - Placeholders written and found.
+    - Values opened for a webhook, unreadable ones named.
+  - **An integration test** with a settings key:
+    - Values stored sealed and opened for webhooks.
+    - A queued webhook filled from them, its header's key sealed in the call log.
+    - A missing variable refused.
+    - A variable sealed with another key refused.
+  - **A browser test:**
+    - A bad group name and a repeated variable refused.
+    - A group saved with its placeholders listed, and its value shown again to the admin.
+    - A webhook naming a missing variable refused on its test call; one naming a real variable going out.
+    - The group deleted.
+
+## Phase 247 — Total time elapsed under each status, group and technician
+
+Seen in the reference on 18 November 2026, under Reports > All Reports. Its "Request Timespent Reports" offer:
+- Time Elapsed by Changes in Status, Group and Technician.
+- Total Time Elapsed under each Status, Group and Technician.
+- Time elapsed under On-Hold Status, with the Group and the Technician assigned under On-Hold Status.
+- Total Running, Idle and On-Hold Hours.
+- Time Elapsed When Groups, and when Technicians, Assigned and not Assigned.
+- Detailed On-hold Time Periods.
+
+"Total Time Elapsed under each Status" opened. It lists, under each Request Id, its Subject, Status Name, Total Time Elapsed (hh:mm:ss) and No. of Times. On request #36, On Hold read 00:00:29 once, and Open "-" twice (it is still open). The other reports did not open in the demo.
+
+Our report library had the reference's Request Metrics, but nothing worked out from each request's history.
+- **The library gains "Request time spent",** with three reports (`/reports/time-elapsed?by=status|group|technician`, `src/lib/reports/time-elapsed-report.ts`):
+  - Total time elapsed under each status.
+  - Total time elapsed under each group.
+  - Total time elapsed under each technician.
+- **Each lists the requests raised in a period, newest first:**
+  - Each request's values, with the total time and the number of times.
+  - The current one is marked "(now)".
+  - The request links to its own Time elapsed analysis.
+- **Above them, the totals for each value:** time, share, stays, and how many requests had it.
+- **The periods:** Last 30 days (the default), Last 90 days, This month, Last month, This quarter, This year and All, by the date raised, in the reader's days.
+- **The same reading as Phase 244:**
+  - Working hours of each request's site.
+  - The life ends at completion.
+  - Group and technician time leaves out time on hold.
+  - "No group" and "Unassigned" count as values.
+- **Who sees it:** people who may see reports and requests, counting only the requests they may see. Archived requests are left out (the reference keeps them in reports of their own).
+- **At most 500 requests,** the newest raised in the period, are worked out at once; the page says so when more were raised. The data is read in bulk: the requests, their history and one calendar per site.
+- **Different from the reference:**
+  - Its current stay read "-"; ours counts it until now, as the request's own tab does.
+  - Times read as hours and minutes.
+- **Not built:**
+  - The changes one by one (Time Elapsed by Changes in …) (built in Phase 271).
+  - Running, idle and on-hold hours.
+  - Assigned against not assigned.
+  - The on-hold breakdowns, and Detailed On-hold Time Periods (both built in Phase 265).
+  - Export, scheduling and saving these three as custom reports (the report builder works on stored fields).
+- **Tests:**
+  - **Unit tests:** many requests' times added up, counting the requests at each value.
+  - **An integration test** on real requests (one given a technician and put on hold, one left unassigned, one raised 60 days ago):
+    - Each request's statuses rebuilt, the current one marked.
+    - Unassigned time counted and the technician's totals.
+    - The period, and the 500 cap.
+  - **A browser test:**
+    - From the library: a picked-up request's two technician rows (E2E Admin now, and Unassigned), and the totals.
+    - Switched to status: its Open row.
+    - Its link opening the request's analysis.
+
+## Phase 248 — The resolution's attachments, worklog and "Save and Add To Solutions"
+
+Seen in the reference on 18 November 2026, in request #36's Resolution tab, opened and left unsaved:
+- Use Resolution Template, the resolution's editor, and a Request Status choice (the request's status, saved with the resolution).
+- Attachments (drag and drop files here), and an Add Worklog box.
+- Save, Save and Add To Solutions, and Cancel.
+- Ticking Add Worklog showed nothing more before saving (the demo was left unsaved).
+
+Ours keeps the resolution in the Details tab: forty older specs work that form, and its Action already saves, resolves or closes.
+- **The form gains Attachments** (`resolution-extras.tsx`). The files join the request's attachments (the Attachments count in Properties), and History records "Files attached with the resolution" with their names.
+- **Add worklog:** ticking it shows Hours, Minutes, Worklog type and Worklog description, logged with the resolution as the person.
+  - The boxes appear only once ticked, so the unticked form adds nothing hidden.
+  - The time is needed, from a minute to a week, and is checked before anything is saved.
+  - Time logged with the resolution that closes the request is kept, even where Request settings block time on closed requests. The block still holds for time logged afterwards.
+  - The person's own running timer is the entry, as on the Worklogs tab (Phase 230).
+- **Save and add to solutions:** for people who may write solutions. It saves as Apply would (the Action chosen), then opens a new solution filled from this request's resolution (the existing "Save this resolution as a solution").
+- **Order:** files and the worklog's time are checked first; the resolution (and any status change) is saved; then the worklog and files are added. If those fail, the resolution stays saved and the page says what was not added.
+- **Different from the reference:**
+  - The form stays in the Details tab, not a Resolution tab of its own.
+  - Its Request Status choice remains our Action: save only, mark resolved or close.
+- **Tests:**
+  - **Unit tests:** the worklog's boxes read only when ticked; its time, type and description; a missing, unreadable, empty or over-long time refused.
+  - **An integration test** with time blocked on closed requests: time logged with the closing resolution kept, time logged afterwards refused.
+  - **A browser test:**
+    - The worklog's boxes absent until ticked.
+    - Nothing saved without its time.
+    - A request resolved with an hour and a file, through Save and add to solutions to a new solution holding the resolution.
+    - Then the request: resolved, the hour on the Worklogs tab, the file among its attachments and in History.
+
+## Phase 249 — The resolution's Request status
+
+The reference's Resolution form sets the request's status with the resolution: "Request Status", showing Open on request #36 (Phase 248's look).
+
+Ours had an Action: save only, mark resolved or close.
+- **The Action becomes "Request status"** (`src/lib/requests/resolution-status.ts`). It offers the statuses the request's life cycle allows from where it is: the side panel's own choices, Phase 17.
+  - The current status reads "(as now)" and saves the resolution alone.
+  - Another open status moves the request with its resolution ("Resolution saved; the request is now In Progress.").
+  - A completed status (Resolved, Closed, or one of the desk's own) completes it with the closure code and comments: "Request resolved.", "Request closed.", or "Request set to …".
+  - Completed statuses are offered only to people who may close requests.
+  - Resolved is picked at first when it is offered, as the form always resolved by default. Otherwise the current status is.
+- **The usual rules hold:** the life cycle's moves, closure rules, mandatory fields and the acknowledgement. A status no longer active is refused.
+- **Different from the reference:** the form stays in the Details tab (Phase 248).
+- **Tests:**
+  - **Unit tests:** the allowed statuses with the current one marked; Resolved first; completed ones only for closers; a completed current status kept; no Resolved pick on a resolved request.
+  - **An integration test** on a real request: its life cycle's choices, Open "(as now)", Resolved first for a closer, and no completed status for others.
+  - **A browser test:**
+    - Resolved picked at first.
+    - Open (as now) saving the resolution alone.
+    - In Progress moving the request.
+    - Closed closing it with its resolution.
+
+## Phase 250 — Request numbers, and Log time's non-operational hours
+
+The reference's Advanced Portal Settings hold two settings ours lacked: "Request ID Starts With" (the next number, shown as 37 in the demo) and "Include non-operational hours while calculating 'Time Spent' on the newly added worklog" (ticked).
+
+- **Request numbers** (Setup > Request settings, its own card; `src/lib/requests/request-numbering.ts` and `request-numbering-data.ts`).
+  - The card shows the number the next request gets and the highest number used so far. Incidents and service requests share one sequence.
+  - "Next request number" sets it, **only forward**: not below the number that comes next, and never at or below a number a request holds (trashed ones too). Numbers are never used twice. A lower number is refused with the lowest one allowed.
+  - A whole number up to the column's limit (2,147,483,647).
+  - The number that already comes next is accepted and leaves the sequence alone, so a request being raised at that moment keeps its number.
+  - Two admins setting it at once take turns.
+  - A limit: a request raised in the very instant the sequence moves further ahead can meet a number taken in between. Its save fails, and raising it again takes the next number.
+  - The change is audited ("Setting.requestNumbers").
+- **Log time's "Include non operational hours"** (Phase 245) starts as the request setting says. It used to start unticked.
+  - The setting, ticked by default as in the reference, already counted non-operational hours in the worklog timer. Its label now names both uses.
+  - **A change in behaviour:** with the setting on (the default), a worklog entered with a start and an end counts every hour between them unless the box is unticked. Before, it counted working hours unless ticked.
+- **Different from the reference:** the number may not move backwards (the reference's field only asks for a number of at least 1). The reference's ID prefix was already ours (the incident and service request prefixes in the same settings).
+- **Tests:**
+  - **Unit tests:** the sequence's next value; the lowest number allowed; whole numbers and the limit.
+  - **An integration test** on the real sequence: moved forward, a new request takes the number; behind the sequence, at a used number and non-numbers are refused, and nothing moves.
+  - **A browser test:** a number set forward, a lower one refused with its reason, the next request numbered from it, and Log time's box ticked and unticked as the setting is turned on and off (put back afterwards).
+
+## Phase 251 — Approval reminder timing
+
+The reference's Advanced Portal Settings hold "Approval Reminder Settings": notify approvers for 3 operational days consecutively when action is not taken for more than N operational days (1–9) at H Hr : M Min (hours 0–23, minutes 0, 15, 30 or 45). Ours reminded once a day for a set number of days at a set hour, starting 20 hours after the approval was raised, weekends included.
+
+- **Settings** (Setup > Request settings > Approvals, "Approval reminders"; `src/lib/requests/approval-reminder-time.ts`):
+  - "Remind pending approvers on this many consecutive operational days (0 = never)": the number of reminders, one an operational day. 0, the default, sends none.
+  - "When no action is taken for more than (operational days)": 1 to 9, default 1.
+  - "Reminder hour" (0–23, default 9) and "Reminder minute" (00, 15, 30 or 45, default 00).
+- **When a reminder goes:**
+  - **Operational days** are whole days that are working days and not holidays (nor taken out by a special-hours date) in the calendar of the request's site, or the default calendar. On a 24x7 calendar every day counts. On one with no working day at all, every day counts too, so reminders still go.
+  - The wait runs **from when the approver was asked**: when their stage became active. Later stages wait for the earlier ones, so their approvers are not reminded about time spent before they were asked. Stages active before this phase count from when the approval was raised.
+  - The wait is measured in operational-day time: an approval raised on Friday afternoon has waited more than one operational day on Tuesday morning, not on Monday.
+  - The time is the site's own time, so each site is reminded at its local H:M. The worker job (approvals.reminders) now runs every 15 minutes and sends in the quarter hour that starts at H:M.
+  - At most one reminder a day (20 hours apart), only on operational days, until the set number is reached. Approvals waiting for the requester's answer (Need more info) are still not reminded.
+  - The job reads pending approvals in pages, so a large backlog not yet due cannot hold back those that are.
+- **A change in behaviour** for anyone who had switched reminders on: no reminders on weekends or holidays, and the first one now waits more than one operational day (it used to be 20 hours).
+- **Data:** ApprovalStage.activatedAt (when the stage became active), set when an approval starts and when a later stage is reached. One migration.
+- **Different from the reference:** the reference always sends 3 reminders when switched on; ours sets how many (0 = off, as the reference's unticked box).
+- **Tests:**
+  - **Unit tests:** a wait across a weekend and a holiday, a special-hours day taken out, two days' wait, 24x7 and no-working-day calendars, the quarter-hour slot at its edges, the site's time zone, once a day, the count cap and switched off.
+  - **An integration test** on the real job: a second stage reached just now is not reminded though raised long ago; not outside the quarter hour; once that day; not on a day off; the next operational day the last reminder, then no more; nothing when switched off; the settings' defaults and allowed values. Phases 34 and 60's reminder tests now pick an operational day at the set time, so they pass on any day and hour.
+  - **A browser test:** the reminder days, wait, hour and minute saved and shown again (put back afterwards), with the reference's choices offered.
+
+## Phase 252 — Privacy settings: personal information and anonymizing people
+
+The reference's Privacy Settings (Users & Permissions) let fields be marked as holding personally identifiable information (PII), and a person who leaves and asks to be forgotten be anonymized: their name replaced by other text, the PII fields chosen erased, the rest of their requests kept for audits. The demo keeps the page behind an Enable button, so it was read from the reference's public help.
+
+- **Marking PII** ("Holds personally identifiable information (PII)"):
+  - on additional request fields;
+  - on additional user fields (only user fields among the other modules' fields);
+  - on service template questions ("Holds PII" beside Required).
+- **Setup > Users & permissions > Privacy settings** (`/admin/privacy`; `src/lib/privacy/`):
+  - "Show the option to anonymize a person's data", off by default.
+  - "Erase these PII fields when a person is anonymized": every field and question marked as PII, ticked one by one (none by default). A field no longer marked as PII is no longer erased either.
+- **Anonymize this person** (Technicians / Requesters > the person; shown when the setting is on, not on yourself):
+  - "Replace the name with" (filled with "Anonymized user" and six letters, editable), and "I understand this cannot be undone".
+  - The person: their name is replaced. Their address becomes `anonymized-<id>@anonymized.invalid`, which no mail reaches. First and last name, phone, mobile, job title, employee ID, description, SMS address, password, two-factor secret, recovery codes and Microsoft sign-in link are cleared. They become inactive and cannot sign in, and their sessions and password links end. The user fields ticked for erasing are removed.
+  - Their requests (every request they raised, trashed and archived ones too): the request fields and answers ticked for erasing are emptied. In those requests' history, the old and new values of those fields read "(erased)". Each request changed gets a history entry, "Personal information erased", naming the fields (never their values).
+  - Their own audit entries (as the person changed) read "(erased)" for their name, address and other details.
+  - Their address is replaced wherever addresses are stored, also when written as "Name <address>": mail (from, to, cc, bcc), replies and requester messages (sender, to, cc), requests' To, Cc and notify lists, and the notify lists of contracts and maintenance schedules.
+  - Mail is no longer queued to addresses under the reserved name "invalid" (RFC 2606), so notifications and approval reminders meant for the anonymized person are left out rather than failing and retrying.
+  - The action's audit entry names the erased user fields, not their values. The person's page then says when they were anonymized, and their details can no longer be changed. "Erase again" erases what is ticked now from their requests, keeping the name given the first time; it also finishes an erase that stopped half way.
+  - Refused while the setting is off, for yourself, and for the last active person with Setup rights.
+- **Kept for audits** (as the reference keeps "other details"): conversations, notes, mail bodies, attachments, and names already written into history and audit entries by the person's own actions.
+- **A limit:** answers are erased by the questions the request's template has now. Answers to a question since removed from the template, or a request whose template was changed, keep those answers.
+- **Data:** CustomField and RecordField get holdsPii and eraseOnAnonymize; User gets anonymizedAt. Template questions get pii and erase in their stored list. One migration.
+- **Different from the reference:**
+  - The reference deletes the person; ours cannot delete people (requests, approvals and history refer to them), so the person stays, inactive, under the new name.
+  - The reference erases PII on a schedule every 8 hours; ours erases at once (request by request, so a person with many requests is no single transaction).
+  - The reference's PII/ePHI log and its password for exported files are not part of this phase.
+- **Tests:**
+  - **Unit tests:** the replacement name and address; erasing field values and answers; "(erased)" in both shapes of request history; the person's audit entries.
+  - **An integration test:** the PII list and erase choices saved (the instance's other choices kept). Refused while off and for yourself. A person anonymized: details, sign-in, sessions and password links gone; their audit entries scrubbed; marked fields and answers erased and the others kept, on a trashed and archived request too; history scrubbed with one "Personal information erased" entry; their address replaced in mail, a requester message, the request's Cc and notify lists; mail to the new address left out. Someone else's requests, mail and fields untouched. A second run safe, keeping the name. (The last-administrator refusal is not tested: the shared test database always has other administrators.)
+  - **A browser test:** the PII mark on request and user fields; anonymizing turned on; a throwaway requester anonymized from their page, after the confirmation is asked for; the setting put back afterwards.
+
+## Phase 253 — PII log
+
+The reference's PII/ePHI Log (Data Administration): a record of what was done with personal information, with a period choice and "Export as". Its columns are PII/ePHI Log Message, Module, Sub Module, Action, Type, Time of Occurrence and Performed by. The demo's log is empty, so what each column holds there could not be seen; ours is our reading of it.
+
+- **Setup > Data > PII log** (`/admin/pii-log`, Data administration rights; `src/lib/privacy/pii-log.ts`):
+  - The columns above. Type is always "PII": ours does not tell ePHI apart.
+  - Filters: message text, module, time range (or from and to dates). "Export CSV" exports what the filters show.
+  - No delete, and entries are kept (no clean-up).
+- **What is logged** (each entry names fields, people by their new name, and counts; never a personal value):
+  - A request field or user field marked, or no longer marked, as holding PII. A service template question too, or one removed while marked.
+  - Privacy settings: anonymizing turned on or off, and each field or question that will, or will no longer, be erased. Only changes are logged: saving without a change adds nothing.
+  - A person anonymized ("Requester anonymized as "…"; user fields erased: …"), or an erase run again. Then the PII erased from their requests: how many requests, and which fields.
+  - Exports carrying PII request fields: the request list export (it carries every active additional field), Export data with requests, and a report's CSV whose groupings or list columns are PII fields. Scheduled report mail shows a report's first rows, so it is logged too, by the system, with how many people it went to.
+- **Written with the action:** a field, template or settings save and its entry are one transaction. An export's entry is written before the file is handed over or kept, so an export whose entry cannot be written fails. The erase from a person's requests is logged once all of them are done.
+- **Not logged:** viewing personal information on screen (requests, people, reports); additional user fields appear in no export.
+- **Also fixed** (Phase 252's left-out addresses): mail whose every To address is left out still goes to those copied, with them as its To.
+- **Data:** PiiLog (message, module, sub module, action, type, who, when). One migration.
+- **Tests:**
+  - **Unit tests:** field names listed; only the questions whose PII mark changed, or removed while marked, named.
+  - **An integration test:** privacy settings changes logged line by line, and a save without changes logs nothing. Anonymizing logged by the new name, with no old name, address or value in any entry; an erase run again logged. The PII fields an export or report carries found (lists, groupings, other datasets, time series). Export data and a scheduled report carrying a PII field logged, the scheduled one by the system. Mail with only copied recipients left.
+  - **A browser test:** anonymizing turned on and off, both in the log; a save without changes adds no entry; the filter and the CSV export.
+
+## Phase 254 — Requester portal scopes: requesters or users
+
+The reference's Requester Portal Settings offer six choices for "List recipients from" and "Requester can create requests on behalf of": Requesters in same department, Requesters in same site, All Requesters, Users in same department, Users in same site, All users (the demo has "Requesters in same department" for both). Ours offered three, which always included technicians.
+
+- **Setup > Portal settings** (`src/lib/portal-scope.ts`): "Raise requests on behalf of" and "People they can add" offer the reference's six choices, in its order.
+  - The "Requesters in …" choices cover requesters only; the "Users in …" choices cover technicians too, as ours did before. Inactive people (anonymized ones included) and the requester themself are never offered.
+  - A scope by department or site offers nobody to a requester without one, as before.
+- **The same scope on the server:** a request raised for someone, or people added when replying, outside the chosen scope are refused, as before. People named as a request's editor stay requesters, whatever the scope.
+- **Unchanged by default:** stored settings keep their meaning (the earlier three are the "Users in …" choices), and the default stays "Users in same department". The reference's default is "Requesters in same department".
+- **Tests:**
+  - **Unit tests:** the six choices in the reference's order; each scope's people; nobody when a department or site is missing; editors never technicians.
+  - **An integration test:** on the real database, each scope's people among requesters, a technician and an inactive person; editors; earlier stored settings read the same and unknown ones refused.
+  - **A browser test:** the six choices offered; with "All requesters" a requester's Request for lists their colleague but not a technician, with "All users" both (settings put back afterwards).
+
+## Phase 255 — Maintenance ID settings
+
+The reference's Maintenance Management > Configuration has "Maintenance ID Settings": an ID prefix and "ID Starts From" for request maintenance and for task maintenance, and a date format. Ours numbered each kind on its own (Phase 152) with fixed prefixes, RQM-, CHM- and TKM-.
+
+- **Setup > Helpdesk > Maintenance settings** (`/admin/maintenance-settings`; `src/lib/maintenance/numbering.ts`):
+  - For request, change and task maintenance: an ID prefix (up to 10 characters; RQM-, CHM- and TKM- by default) and the number the kind's next schedule gets. The reference has no change maintenance setting; ours has change maintenance, so it gets one too.
+  - A new prefix shows on every schedule of its kind, old ones too, on the list and the record.
+  - Numbers only move forward, as request numbers do (Phase 250): not below the number that comes next, nor at or below one a schedule of that kind holds. A number left as it is changes nothing. Two admins setting one at once take turns.
+  - Every number is checked before anything is saved, so a refused number saves nothing. Someone raising a schedule in the same instant can leave that number refused while the rest is saved; the page says which.
+  - The save is audited ("Setting.maintenance").
+- **Date format:** not a setting here. Maintenance dates follow each person's own format (My account), as all dates do.
+- **Tests:**
+  - **Unit tests:** IDs with the default and with set prefixes (an empty prefix too).
+  - **An integration test:** on the real sequences, a task number moved forward and the next task schedule taking it, under a set prefix; the other kinds untouched; numbers behind or used refused, non-numbers too; the number already next accepted without moving; the default prefixes and their length limit.
+  - **A browser test:** a task prefix and a number forward saved and shown again; a number backwards refused with its reason, with nothing saved; the prefix put back afterwards.
+
+## Phase 256 — Survey messages
+
+The reference's Survey Settings have four Survey Details messages. From its public help: the Welcome message is shown when the survey opens; the Success message once it has been answered; the Failure message to someone who already answered; and the Thanks message just before the submit button. Ours had an introduction and a thank-you message (shown after sending), and a fixed text for an answered survey.
+
+- **Setup > Portal settings > Satisfaction survey** now has the four, by the reference's names:
+  - "Welcome message": our introduction, as before.
+  - "Thanks message": new, shown just above the Send button. Blank by default, so nothing shows until it is written.
+  - "Success message": our thank-you message, shown once the answers are sent, as before.
+  - "Failure message": new, shown to someone who opens or sends a survey already answered. It starts as the text shown before ("Thanks, we already have your answers for this request."); left blank, that text shows.
+- **Survey translations** (Phase 110) list the messages by the same names, with a box for the Thanks message; a translation's Failure message replaces the answered text, as before.
+- The expired and not-valid link texts stay fixed (translatable), as the reference has no setting for them.
+- **Tests:**
+  - **Unit tests:** the four messages from the settings, blanks (no Thanks message, the standard Failure text), and their translations.
+  - **An integration test:** on a real survey, a second submission and the page's check both give the Failure message set; blank, the standard text; the Thanks message in the survey's texts.
+  - **A browser test:** the four messages offered; the Thanks and Failure messages saved and shown again; the Thanks message shown above the Send button in the survey preview (settings put back afterwards).
+
+## Phase 257 — Delegation settings
+
+The reference's Setup > Automation > Delegation: Enable Delegation; Delegate Request Ownership; Delegate Approvals (to an organization role); Technicians / Requesters can set up delegation for their unavailability; Enable ad-hoc delegations for approvals; Allow original approver to take action on delegated approvals. Ours had approval delegation set up by each person in My account (approvals and CAB votes, for a period, one hop), always on, with both the approver and the delegate deciding.
+
+- **Setup > Automation > Delegation** (`/admin/delegation`; `src/lib/delegation.ts`), defaults keeping how it worked:
+  - "Enable delegation" (on). Off: delegations count for nothing (no delegate decides, sees or is told of approvals; approvers decide their own), and none can be set up. Delegations are kept, and their owners can still end them.
+  - "Technicians can set up delegation" and "Requesters can set up delegation" (both on). Off for a kind: My account says so instead of offering the form, and the server refuses too. Delegations already set up keep running until they end.
+  - "Allow the original approver to act on delegated approvals" (on). Off: while a delegation runs to a delegate who can act (active, can sign in, not anonymized), only the delegate decides; the approver's own approvals leave their lists and buttons until it ends. If the delegate can no longer act, the approver decides again, so no approval is left with nobody.
+  - The page shows how many delegations run now. The save is audited ("Setting.delegation").
+- **Everywhere at once:** every decision (request, problem, change and release approvals, CAB votes, Need more info), every approvals list and every notice to delegates goes through the same checks, so all follow the settings.
+- **My account** says whether the approver can still decide while delegated, as set.
+- **Not yet built** (later phases): moving a technician's requests to unassigned while on leave, sending an absent approver's approvals to an organization role, and ad-hoc delegation of a single approval. Ours is set up by date, not tied to leave or unavailability as the reference's is.
+- **Tests:**
+  - **An integration test:** the defaults (both decide); the original approver not deciding while an able delegate covers, deciding again after it ends and when the delegate cannot sign in; turned off (no delegators, delegates or acting for anyone, nothing set up, ending still works); requesters or technicians not allowed to set one up, while existing ones keep running.
+  - **A browser test:** the settings page; with requesters not allowed, a requester's My account says so and has no Delegate approvals button (setting put back afterwards).
+
+## Phase 258 — Requests of a technician on leave
+
+The reference's Delegation page has "Delegate Request Ownership": Take No Action or Move To Unassigned, "based on" Created Date, Due Date or Assignment Time. Its help: a request is delegated if the assigned technician is unavailable on the request's created date, or on its due date.
+
+- **Setup > Automation > Delegation > Requests of a technician on leave** (`src/lib/requests/leave-delegation.ts`): "Take no action" (the default) or "Move to unassigned", based on "Created date" (the default), "Due date" or "Assignment time". Only while "Enable delegation" is on.
+- **Leave** means an unavailability whose type counts as leave, or one with no type. A meeting or being away does not count. (Availability for auto-assign counts every type; this does not.) On leave at a moment means the moment falls inside it.
+- **When a request is created or given to someone** (by a person, a rule, auto-assign or a category default): if that technician is on leave at the request's created date, its due date, or the moment it is given to them, as set, it moves to unassigned instead. The group is told of a new request as for any unassigned one; the technician on leave gets no "assigned to you" notice. The history has an entry, "Technician away: request handed on" (Phase 259's wording), naming the technician, the basis and the date. Unassigning never checks.
+  - With the due date, a request without one never moves; the due date is the one the request has when it is given (on creation, the one its SLA sets).
+  - Auto-assign is not asked again for someone else: a request auto-assigned to a technician who is on leave on its due date stays unassigned for the group to pick up.
+  - "Assignment time" is our reading of the reference's third choice, which its help does not describe: on leave when it is given to them.
+- **Leave entered later** (by an admin or the technician): their open requests (not trashed, archived or completed) created inside it, or due inside it, as set, move to unassigned, one by one through the request service, with the same history entry. With "Assignment time" nothing moves then. Removing leave hands nothing back.
+- **Not yet built:** backup technicians for each person (the reference's user-specific delegation, which overrides this), and absent approvers' approvals to an organization role.
+- **Tests:**
+  - **Unit tests:** the date each basis looks at (none without a due date); the history entry.
+  - **An integration test:** nothing moves by default or with delegation off; created while on leave moves, with history, and a meeting does not count; given while on leave moves, unassigning does not check, and an unassigned request given to someone on leave records it; due inside leave moves, due after or undated does not; leave entered later moves open requests due inside it but not completed ones or those due outside, a meeting moves nothing; leave entered for the past moves requests created inside it, by the system.
+  - **A browser test:** the new choices saved and shown again, and put back afterwards.
+
+## Phase 259 — Backup technicians
+
+The reference's user-specific delegation: a backup technician (or approver) for an unavailable user, with a stand-in period, set by an administrator under Home >> Delegation or by the person themself when allowed; it always overrides the global choice. Ours had no backups for requests.
+
+- **A backup technician** (`src/lib/requests/request-backup.ts`, `RequestDelegation`) takes a technician's requests over a period:
+  - Set by the technician in **My account > Backup for my requests** (when Delegation lets technicians set up delegation), or by an administrator for anyone in **Setup > Automation > Delegation > Backup technicians**. Removing or ending one always works; requests already handed over stay with the backup.
+  - The backup must be an active technician who can sign in. One backup at a time per technician (periods may not overlap), for a year at most.
+- **When it applies** (only while delegation is enabled): a request created for, or given to, the technician while a backup covers the date the Delegation settings name (created date, due date or assignment time) goes to the backup instead. This comes first and applies whatever the global choice, even "Take no action". If the backup can no longer act (inactive, locked out, anonymized), the global choice applies instead.
+  - **One hop:** the backup gets it even if they are away themselves or have a backup of their own.
+  - The backup gets it even if they are not in the request's group.
+  - The history entry, "Technician away: request handed on", says the technician is away at that date and names the backup.
+- **Setting a backup** hands over the technician's open requests created or due inside its period (as set). Leave entered later inside a backup's period hands over to the backup too, instead of unassigning. With "Assignment time" nothing is handed over then. Ending a backup hands nothing back.
+- **Data:** RequestDelegation (technician, backup, period, reason, who set it). One migration.
+- **Not yet built:** a backup approver that is an organization role, and absent approvers' approvals to an organization role (the reference offers both); our approval delegation (Phase 18) remains the backup approver, set by date.
+- **Tests:**
+  - **Unit tests:** the history entry of a hand-off (away, the backup named).
+  - **An integration test:** a backup takes a request at creation and at assignment, even with "Take no action", with history, one hop only; it wins over "Move to unassigned", and a backup who cannot sign in falls back to it; setting one hands over open requests due inside its period and not those outside; leave entered later inside the period hands over to the backup; technicians not allowed are refused while an administrator can set one; with delegation off nothing applies and none can be set; ending works.
+  - **A browser test:** an administrator sets a backup for next year on the Delegation page, sees it listed, and removes it.
+
+## Phase 260 — Approvals of an approver on leave
+
+The reference's Delegation page has "Delegate Approvals": Take No Action, or To Organization Role (a role chosen from a list); user-specific delegation always overrides it. Ours left an absent approver's approvals waiting unless they had delegated them themself.
+
+- **Setup > Automation > Delegation > Approvals of an approver on leave:** "Take no action" (the default) or "To organization role" with a role, which must be an active one, at the organisation, region, site or department level (a technician-group role has no holder for a person, so it is not offered). Only while delegation is enabled.
+- **Who covers:** while an approver is on leave (an unavailability type that counts as leave, or none; not a meeting) and has no approval delegation of their own running, the holder of that role for the approver's own site or department (organisation and region roles too, by the approver's site) covers them, if they can act (active, can sign in, not anonymized) and are not the approver. Nobody holding the role there: nothing changes.
+  - The holder can decide the approver's request, problem, change and release approvals and CAB votes, and answer Need more info, on their behalf (the history says so, as for any delegate); sees them among their approvals; and is told of approvals sent while the approver is on leave, as a delegate is. Covering is worked out on each view, from the leave and holders at that moment.
+  - The approver's own delegation always comes first, as in the reference. One hop: the holder's own leave or delegation is not followed.
+  - With "Allow the original approver to act" off, the approver waits while the holder covers, as with a delegate.
+- **Not covered:** purchase order approvals do not take part in delegation (ours or the reference's backup approvers), and approvers who are requesters have no leave to go by. Ad-hoc delegation of a single approval is not built.
+- **Tests:**
+  - **An integration test:** the role holder for the approver's department decides, lists and is notified while the approver is on leave, and someone else is not; the approver may still decide when allowed; not after the leave, not for a meeting, not where nobody holds the role, not with the setting off or delegation off; the approver's own delegation wins; the approver waits when they may not act. The earlier delegation tests (Phases 18, 37, 44, 60, 134, 257) still pass.
+  - **A browser test:** "To organization role" without a role is refused; with one it is saved and shown again; put back afterwards.
+
+## Phase 261 — Ad-hoc delegation of one approval
+
+The reference's Delegation page has "Enable ad-hoc delegations for approvals": approvers can delegate their approvals (and change and release managers within their modules), and "Allow original approver to take action on delegated approvals" lets the approver still act. Ours could delegate approvals only for a period (Phase 18), never one at a time.
+
+- **Setup > Automation > Delegation > "Enable ad-hoc delegations for approvals"** (off by default; only while delegation is enabled).
+- **My approvals:** on each of their own pending request approvals, the approver can "Delegate this approval to (email)" someone active who can sign in (not themself). The card then says "Delegated to …" and offers "Take back". The delegate is told, as an approver is, and the request's history says who it was delegated to (`src/lib/requests/approval-delegation.ts`).
+- **The delegate** sees it among their approvals ("On behalf of" the approver) and can decide it or ask Need more info, on the approver's behalf; the history says so. One hop: only the approver delegates, so the delegate cannot pass it on. Reminders (Phase 251) go to the delegate as well as the approver. The request's Approvals tab shows "Delegated to …".
+- **The approver** may still decide it while "Allow the original approver to act" is on; off, they wait while the delegate can act. A delegate who can no longer act (inactive, locked out, anonymized) hands it back, as does turning ad-hoc delegation (or delegation) off: such delegations then count for nothing. The approver can take it back at any time until it is decided, whatever the settings; the history says so. While they wait, My approvals lists it under "Your delegated approvals" (Phase 262), so Take back stays in reach.
+- **One rule for lists and decisions** (`approvalScopeFor` and `actingForApproval` in `src/lib/delegation.ts`): My approvals, its count, the portal summary and the Approvals tab show exactly the approvals the person may decide.
+- **Data:** Approval.delegatedToId and delegatedAt. One migration.
+- **Not built:** ad-hoc delegation of problem, change and release approvals (built in Phase 262) and CAB votes, and change or release managers delegating within their modules.
+- **Tests:**
+  - **An integration test:** refused while off, to anyone but the approver and to the approver themself; the delegate is told, decides and asks on the approver's behalf with history, and cannot pass it on, while someone else cannot act; the approver acts while allowed and waits when not; a delegate who cannot sign in, or ad-hoc delegation turned off, hands it back; taking back works with it off; reminders reach the delegate; for each case the lists and the decisions agree. The earlier approval and delegation tests still pass.
+  - **A browser test:** with it on, an approver delegates a request approval from My approvals, sees "Delegated to", takes it back and decides it; the setting is put back afterwards.
+
+## Phase 262 — Ad-hoc delegation of problem, change and release approvals
+
+The reference lets approvers delegate their approvals in every module. Phase 261 did this for request approvals only. This phase extends it to the approval levels of problems (Phase 44), releases (Phase 134) and changes (Phase 137).
+
+- **The same setting:** "Enable ad-hoc delegations for approvals" (with delegation enabled) now covers every approval kind. There is no new setting.
+- **My approvals:** on their own pending problem, change or release approval, the approver can use "Delegate this approval to (email)".
+  - The delegate must be an active technician who can sign in, not the approver: only technicians approve these levels.
+  - The card then shows "Delegated to …" and a "Take back" button.
+  - The delegate gets an email saying whose approval it is and pointing to My approvals.
+  - The record's history records the delegation in the module's own style: "approval.delegated" on a problem, "change.approval_delegated" and "release.approval_delegated" on changes and releases. A take-back is recorded the same way.
+  - The shared code is in `src/lib/approval-level-delegation.ts`; the actions are in `src/app/approvals/delegation-actions.ts`.
+- **The delegate** sees the approval in My approvals, marked "On behalf of" the approver, and decides it there or on the record's tab. The decision's history names the approver.
+  - One hop: only the approver delegates.
+  - The rules match request approvals:
+    - the approver may still act while "Allow the original approver to act" is on;
+    - a delegate who can no longer act hands the approval back, and so does turning ad-hoc delegation off;
+    - taking it back works whatever the settings, until the approval is decided. After that the delegation stays on record, for requests too.
+- **"Your delegated approvals" on My approvals:** with "Allow the original approver to act" off, a delegated approval is no longer the approver's to decide, so it leaves their list.
+  - It then shows in this section, for all four kinds, with "Delegated to …" and only a Take back button.
+  - These approvals wait on the delegate, so they are not counted as waiting for the approver.
+  - Before this, nothing on screen offered Take back in that case.
+  - The filter is `delegatedByScope` in `src/lib/delegation.ts`.
+- **One rule for lists and decisions:** `approvalScopeFor` now returns a filter shape shared by all four approval models (`ApprovalScope`). `actingForApproval` decides problem, change and release approvals too. My approvals, its count and the record tabs all show exactly the approvals the person may decide.
+  - The record tabs are the problem's Approvals tab and the change and release Stages tabs. They show "Delegated to …" beside the approver.
+  - This also fixes an older mismatch. The page used to list a covered approver's own problem, change and release approvals and CAB votes, even while "original approver may act" was off and a delegate covered them. The count already left those out, and deciding them was refused. The page now follows the count.
+- **Change history** now has labels for the change approval-level events (added, deleted, sent, approved, rejected), which it lacked.
+- **Data:** delegatedToId and delegatedAt on ProblemApproval, ChangeApproval and ReleaseApproval. One migration.
+- **Not built:**
+  - **CAB votes:** a vote is a board seat, not an approval to hand on.
+  - **Change and release managers delegating other people's approvals within their modules:** this is a different action (delegating without the approver), and its own phase (built in Phase 263).
+- **Tests:**
+  - **An integration test**, run for each of the three kinds:
+    - refused while off, to anyone but the approver, to a requester and to the approver themself;
+    - the delegate is emailed and decides on the approver's behalf, with history, and cannot pass it on;
+    - a decided approval cannot be delegated or taken back;
+    - the approver waits when not allowed to act, and finds the approval under "Your delegated approvals" until they take it back (the request test checks this too);
+    - a delegate who cannot sign in, or ad-hoc delegation turned off, hands it back;
+    - only the approver takes it back, and taking back works with the setting off;
+    - in every case the lists and the decisions agree.
+
+    A further case: an approver covered by a dated delegation, with the original approver kept out, finds their approvals with their delegate. The earlier approval and delegation tests still pass.
+  - **Two browser tests:**
+    - With the setting on, an approver delegates a problem approval from My approvals, takes it back and delegates it again. The technician then sees it "On behalf of" the approver and decides it, and the problem's history shows the delegation and the take-back.
+    - With the original approver kept out, the delegated approval moves to "Your delegated approvals" with only Take back. Taken back, it returns to the approver, who decides it.
+
+    The settings are put back afterwards.
+
+## Phase 263 — Change and release managers delegate approvals
+
+The reference says that besides approvers, technicians with its change manager and release manager roles "can delegate approvals within their respective modules". Phase 262 let only the approver delegate.
+
+- **Who counts as the manager:** the record's own Change manager or Release manager (the `managerId` role on the change or release).
+  - In the reference, holding the change manager role is what lets a technician be picked as a change's manager. Being that person on the record is the counterpart here.
+  - No module-wide permission fits. Releases have no approve action, and the changes approve action means "may pick the workflow".
+  - Problems have no manager, so only their approvers delegate.
+- **What the manager may do:** on their change or release, with ad-hoc delegation on, they may delegate someone else's waiting approval on the active level to an active technician who can sign in.
+  - **Never over the approver's choice:** an approval already delegated must be taken back first ("This approval is delegated already. Take it back first."). This is checked again as the delegation is saved, so if both act at the same moment the approver's choice wins. It also keeps it one hop: a manager who is themself the delegate cannot pass it on.
+  - **Never to the manager themself or to the approver.**
+  - **Only the current manager:** a manager replaced on the record loses the right.
+  - **Taking back:** the approver or the current manager may take back any delegation on the approval, whatever the settings, until it is decided.
+- **The approver is told:** the manager acts without the approver's consent.
+  - When the manager delegates, the approver gets an email ("Approval delegated: …").
+  - When the manager takes the approval back, the approver gets another ("Approval back with you: …"), because it waits on them again.
+  - The delegate gets the usual "Approval needed" email.
+- **History** stays in each module's keys. The manager is the actor, and the detail names the approver, e.g. "Submission: Lead · Ann's approval delegated to Bob".
+- **Where:** the change and release Stages tabs. On the active level, beside each waiting approval, its approver and the record's manager see:
+  - "Delegate this approval to (email)" while it is not delegated (and ad-hoc delegation is on);
+  - "Take back" once it is.
+
+  The approver can now delegate from there too, besides My approvals. The code is in `src/lib/approval-level-delegation.ts` and `src/components/stage-approvals.tsx`.
+- **My approvals:** the delegate sees the approval "On behalf of" the approver. The approver's own card, or the section for approvals that are no longer theirs to decide, shows "Delegated to …" and Take back.
+  - That section is renamed from "Delegated by you" to "Your delegated approvals", since a manager may have done the delegating.
+- **No new setting and no migration.**
+- **Tests:**
+  - **An integration test**, for changes and for releases:
+    - the manager delegates the approval; the delegate decides it on the approver's behalf; the approver and the delegate are emailed; history names both;
+    - the delegate cannot pass it on;
+    - refused to the manager themself, to the approver, to anyone not the manager, and over the approver's own delegation;
+    - a replaced manager is refused while the new one can act, and the approver is told of the take-back;
+    - the manager and the approver each take back the other's delegation;
+    - the lists and the decisions agree throughout.
+
+    Problems refuse their technician (no manager path). The Phase 262 tests expect the new refusal wording ("Only the approver or the change manager …").
+  - **A browser test:** the admin, as a change's manager, delegates the E2E technician's approval from the Stages tab to the E2E editor. The editor decides it "On behalf of" the technician from My approvals, and the history shows the delegation. The setting is put back afterwards.
+
+## Phase 264 — Date comparisons on date additional fields
+
+Phase 224 left date additional fields with the text operators: a condition could ask whether "Needed by" contains "2026-05", but not whether it falls after a day. The custom views (Phases 173–223) had the same gap, though their date columns compare days and periods. The reference was not opened for this phase (its demo session had expired). The operators and words are those of the custom views' date columns.
+
+- **Request conditions** (the request list's Advanced filter, SLAs, business rules, auto-assign, form rules, triggers, notifications, custom actions and the archive's exclusions, all one language in `src/lib/requests/criteria.ts`):
+  - **Operators:** a date additional field takes is, is not, after, before, on or after, on or before, between, not between, is empty, is not empty. Its comparisons are worded for days.
+  - **Days only:** the conditions name days (yyyy-mm-dd), not periods. The rules run without a clock to place "this month".
+  - **Days or numbers, never mixed:** a comparison names days or numbers, never both. A range takes two of the same kind, in either order. A day that does not exist (2026-02-30) is refused, by the same check the date field itself uses (`src/lib/calendar-day.ts`).
+  - **The same answer in the list and the rules:**
+    - The Advanced filter compares the stored day as text, which sorts as the days do (`criteria-where.ts`).
+    - The rules compare days as they run.
+    - An emptied value or other text is never after, before or between. "Not between" keeps it, as with numbers.
+    - In the database, a one-sided comparison also keeps to the days' bounds (0000-01-01 to 9999-12-31). That keeps an emptied value out of "before" and other text out of "after".
+  - **The editor** offers date boxes, two for a range. A saved condition keeps an operator the field no longer offers, such as its old "contains".
+- **Custom views** on the change, release, problem, project and purchase order lists:
+  - **A date additional field is now a date column:** a day or a period (today, this week, last month, last 30 days and the rest), in the desk's time zone. The period is turned into its days (`daySpan` in `src/lib/record-criteria.ts`), and the filter compares from the first day to the day after the last.
+  - **Ranges** are two days in the builder, as for date columns, in either order. A saved view or an address that names a period at either end still works. "Is not" and "not between" keep records without a day.
+  - **Saved views keep working.** A view that used the old text operators on a date field ("contains", "starts with", "is" with plain text) still filters as before; the builder no longer offers those operators but keeps one a view already has.
+- **Why text comparison is safe:** a field's type cannot change once it exists, and a date field only ever saves a real day as yyyy-mm-dd. So stored days compare correctly as text.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:**
+    - days compared as days, the day itself excluded from after and before, and across years;
+    - a range either way round; not between keeping an empty value and other text; neither ever after, before or between;
+    - a mixed range, a day that does not exist and a day in another format refused;
+    - impossible months and days (2026-13-01, 2026-05-32) refused without an error, in conditions and when a date field is saved;
+    - the date words;
+    - a period's days in a time zone ahead of UTC, either side of midnight;
+    - a date field's operators and values in custom views, with an old view's text conditions kept;
+    - the filters' day bounds.
+  - **An integration test on real requests and problems:**
+    - the Advanced filter and the rules agree on after, on or after, before (an emptied value left out), on or before, between either way round, not between (keeping requests without a day) and "is", alone and joined with another condition;
+    - a problem date field in a custom view compares this month, a day, before this month and on or after last month;
+    - a range of a period and a day either way round; is not, not between and is empty;
+    - an old "contains" condition still filtering, and a comparison naming no day dropped.
+  - **A browser test:** a date field made in Setup, with the operators' words in the Advanced filter. "After 1 May" keeps May and July, not March. "Between 30 June and 1 April" keeps May. "On or before 5 March" keeps March.
+
+## Phase 265 — On-hold time reports
+
+Phase 247 built three of the reference's Request Timespent Reports. Two more of its list have a clear meaning: "Time elapsed under On-Hold Status", with the group and the technician assigned while on hold, and "Detailed On-hold Time Periods". The reference's versions did not open in the demo (Phase 247), so their layout follows ours.
+
+- **The library's "Request time spent" gains two reports** (`/reports/on-hold?view=time|periods`, `src/lib/reports/on-hold-report.ts`), with the same periods, permission check and 500-request cap as Phase 247. A hold is a stay in a status that stops the clock.
+- **Time elapsed under on-hold status:**
+  - For each request that was on hold: its time in each on-hold status, with the group and the technician it had meanwhile.
+  - A hold during which the group or the technician changed is cut there, so each part counts under its own group and technician (`holdSegments` in `src/lib/requests/time-elapsed.ts`).
+  - Each row's "No. of times" counts those parts; the page says so.
+  - Above them, the totals by on-hold status. There "Holds" counts whole holds, and "Requests" counts the requests that had that status.
+- **Detailed on-hold time periods:**
+  - Each hold of each request, in time order: its status, when it began and ended, and its working time.
+  - The group and the technician it began with.
+  - A hold that is the request's current status reads "Still on hold" and counts until now.
+- **Times are working time** of each request's site, as Phase 244's tab and Phase 247's reports measure them. Dates show in the reader's time zone.
+- **Requests never on hold are left out.** The cap applies to the requests raised in the period before that, so the notice says only the newest 500 raised are looked at.
+- **Shared loading:** the time-spent reports now share one loader (`loadElapsedRequests`). The Phase 247 reports read as before.
+- **As in Phase 247:**
+  - Hold is judged by each status's name and today's "stop the clock" flag.
+  - Groups and technicians are told apart by name.
+- **Not built:**
+  - "Total Running, Idle and On-Hold Hours" and "Time Elapsed When Groups / Technicians Assigned and not Assigned". The reference's reports did not open, and what it counts as running and idle is not clear; building them would mean guessing.
+  - The changes one by one (Time Elapsed by Changes in …) (built in Phase 271).
+  - Export, scheduling and saving as custom reports.
+- **Tests:**
+  - **Unit tests**, on the cutting of holds:
+    - a hold cut where the technician, or the group, changed;
+    - one cut when both change together;
+    - none for a change at the hold's own start or end;
+    - separate holds kept apart, a hold from the start, and one of no length dropped;
+    - a field's value at a moment, past a change of no length.
+  - **An integration test on real requests:**
+    - a request given to another technician while on hold, then put on hold again, shows the time under each technician, the second technician counted twice;
+    - its holds in time order, the last still on hold, each with the technician it began with;
+    - its two holds in the totals;
+    - a request never on hold is left out, and so is a request the reader may not see;
+    - the Phase 247 report reads as before.
+  - **A browser test:** a request put on hold with Stop timer shows in "Time elapsed under on-hold status", reached from the report library, with its status. In "Detailed on-hold time periods" it is one period, still on hold.
+
+## Phase 266 — Item-level cost center and GL code on the purchase order list
+
+Three earlier notes (Phases 192–196 and 226) recorded the reference's item-level cost center and GL code as missing from our purchase order list. Each line of an order already kept its own cost center and GL code (the order form's "Line N cost centre", where "Same as the order" leaves the line without one). The list, its export and its custom views only knew the order's own.
+
+- **What an item's value is:** a line's own cost center (or GL code), or for a line "Same as the order", the order's own, as the form says. An order without lines has none.
+- **Two List view columns,** off until picked in the Columns menu: Item cost center and Item GL code (`LIST_COLUMN_SETS.purchases`, `itemNames` in `src/lib/purchases/list.ts`).
+  - Each shows the order's items' values, each once, in line order.
+  - They are not offered as sorts: an order can have several values, so there is no single order to sort them in.
+- **The Data Export** gains the same two columns, after the order's own Cost center and GL code.
+- **Custom views** gain Item cost center and Item GL code (`PURCHASE_CRITERIA`):
+  - **is:** some item has one of the values;
+  - **is not:** no item has, which keeps orders without lines or values, as "is not" keeps empty values elsewhere;
+  - **is empty:** no item has a value;
+  - **is not empty:** some item has.
+
+  These sit beside the order's own Cost center and GL code conditions. A ref column can now be reached through a to-many relation with a fallback column (`many` and `fallback`, `src/lib/record-criteria.ts`). The order's own value is tested as set before it is compared, so "is not" keeps an order without one rather than losing it to the database's unknown.
+- **Fixed:** the purchase closure rule's "a cost centre (GL code) on every line" refused lines left "Same as the order" even when the order had one. It now counts the order's own for them.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:**
+    - items' values each once, in line order, a line without one taking the order's, and none for an order without lines;
+    - the two columns offered, and not as sorts;
+    - the conditions' filters for is, is not, is empty and is not empty, and the order's own Cost center filter unchanged;
+    - the export's two columns after the order's own.
+  - **An integration test on real orders:**
+    - an order with lines in two cost centers;
+    - one with a line in another cost center than its own;
+    - one with a line "Same as the order";
+    - one with neither, and one without lines.
+
+    It checks is, is not, is empty and is not empty on the item cost center; is on the item GL code; and the order's own Cost center alone and joined with an item condition. It also checks that the closure rule takes a line "Same as the order" while still refusing one with neither, and the export's item columns.
+  - **A browser test:** an order's line gets a cost centre; the List view's Item cost center column, picked in the Columns menu, shows it; the columns are put back.
+
+## Phase 267 — Planned downtimes on the change calendar
+
+Phase 207 gave a change its own Downtime schedule on its Planning tab, and noted the change calendar did not show those downtimes. The reference's calendar was not opened for this phase (its demo session had expired).
+
+- **Showing gains "Planned downtimes"** (`/changes/calendar?show=downtimes`), after Changes and Freeze and maintenance windows. It draws the downtimes the Planning tab lists as the change's own (`src/lib/changes/calendar-downtimes.ts`):
+  - the change's downtimes added there;
+  - the downtime window from the change's own form.
+
+  Each is drawn from its scheduled start to its end. A form window with only a start is a point on its day.
+- **Left out:** release downtimes that name the change (kept on the release), downtimes kept on CIs alone, and those of changes in the trash.
+- **Which changes:** only those the person may see. The site filter goes by the change's site. The services filter matches the downtime's own services affected or the change's.
+- **The bars:**
+  - one colour, with a one-entry legend, since downtime types have no colour;
+  - each links to its change's Planning tab;
+  - the card shows "Planned downtime" and the change's reference, the description, the change's title, the scheduled start and end, the downtime type, and the services affected and CIs involved when there are any.
+- **The midnight rule:** a downtime ending at midnight does not spill into the next day's cell, as with the windows. Its bar ends a moment earlier while its card shows the real end (`barEnd` in `src/lib/calendar-period.ts`). One ending exactly where the period begins is not in it.
+- **"Release schedule"** is offered with the changes only, since it is drawn over them. It is no longer shown while windows or downtimes are.
+- **No migration and no new setting.**
+- **Not built:**
+  - release downtimes linked to changes;
+  - a change's UAT and Release stage schedules on the calendar (Phase 205; built in Phase 268);
+  - the release stages' windows on the release calendar (built in Phase 268).
+- **Tests:**
+  - **Unit tests:** a bar ends a moment before its end, so a midnight end stays on the day before, and an entry of no length (or the wrong way round) is a point.
+  - **An integration test on real changes:**
+    - the downtimes in the period, in time order: one spanning its start, one inside, and the form's window;
+    - not one ending exactly at its start, one after it, a trashed change's, or one on no change;
+    - the card's facts;
+    - the site filter, and the services filter on the downtime's or the change's services, any case;
+    - a person who may see only their own changes sees none of these, while their owner sees all.
+  - **A browser test:** a downtime added on a change's Planning tab shows on September 2031 under Planned downtimes, linked to the Planning tab, with its card and the legend, and without the change itself. Back on Changes, the change shows and its downtime does not.
+
+## Phase 268 — Stage schedules on the release and change calendars
+
+Phases 202 and 205 gave release stages (Development to Review) and a change's UAT and Release stages their own schedules. Their notes said the calendars did not show them. The evidence is those notes; the reference's calendars were not opened for this phase (its demo session had expired).
+
+- **"Showing: Stage schedules"** on both calendars:
+  - **Release calendar** (`/releases/calendar?show=stages`): it gains a Showing control, with Releases and Stage schedules.
+  - **Change calendar** (`/changes/calendar?show=stages`): a fourth choice, after Planned downtimes.
+- **What a stage draws** (`stageWindow` in `src/lib/releases/stage-schedule.ts`):
+  - its scheduled dates when either is set;
+  - else its actual dates, as a dashed bar (a change's Release stage has only those);
+  - nothing when none is set.
+
+  A start or an end alone is a point on its day. When both scheduled and actual dates are set, the scheduled ones are drawn and the card shows both.
+- **Which records:** only those the person may see, not in the trash, with the site and services filters going by the record (`src/lib/stage-calendar.tsx`). The database reads the rows that may fall in the period, and the bars are checked again against it, so the two agree (`windowInPeriod`). At most 500 stage rows are read, the earliest first, and the page says so when more matched.
+- **Which stages:** only those the person's release or change roles show them (Setup > Release / Change roles: View), as the record's Stages tab does. A stage that tab hides for them is not drawn either.
+- **The bars:**
+  - a colour per stage, with a legend of the stages and a note on dashed bars;
+  - labelled with the record's reference and the stage ("RL-12 Testing");
+  - each links to the stage on the record's Stages tab;
+  - the card shows the stage, the record's title and status, and the scheduled and actual dates ("—" when not set).
+
+  As with downtimes, a window ending at midnight stays on its day, and one ending exactly where the period begins is not in it.
+- **No migration and no new setting.**
+- **Not built:** reminders or notices when a Next review on comes (built in Phase 270).
+- **Tests:**
+  - **Unit tests:**
+    - a stage's window: scheduled only, actual only (drawn as actual), both (the schedule wins), one-sided scheduled and actual, and nothing;
+    - a window in a period: overlapping, ending where it begins (out), starting where it ends (out), and points.
+  - **An integration test on real releases and changes:**
+    - stages in the period in time order: one spanning its start, one inside, and an actual-only one drawn as actual;
+    - not one ending exactly at its start, one with nothing set, or a trashed record's;
+    - the site filter, and only the person's own records for someone who may see only theirs;
+    - a person holding a release role that shows Development and Review but not Testing sees that release's Testing left out, and others' releases in full;
+    - the card's dates;
+    - a change's UAT from its schedule and its Release from its actual dates.
+  - **A browser test:** a release's Testing schedule set on its Stages tab shows on December 2032 under Stage schedules on the release calendar, linked to the stage, with its card and the stages' legend, and without the release itself. The change calendar lists the same choice.
+
+## Phase 269 — Comments on a request's status change
+
+Phase 157's note said the reference's free "Comments" on a status change was not built: the box appeared only when the request settings asked for a reason. The evidence is that note; the reference was not opened for this phase (its demo session had expired).
+
+- **Where the box is:** always, in both places a person changes a request's status:
+  - **The request's properties** (`#panel-reason`): labelled "Comments" when the settings ask for no reason (the default), else "Reason for a status change", with " *" when the reason is required.
+  - **The Activities board's status dialog:** "Comments" when the move asks for no reason, else "Reason", with " *" when required. The closing dialog has it too, after Closure comments.
+
+  Up to 500 characters.
+- **The asked reason keeps its rules** (Setup > Request settings): required only on the moves the settings name (on hold, or any change), optional on the others.
+- **Where it goes:** to the request's History, after the entry's label ("Updated · Checked the cable first"):
+  - with the change it came with;
+  - **alone when nothing else changed** (a comment saved from the properties with the same status). This is kept only for a person and only from the properties (`keepComment` on `updateRequest`). Other flows and the system's own updates write nothing when nothing changed, as before.
+- **Who sees it:** the technicians' History only. The requester's History in the portal never shows comments, and it leaves out a comment-only entry altogether (it has no change they may see). No notification template places it.
+- **The dialog scrolls:** the board's dialog overlay now scrolls, so the taller closing dialog keeps its buttons in reach on short screens.
+- **No migration and no new setting.**
+- **Tests:**
+  - **An integration test:**
+    - a comment goes to the History with the status change, when no reason is asked;
+    - a comment with nothing else changed is kept, by the person who wrote it; it is not kept without `keepComment` or from the system; the requester's History leaves it out;
+    - with the settings asking on hold (required), another move needs no reason and keeps its comment, and the on-hold move without one is refused; with "any change" required, every move without one is refused.
+  - **A browser test:** a request picked up and moved to In Progress in its properties with Comments, then to On Hold on the Activities board with the dialog's Comments; its History shows both comments.
+
+## Phase 270 — Reminders when a change's or a release's review comes
+
+Phase 205 gave the Review stage of changes and releases a "Next review on" date and time. Its note, and Phase 268's, said nothing reminded anyone when it came. The evidence is those notes; the reference was not opened for this phase (its demo session had expired), so the rules' wording and defaults are ours.
+
+- **Two notification rules** (Setup > Notification rules):
+  - **Change > "Change review due"**: to the change roles picked on the rule (built-in and custom, and the CAB members). At first the Reviewer and the Change owner.
+  - **Release > "Release review due"**: to the release roles picked on it. At first the Reviewer and the Release manager.
+  - **When:** "Notify before the review (hours)". Empty or 0 means when the review time comes.
+  - Both are on by default.
+  - Their text can use `{{change.reviewAt}}` / `{{release.reviewAt}}`: the date in each reader's own format and time zone (My account), as the downtime notices do.
+- **The worker** (every 15 minutes, `src/lib/review-reminders.ts`, shown on System log as "Change and release review reminders"):
+  - **Which records:** changes and releases not in the trash and not closed (cancelled ones are closed too), whose Next review on, less the rule's hours, has come.
+  - **Once per date:** each record keeps the date its reminder was for (`reviewSentFor`), so it is reminded once per date, and again when the date moves.
+  - **Rule off:** the date is kept as dealt with, so switching the rule on later sends no old news.
+  - **Records left alone:** keeping the date does not change the record's "updated" time.
+  - At most 500 records per run, the earliest review first. The rest go on the next run.
+- **Who hears:**
+  - only active people whose roles on the record show them the Review stage (Setup > Change / Release roles: View), as the record's Stages tab does;
+  - technicians get a link to the Review stage on the record's Stages tab; others get the mail without a link.
+- **Migration `20261221090000_phase270_review_reminders`:**
+  - a `reviewSentFor` column on changes and releases;
+  - review dates already past are marked as dealt with, so the first run sends nothing old.
+- **Tests:**
+  - **An integration test on real records:**
+    - **A change:**
+      - nothing a minute before its review time;
+      - at the time, the owner, the reviewer, a CAB member and a custom role showing Review hear once; a custom role showing only Planning does not;
+      - the stamp leaves its "updated" time alone;
+      - a later run sends nothing more;
+      - a new date reminds again only when it comes.
+    - **Records left out:** closed and trashed changes, neither reminded nor stamped.
+    - **Rule off:** the date is stamped, and nothing is sent after the rule is switched on.
+    - **A release with 24 hours before:**
+      - nothing at 25 hours; at 23 hours, the manager and the reviewer hear;
+      - a custom role showing only Development does not;
+      - the reviewer's mail has the date in their own zone, the release's title and the link to its Review stage.
+  - **A browser test:**
+    - **Change rule:** it lists the change roles, the hours box's meaning and `{{change.reviewAt}}`; the picks and hours stay after a save and reload, and it is put back after.
+    - **Release rule:** it lists the release roles, the hours box and `{{release.reviewAt}}`.
+
+## Phase 271 — Time elapsed by changes in status, group and technician
+
+The reference's Request Timespent Reports list "Time Elapsed by Changes in Status, Group and Technician" (Phase 247). That report did not open in its demo, so its columns here are ours, built from its name: the changes one by one, where Phase 247 built the totals.
+
+- **The report** (`/reports/time-elapsed?view=changes&by=status|group|technician`, `timeChangesReport` in `src/lib/reports/time-elapsed-report.ts`):
+  - **Where:** the report library's "Request time spent" lists the three, after the totals. The page's Report box switches between the totals and the changes, keeping the status, group or technician and the period.
+  - **Rows:** for the requests raised in the period, each stay one by one, in time order: the value, From, To, the working time, and Changed by.
+  - **First row:** the value the request was raised with; Changed by is who raised it, marked "(raised)".
+  - **Other rows:** each begins with the change that set it, by the person who made it ("System" for the system's own).
+  - **Last row:**
+    - while the request is open, it reads "Still now";
+    - on a completed request its closing status has no time ("—"), since the request's life ends there.
+- **Same reading as the totals:**
+  - the working hours of each request's site, with the life ending at completion;
+  - group and technician times leave out time on hold;
+  - the same periods, access rules and 500-request cap.
+
+  Each value's rows therefore add up to its line in the totals report, time and number of times.
+- **Who raised it:** read from the request's history. Where the history does not say, it is who created the request, else "—". The names come in one extra query, only for this report; the totals and on-hold reports read the history as before.
+- **Fixed on the way:** the request's properties panel kept the values it was first drawn with. After Pick up or Assign on the page, its next Update put the old technician back and unassigned the request. After a change made on the page, the panel now starts again from the request's current values. Its own "Updated." message stays.
+- **Not built:** a page someone else changed meanwhile still holds their old values. Its next Update can put them back, because the panel sends every field. Sending only the fields changed is a change of its own (built in Phase 272).
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** who made each change is carried from the history to the stays it began, never to the first stay; read without people, the stays are as before.
+  - **An integration test on real requests with their history moved back in time:**
+    - **A worked request,** its statuses in order:
+      - Open, raised by Tech;
+      - On Hold, by Second;
+      - In Progress, by the system, still running;
+      - each row's From and To.
+    - **Its technicians and group** read the same way.
+    - **A closed request:** its Closed row has no time, and its technician stops at the closing.
+    - **Who raised it,** from who created it when the history does not say.
+    - **The totals check:** for each of status, group and technician, each value's rows add up to the totals report's time and number of times.
+  - **A browser test:**
+    - **Setup:** a request picked up and moved to In Progress keeps its technician, and "Updated." stays shown.
+    - **Status:** the library's "Time elapsed by changes in status" shows Open (raised by E2E Admin) and In Progress (still now).
+    - **Technician:** switched to technician, it stays on the changes, with Unassigned then E2E Admin.
+    - **Back:** the totals, and the request's link to its analysis.
+
+## Phase 272 — The request page saves only the properties changed on it
+
+A request page stays open while other people work on the request. Its properties panel and its Assign form sent every property they showed. So a page drawn before someone else's change put the old values back with its next save, even though the person had changed only something else: the status Updated on a stale page dropped a new priority, and Assign of a group unassigned a technician who had picked the request up meanwhile.
+
+- **What the page sends** (`TrackChanges` and `RevealOnChange track` in `src/components/screens-client.tsx`, `src/lib/changed-fields.ts`):
+  - **Changed fields only:** the panel and Assign name each field that now differs from the value the page drew it with, in hidden "changed" fields.
+  - **Put back:** a field changed and then put back to its drawn value is no longer named.
+  - **The marker:** the form also says it names its changes, so the save knows the rest were not touched.
+- **What the save changes** (`quickPatch` in `src/lib/requests/quick-patch.ts`, used by the page's quick update):
+  - **From such a form:** only the properties named among status, priority, group and technician; a property changed to none is cleared.
+  - **The others** keep the values they have now, whoever set them.
+  - **Comments** saved with nothing else changed are still kept in the history (Phase 269).
+  - **Close and Cancel** in the action bar send only what they set, as before.
+- **Assign:** its fields are also drawn again from the request's values after any change made on the page, as the panel's were in Phase 271.
+- **Not built:**
+  - **The same property changed in two places:** the later save wins, with no warning that it overwrote the other.
+  - **The Edit page** still saves every field of the request (it asks before replacing changes made since it was opened, from Phase 273).
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:**
+    - **A field against its drawn value:** a select, including one drawn with nothing chosen and one with several choices; a box; and text.
+    - **The changed names:** read whether one name or several.
+    - **The patch:** every property without the marker; Close's own fields; only the named properties with it; a cleared one is null; nothing changed sends nothing.
+  - **An integration test on real requests,** each drawn before another person picks it up:
+    - **The panel:** a priority saved from the stale page keeps the new technician. The same post with every property sent would unassign it.
+    - **Assign** with only the group changed keeps the technician.
+    - **A comment** with nothing changed is kept, and the technician stays.
+  - **A browser test** with two tabs on one request:
+    - **Priority:** the other tab sets High. The first tab, still showing the old priority, moves the status to In Progress, and High stays.
+    - **Assign:** the other tab picks the request up. Assign on the first tab, still showing it unassigned, changes only the group, and E2E Admin stays the technician.
+    - **Checked against the old code:** with the fix switched off, the test fails at the priority, put back to Medium.
+
+## Phase 273 — The request's Edit page asks before replacing changes made since it was opened
+
+The Edit page sends every field it shows. A page opened before someone else's change put the old values back when saved, with no word: picked up in another tab while the page was open, the request went back to unassigned. The page cannot tell which fields the person meant to change (form rules, the rich-text editor and the additional fields all write values), so it does not merge: it stops and asks. This is the usual check for two people editing at once.
+
+- **What the page has seen** (`seenMark` in `src/lib/requests/edit-collisions.ts`):
+  - **The mark:** the time of the request's newest history entry, read as the page is drawn and sent with the form.
+  - **Not the record's own update time:** that moves on writes that change no field (seen flags, SLA stamps) and would ask for nothing.
+  - **Read before the request:** a change landing in between counts as not seen, so the page only asks.
+- **The check** (`updateRequest`'s `unseenSince` option, inside its transaction):
+  - **Fields changed since:** those in history entries after the mark, each with its latest change. Entries that changed no field (a comment alone, a note) do not count.
+  - **Refused:** when this save would change one of those fields. Only the fields the page sent count: the SLA's own dates and a business rule's settings do not.
+  - **The message:** "This request was changed after you opened this page", then each field with what it was changed to, by whom and when, in the person's time zone ("Technician: changed to Rahul by Meera, 19 Nov 2026, 10:42 pm."). Nothing is saved.
+  - **Saved as usual:** when the save changes only other fields, sends the values they now have, or nothing changed since.
+  - **A stale page in practice:** it sends the old value of every field it shows, so almost any change made since to a field on the form stops the save. That is what the check is for.
+  - **Your own changes from another tab** count like anyone's.
+- **On the page** (`OverwriteBox` in `src/components/action-form.tsx`):
+  - **A box above the message** lists the changes.
+  - **"See it as it is now"** opens the request in a new tab.
+  - **"Save anyway, replacing those changes with the values here"** saves the page's values on the next Save.
+  - **What was typed** stays in the form throughout.
+- **Not built:**
+  - **A per-field merge** (keeping their change where the person left the field alone).
+  - **The edit pages of the other modules** (problems, changes, releases, assets and the others) and the requester's own edit form in the portal. Problems, changes and releases were built in Phase 274.
+  - **The properties panel** when both change the same field: the later Update still wins (Phase 272).
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:**
+    - **The collisions:** only the fields this save changes, an additional field included.
+    - **The lines:** each change worded, "to none" for a cleared one, and long values shortened.
+    - **The mark:** read back from the form, nothing else accepted.
+  - **An integration test on real requests,** each opened and then changed by someone else:
+    - **Refused:** a save that would undo a technician change, and the system's priority change, names both. Nothing is saved, the subject included.
+    - **Other fields:** a page that does not send the technician (the template hides it) saves, and the technician stays. So does one sending the technician the other person set.
+    - **A comment alone** since then does not stop the save.
+    - **Saved anyway:** without the mark, the page's values go back.
+    - **Opened after the change:** saves as usual.
+  - **A browser test:**
+    - **The refusal:** a request is picked up in another tab while its Edit page is open with a new subject typed. Save is refused, naming the technician change by E2E Admin, the typed subject is still there, and the link opens a new tab.
+    - **Save anyway:** ticking the box saves the new subject and the page's unassigned technician.
+    - **Checked against the old code:** with the check switched off, the test fails at the refusal.
+  - **Other browser tests:** those that save through the request's Edit page (and the portal's) still pass.
+
+## Phase 274 — Problem, change and release edit pages ask before replacing changes made since they were opened
+
+Their edit pages send every field they show, as the request's does, so the same stale page put another person's title, technician or additional field back with no word. The Phase 273 check now covers them.
+
+- **One check for all four** (`src/lib/edit-collisions.ts`, moved from `src/lib/requests/`):
+  - **The mark:** each edit page takes its mark from the record's history (`seenMark` with "Request", "Problem", "Change" or "Release") before reading the record.
+  - **The refusal:** `collidingLines` compares the save's field changes with those made after the mark.
+  - **Save anyway:** `seenOptions` reads the mark from the form, or nothing when the person ticked "Save anyway".
+  - **The message** names the kind of record: "This problem was changed after you opened this page."
+- **In each save** (`updateProblem`, `updateChange`, `updateRelease` take `unseenSince` and `zone`):
+  - **Where:** the check runs inside the save's transaction, after the field changes are worked out and before anything is written.
+  - **What counts:** the fields the page sent, the additional fields, the linked assets and CIs, and (changes and releases) the custom role holders. All of them come from the form.
+  - **Undone with the refusal:** links and roles already synced at that point.
+  - **Not counted:** the workflow a change type brings on its own during submission.
+- **On the page:** each edit page puts the mark and the box (the same `OverwriteBox` as the request's) with its additional fields. The box therefore sits there, not by Save. Typed values stay, and files chosen for upload are kept too, as any refused save keeps them.
+- **Not built:**
+  - **A stale page without the right to assign:** it is stopped by "You cannot change who …" before the check runs (requests, problems and changes), and Save anyway does not help it. Reloading does.
+  - **The other modules' edit pages:** assets, CMDB, contracts, purchases, projects and the others (assets, CMDB, contracts and projects were built in Phase 275).
+  - **The requester's portal edit form**, and a per-field merge.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:**
+    - **Save anyway:** the mark is not read from a form whose person ticked it.
+    - **The message:** names the record.
+  - **An integration test, run for a problem, a change and a release:**
+    - **Refused:** a save that would undo another person's title is refused, naming Title, by whom and when. Nothing is saved, the description included.
+    - **Saved:** a save sending their title, an entry since then that changed no field, saving anyway (their title replaced), and a page opened after the change.
+  - **An additional field:** a problem's field set since the page opened is not emptied again; the save is refused, naming it.
+  - **A browser test, run for each of the three:**
+    - **Refused:** a title saved in another tab stops this tab's save, naming the new title, and this tab's typed title stays.
+    - **Save anyway:** saves this tab's title.
+    - **Checked against the old code:** with the check switched off, all three fail at the refusal.
+  - **Other browser tests:** those that save through these edit pages (problems, changes, releases and Phases 10, 11, 127, 128, 132, 139, 194 and 206) still pass.
+
+## Phase 275 — Asset, CMDB, contract and project edit pages ask before replacing changes made since they were opened
+
+These edit pages also send every field they show. Their history records field changes the same way, so the Phase 273-274 check covers them too.
+
+- **The records:** `EditedRecord` gains "Asset", "Ci", "Contract" and "Project". `SeenOptions` (the mark and the zone) is the one type the saves take.
+- **In each save:** `updateAsset`, `saveCi`, `saveContract` and `saveProject` take the options and refuse inside their transaction, before anything is written.
+  - **Asset:** only the fields the page sent (and its additional fields) count. The state an asset takes on its own when its user changes does not.
+  - **CI, contract and project:** everything they compare came from the page. A project's summed effort is kept as it is, so it never counts.
+  - **The message:** "This asset (CI, contract, project) was changed after you opened this page."
+- **On the page:** each edit page takes its mark before reading the record and puts the mark and the box with its additional fields, as in Phase 274. Only an edit is checked; adding a record is not.
+- **Not built:**
+  - **A stale page that may not hand the project to someone else:** it is stopped by "Only the project manager can hand the project to someone else." before the check runs, as in Phase 274.
+  - **The remaining edit forms:** purchase orders, solutions, milestones and tasks (purchase orders and milestones were built in Phase 276).
+  - **The requester's portal edit form** (built in Phase 276), and a per-field merge.
+- **No migration and no new setting.**
+- **Tests:**
+  - **An integration test, run for an asset, a CI, a contract and a project:**
+    - **Refused:** a save that would undo another person's name (a project's title) is refused, naming it, by whom and when. Nothing is saved.
+    - **Saved:** a save sending their name, an entry since then that changed no field, saving anyway (their name replaced), and a page opened after the change.
+  - **A browser test, run for each of the four:**
+    - **Refused:** a name saved in another tab stops this tab's save, naming the new name, and this tab's typed name stays.
+    - **Save anyway:** saves this tab's name.
+    - **Checked against the old code:** with the check switched off, all four fail at the refusal.
+  - **Other browser tests:** those that save through these edit pages (assets, operations and Phases 11, 12, 38, 83, 112 and 147) still pass.
+
+## Phase 276 — Milestone, purchase order and portal request edit forms ask before replacing changes made since they were opened
+
+Three more forms send every field they show: a project milestone's edit form, a purchase order's, and the requester's own edit form in the portal. Milestones already recorded their field changes, so they take the check as it is. Purchase orders recorded only "Updated" with no fields, so they first learn to record their field changes. The portal form saves through the request's save, which has had the check since Phase 273, so only its page and its action change.
+
+- **The records:** `EditedRecord` gains "ProjectMilestone" and "PurchaseOrder".
+- **Milestones** (`write` and `saveMilestone` in `src/lib/projects/milestones.ts`):
+  - **Where:** the check runs on what the page sent, before the project's rules fill in actual dates and hours, before Restrict changes to completed milestones, and before anything is written (moving or closing the milestone's tasks).
+  - **Same fields as the history:** it compares the same fields the history records, so changes since the page opened match field for field.
+  - **The form:** gains a slot for the mark and the box. Adding a milestone is not checked.
+- **Purchase orders now record their field changes** (`savePurchase` in `src/lib/purchases/service.ts`, `src/lib/purchases/line-history.ts`):
+  - **"Updated" lists the fields changed:** the order's header fields with the form's labels, its additional fields, and its lines as one field, "Lines", summed up as "2 × 27-inch monitor at 280.00; 1 × Cable at 5.00" (with the tax rate when there is one). When only details the summary leaves out changed, it says which: "… (changed: line 1 part number and cost centre)".
+  - **Unchanged values record nothing:**
+    - **Dates** compare by the day the form shows: Duplicate and older orders can carry a time of day the form drops.
+    - **Amounts** are rounded once, half up as the database rounds, to the two places it keeps (1.005 becomes 1.01). What is written and what is compared are then the same.
+    - **Line prices and tax rates** compare as stored.
+    - **A save that changes nothing** writes "Updated" with no fields.
+  - **Still as before:** saving a rejected order returns it to draft (the save always writes).
+  - **The check** then runs as on the other records, before the lines are replaced. Adding an order is not checked.
+- **The portal** (`src/app/portal/requests/[number]/edit/page.tsx`, `portalEdit`):
+  - **The mark and the save:** the page takes its mark before reading the request, through the portal's own scope. The save passes it to the request's save.
+  - **Only the requester's own fields:** the refusal can only name fields the requester view lets them change, because only those are sent. A technician's change to the technician, the priority or another field outside that view never stops the requester's save.
+  - **Not the form rules' fill-ins:** the request's save now counts only the fields the page posted, taken before the form rules fill any in. On the portal, it counts only the additional fields the page posted. A rule that fills a field outside the requester view (one a technician emptied meanwhile) is the rule's doing, not the requester's, and no longer names that field to them.
+- **Found in review, fixed:** the History tabs (records, requests and the portal) read any value starting like "2026-11-20T…" as a date. A title, note or subject such as "2026-11-20T10:00 call with the vendor" became an invalid date, and formatting it broke the whole tab. Purchase orders now write such text to their history. Only a whole, valid date and time is read as one now (`historyDate` in `src/lib/history-values.ts`); anything else stays text.
+  - **The link** "See it as it is now" opens the request in the portal, not the console.
+- **Not built:**
+  - **Solutions:** their history records no field changes, and five saves write them: the edit (a revision or the published text), revision approval, Move and Share. Which text a page is compared with (the pending revision or the published one) is still to decide.
+  - **Tasks** (request, problem, change, release and project tasks): no task save records field changes. Several task forms share one page, so one mark per page would not be reliable there.
+  - **Portal answers:**
+    - **Service answers:** a stale portal page still puts back a service answer a technician changed in the request's resources, because answers are compared after the check.
+    - **Wording:** the refusal names people and statuses as the console does ("by Meera"), not "You" or "Service desk".
+  - **Milestones:** changes the project's rules make (auto-schedule moving its dates, auto-close closing it, hours added up from tasks) are not in the milestone's history, so a stale page can put those back without a word, as for projects.
+  - **Purchase orders:**
+    - **One field for the lines:** any change to any line by one person stops a stale save from another, even on a different line.
+    - **Order steps** (sent, approved, rejected, ordered) change no form field and do not stop a save. A page opened before the order moved past rejected is stopped by "Only draft or rejected orders can be changed."
+    - **Older "Updated" entries** have no field list and never count.
+    - **The base currency:** an order whose stored currency has since become the base currency cannot be shown by the form as such. Its next save records "Currency: EUR → empty" though it stays the same currency.
+    - **Day-only dates in the History:** Required by and Expected by are recorded as UTC midnight and shown as a date and time in the viewer's zone, which reads as the day before west of UTC.
+  - **Milestone dates:** dates are compared to the moment, not by day. An actual end stamped with a time of day (by closing) is saved back as that day's midnight by any later form save, and recorded as a change. This was so before.
+  - **The portal's mark:** it is the time of the request's latest history entry, so a requester could read in the page source when the request last changed, even by a step they do not see.
+  - **A per-field merge.**
+- **Known problem, not changed here:** the purchase order form offers 8 line rows. Saving an order with more lines (from replenishment or a duplicate) from its edit page drops lines 9 and after. The new "Lines" entry in the history now shows it. (Fixed in Phase 277.)
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:**
+    - **The messages:** name the milestone and the purchase order.
+    - **The lines:**
+      - **Unchanged:** a stored 10.00 equals a posted 10, and an empty tax rate and empty ids equal stored zeros and nones.
+      - **Changed:** swapped lines, and a changed quantity, price, part number, cost centre, GL code, tax rate, description or product.
+      - **The summary** reads as above; identical lines give no change.
+    - **Dates by day:** two times on the same UTC day are the same (the form draws and posts dates as UTC days).
+    - **History values:** a whole date and time is read as a date; text that only begins like one, an invalid date and an empty value are not.
+  - **Integration tests:**
+    - **Milestones and purchase orders:** the five cases of Phase 275 (refused, other fields, an entry that changed no field, saving anyway, opened after the change).
+    - **Milestones:**
+      - **Closed elsewhere:** a milestone closed by someone else stops the stale page with this check, not with the completed-milestone rule, so the check runs first.
+    - **Purchase orders:**
+      - **Lines and additional fields:** another person's line change refuses a stale save, naming Lines; so does their change to an additional field.
+      - **The history:** a save records only the field it changed; a stored time of day, a posted "10" price and an empty tax rate count as unchanged; a second identical save records no fields.
+      - **Rejected:** a rejected order saved with the mark goes back to draft.
+      - **Duplicated:** a duplicated order whose dates carry a time of day records nothing on its first unchanged save.
+      - **Amounts:** 1.005 is written and recorded as 1.01, and typed again it records nothing.
+    - **The portal:**
+      - **Refused:** a technician's new subject stops the requester's stale save, naming Subject.
+      - **Saved:** changes outside the requester view; a form rule filling in a field outside that view that a technician emptied meanwhile (this fails with the fill-in counted as sent); and saving anyway.
+  - **A browser test:**
+    - **Milestone and purchase order:** each refused after another tab saved a new title, keeping the typed title, then saved anyway.
+    - **The portal:** a requester's portal edit refused after the technician saved a new subject, with the link staying in the portal, then saved anyway.
+    - **The History:** an order whose notes begin like a date and time ("2026-11-20T10:00 call with the vendor") lists both changes as text. With the old date check the tab breaks and this fails.
+    - **Checked against the old code:** with the check switched off, all three refusal tests fail at the refusal.
+  - **A read-only review** of the whole change (three lenses, each serious finding put to two skeptics) found the History crash and the portal fill-in. Both are fixed above, with the smaller amount and Lines findings.
+  - **Other browser tests:** those that save through these forms still pass (Phases 24, 28, 49, 82, 122, 126, 145, 147, 180, 194 and 266, operations and the portal, and Phases 273-275).
+
+## Phase 277 — A purchase order form with a row for every line
+
+Saving a purchase order replaces all its lines with the rows the form sent. The form drew eight rows and its action read eight, but an order can hold more: restocking raises one line per consumable, and Duplicate copies every line. Such an order lost every line after the eighth the first time anyone opened it and saved, even to change only its title.
+
+- **The form** (`src/app/(console)/purchases/line-rows.tsx`, `src/lib/purchases/line-rows.ts`):
+  - **Rows:** a new order starts with eight rows, as before. An order with more lines gets a row for each line and two empty rows after them (an order with seven or eight lines gets nine or ten rows).
+  - **Add line** under the table adds one more row and puts the focus in its Product box. What is typed stays when a row is added and when a save is refused.
+  - **At 100 rows** Add line is switched off and the form says "An order holds up to 100 lines." (announced to screen readers and tied to the button). The rows of an order already holding more are all drawn.
+- **The save:**
+  - **Every row posted:** the action reads the row numbers from the posted field names, so it takes as many rows as the page had, in order. Empty rows are still ignored.
+  - **The most lines:** 100, as before; a save with more is refused with the same words, before any line is looked up.
+  - **A page with too few rows** cannot delete lines: the action tells the save how many rows the page had, and when the order has more lines than that, the save is refused before anything is written: "This order has 12 lines and this page shows 8, so saving would delete the rest. Open the order again to change it." This covers a page opened before this change. Lines added by someone else since the page was opened are first named by the Phase 276 check ("Lines: changed to …"); "Save anyway" then replaces them knowingly and is not held to the row count. The form posts a marker (`lineRowsDrawn`) saying it drew a row for every line; a page without it (one drawn before this change) is held to the row count even when saved anyway, because its refusal may have named only other fields (found in review).
+- **Restocking** more than 100 consumables of one vendor at once now says so in words ("An order holds up to 100 lines. Tick fewer consumables of one vendor at a time.") instead of showing an error page. Orders already started for other vendors in the same go stay as drafts.
+- **Templates** (Setup > operations templates): a purchase order template holds up to 100 lines, as many as an order holds (it was eight, as many as the form had). The New order form shows them all.
+- **The history's "Lines" entry:** the summary is cut short at 300 characters, so a long order's change could read the same before and after. The cut summary now ends with how many lines there are ("… (13 lines)"). When the summary still reads the same, the entry names the lines that changed out of sight ("(changed: line 12)", or "line 10 part number"), the first six and then "and 4 more".
+- **Not built:**
+  - **Large orders:** each row draws the full product, cost centre and GL code lists, so a 100-line order's form is heavy. A picker that loads on demand would be lighter.
+  - **Add line** before the page has loaded its script does nothing; the two empty rows are there meanwhile.
+  - **Removing a row** is done by clearing it; there is no remove button, and the rows cannot be reordered.
+  - **The lines are still one field** for the Phase 276 check: a change to any line by one person stops a stale save from another.
+- **Found in the same sweep, not changed here:** a read-only search for other forms that draw only part of a list and then save the whole list from it found five that a skeptic could not refute. Each can delete stored rows when someone opens the form and saves without touching them:
+  - **"Assets involved" and "CIs involved"** on problem, change and release edit forms: the pickers offer only what the editing person may see (at most 1000 each), so links someone else made outside that scope are removed on save (`src/lib/involved.ts`). (Fixed in Phase 278.)
+  - **Technician group members** (Setup > Technician groups): only active technicians are drawn, so an inactive technician's membership is removed on save. (Fixed in Phase 279.)
+  - **A technician's groups** (Setup > Users): only active groups are drawn, so membership of an inactive group is removed on save. (Fixed in Phase 279.)
+  - **The priority matrix:** only active impacts and urgencies are drawn and the save deletes every cell first, so cells of an inactive impact or urgency are lost. (Fixed in Phase 280.)
+  - **Service request answers:** only the template's current questions are drawn, so answers to a question since removed from the template are dropped when the request's answers are edited. (Fixed in Phase 281.)
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:**
+    - **Rows:** eight for a new or short order; every line plus two for a longer one; never more than 100 added, and never fewer than the lines stored.
+    - **Posted rows:** read from the field names in order, once each, leaving out anything that is not a line field (and numbers written with leading zeros, which the form never writes).
+  - **A read-only review** (three lenses, two skeptics per finding) kept one finding, the "Save anyway" path from a page drawn before this change, fixed above with the marker; the leading-zero rows and the screen reader note came from findings the skeptics judged minor.
+    - **Templates:** twelve lines are kept and read back whole; 100 is accepted and 101 refused.
+    - **History:** a cut summary ends with the line count; a line added past the cut shows; a change past the cut is named by its line; many changes name six and count the rest.
+  - **Integration tests:** an order raised with twelve lines keeps them in order; saved again from a page that showed them all it changes nothing (no "Lines" entry); changing only the title records only the title; a page with eight rows is refused and nothing is written; lines cleared on a full page are removed and recorded; lines added on empty rows are kept; lines someone added since the page was opened are asked about first and saving anyway puts the page's lines back; a duplicated twelve-line order copies and edits whole; 100 lines are kept and 101 refused, for a new order and an existing one.
+  - **Browser tests:**
+    - **Twelve lines made without the form** (as restocking makes them): renaming the order keeps all twelve. With the old eight-row form this fails: the order keeps eight.
+    - **Add line:** a new order gets a ninth and tenth row and saves ten lines; its edit form shows the ten and two empty rows; renaming it records only the title; a page with rows for only eight of them is refused; clearing a line removes it and the history shows it.
+    - **Kept on refusal:** an added row keeps what was typed when the save is refused for a missing title.
+    - **The most lines:** Add line stops at 100 rows with the note.
+  - **Other browser tests** that use the order form still pass (Phases 12, 24, 53, 58, 69, 82, 92, 180, 192, 195, 196, 225, 226, 266 and 276, and operations).
+
+## Phase 278 — Involved assets and CIs the editor cannot see stay linked
+
+The edit pages of problems, changes and releases offer "Assets involved" and "CIs involved" as lists to pick from, holding only what the editing person may see, and at most a thousand of each. Saving replaced the record's links with what was picked. So a link someone else made (from the record's Assets or CIs tab, or before the person's access narrowed) to an asset or CI outside the editor's view was never on the form, and the editor's next save, even one that only changed the title, removed it without a word. The same happened to a link beyond the first thousand choices. This was the first of the five forms named in Phase 277.
+
+- **The save** (`syncAssets` in `src/lib/assets/links.ts`, `syncCis` in `src/lib/cmdb/links.ts`): the edit actions pass what the form could show the person (`involvedWithin` in `src/lib/involved.ts`: their view scope of assets and of CIs). A linked asset or CI outside it stays linked whatever the form sent; one inside it is unlinked when unticked, as before. A person who sees no assets or CIs unlinks none. The history's "Assets involved" and "CIs involved" entries now show what the record keeps, the unseen links included.
+- **The choices** (`involvedOptions`): besides the first thousand of each, the edit page always offers every asset and CI the record already links that the person may see, sorted in with the rest. Copying a release does the same for the copied links.
+- **Unchanged:** new records only add links; the record pages' Assets and CIs tabs link and unlink one at a time; an end-of-life CI stays only if it was linked already.
+- **Not built:**
+  - **The other four forms** named in Phase 277 (technician group members, a technician's groups, the priority matrix, service request answers).
+  - **The record's Assets and CIs tabs** still list only what the person may see, with no note that others are linked.
+  - **Downtimes:** a change's or release's downtime has its own "CIs involved" among the change's CIs, not changed here.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration tests,** for problems, changes and releases alike: a person who sees only their own asset and CI saves what they were shown and the record keeps all four links, recording nothing; unticking their own unlinks only those and records what remains; a person who sees none unlinks nothing; one who sees everything unlinks what they untick; and, without the limit, the old behaviour unlinks the unseen ones. The edit page's choices hold the record's own links, sorted and once each.
+  - **A browser test:** a technician who sees only their own asset and CI renames a problem linked to two of each; an administrator then still finds all four, and the technician's unticking of their own asset leaves the other. With the limit switched off it fails: the administrator finds one asset.
+  - **Other browser tests** on these edit pages still pass (Phases 32, 194, 199 and 274, problems and changes).
+
+## Phase 279 — Group memberships the forms do not list stay
+
+A technician group's form (Setup > Technician groups) lists only active technicians as members to tick, and a technician's own form (Setup > Users) lists only active groups. Both saves replaced every membership with the boxes ticked. So a member switched off (or turned into a requester), or a membership of a group switched off, was lost the next time anyone saved either form, even to change only the description. The group's notify lists ("Technicians to notify") list only active technicians too, and dropped such a member from them as well. These were the second and third forms named in Phase 277.
+
+- **The saves** (`src/lib/group-members.ts`):
+  - **A group's form** (`saveGroupMembers`) replaces only the members it lists: the active technicians ticked are the members among them; members it does not list stay. Their places on the three notify lists stay too; the lists still hold only members.
+  - **A technician's form** (`saveUserGroups`) replaces only the active groups; memberships of inactive groups stay. Saving a person as a requester still removes every membership, as before.
+  - **The forms** take their lists from the same rules the saves use (`groupFormMember`, `userFormGroup`), so they cannot drift apart.
+- **Not built:**
+  - **The forms do not say** that unlisted members or groups exist; they show again when the person or group is switched back on.
+  - **The other two forms** named in Phase 277 (the priority matrix, service request answers).
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** a list saved from a form that drew only part of it holds what was ticked and the stored entries the form never drew; a drawn entry left unticked goes; each entry once.
+  - **Integration tests:** a group keeps an inactive technician and a requester among its members while taking the technicians ticked, and unticking everything removes only the listed technicians; a new group starts with those ticked; a technician keeps an inactive group's membership while the active groups follow the ticks.
+  - **A browser test:** saving a group with an inactive member keeps the member and their place on the notify list; saving E2E Tech's form keeps their inactive group; unticking the active group removes only it. With the old saves it fails at once: the inactive member is lost.
+  - **Other browser tests** on these forms still pass (admin, requests, Phases 19, 59 and 252).
+
+## Phase 280 — The priority matrix keeps the cells it does not show
+
+The priority matrix (Setup > Priority matrix) draws a cell for each active impact and active urgency, offering the active priorities, and its save deleted every cell before writing back those posted. So the cells of an impact or urgency switched off were lost on the next save, and they were missing when it was switched back on. And a cell set to a priority since switched off showed as "—" (the list had no such choice) and was cleared on save, so requests with that impact and urgency silently lost their matrix priority. This was the fourth form named in Phase 277.
+
+- **The save** (`savePriorityCells` in `src/lib/priority-matrix.ts`): changes only the cells the page posted. A chosen priority is set, an empty choice clears that cell, and cells the page did not post (an impact or urgency switched off) stay as they are. Cells naming an impact, urgency or priority that no longer exists are skipped. The audit entry counts the cells set and cleared.
+- **The page:** a cell whose priority is switched off offers it, selected, as "Name (inactive)", until another is chosen. The description says impacts and urgencies switched off are not shown and their cells are kept.
+- **Not built:** the matrix cannot show or edit the cells of an impact or urgency switched off; switch it on to change them.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** the posted cells are read from the cell fields (empty as none), leaving out anything that is not a whole cell field, and files.
+  - **Integration tests:** a save keeps the three cells of an inactive impact or urgency while setting the one posted; an empty posted cell is cleared and only it; a cell's inactive priority posted back stays; cells naming a missing impact, urgency or priority are skipped.
+  - **A browser test:** a cell of an inactive priority shows it, selected; an inactive impact has no row; saving keeps both cells; choosing an active priority replaces it while the hidden cell stays. With the old page it fails at the cell (shown as "—"); with the old save it fails at the hidden cell (deleted).
+  - **Other browser tests** on requests still pass (requests, Phase 272).
+
+## Phase 281 — Answers to questions taken off a service stay
+
+A service request's answers are edited on two forms: the console's Resources (technicians) and the portal's edit form (the requester). Both ask the service's current questions, and both saves replaced every stored answer with those given. So an answer to a question since taken off the service, or re-added under a new id, was lost the next time anyone saved either form, and the portal's save recorded it as removed. The request's details show every stored answer, so the loss was visible only afterwards. This was the last of the five forms named in Phase 277.
+
+- **The saves** (`withUnaskedAnswers` in `src/lib/requests/catalog.ts`, used by `updateResources` and `portalEdit`): the answers given to the questions asked replace those questions' answers; stored answers to questions no longer asked stay, after them. An answer to a question still asked and left empty is removed, as before. Stored values that are not answers, and repeats, are left out.
+- **Unchanged:** a new request stores the answers to its questions; changed answers still restart the service's approvals when that setting is on (the kept answers are not counted as changes).
+- **Not built:** the forms cannot change an answer to a question no longer asked; put the question back on the service to change it.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** the answers to save keep those to questions no longer asked, after the answers given; an answer still asked and left empty goes; odd stored values and repeats are left out.
+  - **Integration tests:** saving the Resources keeps the removed question's answer while changing and clearing others, and records nothing for it; a portal edit (as its action builds the answers) keeps it with only the changed answer recorded; without keeping, the answer is lost and recorded as removed.
+  - **A browser test:** a request answered "Cost centre" before that question was taken off its service keeps the answer after a technician changes the model in Resources. With the old save it fails: the answer is gone from the details.
+  - **Other browser tests** on answers and the portal still pass (Phases 62, 126 and 276, and the portal).
+
+## Phase 282 — Downtime changes and schedule assets the form does not list stay
+
+Two more forms from the Phase 277 search (among those it had not yet confirmed) drew only part of a list and saved the whole of it.
+
+- **A release downtime's "Associated changes"** (Planning > Downtime): the form lists the release's changes the person may see that are not in the trash, and saving replaced the associations with those ticked. A change outside the person's view, or one moved to the trash, was dropped by their next save, even one that only moved the time. The save (`saveReleaseDowntime` in `src/lib/releases/downtimes.ts`) now takes what the form could show (`changesWithin`, the person's change view scope) and keeps every associated change outside it; the ones it lists follow the ticks, as before.
+- **A maintenance schedule's assets:** the form lists at most 500 assets, and the schedule's own were among them only when they fell within those 500 by tag; past them, an asset had no choice and the next save dropped it. The choices (`loadMaintenanceOptions`) now hold the first 500 the person may see and every one of the schedule's own (in the trash excepted), sorted together.
+- **Not built:** the downtime form does not say that associated changes outside the person's view exist. A trashed asset still leaves a schedule on its next save, as before (the save refuses assets that no longer exist).
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration tests:** a person who sees only their own change saves a downtime associated with two and both stay; unticking theirs removes only it; a change in the trash stays; someone who sees every change removes what they untick; without the limit, the change not listed is dropped (the old behaviour). A schedule's own asset whose tag sorts after 500 others is offered only when it is the schedule's.
+  - **No new browser test:** the pages are unchanged; the existing browser tests on release downtimes and maintenance pass (Phases 70, 71, 132, 152, 154, 155, 158, 207, 255, 267 and 268, and operations).
+
+## Phase 283 — User group members and approval level approvers the form does not list stay
+
+Two more forms from the Phase 277 search dropped people who had been switched off.
+
+- **A user group's members** (Setup > User groups): the form lists active people only, and saving replaced the members with those picked, so a member switched off since was dropped by the next save. The save (`saveUserGroupMembers` in `src/lib/group-members.ts`) now keeps members the form does not list.
+- **A purchase approval level's approvers** (Setup > Purchase approval levels): the form lists active technicians whose role may approve purchases, and saving replaced the approvers with those ticked. An approver switched off since, or whose role no longer approves purchases, was dropped. When that was the level's only approver, the level was left with nobody named, which means anyone who may approve purchases decides it: a save that only renamed the level widened who may approve. The save (`levelApproversAfterSave`) now keeps approvers the form does not list. An order needing such a level is then refused on sending (nobody can approve it), as before for a named approver who cannot. The form names the approvers it does not list: "Also named, but switched off or no longer able to approve purchases (kept when you save): …".
+- **The forms** take their lists from the same rules the saves use (`userGroupFormMember`, `levelFormApprover`).
+- **Not built:** removing an approver or member the form does not list means switching them back on first (or editing their role).
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration tests:** a user group keeps an inactive member while taking those picked, and unpicking everyone leaves only them; a level keeps an approver switched off and one whose role no longer approves, never becomes empty because its only approver was switched off, and takes only active technicians from what was ticked.
+  - **A browser test:** a level whose only approver is switched off names them on its form and keeps them when renamed; a user group keeps its inactive member when saved. With the old saves it fails at the level: its approvers are emptied.
+  - **Other browser tests** on these pages still pass (admin, Phases 53, 69 and 279).
+
+## Phase 284 — Settings keep choices switched off after they were made
+
+Four settings lists offered only active choices, and saving them replaced the stored list with the boxes ticked. A choice switched off after it was made had no box, so the next save of the page dropped it, even one that changed something else.
+
+- **Request settings > Closure:** "Archive requests in these statuses" (active completed statuses) and "Never archive requests from these templates" (active templates). With no status ticked every completed status is archived, so dropping the only status ticked widened archiving to all of them.
+- **Request settings:** the on-hold statuses a requester's reply moves a request on from (none ticked: any of them), the same way.
+- **Triggers:** "Run these actions" listed active custom actions only.
+- **Organization roles:** "Who holds it" offered the first 2000 active people; a holder switched off, or past them, showed as "— Nobody —" and was removed when the holders were saved.
+- **The fix** (`listedOrChosen` and `choiceLabel` in `src/lib/kept-choices.ts`): each list also holds the choices already made, ticked, and marked "(inactive)" when switched off, so they stay until someone unticks them. A role's holder is offered for their scope and kept when posted back; a new holder must still be active. A trigger still runs only its active actions, as before.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** the choices already made are added to what is listed (nothing added when none is chosen); a switched-off choice is labelled so.
+  - **A browser test:** a trigger lists its inactive action ticked and keeps it on save; the archive settings list the inactive status archived, ticked, and keep it (the closure setting is put back afterwards); a role's inactive holder is offered, marked, and kept. With the old forms it fails at the first: the inactive action is not listed.
+  - **Other browser tests** on these pages still pass (Phases 21, 29, 34, 68, 75, 76, 80, 89, 90, 250 and 251).
+
+## Phase 285 — Additional field values whose option was removed stay
+
+A single or multiple choice additional field (on requests and on every record that has them) offers its options now. An option removed from the field after a record chose it had no choice on the record's form, so the form showed "Choose…" and the next save (even one that changed only the title) cleared the value; a value posted back was refused as "Choose from the list."
+
+- **The forms** (`CustomFieldInput`, `removedChoices` in `src/lib/requests/custom-fields.ts`): the record's values the field no longer offers are listed after the options, marked "(removed)", and selected.
+- **The saves** (`applyCustomValues`, `acceptedKeys`): a choice field accepts its options and the values the record already holds, so a removed value posted back stays. Nothing new outside the options can be chosen: a removed value the record does not hold is still refused. Choosing another option, or none, replaces it as before.
+- **Not built:** fields edited in the request list's spot edit and the side panel's properties use the same inputs and saves, but were not checked separately.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** a removed value posted back is kept (single and multiple choice); another value outside the options, or a removed one the record does not hold, is refused; picking an offered option replaces it; the removed values a record holds are named.
+  - **Integration tests:** a problem keeps its removed values when its form posts them back with a new title; choosing others replaces them, after which the removed value can no longer be chosen.
+  - **A browser test:** a problem's edit form shows its removed value, selected and marked, and keeps it when only the title changes. With the old code it fails: the field shows "Choose…".
+  - **Other browser tests** on additional fields still pass (Phases 8, 12, 33, 84, 94, 107, 114, 117, 124, 215, 216, 222, 224 and 264, and the gaps tests).
+
+## Phase 286 — A request template keeps choices switched off since they were made
+
+A request template's form offered its service category, its portal visibility sites and its approval stages' people and organization roles from active choices only (the people from the first thousand).
+
+- **What was lost:**
+  - **Service category:** a category switched off after it was chosen showed as "— None —" and was cleared on the next save, taking the service off its place in the portal catalog.
+  - **Portal sites:** a site switched off after it was chosen was dropped. With no portal choice left, everyone may use the template, so the save widened who could request the service.
+  - **Approvers:** a stage's person (switched off, or past the first thousand) or organization role (switched off) was not shown. It stayed only while nobody touched that stage; editing the stage dropped it.
+- **The fix** (`listedOrChosen`, `choiceLabel` from Phase 284): the page lists the choices the template already holds besides the active ones, marked "(inactive)" when switched off, and selected, so the save keeps them until someone changes them.
+- **Not built:** the template's lists of user groups and departments already offered every one; its additional fields' per-template settings still list only active fields (switching a field off keeps its stored settings, but saving the template drops them). (Fixed in Phase 287.)
+- **No migration and no new setting.**
+- **Tests:**
+  - **A browser test:** a service template whose category, portal site and stage approver were switched off shows each, marked and selected, and keeps all three when saved. With the old page it fails at the category ("— None —").
+  - **Other browser tests** on templates and the portal still pass (Phases 17, 21, 61, 101, 102, 105, 113, 114, 116, 117, 120 and 122, and the portal).
+
+## Phase 287 — A template keeps the settings and places of additional fields switched off
+
+A request template's page lists only active additional fields: in the field settings (hidden, mandatory) and in the form layout and requester view designers. Saving rebuilt the settings and both layouts from what the page listed, so a field switched off lost its per-template setting and its own place in the layouts. Switched back on, it came back optional and in the block of additional fields.
+
+- **The save** (`withUnlistedFieldConfig` and `withUnlistedPlacements` in `src/lib/requests/template-kept.ts`): the stored settings of additional fields the page did not list are kept beside those posted, and their places in each layout are put back in the same section and column, at the same position where it can be (sections the posted layout lacks are added, untitled). A layout saved as the standard form keeps them on top of the standard form. "Reset" on a layout still resets it entirely.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** stored settings of unlisted fields are kept and listed ones follow what was posted; unlisted placements go back to their section and column, sections are added where missing, the standard form is built on when the page asked for it, nothing changes when every field is listed, and no field is placed twice.
+  - **A browser test:** a template that made a field (switched off since) mandatory and placed it on its own keeps both when saved. With the old save it fails: the setting is gone.
+  - **Other browser tests** on templates and their layouts still pass (Phases 61, 101, 102, 105, 113, 114, 116, 117, 120, 122 and 286, and the gaps tests).
+- **The full browser run** for Phases 235–287 (production build, 555 tests): 549 passed and 2 skipped. The three dev-only tests failed there as they always do (Phase 159's two local mail server tests and Phase 166's backup row) and passed on the dev server. One real failure: Phase 23's report library test looked for the "Time spent" folder heading by a loose name, which since Phase 247 also matches "Request time spent". The test now matches it exactly, and passes.
+
+## Phase 288 — Announcements, contracts and notification rules keep choices switched off since
+
+Three more forms offered only active choices, and lost or refused those made before they were switched off.
+
+- **An announcement's "Share with" technician groups** listed active groups only. An announcement shared only with a group switched off since showed nothing ticked and could not be saved ("Pick who to share it with."); one shared with others as well lost that group. `shareOptions` now also lists the groups the announcement is shared with, marked "(inactive)".
+- **A contract's type, vendor and "Also remind"** listed active ones only, so a contract whose vendor or type was switched off had it cleared by its next save, and an inactive technician to remind was dropped. The edit page lists the contract's own, marked.
+- **A notification rule's technicians and roles** listed the first 500 active technicians and active change or release roles, and its save accepted only active ones. A technician picked earlier (switched off since, or past the first 500 as more were added) or a role switched off was dropped. The page lists the rule's own picks, marked, and the save accepts a pick the rule already holds; new picks must still be active. (Nobody picked still means nobody is told.)
+- **Seen while testing:** the announcement page loads its message editor slowly, and a Save pressed before the page's script has started does nothing; the browser test repeats it. Other pages with the editor behave the same.
+- **Not checked:** other record edit pages may offer active lookups only in the same way (categories, sites and the like); they were not reviewed here.
+- **No migration and no new setting.**
+- **Tests:**
+  - **A browser test:** an announcement shared only with an inactive group, a contract with an inactive type, vendor and person to remind, and the "Approvers missing from organisation roles" rule picking an inactive technician each show their choice, marked, and keep it when saved (the rule is put back afterwards). With the old code it fails at the first: the group is not listed.
+  - **Other browser tests** on announcements, contracts and notification rules still pass (Phases 32, 43, 46, 47, 48, 52, 53, 57, 63 and 275, and operations); Phase 53's purchase request test failed once there and passed on retry and alone.
+
+## Phase 289 — Rules whose conditions no longer read
+
+A rule's conditions are stored as one list and read back as a whole. When one condition no longer passed the rules for conditions (a comparison the rules have since tightened, such as "greater than" on text, or a field taken out), the whole list was treated as having no conditions.
+
+- **SLAs and triggers matched every request.** An SLA with such a condition matched every new request, so if it came first by order it took them all; a trigger with one ran its actions on every request. Both now match nothing until the rule is saved again with conditions that read. A rule that really has no conditions still matches everything, as before.
+- **The editor opened empty.** The business rule, form rule, SLA and trigger pages showed no conditions at all for such a rule, so saving it, even only to rename it, kept none and made it match every request. The editor now reads the conditions one by one: it shows those that read, and a warning above it lists the others in words ("subject gt abc") and says that saving keeps only the conditions shown. A stored list that cannot be read at all still opens with no conditions and no warning, as before.
+- **Not changed:** business rules and form rules were already matching nothing for an unreadable list; only their editors change.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** the editor gets the conditions that read and a description of each of the others (a wrong operator, a removed field, a value that is not a condition at all); a stored rule that does not read never matches, and one with no conditions always does.
+  - **An integration test:** an SLA first by order whose only condition no longer reads does not take a request; the next SLA does. With the old code the unreadable SLA takes it.
+  - **A browser test:** a trigger with one readable and one unreadable condition shows the warning naming "subject gt abc" and the readable condition, and saving keeps only the readable one. With the old page it fails: there is no warning.
+  - **Other browser tests** on the rule editors still pass (Phases 8, 20, 29, 34, 74, 95 and 284, gaps and requests).
+
+## Phase 290 — An SLA keeps its site and escalation technicians switched off since
+
+The SLA page offered active sites and active technicians only, and its save stores what the form sends.
+
+- **The site** of an SLA switched off after it was chosen showed "— All sites —", so the next save, even only to change a target, cleared it and the SLA applied to requests from every site. The page now lists the SLA's own site, marked "(inactive)".
+- **"Also notify" and "Reassign to"** on each escalation listed active technicians only, so a technician switched off since was dropped from "Also notify" and "Reassign to" fell back to "Do not reassign". The page now lists the technicians the escalations already name, marked; new picks still come from active technicians.
+- **Not changed:** what an escalation does with a technician switched off (it still notifies and reassigns as stored). The condition editor still hides values switched off since (they are kept unless that condition's values are changed); that is a later phase.
+- **No migration and no new setting.**
+- **Tests:**
+  - **A browser test:** an SLA for an inactive site whose first resolution escalation notifies and reassigns to an inactive technician shows all three, marked, and keeps them when saved. With the old page it fails: the site shows "— All sites —".
+  - **Other browser tests** on SLAs still pass (Phases 14, 23, 47, 75, 91, 110 and 213).
+
+## Phase 291 — Conditions show values switched off or removed since
+
+The condition editor offered active values only (statuses, priorities, categories, groups, technicians, sites, templates and the other lists). A condition naming a value switched off since showed nothing picked in its box. The value was still saved as long as nobody touched that box, but picking anything there replaced the whole selection and dropped it without a word.
+
+- **Values switched off** are now added at the end of their list, marked "(inactive)", and shown picked. New picks can still be any value in the list.
+- **Values since removed** (a record deleted, or an additional field's choice taken out) are listed as "A removed value" (an additional field shows its old choice, marked "(removed)"), picked, so they can be seen and unpicked.
+- **Where:** every page with the condition editor that keeps conditions: business rules, form rules (requests and the other modules), SLAs, triggers, auto-assign exclusions, the junk notification filter, the archive exclusions in request settings and a timer action's "abort when". The request list's own search keeps active values only.
+- **Not changed:** a custom action's other settings (task and checklist templates, users, other actions) still offer active ones only; not reviewed here.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration tests:** the values a condition names that its list does not offer are found per list (text and additional fields left alone); they are added, marked, at the end, and lists nobody needs are passed through.
+  - **A browser test:** a trigger whose condition picks an inactive category and a value since removed shows both picked; picking one more category keeps both, and the save stores all three. With the old editor it fails: neither is shown picked.
+  - **Other browser tests** on the pages above still pass.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

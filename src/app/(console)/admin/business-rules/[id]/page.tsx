@@ -6,8 +6,10 @@ import { RuleActionsEditor } from "@/components/rule-actions-editor";
 import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { parseCriteria } from "@/lib/requests/criteria";
+import { criteriaForEditor } from "@/lib/requests/criteria";
+import { UnreadableConditions } from "@/components/unreadable-conditions";
 import { loadRequestOptions } from "@/lib/requests/options";
+import { withChosenValues } from "@/lib/requests/criteria-chosen";
 import { RuleActionsSchema } from "@/lib/requests/rules";
 import { deleteRule, saveRule } from "../actions";
 
@@ -79,7 +81,8 @@ export default async function RuleEdit({ params }: PageProps<"/admin/business-ru
 
         <div>
           <h2 className="mb-2 font-medium">When the request matches</h2>
-          <CriteriaEditor name="criteria" initial={parseCriteria(rule?.criteria) ?? { match: "all", conditions: [] }} options={options} customFields={await criteriaCustomFields()} />
+          <UnreadableConditions items={criteriaForEditor(rule?.criteria).unreadable} />
+          <CriteriaEditor name="criteria" initial={criteriaForEditor(rule?.criteria).criteria} options={await withChosenValues(options, criteriaForEditor(rule?.criteria).criteria)} customFields={await criteriaCustomFields()} />
           <FieldError name="criteria" />
         </div>
         <div>

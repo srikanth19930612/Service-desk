@@ -12,6 +12,7 @@ import { requesterAnnouncements, requesterHistoryOf, requesterTasks } from "@/li
 import { EMAIL_BEFORE } from "@/lib/reminder-options";
 import { parseItems } from "@/lib/requests/checklists";
 import { formatDateTime } from "@/lib/time";
+import { historyDate } from "@/lib/history-values";
 import { portalReminder } from "../../actions";
 
 const heading = "text-[1.0667rem] font-semibold text-sd-title";
@@ -141,8 +142,6 @@ export async function PortalAnnouncementsTab({ requestId, reader }: { requestId:
   );
 }
 
-const isDateLike = (s: string | null) => Boolean(s && /^\d{4}-\d{2}-\d{2}T/.test(s));
-
 /** The request's history as the requester sees it (see portal-history.ts). */
 export async function PortalHistoryTab({
   requestId,
@@ -156,7 +155,12 @@ export async function PortalHistoryTab({
   showApprovals: boolean;
 }) {
   const items = await requesterHistoryOf(requestId, { viewerId, properties, showApprovals });
-  const show = (v: string | null) => (v === null ? "empty" : isDateLike(v) ? formatDateTime(new Date(v)) : v);
+  // Phase 276: only a whole date and time is shown as one (a subject can begin like a date).
+  const show = (v: string | null) => {
+    if (v === null) return "empty";
+    const at = historyDate(v);
+    return at ? formatDateTime(at) : v;
+  };
   return (
     <section className="space-y-2">
       <h2 className={heading}>History</h2>

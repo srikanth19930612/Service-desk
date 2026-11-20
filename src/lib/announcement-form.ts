@@ -5,6 +5,7 @@ import { DateTime } from "luxon";
 import * as z from "zod";
 import { db } from "@/lib/db";
 import { zCheckbox } from "@/lib/form";
+import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
 import { appTimeZone } from "@/lib/time";
 
 /** A datetime-local value read in `zone` (the person's own, else the service desk's). */
@@ -74,13 +75,17 @@ export async function saveShares(tx: Prisma.TransactionClient, announcementId: s
   await tx.announcement.update({ where: { id: announcementId }, data: { shareAllTechnicians: shares.shareAllTechnicians } });
 }
 
-/** The groups the "Share with" field offers. */
-export async function shareOptions() {
+/**
+ * The groups the "Share with" field offers. Phase 288: the technician groups an announcement is
+ * already shared with stay offered when switched off since (marked), so editing it keeps the share;
+ * without them, an announcement shared only with such a group could no longer be saved.
+ */
+export async function shareOptions(sharedTechnicianGroupIds: readonly string[] = []) {
   const [technicianGroups, userGroups] = await Promise.all([
-    db.technicianGroup.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.technicianGroup.findMany({ where: listedOrChosen({ isActive: true }, sharedTechnicianGroupIds), orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } }),
     db.userGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
-  return { technicianGroups, userGroups };
+  return { technicianGroups: technicianGroups.map((g) => ({ id: g.id, name: choiceLabel(g.name, g.isActive) })), userGroups };
 }
 
 /** "Email to": comma- or space-separated addresses, each checked; at most 50. */

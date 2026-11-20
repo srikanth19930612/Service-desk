@@ -3,7 +3,7 @@
 // The requester answers on their request; the answer is kept on the approval and in the
 // history, never as a requester message (that would reopen the request and mail as a reply).
 // Change and CAB approvals do not have it.
-import { actingFor } from "@/lib/delegation";
+import { actingForApproval } from "@/lib/delegation";
 import { db } from "@/lib/db";
 import { DECIDABLE_REQUEST, isDecidable } from "@/lib/my-approvals";
 import { getSetting } from "@/lib/settings";
@@ -22,7 +22,7 @@ export async function askForInfo(approvalId: string, question: string, actor: Ac
       where: { id: approvalId },
       include: { stage: { include: { request: { select: { id: true, isDeleted: true, status: { select: { statusType: true } } } } } } },
     });
-    const acting = await actingFor(tx, approval.approverId, actor.id);
+    const acting = await actingForApproval(tx, approval, actor.id);
     if (!acting) throw new RequestError("This approval is assigned to someone else.");
     if (approval.status !== "PENDING" || !approval.stage.isActive) throw new RequestError("This approval is no longer waiting for you.");
     if (!isDecidable(approval.stage.request)) throw new RequestError("This request is no longer waiting for approval.");

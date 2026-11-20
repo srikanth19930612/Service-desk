@@ -9,11 +9,15 @@ import { projectAccess, projectStatusOptions } from "@/lib/projects/service";
 import { recordAttachments } from "@/lib/record-attachments";
 import { saveProjectAction } from "../../actions";
 import { ProjectForm } from "../../project-form";
+import { OverwriteBox } from "@/components/action-form";
+import { seenMark, SEEN_FIELD } from "@/lib/edit-collisions";
 
 export default async function EditProjectPage({ params }: PageProps<"/projects/[id]/edit">) {
   const user = await requireUser();
   const { id } = await params;
   const access = await projectAccess(user, id);
+  // Phase 275: what this page has seen, taken before the project is read (a change in between only asks).
+  const seen = await seenMark("Project", id);
   const p = access?.projects.edit
     ? await db.project.findUnique({ where: { id }, include: { requester: { select: { id: true, name: true, email: true } }, owner: { select: { id: true, name: true, email: true } } } })
     : null;
@@ -40,7 +44,13 @@ export default async function EditProjectPage({ params }: PageProps<"/projects/[
         files={await recordAttachments("project", id)}
         submitLabel="Save changes"
         cancelHref={back}
-        additional={<RecordFieldInputs defs={await recordFieldDefs("PROJECT")} values={p.customFields} />}
+        additional={
+          <>
+            <RecordFieldInputs defs={await recordFieldDefs("PROJECT")} values={p.customFields} />
+            <input type="hidden" name={SEEN_FIELD} value={seen.toISOString()} />
+            <OverwriteBox href={back} />
+          </>
+        }
       />
     </FormScreen>
   );

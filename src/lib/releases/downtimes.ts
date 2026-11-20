@@ -6,6 +6,7 @@ import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { tellDowntime } from "@/lib/cmdb/downtimes";
 import { db } from "@/lib/db";
+import { keepUndrawn } from "@/lib/group-members";
 import { recordWork } from "@/lib/work/items";
 import { ReleaseError, type ReleaseActor } from "./service";
 
@@ -31,8 +32,12 @@ const FULL = { type: { select: { name: true } }, cis: { include: { ci: { select:
 const ciAudit = (tx: Tx, ciId: string, actor: ReleaseActor, action: string, detail: string) =>
   tx.auditLog.create({ data: { actorId: actor.id, actorType: actor.type, action, entityType: "Ci", entityId: ciId, changes: { detail } } });
 
-/** Adds (downtimeId null) or changes one of the release's downtimes. */
-export async function saveReleaseDowntime(releaseId: string, downtimeId: string | null, input: ReleaseDowntimeInput, actor: ReleaseActor) {
+/**
+ * Adds (downtimeId null) or changes one of the release's downtimes. Phase 282: `changesWithin` is
+ * the changes the form could show the person (their view scope; null for none). An associated change
+ * the form did not show (outside that scope, or in the trash) stays associated whatever was posted.
+ */
+export async function saveReleaseDowntime(releaseId: string, downtimeId: string | null, input: ReleaseDowntimeInput, actor: ReleaseActor, options: { changesWithin?: Prisma.ChangeWhereInput | null } = {}) {
   const r = ReleaseDowntimeSchema.safeParse(input);
   if (!r.success) throw new ReleaseError("Check the highlighted fields.", z.flattenError(r.error).fieldErrors as Record<string, string[]>);
   const { ciIds: wanted, changeIds: wantedChanges, servicesAffected, ...rest } = r.data;
@@ -69,9 +74,18 @@ export async function saveReleaseDowntime(releaseId: string, downtimeId: string 
     const d = downtimeId
       ? await tx.ciDowntime.update({ where: { id: downtimeId }, data: { ...data, typeId: data.typeId ?? null }, include: FULL })
       : await tx.ciDowntime.create({ data: { ...data, typeId: data.typeId ?? null, releaseId, createdById: actor.id, cis: { create: ciIds.map((ciId) => ({ ciId })) } }, include: FULL });
-    // The associated changes are replaced by what the form sent.
-    await tx.ciDowntimeChange.deleteMany({ where: { downtimeId: d.id } });
-    if (changeIds.length) await tx.ciDowntimeChange.createMany({ data: changeIds.map((changeId) => ({ downtimeId: d.id, changeId })) });
+    // The associated changes are what the form sent, and (Phase 282) those it did not show.
+    const stored = downtimeId ? (await tx.ciDowntimeChange.findMany({ where: { downtimeId }, select: { changeId: true } })).map((l) => l.changeId) : [];
+    const shown = new Set(
+      options.changesWithin === undefined
+        ? stored
+        : options.changesWithin === null || !stored.length
+          ? []
+          : (await tx.change.findMany({ where: { AND: [options.changesWithin, { id: { in: stored.filter((id) => ownChanges.has(id)) }, isDeleted: false }] }, select: { id: true } })).map((c) => c.id),
+    );
+    const associated = keepUndrawn(stored, changeIds, (id) => shown.has(id));
+    await tx.ciDowntimeChange.deleteMany({ where: { downtimeId: d.id, changeId: { notIn: associated } } });
+    if (associated.length) await tx.ciDowntimeChange.createMany({ data: associated.map((changeId) => ({ downtimeId: d.id, changeId })), skipDuplicates: true });
     for (const id of ciIds) await ciAudit(tx, id, actor, had.includes(id) ? "ci.downtime_updated" : "ci.downtime_added", data.description);
     await recordWork(tx, { kind: "release", id: releaseId }, actor, downtimeId ? "release.downtime_updated" : "release.downtime_added", { detail: data.description });
     // The CIs' owners and managers hear of it as of any downtime (Notification rules > CMDB).

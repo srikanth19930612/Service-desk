@@ -5,6 +5,7 @@
 import { Check, Copy, Search } from "lucide-react";
 import Form from "next/form";
 import { startTransition, useActionState, useEffect, useRef, useState, type ComponentProps, type ReactNode, type SubmitEventHandler } from "react";
+import { CHANGED_FIELD, CHANGED_ONLY, differsFromDrawn } from "@/lib/changed-fields";
 import type { FormState } from "@/lib/form";
 import { cx } from "./ui";
 
@@ -158,13 +159,68 @@ export function BulkForm({
  * Hides the descendants marked data-reveal (a Save button, a reason field) until something
  * inside is changed, so editable values read as plain values until they are edited.
  */
-export function RevealOnChange({ children, className }: { children: ReactNode; className?: string }) {
+export function RevealOnChange({
+  children,
+  className,
+  track = false,
+}: {
+  children: ReactNode;
+  className?: string;
+  /** Phase 272: also name the fields changed, so the save sends only those (see TrackChanges). */
+  track?: boolean;
+}) {
   const [changed, setChanged] = useState(false);
+  const tracked = useChangedFields();
   return (
-    <div className={cx(className, !changed && "[&_[data-reveal]]:hidden")} onInput={() => setChanged(true)} onChange={() => setChanged(true)}>
+    <div
+      className={cx(className, !changed && "[&_[data-reveal]]:hidden")}
+      onInput={() => setChanged(true)}
+      onChange={(e) => {
+        setChanged(true);
+        if (track) tracked.onChange(e);
+      }}
+    >
+      {track ? tracked.fields : null}
       {children}
     </div>
   );
+}
+
+/**
+ * Phase 272: names each field inside that now differs from the value it was drawn with (one put
+ * back is dropped again) in hidden "changed" fields, and marks the form as one that sends only
+ * those. The save then leaves the other fields as they are now, rather than putting back values
+ * this page drew before someone (or something else on the page) changed them.
+ */
+export function TrackChanges({ children, className }: { children: ReactNode; className?: string }) {
+  const tracked = useChangedFields();
+  return (
+    <div className={className} onChange={tracked.onChange}>
+      {tracked.fields}
+      {children}
+    </div>
+  );
+}
+
+function useChangedFields() {
+  const [names, setNames] = useState<string[]>([]);
+  const onChange = (e: { target: EventTarget }) => {
+    const el = e.target;
+    if (!(el instanceof HTMLSelectElement || el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
+    if (!el.name || el.type === "hidden") return;
+    const name = el.name;
+    const differs = differsFromDrawn(el);
+    setNames((list) => (differs ? (list.includes(name) ? list : [...list, name]) : list.filter((n) => n !== name)));
+  };
+  const fields = (
+    <>
+      <input type="hidden" name={CHANGED_ONLY} value="1" />
+      {names.map((n) => (
+        <input key={n} type="hidden" name={CHANGED_FIELD} value={n} />
+      ))}
+    </>
+  );
+  return { onChange, fields };
 }
 
 /** Keys that never pick an option themselves; any other key on the select may change it. */

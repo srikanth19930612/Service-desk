@@ -9,6 +9,7 @@ import { createScheduledActivity } from "@/lib/activities";
 import { createChange } from "@/lib/changes/service";
 import { occurrences, type WindowDef } from "@/lib/changes/windows";
 import { db } from "@/lib/db";
+import { NUMBER_SEQUENCE } from "./numbering";
 import { parseDefaults } from "@/lib/requests/form-fields";
 import { recordHistory } from "@/lib/requests/history";
 import { createRequest, SYSTEM_ACTOR } from "@/lib/requests/service";
@@ -150,9 +151,7 @@ export function runsBetween(t: Timing, from: Date, to: Date): Date[] {
     .filter((d) => d >= from && d < to);
 }
 
-const NUMBER_SEQUENCE: Record<MaintenanceKind, string> = { REQUEST: "maintenance_request_number_seq", CHANGE: "maintenance_change_number_seq", TASK: "maintenance_task_number_seq" };
-
-/** The next number of a kind (RQM-, CHM-, TKM-), from its own sequence. */
+/** The next number of a kind (RQM-, CHM-, TKM-), from its own sequence (Phase 255: set forward in Maintenance settings). */
 async function nextScheduleNumber(kind: MaintenanceKind) {
   const [{ nextval }] = await db.$queryRawUnsafe<{ nextval: bigint }[]>(`SELECT nextval('${NUMBER_SEQUENCE[kind]}')`);
   return Number(nextval);

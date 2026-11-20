@@ -8,11 +8,12 @@ import { answerInfo } from "@/lib/requests/need-info";
 import { editorUpdate } from "@/lib/requests/editors";
 import { linkRequestAsset } from "@/lib/cmdb/links";
 import { db } from "@/lib/db";
+import { seenOptions } from "@/lib/edit-collisions";
 import { formToObject, parseForm, type FormState } from "@/lib/form";
 import { editorCandidatesWhere, loadPortalProfile, mayEditOwn, peopleInScope, portalRequestWhere, requesterMaySeeSolution, visibleTemplates } from "@/lib/portal";
 import { addReminder, ReminderError, reminderSchemas } from "@/lib/reminders";
 import { zoneOf } from "@/lib/time";
-import { readAnswers, parseQuestions } from "@/lib/requests/catalog";
+import { readAnswers, parseQuestions, withUnaskedAnswers } from "@/lib/requests/catalog";
 import { readCustomInput } from "@/lib/requests/custom-fields";
 import { readRequesterFields, requesterEditable, requesterLayoutOf, requesterShown } from "@/lib/requests/form-layout";
 import { addComment, createRequest, RequestError, updateRequest, type Actor } from "@/lib/requests/service";
@@ -208,7 +209,9 @@ export async function portalEdit(id: string, _: FormState, formData: FormData): 
   const subject = String(formData.get("subject") ?? "").trim();
   // The service's questions are answered again on the form; files are added when the view shows Attachments.
   const questions = parseQuestions(request.template?.questions);
-  const { answers, errors } = questions.length ? readAnswers(questions, formData) : { answers: undefined, errors: {} as Record<string, string[]> };
+  const { answers: given, errors } = questions.length ? readAnswers(questions, formData) : { answers: undefined, errors: {} as Record<string, string[]> };
+  // Phase 281: answers to questions no longer on the template were not on the form; they stay.
+  const answers = given ? withUnaskedAnswers(request.answers, given, questions) : undefined;
   if (!subject) errors.subject = ["Enter a subject."];
   if (badEmails.length) errors.emailsToNotify = [`Not a valid address: ${badEmails.join(", ")}`];
   const files = requesterShown(layout).includes("attachments") ? formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0) : [];
@@ -229,6 +232,9 @@ export async function portalEdit(id: string, _: FormState, formData: FormData): 
         answers,
         files: stored,
         ...("description" in fields && descriptionHtml !== undefined ? { html: { description: descriptionHtml } } : {}),
+        // Phase 276: a page opened before someone else's change to a field it sends is refused
+        // (fieldErrors.overwrite names the change) unless the requester ticks "Save anyway".
+        ...seenOptions(formData, user),
       },
     );
   } catch (err) {

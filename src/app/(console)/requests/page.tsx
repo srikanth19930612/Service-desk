@@ -3,7 +3,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { FavouriteStar, favouriteMenu } from "@/components/favourite-star";
-import { Columns2, Columns3, Download, LayoutGrid, List, PanelRight, SquareKanban } from "lucide-react";
+import { Archive, CalendarClock, Columns2, Columns3, LayoutGrid, List, PanelRight, SquareKanban, Trash2 } from "lucide-react";
+import { requestViewSections } from "@/lib/requests/view-menu";
 import { FilterPanel, ListScreen, listToolButton, menuItem, NewSplitButton, Paging, ViewSelector } from "@/components/screens";
 import { ToolbarSearch } from "@/components/screens-client";
 import { cx, Input } from "@/components/ui";
@@ -14,10 +15,18 @@ import { favouriteStateFor } from "@/lib/favourite-views-store";
 import { onlineUserIds } from "@/lib/presence";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { LIST_COLUMNS, listQuery, parseColumns, type ColumnKey } from "@/lib/requests/list-columns";
+import { requestListActivity, requestListCells } from "@/lib/requests/list-cells-data";
+import { RowColoursMenu } from "@/components/row-colours-menu";
+import { colourColumnsOf, requestColourValue, ROW_COLOUR_LISTS, rowColour } from "@/lib/row-colours";
+import { rowColoursFor } from "@/lib/row-colours-store";
+import { colourValuesFor } from "@/lib/row-colours-values";
 import { fieldColumnKey, fieldColumns, fieldOf, fieldSorts, fieldText } from "@/lib/list-fields";
-import { buildListWhere, COLUMN_SEARCH, columnSearchParam, fieldSearchParam, isOverdueNow, isUnreadFor, LIST_INCLUDE, maintenanceRequestIds, parseListParams, RANGES, requestOrderBy, updatedByMeIds, VIEWS, type RangeKey } from "@/lib/requests/queries";
+import { buildListWhere, COLUMN_SEARCH, columnSearchParam, fieldSearchParam, isOverdueNow, isUnreadFor, LIST_INCLUDE, maintenanceRequestIds, parseListParams, requestOrderBy, updatedByMeIds, VIEWS } from "@/lib/requests/queries";
+import { effectiveTimeFilter, TIME_FILTERS, timeFilterLabel, type SavedTimeFilter } from "@/lib/requests/time-filter";
+import { requestTimeFilterFor } from "@/lib/requests/time-filter-store";
+import { firstWeekday } from "@/lib/instance";
 import { isRequestComputedSort, REQUEST_SORTS } from "@/lib/requests/sort";
-import { requestFieldDefs, requestFieldSortIds, requestSortIds } from "@/lib/requests/sort-ids";
+import { columnSearchIds, requestFieldDefs, requestFieldSortIds, requestSortIds } from "@/lib/requests/sort-ids";
 import { TableSettings } from "@/components/table-settings";
 import { inIdOrder } from "@/lib/list-table";
 import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
@@ -27,12 +36,13 @@ import { listSavedViews, viewHref } from "@/lib/saved-views";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
+import { RequestExportMenu } from "./export-menu";
 import { RequestBoard } from "./request-board";
 import { RequestCards } from "./request-cards";
 import { RequestPreview } from "./request-preview";
 import { RequestTemplateView } from "./request-template-view";
 import { RequestTable, type RequestRow } from "./request-table";
-import { deleteViewAction, saveViewAction } from "./view-actions";
+import { deleteViewAction, saveViewAction, setTimeFilterAction } from "./view-actions";
 
 /** Phase 221: a group's view under My groups, as a favourite's key. */
 const groupViewKey = (id: string) => `grp_${id}`;
@@ -52,9 +62,15 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   const fieldDefs = await requestFieldDefs();
   const extra = {
     fieldDefs,
+    // Phase 234: the column searches matched in other tables (Last updated by, Maintenance).
+    searchIds: await columnSearchIds(p.cs),
     ...(p.view === "updated_by_me" ? { updatedIds: await updatedByMeIds(user.id) } : p.view === "from_maintenance" ? { maintenanceIds: await maintenanceRequestIds() } : {}),
+    firstWeekday: await firstWeekday(),
   };
-  const where = buildListWhere(user, p, new Date(), extra);
+  // Phase 238: the person's Time Filter, unless the address names a range. It applies to the
+  // query only: `p` (and so every link, saved view and export address) keeps the address's own.
+  const time = effectiveTimeFilter(p, p.range ? "all" : await requestTimeFilterFor(user.id));
+  const where = buildListWhere(user, { ...p, ...time }, new Date(), extra);
   if (!where) redirect("/forbidden");
   // The trash has no board: moving deleted requests between statuses means nothing.
   const board = p.layout === "board" && p.view !== "trash";
@@ -92,6 +108,9 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   )
     .map((m) => m.group)
     .sort((a, b) => a.name.localeCompare(b.name));
+  // Phase 231: the person's row colours (by status, priority or category), in the list and the cards.
+  const [colours, colourValues] = await Promise.all([rowColoursFor(user.id, "requests"), list || card ? colourValuesFor("requests") : null]);
+  const colourValue = (r: { statusId: string; priorityId: string | null; categoryId: string | null }) => requestColourValue(r, colours.by);
   // The list's own columns in their order, then the chosen additional fields that are still active.
   const shownFields = cols.flatMap((k) => {
     const f = fieldOf(fieldDefs, k);
@@ -101,8 +120,14 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     ...LIST_COLUMNS.filter((c) => cols.includes(c.key)).map((c) => ({ key: c.key as ColumnKey, label: c.label })),
     ...shownFields.map((f) => ({ key: fieldColumnKey(f.key) as ColumnKey, label: f.label })),
   ];
-  // One query for the technicians' presence dots.
-  const online = await onlineUserIds(requests.flatMap((r) => (r.technicianId ? [r.technicianId] : [])));
+  // One query for the technicians' presence dots; Phase 229: and the reference's other columns, read
+  // for this page's requests when the table shows them.
+  // Phase 230: and the tasks done and who is working on each.
+  const [online, cells, activity] = await Promise.all([
+    onlineUserIds(requests.flatMap((r) => (r.technicianId ? [r.technicianId] : []))),
+    list ? requestListCells(requests.map((r) => r.id), cols) : new Map<string, never>(),
+    list ? requestListActivity(requests.map((r) => r.id), cols, user.id) : new Map<string, never>(),
+  ]);
   const now = new Date();
   const rows: RequestRow[] = requests.map((r) => ({
     id: r.id,
@@ -128,6 +153,10 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     quickViewHref: `/requests${qs({ layout: "split", open: r.number })}`,
     // Phase 216: the chosen additional fields, as the request's page shows them.
     fields: Object.fromEntries(shownFields.map((f) => [fieldColumnKey(f.key), fieldText(f, r.customFields)])),
+    cells: cells.get(r.id),
+    progress: activity.get(r.id)?.progress,
+    working: activity.get(r.id)?.working,
+    colour: list ? rowColour(colours, colourValue(r), "list") : card ? rowColour(colours, colourValue(r), "template") : null,
   }));
   const currentQuery = qs({ page: 1 });
   const entries = (query: string, skip: string[] = []) => [...new URLSearchParams(query.replace(/^\?/, "")).entries()].filter(([k]) => !skip.includes(k));
@@ -220,9 +249,6 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     currentView,
     pinned,
   );
-  const menuHeading = "px-2 pb-1 pt-1 text-[0.7333rem] font-semibold uppercase tracking-wide text-slate-400";
-  const menuRow = (on: boolean) => cx("flex items-center gap-1 rounded pl-2", on ? "bg-indigo-50" : "hover:bg-slate-50");
-  const menuLink = (on: boolean) => cx("min-w-0 flex-1 truncate py-1 text-[0.8667rem]", on ? "font-medium text-indigo-700" : "text-slate-700 hover:text-indigo-700");
   // Phase 221: the reference's Request type switch, kept with the view.
   const kinds = [
     { value: "INCIDENT", label: "Incidents" },
@@ -231,24 +257,15 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   ];
   const kindNow = p.kind === "INCIDENT" || p.kind === "SERVICE_REQUEST" ? p.kind : "";
 
+  // Phase 242: the reference's sections: My groups, Public views and Shared requests (by name), with
+  // Trash and Archived requests at the foot.
+  const menuSections = requestViewSections(viewLinks);
+
   // Saved views sit in the view drop-down, under the built-in views.
   const saved = (
     <>
-      {myGroups.length ? (
-        <nav aria-label="My groups" className="pb-1">
-          <div className={menuHeading}>My groups</div>
-          {groupLinks.map((g) => (
-            <div key={g.key} data-view-label={g.label} className={menuRow(g.key === currentView)}>
-              <Link href={g.href} aria-current={g.key === currentView ? "page" : undefined} className={menuLink(g.key === currentView)}>
-                {g.label}
-              </Link>
-              {fav.star(g)}
-            </div>
-          ))}
-        </nav>
-      ) : null}
       {views.length ? (
-        <nav aria-label="My views" className="pb-1">
+        <nav aria-label="My views" data-view-section className="pb-1">
           <div className="px-2 pb-1 pt-1 text-[0.7333rem] font-semibold uppercase tracking-wide text-slate-400">My views</div>
           {views.map((v) => (
             <div key={v.id} data-view-label={v.name} className="flex items-center gap-1 rounded pl-2 hover:bg-slate-50">
@@ -291,24 +308,27 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     </>
   );
 
-  // The reference's "Requests updated during" picker: presets, or a custom range of days.
-  const rangeLabel = p.range ? (p.range === "custom" ? `${p.from || "…"} – ${p.to || "…"}` : RANGES[p.range]) : "All time";
+  // Phase 238: the reference's Time Filter, on each request's last activity (Phase 77's "Updated
+  // during"). A choice is kept for the person on every view; a range in the address (an older link,
+  // a saved view, the custom range below) wins for that page. Shown as the icon alone on All.
+  const timeLabel = time.range ? timeFilterLabel(time.range, time.from, time.to) : TIME_FILTERS.all;
+  const timeAll = !time.range || time.range === "all";
   const timeRange = (
     <details data-menu="range" className="relative">
-      <summary title="Requests updated during" aria-label={`Updated: ${rangeLabel}`} className={cx("flex h-[2rem] cursor-pointer list-none items-center rounded border border-sd-input bg-white px-2.5 text-[0.8667rem]", p.range ? "text-indigo-700" : "text-slate-600")}>
-        {rangeLabel}
+      <summary title="Time filter" aria-label={`Time filter: ${timeLabel}`} className={cx("flex h-[2rem] cursor-pointer list-none items-center gap-1.5 rounded border border-sd-input bg-white px-2.5 text-[0.8667rem]", timeAll ? "text-slate-600" : "text-indigo-700")}>
+        <CalendarClock className="h-4 w-4" aria-hidden />
+        {timeAll ? null : <span>{timeLabel}</span>}
       </summary>
       <div className="absolute right-0 z-30 mt-1 w-60 rounded-md border border-sd-border bg-white py-1 shadow-lg">
-        <Link href={`/requests${qs({ range: "", from: "", to: "", page: 1 })}`} aria-current={!p.range ? "true" : undefined} className={cx(menuItem, !p.range && "font-semibold")}>
-          All time
-        </Link>
-        {(Object.keys(RANGES) as RangeKey[])
-          .filter((k) => k !== "custom")
-          .map((k) => (
-            <Link key={k} href={`/requests${qs({ range: k, from: "", to: "", page: 1 })}`} aria-current={p.range === k ? "true" : undefined} className={cx(menuItem, p.range === k && "font-semibold")}>
-              {RANGES[k]}
-            </Link>
+        <div className="px-3 pb-1 pt-1 text-[0.7333rem] font-semibold uppercase tracking-wide text-slate-400">Time filter</div>
+        <form action={setTimeFilterAction}>
+          <input type="hidden" name="query" value={currentQuery} />
+          {(Object.keys(TIME_FILTERS) as SavedTimeFilter[]).map((k) => (
+            <button key={k} name="range" value={k} aria-current={time.range === k ? "true" : undefined} className={cx(menuItem, time.range === k && "font-semibold")}>
+              {TIME_FILTERS[k]}
+            </button>
           ))}
+        </form>
         <form className="space-y-2 border-t border-sd-border px-3 py-2 text-[0.8667rem]">
           {hiddenFor(currentQuery, ["range", "from", "to"])}
           <input type="hidden" name="range" value="custom" />
@@ -346,29 +366,31 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
       </summary>
       <form className="absolute left-0 z-30 mt-1 w-56 space-y-1 rounded-md border border-sd-border bg-white p-3 text-[0.8667rem] shadow-lg">
         {hiddenFor(currentQuery, ["col"])}
-        {[...LIST_COLUMNS.map((c) => ({ key: c.key as string, label: c.label })), ...fieldColumns(fieldDefs)].map((c) => (
-          <label key={c.key} className="flex items-center gap-2">
-            <input type="checkbox" name="col" value={c.key} defaultChecked={cols.includes(c.key as ColumnKey)} />
-            {c.label}
-          </label>
-        ))}
+        {/* Phase 229: over thirty columns now, so the list scrolls under the button. */}
+        <div className="max-h-80 space-y-1 overflow-y-auto pr-1">
+          {[...LIST_COLUMNS.map((c) => ({ key: c.key as string, label: c.label })), ...fieldColumns(fieldDefs)].map((c) => (
+            <label key={c.key} className="flex items-center gap-2">
+              <input type="checkbox" name="col" value={c.key} defaultChecked={cols.includes(c.key as ColumnKey)} />
+              {c.label}
+            </label>
+          ))}
+        </div>
         <button className={cx(listToolButton, "mt-2")}>Show columns</button>
       </form>
     </details>
   );
-  const exportLink = (
-    // A plain link: the file downloads without a client-side navigation (see DownloadLink).
-    <a href={`/requests/export${qs({ page: 1 })}`} download title="Export CSV" aria-label="Export CSV" className={iconTool}>
-      <Download className="h-4 w-4" aria-hidden />
-    </a>
-  );
+  // Phase 233: the reference's Data Export (CSV): all data, the current view, or (in the list,
+  // which knows the ticked rows) the selected requests.
+  const exportLink = <RequestExportMenu viewQuery={qs({ page: 1 })} />;
   // Phase 213: the reference's Table settings (sort by column, rows per page, refresh frequency),
   // where the rows-per-page menu and the filter panel's sort were. The rest of the address rides along.
   const settingsKeep: Record<string, string[]> = {};
   for (const [k, v] of entries(currentQuery, ["sort", "dir", "size", "page"])) (settingsKeep[k] ??= []).push(v);
+  // Phase 231: the reference's Row Color Settings, on the list and the cards.
+  const rowColoursMenu = colourValues ? <RowColoursMenu list="requests" prefs={colours} fields={ROW_COLOUR_LISTS.requests} values={colourValues} columns={colourColumnsOf("requests")} /> : null;
   const tools = (
     <>
-      {exportLink}
+      {rowColoursMenu}
       <TableSettings action="/requests" sorts={{ ...REQUEST_SORTS, ...fieldSorts(fieldDefs) }} sort={p.sort} dir={p.dir} size={p.size} keep={settingsKeep} defaultOrder="Newest first" refresh={{ list: "requests", minutes: refreshEvery }} density={density} />
     </>
   );
@@ -385,9 +407,18 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
           current={currentView}
           views={viewLinks}
           search={fav.search}
-          favourites={fav.favourites}
+          favourites={<div data-view-section>{fav.favourites}</div>}
           star={fav.star}
+          sections={[
+            { label: "My groups", views: myGroups.length ? groupLinks : [] },
+            { label: "Public views", views: menuSections.publicViews },
+            { label: "Shared requests", views: menuSections.shared },
+          ]}
           saved={saved}
+          foot={menuSections.foot.map((v) => ({
+            ...v,
+            icon: v.key === "trash" ? <Trash2 className="h-3.5 w-3.5 text-sd-muted" aria-hidden /> : <Archive className="h-3.5 w-3.5 text-sd-muted" aria-hidden />,
+          }))}
         />
       }
       filter={
@@ -436,7 +467,16 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
       }
       paging={card || split ? paging : undefined}
       // The list layout shows the export in its own toolbar; the other layouts keep it here.
-      tools={list ? undefined : exportLink}
+      tools={
+        list ? undefined : card ? (
+          <>
+            {exportLink}
+            {rowColoursMenu}
+          </>
+        ) : (
+          exportLink
+        )
+      }
     >
       {board ? (
         <div className="p-4 md:p-6">
@@ -455,7 +495,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
         </div>
       ) : card ? (
         <div className="p-4 md:p-6">
-          <RequestCards rows={rows} />
+          <RequestCards rows={rows} opacity={colours.opacity} />
         </div>
       ) : split ? (
         <div className="grid min-h-[60vh] lg:grid-cols-[minmax(18rem,24rem)_1fr]">
@@ -489,7 +529,9 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
           newButton={newButton}
           paging={paging}
           tools={tools}
+          exportQuery={qs({ page: 1 })}
           compact={density === "compact"}
+          colours={colours}
           columnSearch={{
             // Phase 222: the shown additional field columns have their boxes too (`cs_cf.<key>`).
             params: Object.fromEntries([...COLUMN_SEARCH.map((k) => [k, columnSearchParam(k)]), ...shownFields.map((f) => [fieldColumnKey(f.key), fieldSearchParam(f.key)])]),

@@ -3,6 +3,7 @@ import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form"
 import { Checkbox, Field, Input, PageHeader } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { levelFormApprover } from "@/lib/group-members";
 import { deleteApprovalLevel, saveApprovalLevel } from "../actions";
 
 export default async function ApprovalLevelEdit({ params }: PageProps<"/admin/purchase-approvals/[id]">) {
@@ -11,13 +12,12 @@ export default async function ApprovalLevelEdit({ params }: PageProps<"/admin/pu
   const isNew = id === "new";
   const [row, approvers] = await Promise.all([
     isNew ? null : db.purchaseApprovalLevel.findUnique({ where: { id } }),
-    // People whose role lets them approve purchases.
-    db.user.findMany({
-      where: { isActive: true, userType: "TECHNICIAN", roles: { some: { role: { permissions: { some: { module: "purchases", action: "approve" } } } } } },
-      orderBy: { name: "asc" },
-      select: { id: true, name: true },
-    }),
+    // People whose role lets them approve purchases (Phase 283: the save keeps the others named).
+    db.user.findMany({ where: levelFormApprover, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
+  // Phase 283: named approvers the form cannot list, said so (they stay named when it is saved).
+  const listed = new Set(approvers.map((u) => u.id));
+  const unlisted = row?.approverIds.length ? await db.user.findMany({ where: { id: { in: row.approverIds.filter((x) => !listed.has(x)) } }, orderBy: { name: "asc" }, select: { name: true } }) : [];
   if (!isNew && !row) notFound();
   return (
     <div>
@@ -40,6 +40,11 @@ export default async function ApprovalLevelEdit({ params }: PageProps<"/admin/pu
           <legend className="px-1 text-sm font-medium text-slate-700">Approvers</legend>
           <p className="mb-2 text-xs text-slate-500">Leave all unticked to let anyone who may approve purchases decide this level. Nobody can approve their own order.</p>
           {approvers.length === 0 ? <p className="text-sm text-slate-500">No one has a role that may approve purchases yet.</p> : null}
+          {unlisted.length ? (
+            <p className="mb-2 text-xs text-amber-700">
+              Also named, but switched off or no longer able to approve purchases (kept when you save): {unlisted.map((u) => u.name).join(", ")}.
+            </p>
+          ) : null}
           <div className="grid gap-1 sm:grid-cols-2">
             {approvers.map((u) => (
               <label key={u.id} className="flex items-center gap-2 text-sm">

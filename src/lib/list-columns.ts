@@ -231,6 +231,9 @@ export const LIST_COLUMN_SETS = {
       { key: "costCenter", label: "Cost center", default: false },
       { key: "expected", label: "Expected date", default: false },
       { key: "glCode", label: "GL code", default: false },
+      // Phase 266: the reference's item-level cost center and GL code (the lines', each once).
+      { key: "itemCostCenter", label: "Item cost center", default: false },
+      { key: "itemGlCode", label: "Item GL code", default: false },
       { key: "ordered", label: "Ordered date", default: false },
       { key: "owner", label: "Owner", default: false },
       { key: "request", label: "Service request", default: false },
@@ -239,7 +242,8 @@ export const LIST_COLUMN_SETS = {
     ],
   },
   // A project's Tasks tab in its List view (Phase 182): the reference's three columns first, then its
-  // others that have a field here (not its ID, maintenance or worklog timer). Task template: Phase 187.
+  // others that have a field here (not its ID or maintenance). Task template: Phase 187; Worklog
+  // timer (who is timing the task): Phase 235.
   projectTasks: {
     path: "/projects/[id]",
     always: "Task title",
@@ -259,6 +263,7 @@ export const LIST_COLUMN_SETS = {
       { key: "scheduledStart", label: "Scheduled start", default: false },
       { key: "taskType", label: "Task type", default: false },
       { key: "template", label: "Task template", default: false },
+      { key: "worklogTimer", label: "Worklog timer", default: false },
     ],
   },
   // A project's Milestones tab in its List view (Phase 191): the reference keeps Title, Status and

@@ -11,7 +11,7 @@ import { changeWhereFor, oneChangeWhere } from "@/lib/changes/scope";
 import { db } from "@/lib/db";
 import { LIVE_MILESTONE } from "@/lib/projects/trash";
 import { formToObject, type FormState } from "@/lib/form";
-import { readInvolved } from "@/lib/involved";
+import { involvedWithin, readInvolved } from "@/lib/involved";
 import { oneReleaseWhere, releaseWhereFor } from "@/lib/releases/scope";
 import {
   advanceRelease,
@@ -48,6 +48,7 @@ import { deleteReleaseDowntime, saveReleaseDowntime } from "@/lib/releases/downt
 import { readRoleHolders, stageRights } from "@/lib/stage-roles";
 import { trailingRecordNumber } from "@/lib/record-number";
 import { getSetting } from "@/lib/settings";
+import { seenOptions } from "@/lib/edit-collisions";
 
 const actorOf = (u: CurrentUser): ReleaseActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -115,7 +116,10 @@ export async function saveRelease(id: string | null, fromChangeId: string | null
           return { error: "You cannot change who works on this release." };
         }
       }
-      number = (await saveWithFormFiles(user, "release", files, removals, () => updateRelease(id, patch, actorOf(user), { custom: readRecordFieldInput(formData), roles }), (r) => r.id)).number;
+      // Phase 274: a page opened before someone else's change asks before putting their values back.
+      // Phase 278: links the form could not show the person stay linked.
+      const options = { custom: readRecordFieldInput(formData), roles, ...seenOptions(formData, user), involvedWithin: involvedWithin(user) };
+      number = (await saveWithFormFiles(user, "release", files, removals, () => updateRelease(id, patch, actorOf(user), options), (r) => r.id)).number;
     } else {
       if (!can(user, "releases", "create")) return { error: "You cannot create releases." };
       if (fromChangeId) {
@@ -216,6 +220,8 @@ export async function saveReleaseDowntimeAction(id: string, downtimeId: string |
           changeIds: formData.getAll("changeIds").map(String).filter(Boolean),
         },
         actorOf(u),
+        // Phase 282: associated changes the form did not show the person stay.
+        { changesWithin: changeWhereFor(u, "view") },
       );
     },
     downtimeId ? "Downtime saved." : "Downtime added.",

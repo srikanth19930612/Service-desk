@@ -13,18 +13,25 @@ export type Where = Record<string, unknown>;
 /**
  * A column a condition can test.
  * - text: free text on `path` (a column, or a relation's column such as ["requester", "name"]);
- * - ref: a record id in `column`, its choices from the page's `source` list;
+ * - ref: a record id in `column`, its choices from the page's `source` list; with `many`, the column of
+ *   each row of a to-many relation (Phase 266: a purchase order's lines), any row matching, and a row
+ *   without one taking the record's own `fallback` column (a line "Same as the order");
  * - choice: a fixed value in `column` (the stage), from `options`;
  * - date: a date and time in `column`; with `via`, the column of a related row picked by `match`
  *   (Phase 212: a change stage's own schedule, such as the UAT stage's scheduled start);
  * - flag: yes or no in `column`;
- * - rule: values the list turns into a filter itself (`where`), such as the approval state.
+ * - rule: values the list turns into a filter itself (`where`), such as the approval state;
+ * - number: a number in `column` (Phase 223: a project's estimated hours and cost);
+ * - worked: a number worked out per record, not stored (Phase 226: a purchase order's totals, from
+ *   its lines). The list works out the matching records before it filters (custom-view-worked.ts).
  */
 export type CriteriaField =
   | { kind: "text"; label: string; path: string[]; nullable?: boolean }
-  | { kind: "ref"; label: string; column: string; source: string; nullable?: boolean }
+  | { kind: "ref"; label: string; column: string; source: string; nullable?: boolean; many?: string; fallback?: string }
   | { kind: "choice"; label: string; column: string; options: Option[] }
   | { kind: "date"; label: string; column: string; nullable?: boolean; via?: DateVia }
+  | { kind: "number"; label: string; column: string; nullable?: boolean; integer?: boolean }
+  | { kind: "worked"; label: string; worked: string; nullable?: boolean }
   | { kind: "flag"; label: string; column: string }
   | { kind: "rule"; label: string; options: Option[]; where: (value: string) => Where };
 export type FieldCatalogue = Record<string, CriteriaField>;
@@ -52,16 +59,65 @@ const operatorKeys = Object.keys(OPERATORS) as [Operator, ...Operator[]];
 
 const TEXT_OPS: Operator[] = ["is", "isNot", "contains", "notContains", "startsWith", "endsWith", "isEmpty", "isNotEmpty"];
 const DATE_OPS: Operator[] = ["is", "isNot", "gt", "lt", "gte", "lte", "between", "notBetween", "isEmpty", "isNotEmpty"];
+/** Phase 223: the reference's number operators, the same as a date's in other words. */
+export const NUMBER_OPS: Operator[] = ["is", "isNot", "gt", "lt", "gte", "lte", "between", "notBetween", "isEmpty", "isNotEmpty"];
+
+/** Phase 223: how a number column words the comparisons that a date words as after and before. */
+const NUMBER_WORDS: Partial<Record<Operator, string>> = { gt: "greater than", lt: "less than", gte: "greater than or equal to", lte: "less than or equal to" };
+/** An operator in words, for a number column or any other. */
+export const operatorLabel = (op: Operator, number = false) => (number ? (NUMBER_WORDS[op] ?? OPERATORS[op]) : OPERATORS[op]);
+/** The operators that take two values (a range, in either order). */
+export const isRangeOperator = (op: Operator) => op === "between" || op === "notBetween";
+
+const cents = (x: number) => Math.round(x * 100) / 100;
+
+/**
+ * Phase 226: whether a number worked out for a record meets a number condition, as the database
+ * filter of a stored number does (`numberWhere`): to the cent, a range in either order. Values that
+ * are not numbers match nothing. Phase 227: a record without the number (null) is empty, and "is not"
+ * and "not between" keep it, as they keep an empty stored number.
+ */
+export function numberMatches(value: number | null, op: Operator, values: string[]): boolean {
+  if (op === "isEmpty") return value === null;
+  if (op === "isNotEmpty") return value !== null;
+  if (value === null) return op === "isNot" || op === "notBetween";
+  const v = cents(value);
+  const [a, b] = [Number(values[0]), Number(values[1])];
+  if (!Number.isFinite(a)) return false;
+  switch (op) {
+    case "is":
+      return v === cents(a);
+    case "isNot":
+      return v !== cents(a);
+    case "gt":
+      return v > a;
+    case "lt":
+      return v < a;
+    case "gte":
+      return v >= a;
+    case "lte":
+      return v <= a;
+    case "between":
+    case "notBetween": {
+      if (!Number.isFinite(b)) return false;
+      const inside = v >= Math.min(a, b) && v <= Math.max(a, b);
+      return op === "between" ? inside : !inside;
+    }
+    default:
+      return false;
+  }
+}
 
 /** An additional field of the list's module, by its key: `cf.<key>`. */
 export const CUSTOM_FIELD = /^cf\.[a-z][a-z0-9_]{0,39}$/;
 export const isCustomField = (f: string) => CUSTOM_FIELD.test(f);
 
 /**
- * How an additional field keeps its value (the shared custom field parser): text (also dates,
- * as yyyy-mm-dd), one option key, a list of option keys, a JSON number, or `true` when ticked.
+ * How an additional field keeps its value (the shared custom field parser): text, a day (Phase 264:
+ * yyyy-mm-dd text, compared as days), one option key, a list of option keys, a JSON number, or
+ * `true` when ticked.
  */
-export type CustomKind = "text" | "choice" | "multi" | "number" | "flag";
+export type CustomKind = "text" | "date" | "choice" | "multi" | "number" | "flag";
 /** The module's active additional fields, by key. */
 export type CustomKinds = Readonly<Record<string, CustomKind>>;
 
@@ -70,12 +126,24 @@ export function customOperators(kind: CustomKind): Operator[] {
   switch (kind) {
     case "text":
       return TEXT_OPS;
+    case "date":
+      // Phase 264: a date field takes a date column's operators, days and periods.
+      return DATE_OPS;
     case "flag":
       return ["is"];
+    case "number":
+      // Phase 223: compared as numbers, as the reference's number fields are.
+      return NUMBER_OPS;
     default:
       return ["is", "isNot", "isEmpty", "isNotEmpty"];
   }
 }
+
+/**
+ * Phase 264: the text operators a date field took before it compared days. A saved view keeps them
+ * (they still match the text), so it filters as before; the builder no longer offers them.
+ */
+export const LEGACY_DATE_TEXT_OPS: Operator[] = ["contains", "notContains", "startsWith", "endsWith"];
 
 /** The operators a column takes (the reference's, in plain words). */
 export function operatorsFor(field: CriteriaField | undefined): Operator[] {
@@ -85,6 +153,12 @@ export function operatorsFor(field: CriteriaField | undefined): Operator[] {
       return field.nullable === false ? TEXT_OPS.filter((o) => o !== "isEmpty" && o !== "isNotEmpty") : TEXT_OPS;
     case "date":
       return field.nullable === false ? DATE_OPS.filter((o) => o !== "isEmpty" && o !== "isNotEmpty") : DATE_OPS;
+    case "number":
+      return field.nullable === false ? NUMBER_OPS.filter((o) => o !== "isEmpty" && o !== "isNotEmpty") : NUMBER_OPS;
+    case "worked":
+      // A purchase order's totals are 0 at least: no empty test. Phase 227: a project's actual hours
+      // and cost are empty until time is logged.
+      return field.nullable ? NUMBER_OPS : NUMBER_OPS.filter((o) => o !== "isEmpty" && o !== "isNotEmpty");
     case "ref":
       return field.nullable === false ? ["is", "isNot"] : ["is", "isNot", "isEmpty", "isNotEmpty"];
     case "choice":
@@ -166,6 +240,17 @@ export function dateSpan(value: string, clock: Clock): { start: Date; end: Date 
   }
 }
 
+/**
+ * Phase 264: the days a date value names, for a field that keeps days as yyyy-mm-dd text: the first
+ * day and the day after the last (exclusive), in the desk's time zone. Null for anything else.
+ */
+export function daySpan(value: string, clock: Clock): { from: string; to: string } | null {
+  const s = dateSpan(value, clock);
+  if (!s) return null;
+  const day = (d: Date) => DateTime.fromJSDate(d, { zone: clock.zone }).toISODate()!;
+  return { from: day(s.start), to: day(s.end) };
+}
+
 const text = z.string().trim().max(200);
 export const ConditionSchema = z.object({
   field: z.string().max(60),
@@ -186,11 +271,27 @@ export function conditionProblem(c: Condition, fields: FieldCatalogue, custom: C
   const kind = isCustomField(c.field) && Object.hasOwn(custom, c.field.slice(3)) ? custom[c.field.slice(3)] : undefined;
   if (isCustomField(c.field) ? !kind : !Object.hasOwn(fields, c.field)) return "That column is not on this list.";
   const field = kind ? undefined : fields[c.field];
-  if (!(kind ? customOperators(kind) : operatorsFor(field)).includes(c.operator)) return "That operator does not apply to the column.";
+  const allowed = kind ? [...customOperators(kind), ...(kind === "date" ? LEGACY_DATE_TEXT_OPS : [])] : operatorsFor(field);
+  if (!allowed.includes(c.operator)) return "That operator does not apply to the column.";
   if (!needsValue(c.operator)) return null;
   const vs = valuesOf(c.value);
   if (!vs.length) return "Enter a value.";
-  if (kind === "number" && !Number.isFinite(Number(vs[0]))) return "Enter a number.";
+  // Phase 264: a date field compares days or periods; "is" and "is not" may still name plain text
+  // (from before), and its old text operators any text.
+  if (kind === "date" && !LEGACY_DATE_TEXT_OPS.includes(c.operator) && !(c.operator === "is" || c.operator === "isNot")) {
+    const want = isRangeOperator(c.operator) ? 2 : 1;
+    if (vs.length !== want || vs.some((v) => !DAY.test(v) && !isPeriod(v))) return want === 2 ? "Pick both dates." : "Pick a date or a period.";
+    return null;
+  }
+  if (kind === "number" || field?.kind === "number" || field?.kind === "worked") {
+    // Phase 223: a number, or two for a range (in either order).
+    const want = isRangeOperator(c.operator) ? 2 : 1;
+    if (vs.length !== want) return want === 2 ? "Enter both numbers." : "Enter a number.";
+    if (vs.some((v) => v.trim() === "" || !Number.isFinite(Number(v)))) return want === 2 ? "Enter both numbers." : "Enter a number.";
+    // A whole-number column (hours) takes whole numbers only.
+    if (field?.kind === "number" && field.integer && vs.some((v) => !Number.isInteger(Number(v)))) return "Enter a whole number.";
+    return null;
+  }
   if (kind === "flag" && !["true", "false"].includes(vs[0])) return "Pick ticked or not ticked.";
   if (field?.kind === "date") {
     const want = c.operator === "between" || c.operator === "notBetween" ? 2 : 1;

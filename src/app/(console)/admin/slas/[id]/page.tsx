@@ -4,8 +4,11 @@ import { CriteriaEditor } from "@/components/criteria-editor";
 import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
 import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
-import { parseCriteria } from "@/lib/requests/criteria";
+import { criteriaForEditor } from "@/lib/requests/criteria";
+import { UnreadableConditions } from "@/components/unreadable-conditions";
 import { loadRequestOptions } from "@/lib/requests/options";
+import { withChosenValues } from "@/lib/requests/criteria-chosen";
+import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
 import { db } from "@/lib/db";
 import { deleteSla, saveSla } from "../actions";
 
@@ -33,14 +36,23 @@ export default async function SlaEdit({ params, searchParams }: PageProps<"/admi
   const { id } = await params;
   const sp = await searchParams;
   const isNew = id === "new";
-  const [sla, options, people] = await Promise.all([
-    isNew ? null : db.sla.findUnique({ where: { id }, include: { escalations: true } }),
-    loadRequestOptions(),
-    db.user.findMany({ where: { userType: "TECHNICIAN", isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
-  ]);
+  const sla = isNew ? null : await db.sla.findUnique({ where: { id }, include: { escalations: true } });
   if (!isNew && !sla) notFound();
+  // Phase 290: the escalations' people and the SLA's site stay listed (marked) once switched off,
+  // so a save keeps them instead of dropping the people and widening the SLA to all sites.
+  const chosenPeople = [...new Set((sla?.escalations ?? []).flatMap((e) => [...e.notifyUserIds, ...(e.reassignToId ? [e.reassignToId] : [])]))];
+  const [options, people, ownSite] = await Promise.all([
+    loadRequestOptions(),
+    db.user.findMany({
+      where: listedOrChosen({ userType: "TECHNICIAN" as const, isActive: true }, chosenPeople),
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, isActive: true },
+    }),
+    sla?.siteId ? db.site.findUnique({ where: { id: sla.siteId }, select: { id: true, name: true, isActive: true } }) : null,
+  ]);
+  const siteOptions = ownSite && !options.site.some((s) => s.value === ownSite.id) ? [...options.site, { value: ownSite.id, label: choiceLabel(ownSite.name, ownSite.isActive) }] : options.site;
   const kind = sla?.kind ?? (sp.kind === "SERVICE_REQUEST" ? "SERVICE_REQUEST" : "INCIDENT");
-  const peopleOptions = people.map((p) => ({ value: p.id, label: p.name }));
+  const peopleOptions = people.map((p) => ({ value: p.id, label: choiceLabel(p.name, p.isActive) }));
   const esc = (k: "RESPONSE" | "RESOLUTION", level: number) => sla?.escalations.find((e) => e.kind === k && e.level === level);
 
   const slots: ["RESPONSE" | "RESOLUTION", number, string][] = [
@@ -65,7 +77,7 @@ export default async function SlaEdit({ params, searchParams }: PageProps<"/admi
             <FieldError name="name" />
           </Field>
           <Field label="Site" name="siteId">
-            <Select name="siteId" options={options.site} placeholder="— All sites —" defaultValue={sla?.siteId ?? ""} />
+            <Select name="siteId" options={siteOptions} placeholder="— All sites —" defaultValue={sla?.siteId ?? ""} />
           </Field>
           <Field label="Description" name="description">
             <Textarea name="description" rows={2} defaultValue={sla?.description ?? undefined} />
@@ -77,7 +89,8 @@ export default async function SlaEdit({ params, searchParams }: PageProps<"/admi
 
         <div>
           <h2 className="mb-2 font-medium">Applies to requests matching</h2>
-          <CriteriaEditor name="criteria" initial={parseCriteria(sla?.criteria) ?? { match: "all", conditions: [] }} options={options} customFields={await criteriaCustomFields()} />
+          <UnreadableConditions items={criteriaForEditor(sla?.criteria).unreadable} />
+          <CriteriaEditor name="criteria" initial={criteriaForEditor(sla?.criteria).criteria} options={await withChosenValues(options, criteriaForEditor(sla?.criteria).criteria)} customFields={await criteriaCustomFields()} />
           <FieldError name="criteria" />
         </div>
 

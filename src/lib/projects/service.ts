@@ -6,6 +6,7 @@ import { notifyTaskSaved, shapeOfProjectTask } from "@/lib/tasks/notices";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { collidingLines, collisionMessage, type SeenOptions } from "@/lib/edit-collisions";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { scopeFor } from "@/lib/permissions";
@@ -341,7 +342,7 @@ async function memberAddedNotice(tx: Tx, projectId: string, user: { name: string
   );
 }
 
-export async function saveProject(id: string | null, input: ProjectInput, actor: Actor, options: { templateId?: string; custom?: Record<string, unknown> } = {}) {
+export async function saveProject(id: string | null, input: ProjectInput, actor: Actor, options: { templateId?: string; custom?: Record<string, unknown> } & SeenOptions = {}) {
   const template = !id && options.templateId ? await db.projectTemplate.findFirst({ where: { id: options.templateId, isActive: true } }) : null;
   if (!id && options.templateId && !template) throw new ProjectError("That project template is no longer available.");
   // Template values fill what the form left empty.
@@ -385,6 +386,12 @@ export async function saveProject(id: string | null, input: ProjectInput, actor:
     const cf = await applyRecordFields(tx, "PROJECT", options.custom, current.customFields);
     if (cf?.errors) throw new ProjectError("Check the highlighted fields.", cf.errors);
     if (cf) changes.push(...cf.changes);
+    // Phase 275: everything here came from the page (summed effort is kept as it is); any of it
+    // replacing a change made after the page was drawn is refused, before anything is written.
+    if (options.unseenSince) {
+      const lines = await collidingLines(tx, "Project", id, options.unseenSince, changes, options.zone);
+      if (lines) throw new ProjectError(collisionMessage("project"), { overwrite: lines });
+    }
     const others = changes.filter((c) => c.field !== "statusId");
     if (rules.restrictCompleted && complete(current.status) && others.length) {
       throw new ProjectError(`This project is complete: only its status can change, not ${others.map((c) => c.label).join(", ")}.`);

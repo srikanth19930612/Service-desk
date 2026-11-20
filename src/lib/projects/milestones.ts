@@ -10,6 +10,7 @@
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { collidingLines, collisionMessage, type SeenOptions } from "@/lib/edit-collisions";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { diffFields } from "@/lib/requests/history";
@@ -111,7 +112,7 @@ type Data = ReturnType<typeof parse>;
  * project's own rules (rules.ts) apply: restrict, prevent closure, auto-schedule, strict,
  * auto-close, actual time from the tasks, clearing the actual end, added-up effort.
  */
-async function write(tx: Tx, projectId: string, milestoneId: string | null, data: Partial<Data>, actor: Actor) {
+async function write(tx: Tx, projectId: string, milestoneId: string | null, data: Partial<Data>, actor: Actor, options: SeenOptions = {}) {
   // Phase 190: the project row first, in the order task saves and the trash take (project, then
   // milestone), as this save may later update the project (added-up effort).
   await tx.$queryRaw`SELECT id FROM "Project" WHERE id = ${projectId} FOR NO KEY UPDATE`;
@@ -132,6 +133,14 @@ async function write(tx: Tx, projectId: string, milestoneId: string | null, data
   const fields = Object.fromEntries(Object.entries({ ...typed, statusId: status.id }).filter(([, v]) => v !== undefined)) as Partial<Data> & { statusId: string };
   const done = status.statusType === "COMPLETED";
   if (current) {
+    // Phase 276: what the page sent, before the project's rules fill in actual dates and hours and
+    // before anything is written (tasks moved or closed with it); any of it replacing a change made
+    // after the page was drawn is refused. Compared as the history below compares it, field for field.
+    if (options.unseenSince) {
+      const sent = await diffFields(tx, TRACKED, current, fields);
+      const lines = await collidingLines(tx, "ProjectMilestone", current.id, options.unseenSince, sent, options.zone);
+      if (lines) throw new ProjectError(collisionMessage("milestone"), { overwrite: lines });
+    }
     if (rules.restrictCompleted && (complete(project.status) || current.done) && changedFields(current, fields, ["statusId"], "day").length) {
       throw new ProjectError("This milestone is complete, or its project is: only its status can change.");
     }
@@ -222,10 +231,13 @@ async function write(tx: Tx, projectId: string, milestoneId: string | null, data
   return m;
 }
 
-/** The milestone form (new when `milestoneId` is null). */
-export async function saveMilestone(projectId: string, milestoneId: string | null, input: MilestoneInput, actor: Actor) {
+/**
+ * The milestone form (new when `milestoneId` is null). Phase 276: `options` carries the edit page's
+ * mark, so a page opened before someone else's change asks before putting their values back.
+ */
+export async function saveMilestone(projectId: string, milestoneId: string | null, input: MilestoneInput, actor: Actor, options: SeenOptions = {}) {
   const data = parse(input);
-  return db.$transaction((tx) => write(tx, projectId, milestoneId, data, actor));
+  return db.$transaction((tx) => write(tx, projectId, milestoneId, data, actor, options));
 }
 
 /** The Plan tab's quick add: a title, a schedule end and an owner. */

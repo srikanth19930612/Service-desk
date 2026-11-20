@@ -8,6 +8,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { ActionGroup, BackButton, groupItem, groupPopover, MetaChip, MetaField, MetaSep, ModuleIcon, PrevNext, RecordScreen, type RecordTab } from "@/components/screens";
+import { TrackChanges } from "@/components/screens-client";
 import { Badge, Card, cx, Field, Select, Textarea } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -21,6 +22,11 @@ import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
 import { filledTemplates } from "@/lib/requests/response-templates";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime, formatDuration } from "@/lib/time";
+import { timerMinutesNow } from "@/lib/requests/service-extras";
+import { assetWhereFor } from "@/lib/assets/scope";
+import { timerActionOf } from "@/lib/requests/request-timer";
+import { conversationOrderFor } from "@/lib/requests/conversation-order-store";
+import { elapsedText, workingOf, workingText } from "@/lib/requests/worklog-timer";
 import { acceptCancelFlagAction, autoStartTimerAction, cancelStatusScheduleAction, changeEditorAction, pickUp, quickUpdate, rejectCancelFlagAction, unarchive } from "./actions";
 import { AutoStartTimer } from "./auto-start-timer";
 import { ApprovalsTab } from "./tabs/approvals";
@@ -31,6 +37,7 @@ import { ChecklistsTab } from "./tabs/checklists";
 import { ConversationsTab } from "./tabs/conversations";
 import { DetailsTab } from "./tabs/details";
 import { HistoryTab } from "./tabs/history";
+import { parseHistoryFilter } from "@/lib/requests/history-view";
 import { StatusTimeTab } from "./tabs/status-time";
 import { TasksTab } from "./tabs/tasks";
 import { WorklogsTab } from "./tabs/worklogs";
@@ -62,6 +69,8 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   // ?compose= opens the reply or note composer on the conversation; ?hide= filters it.
   const compose = sp.compose === "reply" || sp.compose === "note" ? sp.compose : null;
   const hide = (Array.isArray(sp.hide) ? sp.hide : sp.hide ? [sp.hide] : []).filter((h) => h === "emails" || h === "notes");
+  // Phase 239: ?show= adds the kinds left out at first (Auto notifications).
+  const show = (Array.isArray(sp.show) ? sp.show : sp.show ? [sp.show] : []).filter((s) => s === "auto");
   const scope = requestWhereFor(user, "view");
   if (!scope || !Number.isInteger(number)) notFound();
   const request = await db.request.findFirst({ where: { AND: [scope, { number }] }, include: REQUEST_DETAIL_INCLUDE });
@@ -93,6 +102,11 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   ]);
   // The status pickers offer only the moves the template's life cycle allows this person.
   const options = { ...allOptions, status: await limitStatusChoices(db, allOptions.status, request, user.id) };
+  // Phase 236: the requester's assets this person may see (the side panel's Assets owned).
+  const assetScope = assetWhereFor(user, "view");
+  const ownedAssets = assetScope
+    ? await db.asset.findMany({ where: { AND: [assetScope, { userId: request.requesterId }] }, orderBy: { name: "asc" }, take: 20, select: { id: true, name: true } })
+    : null;
   // Prefixes of the records the side panel links to, and the links this person may see
   // (records in the trash or outside their release / contract scope stay hidden).
   const releaseScope = releaseWhereFor(user, "view");
@@ -166,6 +180,29 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   const { layout, allowPersonal } = await requestLayoutOf(user.id);
   // Additional fields the layout shows in the side panel.
   const customDefs = layout.properties.some(isCustomProperty) ? await db.customField.findMany({ where: { isActive: true } }) : [];
+  // Phase 230: the running worklog timers (worklogs without an end), for the Worklog timer row;
+  // each shows the time it would log now, the viewer's own first.
+  const runningLogs = layout.properties.includes("worklogTimer")
+    ? await db.worklog.findMany({ where: { requestId: request.id, endedAt: null }, orderBy: { startedAt: "asc" }, select: { id: true, technicianId: true, startedAt: true, technician: { select: { name: true } } } })
+    : [];
+  const working = workingOf(
+    runningLogs.map((l) => l.technicianId),
+    user.id,
+  );
+  const timer = {
+    text: workingText(working.mine, working.others),
+    timers: await Promise.all(
+      [...runningLogs]
+        .sort((a, b) => Number(b.technicianId === user.id) - Number(a.technicianId === user.id))
+        .map(async (l) => ({
+          id: l.id,
+          name: l.technician.name,
+          mine: l.technicianId === user.id,
+          elapsed: elapsedText(await timerMinutesNow(request.id, l.startedAt)),
+          startedOn: formatDateTime(l.startedAt, tz),
+        })),
+    ),
+  };
   const resolutionTemplates = tab === "details" && canEdit ? await filledTemplates(request.id, "RESOLUTION", user) : [];
   const asTab = (key: RequestTabKey): RecordTab => ({
     key,
@@ -230,13 +267,17 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
                 <summary className={groupItem}>Assign</summary>
                 <div className={groupPopover}>
                   <ActionForm action={quickUpdate.bind(null, request.id)} submitLabel="Assign" className="space-y-2">
-                    <Field label="Group" name="groupId" id="assign-group">
-                      <Select id="assign-group" name="groupId" options={options.group} placeholder="— None —" defaultValue={request.groupId ?? ""} />
-                    </Field>
-                    <Field label="Technician" name="technicianId" id="assign-technician">
-                      <Select id="assign-technician" name="technicianId" options={options.technician} placeholder="— Unassigned —" defaultValue={request.technicianId ?? ""} />
-                    </Field>
-                    <FieldError name="technicianId" />
+                    {/* Phase 272: drawn again from the request's values after any change on the page,
+                        and only what is changed here is sent (the group alone keeps the technician). */}
+                    <TrackChanges key={request.updatedAt.getTime()} className="space-y-2">
+                      <Field label="Group" name="groupId" id="assign-group">
+                        <Select id="assign-group" name="groupId" options={options.group} placeholder="— None —" defaultValue={request.groupId ?? ""} />
+                      </Field>
+                      <Field label="Technician" name="technicianId" id="assign-technician">
+                        <Select id="assign-technician" name="technicianId" options={options.technician} placeholder="— Unassigned —" defaultValue={request.technicianId ?? ""} />
+                      </Field>
+                      <FieldError name="technicianId" />
+                    </TrackChanges>
                   </ActionForm>
                 </div>
               </details>
@@ -268,6 +309,8 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
           technicians={options.technician.map((t) => ({ value: t.value, label: t.label }))}
           technicianName={request.technician && request.technicianId !== user.id ? request.technician.name : null}
           menuItems={menuItems}
+          timer={timerActionOf(request.status)}
+          statuses={options.status.map((s) => ({ value: s.value, label: s.label }))}
         />
       }
       prevNext={<PrevNext prevHref={neighbours.newer ? `/requests/${neighbours.newer}` : undefined} nextHref={neighbours.older ? `/requests/${neighbours.older}` : undefined} noun="request" />}
@@ -427,11 +470,13 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
             order={layout.pane}
             properties={layout.properties}
             customDefs={customDefs}
+            timer={timer}
             request={request}
             options={options}
             canEdit={canEdit}
             settings={settings}
             previous={previous}
+            ownedAssets={ownedAssets}
             summary={summary}
             prefixes={prefixes}
             canCreateRelease={can(user, "releases", "create")}
@@ -483,7 +528,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
       ) : tab === "announcements" ? (
         <RecordAnnouncements kind="request" recordId={request.id} viewer={user} canEdit={canEdit} defaults={{ title: request.subject, body: request.description, bodyHtml: request.descriptionHtml }} />
       ) : tab === "history" ? (
-        <HistoryTab requestId={request.id} timeZone={tz} />
+        <HistoryTab requestId={request.id} number={request.number} timeZone={tz} filter={parseHistoryFilter(sp)} />
       ) : (
         <ConversationsTab
           request={request}
@@ -494,6 +539,8 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
           templates={canEdit ? await filledTemplates(request.id, "REPLY", user) : []}
           compose={compose}
           hide={hide}
+          show={show}
+          order={await conversationOrderFor(user.id)}
           viewerId={user.id}
         />
       )}

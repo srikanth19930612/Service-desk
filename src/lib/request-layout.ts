@@ -14,7 +14,8 @@ export const REQUEST_TABS = [
   ["checklists", "Checklists"],
   ["reminders", "Reminders"],
   ["worklogs", "Worklogs"],
-  ["status-time", "Time in status"],
+  // Phase 244: the reference's name (the key stays, so saved layouts keep it).
+  ["status-time", "Time elapsed analysis"],
   ["announcements", "Announcements"],
 ] as const;
 export type RequestTabKey = (typeof REQUEST_TABS)[number][0];
@@ -34,7 +35,8 @@ export type DetailBlockKey = (typeof DETAIL_BLOCKS)[number][0];
 export const PANE_BLOCKS = [
   ["properties", "Properties"],
   ["associations", "Associations"],
-  ["previous", "Previous requests from the requester"],
+  // Phase 236: the reference's Requester Details, with the requester's previous requests.
+  ["previous", "Requester details"],
 ] as const;
 export type PaneBlockKey = (typeof PANE_BLOCKS)[number][0];
 
@@ -56,6 +58,8 @@ export const PANEL_PROPERTIES = [
   ["approvalStatus", "Approval status"],
   ["attachments", "Attachments"],
   ["dueBy", "Due by"],
+  // Phase 230: who is working on the request, with the person's own worklog timer.
+  ["worklogTimer", "Worklog timer"],
   ["sla", "SLA"],
   ["responseDue", "Response due"],
   ["resolutionDue", "Resolution due"],
@@ -82,8 +86,8 @@ export const MAX_PANEL_PROPERTIES = 20;
 /** A property in the panel: a built-in one, or an additional field ("cf.<key>"). */
 export type PanelProperty = PanelPropertyKey | CustomPropertyKey;
 
-/** Today's panel: its eighteen rows (the last three where they apply). */
-export const DEFAULT_PANEL_PROPERTIES: PanelProperty[] = PANEL_PROPERTIES.slice(0, 18).map(([k]) => k);
+/** Today's panel: its nineteen rows (the last three where they apply); Phase 230 added the worklog timer. */
+export const DEFAULT_PANEL_PROPERTIES: PanelProperty[] = PANEL_PROPERTIES.slice(0, 19).map(([k]) => k);
 
 export type RequestLayout = { tabs: RequestTabKey[]; more: RequestTabKey[]; details: DetailBlockKey[]; pane: PaneBlockKey[]; properties: PanelProperty[] };
 

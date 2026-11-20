@@ -21,7 +21,8 @@ const INCLUDE = {
   glCode: { select: { name: true } },
   site: { select: { name: true } },
   request: { select: { number: true, kind: true } },
-  lines: { select: { quantity: true, unitPrice: true, taxRate: true } },
+  // Phase 266: with the item-level cost center and GL code.
+  lines: { select: { quantity: true, unitPrice: true, taxRate: true, costCenter: { select: { name: true } }, glCode: { select: { name: true } } }, orderBy: { sortOrder: "asc" } },
 } satisfies Prisma.PurchaseOrderInclude;
 
 /**

@@ -3,12 +3,14 @@ import { csvCell } from "@/lib/csv-out";
 import { db } from "@/lib/db";
 import { formatCustomValue, parseValues } from "@/lib/requests/custom-fields";
 import { inIdOrder } from "@/lib/list-table";
-import { buildListWhere, isOverdueNow, LIST_INCLUDE, maintenanceRequestIds, parseListParams, requestOrderBy, updatedByMeIds } from "@/lib/requests/queries";
+import { isOverdueNow, LIST_INCLUDE, requestOrderBy } from "@/lib/requests/queries";
 import { formatRef } from "@/lib/requests/ref";
+import { requestExportWhere } from "@/lib/requests/export-where";
 import { isRequestComputedSort } from "@/lib/requests/sort";
-import { requestFieldDefs, requestFieldSortIds, requestSortIds } from "@/lib/requests/sort-ids";
+import { requestFieldSortIds, requestSortIds } from "@/lib/requests/sort-ids";
 import { fieldOf } from "@/lib/list-fields";
 import { getSetting } from "@/lib/settings";
+import { listOf, logPii } from "@/lib/privacy/pii-log";
 
 const MAX_ROWS = 10_000;
 
@@ -19,15 +21,11 @@ export async function GET(request: Request) {
   // The console's export, with its technician, group and SLA columns: technicians only, as the
   // request list is (Phase 161, SEC-09). Requesters see their requests in the portal.
   if (user.userType !== "TECHNICIAN") return new Response("Forbidden", { status: 403 });
-  const params = parseListParams(Object.fromEntries(new URL(request.url).searchParams));
-  // Phase 222: the additional field searches of the column search row export with the list.
-  const fieldDefs = await requestFieldDefs();
-  const extra = {
-    fieldDefs,
-    ...(params.view === "updated_by_me" ? { updatedIds: await updatedByMeIds(user.id) } : params.view === "from_maintenance" ? { maintenanceIds: await maintenanceRequestIds() } : {}),
-  };
-  const where = buildListWhere(user, params, new Date(), extra);
-  if (!where) return new Response("Forbidden", { status: 403 });
+  // Phase 233: the reference's choice of data: every request (the view "all"), the current view, or
+  // the requests ticked in it (still within the view and the person's scope).
+  const read = await requestExportWhere(user, new URL(request.url).searchParams);
+  if (!read) return new Response("Forbidden", { status: 403 });
+  const { params, where, fieldDefs } = read;
 
   const include = { ...LIST_INCLUDE, category: { select: { name: true } }, site: { select: { name: true } } };
   // Phase 213: a sort worked out per request exports in that order, over the same newest rows.
@@ -70,6 +68,11 @@ export async function GET(request: Request) {
         .map(csvCell)
         .join(","),
     );
+  }
+  // Phase 253: an export carrying PII fields goes into the PII log first (no log, no file).
+  const pii = customDefs.filter((d) => d.holdsPii).map((d) => d.label);
+  if (pii.length && rows.length) {
+    await logPii({ message: `${rows.length} ${rows.length === 1 ? "request" : "requests"} exported from the request list with PII fields: ${listOf(pii)}.`, module: "Requests", subModule: "Export", action: "Export", actorId: user.id });
   }
   return new Response("﻿" + lines.join("\r\n"), {
     headers: {

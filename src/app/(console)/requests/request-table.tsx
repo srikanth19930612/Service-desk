@@ -1,13 +1,15 @@
 "use client";
 
-import { AlarmClock, ArrowDown, ArrowUp, ChevronDown, Eye, Mail, Pause, Pencil, Search, Shield, StickyNote } from "lucide-react";
+import { AlarmClock, ArrowDown, ArrowUp, ChevronDown, Eye, Mail, Pause, Pencil, Search, Shield, StickyNote, Timer } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useState, type MouseEvent, type ReactNode } from "react";
 import { ListToolbar, ModuleIcon } from "@/components/screens";
 import { Badge, Button, compactRows, cx, listToolButton, pillStyle, rowIconLink } from "@/components/ui";
 import type { ColumnKey } from "@/lib/requests/list-columns";
 import type { RequestFieldSortKey, RequestSortKey } from "@/lib/requests/sort";
+import { colourApplies, colourStyle, type RowColourPrefs } from "@/lib/row-colours";
 import { bulkAction } from "./actions";
+import { RequestExportMenu } from "./export-menu";
 
 export type RequestRow = {
   id: string;
@@ -35,7 +37,20 @@ export type RequestRow = {
   quickViewHref: string;
   /** Phase 216: the chosen additional fields' values as shown, by column key (`cf.<key>`). */
   fields?: Record<string, string>;
+  /** Phase 229: the other columns shown, as text by column key (null: none). */
+  cells?: Partial<Record<string, string | null>>;
+  /** Phase 230: the tasks done of all (none without tasks), when the Tasks column shows. */
+  progress?: { done: number; total: number; percent: number } | null;
+  /** Phase 230: how many are working on it and who, worded for the viewer; none when no timer runs. */
+  working?: { count: number; text: string } | null;
+  /** Phase 231: the row's colour (the person's row colours), or none. */
+  colour?: string | null;
 };
+
+/** The columns drawn with their own markup; the others shown are text from `cells`. */
+const DRAWN = new Set<string>(["requester", "technician", "group", "status", "priority", "dueBy", "created", "category", "site", "lastActivity", "tasks", "worklogTimer"]);
+/** Text columns kept on one line: times, amounts and references. */
+const NO_WRAP = new Set<string>(["responseDue", "responded", "resolved", "completed", "project", "totalCost", "linkedTo"]);
 
 type Option = { value: string; label: string };
 
@@ -94,7 +109,13 @@ export function RequestTable({
   sort,
   columnSearch,
   compact = false,
+  colours,
+  exportQuery,
 }: {
+  /** Phase 233: the current view's list query, for the Data export menu (which offers the ticked rows too). */
+  exportQuery?: string;
+  /** Phase 231: the person's row colours (the columns they go on and the opacity). */
+  colours?: RowColourPrefs;
   rows: RequestRow[];
   options: Record<"status" | "group" | "technician" | "priority" | "category" | "site" | "requestType" | "level" | "mode" | "impact" | "urgency" | "closureCode", Option[]>;
   trash: boolean;
@@ -123,6 +144,8 @@ export function RequestTable({
   compact?: boolean;
 }) {
   const show = new Set(columns.map((c) => c.key));
+  /** Phase 231: a cell's style: the row's colour where it applies (Applies to; none picked: every column). */
+  const paint = (r: RequestRow, key: string) => (r.colour && colours && colourApplies(colours, key) ? colourStyle(r.colour, colours.opacity) : undefined);
   const searchingNow = Boolean(columnSearch && Object.keys(columnSearch.values).length);
   const [searching, setSearching] = useState(searchingNow);
   const searchBox = (key: string, label: string) =>
@@ -178,7 +201,15 @@ export function RequestTable({
     <div>
       {/* The toolbar sits outside the bulk form, so the column chooser and the search keep their
           own forms; the submit buttons reach the bulk form through their form attribute. */}
-      <ListToolbar paging={paging} tools={tools}>
+      <ListToolbar
+        paging={paging}
+        tools={
+          <>
+            {exportQuery !== undefined ? <RequestExportMenu viewQuery={exportQuery} selected={[...selected]} /> : null}
+            {tools}
+          </>
+        }
+      >
         {columnsMenu}
         {search}
         {trash ? (
@@ -401,11 +432,11 @@ export function RequestTable({
               </tr>
             ) : (
               rows.map((r) => (
-                <tr key={r.id} className={selected.has(r.id) ? "bg-indigo-50/60" : "hover:bg-slate-50"}>
-                  <td className={td}>
+                <tr key={r.id} data-colour={r.colour ?? undefined} className={selected.has(r.id) ? "bg-indigo-50/60" : "hover:bg-slate-50"}>
+                  <td className={td} style={paint(r, "select")}>
                     <input type="checkbox" aria-label={`Select ${r.ref}`} checked={selected.has(r.id)} onChange={() => toggle(r.id)} />
                   </td>
-                  <td className={cx(td, "whitespace-nowrap")}>
+                  <td className={cx(td, "whitespace-nowrap")} style={paint(r, "actions")}>
                     <div className="-my-0.5 flex items-center gap-1.5">
                       <Link href={`/requests/${r.number}/edit`} aria-label={`Edit ${r.ref}`} title="Edit" className={rowIconLink}>
                         <Pencil className="h-4 w-4" aria-hidden />
@@ -423,8 +454,8 @@ export function RequestTable({
                       )}
                     </div>
                   </td>
-                  <td className={cx(td, "whitespace-nowrap font-mono text-[0.75rem] text-sd-ref")}>{r.ref}</td>
-                  <td className={cx(td, "min-w-[16rem] max-w-md")}>
+                  <td className={cx(td, "whitespace-nowrap font-mono text-[0.75rem] text-sd-ref")} style={paint(r, "ref")}>{r.ref}</td>
+                  <td className={cx(td, "min-w-[16rem] max-w-md")} style={paint(r, "title")}>
                     <div className="flex items-start gap-2">
                       {/* Outside the link, so the link's name stays the subject. */}
                       <span className="mt-px flex shrink-0">
@@ -438,7 +469,7 @@ export function RequestTable({
                     </div>
                   </td>
                   {show.has("requester") ? (
-                    <td className={cx(td, "whitespace-nowrap")}>
+                    <td className={cx(td, "whitespace-nowrap")} style={paint(r, "requester")}>
                       <span className="inline-flex items-center gap-1.5">
                         {r.requesterVip ? (
                           <span role="img" aria-label="VIP" title="VIP" className="inline-flex">
@@ -450,7 +481,7 @@ export function RequestTable({
                     </td>
                   ) : null}
                   {show.has("technician") ? (
-                    <td className={cx(td, "whitespace-nowrap")}>
+                    <td className={cx(td, "whitespace-nowrap")} style={paint(r, "technician")}>
                       {r.technician ? (
                         <span className="inline-flex items-center gap-1.5">
                           <span aria-hidden title={r.technicianOnline ? "Online" : "Offline"} className={cx("h-[7px] w-[7px] shrink-0 rounded-full", r.technicianOnline ? "bg-sd-ok" : "bg-slate-300")} />
@@ -461,9 +492,9 @@ export function RequestTable({
                       )}
                     </td>
                   ) : null}
-                  {show.has("group") ? <td className={cx(td, "whitespace-nowrap")}>{r.group ?? "—"}</td> : null}
+                  {show.has("group") ? <td className={cx(td, "whitespace-nowrap")} style={paint(r, "group")}>{r.group ?? "—"}</td> : null}
                   {show.has("status") ? (
-                    <td className={cx(td, "whitespace-nowrap")}>
+                    <td className={cx(td, "whitespace-nowrap")} style={paint(r, "status")}>
                       <span className="inline-flex items-center gap-1.5">
                         {r.overdue ? (
                           <span role="img" aria-label="Overdue" title="Overdue" className="inline-flex">
@@ -483,7 +514,7 @@ export function RequestTable({
                     </td>
                   ) : null}
                   {show.has("priority") ? (
-                    <td className={cx(td, "whitespace-nowrap")}>
+                    <td className={cx(td, "whitespace-nowrap")} style={paint(r, "priority")}>
                       {r.priority ? (
                         <Badge color={r.priority.color} shape="square">
                           {r.priority.name}
@@ -493,16 +524,54 @@ export function RequestTable({
                       )}
                     </td>
                   ) : null}
-                  {show.has("dueBy") ? <td className={cx(td, "whitespace-nowrap")}>{r.dueBy ?? "—"}</td> : null}
-                  {show.has("created") ? <td className={cx(td, "whitespace-nowrap")}>{r.created}</td> : null}
-                  {show.has("category") ? <td className={td}>{r.category ?? "—"}</td> : null}
-                  {show.has("site") ? <td className={td}>{r.site ?? "—"}</td> : null}
-                  {show.has("lastActivity") ? <td className={cx(td, "whitespace-nowrap")}>{r.lastActivity}</td> : null}
+                  {show.has("dueBy") ? <td className={cx(td, "whitespace-nowrap")} style={paint(r, "dueBy")}>{r.dueBy ?? "—"}</td> : null}
+                  {show.has("created") ? <td className={cx(td, "whitespace-nowrap")} style={paint(r, "created")}>{r.created}</td> : null}
+                  {show.has("category") ? <td className={td} style={paint(r, "category")}>{r.category ?? "—"}</td> : null}
+                  {show.has("site") ? <td className={td} style={paint(r, "site")}>{r.site ?? "—"}</td> : null}
+                  {show.has("lastActivity") ? <td className={cx(td, "whitespace-nowrap")} style={paint(r, "lastActivity")}>{r.lastActivity}</td> : null}
+                  {/* Phase 229: the reference's other columns, as text, after the first ten as in the heads. */}
+                  {columns
+                    .filter((c) => !c.key.startsWith("cf.") && !DRAWN.has(c.key))
+                    .map((c) => (
+                      <td key={c.key} className={cx(td, NO_WRAP.has(c.key) && "whitespace-nowrap")} style={paint(r, c.key)}>
+                        {r.cells?.[c.key] ?? "—"}
+                      </td>
+                    ))}
+                  {/* Phase 230: the tasks done, as a bar, and who is working on it. */}
+                  {show.has("tasks") ? (
+                    <td className={cx(td, "whitespace-nowrap")} style={paint(r, "tasks")}>
+                      {r.progress ? (
+                        <span className="inline-flex items-center gap-2 tabular-nums" title={`${r.progress.done} of ${r.progress.total} tasks completed`}>
+                          <span className="w-9 text-right">{r.progress.percent}%</span>
+                          <span aria-hidden className="h-1.5 w-14 overflow-hidden rounded-full bg-slate-200">
+                            <span className="block h-full rounded-full bg-sd-ok" style={{ width: `${r.progress.percent}%` }} />
+                          </span>
+                          <span>
+                            {r.progress.done} / {r.progress.total}
+                          </span>
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                  ) : null}
+                  {show.has("worklogTimer") ? (
+                    <td className={cx(td, "whitespace-nowrap")} style={paint(r, "worklogTimer")}>
+                      {r.working ? (
+                        <span role="img" aria-label={r.working.text} title={r.working.text} className="inline-flex items-center gap-1 text-green-700">
+                          <Timer className="h-4 w-4" aria-hidden />
+                          <span className="text-xs font-medium">{r.working.count}</span>
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                  ) : null}
                   {/* Phase 216: additional fields, after the list's own columns as in the heads. */}
                   {columns
                     .filter((c) => c.key.startsWith("cf."))
                     .map((c) => (
-                      <td key={c.key} className={td}>
+                      <td key={c.key} className={td} style={paint(r, c.key)}>
                         {r.fields?.[c.key] || "—"}
                       </td>
                     ))}

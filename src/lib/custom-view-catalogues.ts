@@ -14,6 +14,11 @@ export const isViewModule = (v: unknown): v is ViewModule => typeof v === "strin
 
 const ref = (label: string, column: string, source: string, nullable = true): CriteriaField => ({ kind: "ref", label, column, source, nullable });
 const date = (label: string, column: string, nullable = true): CriteriaField => ({ kind: "date", label, column, nullable });
+/** Phase 225: a number every record holds (amounts and rates default to 0). */
+const amount = (label: string, column: string, integer = false): CriteriaField => ({ kind: "number", label, column, nullable: false, ...(integer ? { integer } : {}) });
+const text = (label: string, column: string): CriteriaField => ({ kind: "text", label, path: [column] });
+/** Phase 226: a number worked out per record (custom-view-worked.ts); `nullable` when a record can have none. */
+const worked = (label: string, name: string, nullable = false): CriteriaField => ({ kind: "worked", label, worked: name, ...(nullable ? { nullable } : {}) });
 /** Phase 212: a date of a change stage's own schedule (Phase 205), as the reference's UAT and Release Details. */
 const changeStageDate = (label: string, stage: string, column: string): CriteriaField => ({ kind: "date", label, column, nullable: true, via: { relation: "stageSchedules", match: { stage } } });
 
@@ -142,9 +147,10 @@ export const PROBLEM_CRITERIA: FieldCatalogue = {
 
 /**
  * The project list's columns (Phase 175). The status is the editable project status list. The
- * project manager and requester can be anyone, so they are matched by name. Left out: % completed
- * and actual cost (stored only when entered by hand or worked out at closure), actual hours
- * (summed from the time log), and the estimated hours and cost (no number conditions yet).
+ * project manager and requester can be anyone, so they are matched by name. The estimated hours and
+ * cost are compared as numbers (Phase 223). Phase 227: % completed, actual hours and actual cost are
+ * worked out as the list shows them (the figure entered, else the tasks' progress; the time logged; the
+ * cost worked out at closure, else the cost logged).
  */
 export const PROJECT_CRITERIA: FieldCatalogue = {
   title: { kind: "text", label: "Title", path: ["title"], nullable: false },
@@ -159,6 +165,11 @@ export const PROJECT_CRITERIA: FieldCatalogue = {
   departmentId: ref("Department", "departmentId", "department"),
   siteId: ref("Site", "siteId", "site"),
   createdById: ref("Created by", "createdById", "technician"),
+  estimatedHours: { kind: "number", label: "Estimated hours", column: "estimatedHours", integer: true },
+  estimatedCost: { kind: "number", label: "Estimated cost", column: "estimatedCost" },
+  percentComplete: worked("% completed", "project.percent"),
+  actualHours: worked("Actual hours", "project.actualHours", true),
+  actualCost: worked("Actual cost", "project.actualCost", true),
   startDate: date("Schedule start", "startDate"),
   endDate: date("Schedule end", "endDate"),
   actualStart: date("Actual start", "actualStart"),
@@ -170,12 +181,15 @@ export const PROJECT_CRITERIA: FieldCatalogue = {
 
 /**
  * The purchase order list's columns (Phase 180). The status is the order's own list; the people
- * (who asked for it, its owner, who decided) are matched by name. Left out: the total cost
- * (worked out from the lines, not stored) and the reference's item-level cost center and GL code
- * (ours are the order's).
+ * (who asked for it, its owner, who decided) are matched by name. Phase 225 adds the reference's
+ * other columns the order keeps: the PO number, the rates and amounts of its totals, the currency
+ * (the base currency is "empty") and the delivery and terms text. Phase 226 adds the totals worked out
+ * from the lines (sub total, discount, total net, taxes and total cost), as the order's page shows them.
+ * Phase 266: the reference's item-level cost center and GL code, from the order's lines (any line).
  */
 export const PURCHASE_CRITERIA: FieldCatalogue = {
   title: { kind: "text", label: "Name", path: ["title"], nullable: false },
+  number: amount("PO number", "number", true),
   status: { kind: "choice", label: "Status", column: "status", options: PURCHASE_STATUSES.map((s) => ({ value: s, label: PURCHASE_STATUS_LABEL[s].label })) },
   vendorId: ref("Vendor", "vendorId", "vendor"),
   requestedBy: { kind: "text", label: "Requested by", path: ["requestedBy", "name"], nullable: false },
@@ -183,7 +197,27 @@ export const PURCHASE_CRITERIA: FieldCatalogue = {
   approvedBy: { kind: "text", label: "Approved by", path: ["approvedBy", "name"] },
   costCenterId: ref("Cost center", "costCenterId", "costCenter"),
   glCodeId: ref("GL code", "glCodeId", "glCode"),
+  itemCostCenterId: { kind: "ref", label: "Item cost center", column: "costCenterId", source: "costCenter", many: "lines", fallback: "costCenterId" },
+  itemGlCodeId: { kind: "ref", label: "Item GL code", column: "glCodeId", source: "glCode", many: "lines", fallback: "glCodeId" },
   siteId: ref("Site", "siteId", "site"),
+  currency: ref("Currency", "currency", "currency"),
+  discountPercent: amount("Discount rate", "discountPercent"),
+  shippingCost: amount("Shipping cost", "shippingCost"),
+  salesTaxPercent: amount("Sales tax rate", "salesTaxPercent"),
+  additionalTaxPercent: amount("Additional tax rate", "additionalTaxPercent"),
+  costAdjustment: amount("Cost adjustment", "costAdjustment"),
+  subTotal: worked("Sub total", "purchase.subTotal"),
+  discount: worked("Discount", "purchase.discount"),
+  net: worked("Total (net)", "purchase.net"),
+  salesTax: worked("Sales tax", "purchase.salesTax"),
+  additionalTax: worked("Additional tax", "purchase.additionalTax"),
+  total: worked("Total cost", "purchase.total"),
+  shippingAddress: text("Shipping address", "shippingAddress"),
+  billingAddress: text("Billing address", "billingAddress"),
+  terms: text("Terms", "terms"),
+  place: text("Place", "place"),
+  signingAuthority: text("Signing authority", "signingAuthority"),
+  notes: text("Notes", "notes"),
   requiredBy: date("Required by", "requiredBy"),
   expectedAt: date("Expected date", "expectedAt"),
   orderedAt: date("Ordered date", "orderedAt"),
@@ -199,4 +233,4 @@ export const catalogueOf = (module: ViewModule) => CATALOGUES[module];
 export const RECORD_FIELD_MODULE = { changes: "CHANGE", releases: "RELEASE", problems: "PROBLEM", projects: "PROJECT", purchases: "PURCHASE" } as const satisfies Record<ViewModule, string>;
 
 /** What the builder needs of a column (no filter functions, so it can go to the browser). */
-export type BuilderField = { key: string; label: string; kind: CriteriaField["kind"] | "custom"; nullable?: boolean; options?: Option[]; customKind?: CustomKind };
+export type BuilderField = { key: string; label: string; kind: CriteriaField["kind"] | "custom"; nullable?: boolean; options?: Option[]; customKind?: CustomKind; integer?: boolean };

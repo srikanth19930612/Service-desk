@@ -2,19 +2,9 @@
 // ID and subject are always shown; the rest can be switched off or on. Phase 216: and the request's
 // additional fields (`cf.<key>`), after the list's own, while they are active.
 import { COLUMN_SEARCH, columnSearchParam, fieldSearchParam, parseListParams, type ListParams } from "./queries";
+import { LIST_COLUMNS } from "./list-column-defs";
 
-export const LIST_COLUMNS = [
-  { key: "requester", label: "Requester", default: true },
-  { key: "technician", label: "Technician", default: true },
-  { key: "group", label: "Group", default: true },
-  { key: "status", label: "Status", default: true },
-  { key: "priority", label: "Priority", default: false },
-  { key: "dueBy", label: "Due by", default: true },
-  { key: "created", label: "Created", default: true },
-  { key: "category", label: "Category", default: false },
-  { key: "site", label: "Site", default: false },
-  { key: "lastActivity", label: "Last activity", default: false },
-] as const;
+export { LIST_COLUMNS };
 /** One of the list's own columns. */
 export type OwnColumnKey = (typeof LIST_COLUMNS)[number]["key"];
 /** Phase 216: an additional field's column. */
@@ -78,13 +68,17 @@ export function listQuery(p: ListParams, patch: Partial<ListParams> = {}, cols: 
  * so a stored view can only ever hold filters the list understands. Page is dropped.
  */
 export function normaliseViewQuery(query: string) {
+  const { p, cols } = listOfQuery(query);
+  return { params: listQuery({ ...p, page: 1 }).replace(/^\?/, ""), columns: sameAsDefault(cols) ? [] : cols };
+}
+
+/** A list's query string read back by the list's own parsers: its params and columns. */
+export function listOfQuery(query: string): { p: ListParams; cols: ColumnKey[] } {
   const sp = new URLSearchParams(query.replace(/^\?/, ""));
   const obj: Record<string, string | string[]> = {};
   for (const key of new Set(sp.keys())) {
     const all = sp.getAll(key);
     obj[key] = all.length > 1 ? all : all[0];
   }
-  const p = parseListParams(obj);
-  const cols = parseColumns(obj.col);
-  return { params: listQuery({ ...p, page: 1 }).replace(/^\?/, ""), columns: sameAsDefault(cols) ? [] : cols };
+  return { p: parseListParams(obj), cols: parseColumns(obj.col) };
 }

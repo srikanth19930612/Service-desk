@@ -4,8 +4,19 @@ import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { formToObject, type FormState } from "@/lib/form";
+import { setNextRequestNumber } from "@/lib/requests/request-numbering-data";
 import { saveSetting, SETTINGS, type SettingKey } from "@/lib/settings";
 import * as z from "zod";
+
+/** Phase 250: the reference's "Request ID starts with": the number the next request gets, only forward. */
+export async function saveNextRequestNumber(_: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requireAdmin("admin.helpdesk");
+  const result = await setNextRequestNumber(String(formData.get("nextNumber") ?? ""));
+  if ("error" in result) return { fieldErrors: { nextNumber: [result.error] } };
+  await audit({ actorId: admin.id, action: "update", entityType: "Setting.requestNumbers", changes: { next: result.next } });
+  revalidatePath("/admin/request-settings");
+  return { ok: true, message: `The next request will be number ${result.next}.` };
+}
 
 /** Converts form strings to the types the setting schema expects (checkboxes, numbers, nulls). */
 function coerce(key: SettingKey, raw: Record<string, unknown>) {

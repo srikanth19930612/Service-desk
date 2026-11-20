@@ -1,6 +1,6 @@
 // Phase 202: a release stage's own schedule: which stages have one, the checks, and the history lines.
 import { describe, expect, it } from "vitest";
-import { EMPTY_SCHEDULE, hasStageSchedule, SCHEDULE_FIELDS, SCHEDULED_STAGES, scheduleChanges, scheduleProblems } from "@/lib/releases/stage-schedule";
+import { EMPTY_SCHEDULE, hasStageSchedule, SCHEDULE_FIELDS, SCHEDULED_STAGES, scheduleChanges, scheduleProblems, stageWindow, windowInPeriod } from "@/lib/releases/stage-schedule";
 
 const at = (s: string) => new Date(s);
 
@@ -39,5 +39,40 @@ describe("the history's lines", () => {
       { field: "uat.scheduledEnd", label: "UAT scheduled end", from: null, to: "2031-09-05T17:00:00.000Z" },
     ]);
     expect(scheduleChanges("testing", before, { ...before })).toEqual([]);
+  });
+});
+
+// Phase 268: what a stage's schedule draws on the calendars.
+describe("a stage's window on a calendar", () => {
+  const a = at("2031-09-01T03:30:00Z");
+  const b = at("2031-09-05T12:30:00Z");
+  const c = at("2031-09-02T04:00:00Z");
+  const d = at("2031-09-03T10:00:00Z");
+
+  it("is the scheduled dates, else the actual ones (dashed), else nothing", () => {
+    expect(stageWindow({ ...EMPTY_SCHEDULE, scheduledStart: a, scheduledEnd: b })).toEqual({ start: a, end: b, actual: false });
+    expect(stageWindow({ ...EMPTY_SCHEDULE, actualStart: c, actualEnd: d })).toEqual({ start: c, end: d, actual: true });
+    // Both set: the schedule wins.
+    expect(stageWindow({ scheduledStart: a, scheduledEnd: b, actualStart: c, actualEnd: d })).toEqual({ start: a, end: b, actual: false });
+    expect(stageWindow(EMPTY_SCHEDULE)).toBeNull();
+  });
+
+  it("is a point for a start or an end alone, scheduled or actual", () => {
+    expect(stageWindow({ ...EMPTY_SCHEDULE, scheduledStart: a })).toEqual({ start: a, end: a, actual: false });
+    expect(stageWindow({ ...EMPTY_SCHEDULE, scheduledEnd: b })).toEqual({ start: b, end: b, actual: false });
+    expect(stageWindow({ ...EMPTY_SCHEDULE, actualEnd: d })).toEqual({ start: d, end: d, actual: true });
+    // A one-sided schedule still wins over the actual dates.
+    expect(stageWindow({ ...EMPTY_SCHEDULE, scheduledEnd: b, actualStart: c, actualEnd: d })).toEqual({ start: b, end: b, actual: false });
+  });
+
+  it("falls in a period when it overlaps it; one ending where the period begins does not, a point on its moment does", () => {
+    const from = at("2031-09-02T00:00:00Z");
+    const to = at("2031-09-04T00:00:00Z");
+    expect(windowInPeriod({ start: a, end: b }, from, to)).toBe(true);
+    expect(windowInPeriod({ start: a, end: from }, from, to)).toBe(false);
+    expect(windowInPeriod({ start: to, end: b }, from, to)).toBe(false);
+    expect(windowInPeriod({ start: c, end: c }, from, to)).toBe(true);
+    expect(windowInPeriod({ start: from, end: from }, from, to)).toBe(true);
+    expect(windowInPeriod({ start: to, end: to }, from, to)).toBe(false);
   });
 });

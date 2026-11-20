@@ -5,10 +5,16 @@ import { moveTask } from "@/lib/tasks/order";
 import { updateResources } from "@/lib/requests/resources";
 import { changeEditor } from "@/lib/requests/editors";
 import { askForInfo } from "@/lib/requests/need-info";
+import { delegateApproval, takeBackApproval } from "@/lib/requests/approval-delegation";
 import { acceptCancelFlag, rejectCancelFlag } from "@/lib/requests/cancel-flags";
 import { getSetting } from "@/lib/settings";
 
 import { fromLocalInput } from "@/lib/local-time";
+import { businessMinutesBetween } from "@/lib/requests/business-hours";
+import { loadCalendar } from "@/lib/requests/calendar";
+import { isSpanError, worklogSpan } from "@/lib/requests/worklog-entry";
+import { readResolutionWorklog } from "@/lib/requests/resolution-extras";
+import { recordHistory } from "@/lib/requests/history";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as z from "zod";
@@ -17,6 +23,7 @@ import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
 import { restoreArchived } from "@/lib/requests/archive";
 import { patchPermissionError } from "@/lib/requests/patch-permissions";
+import { quickPatch } from "@/lib/requests/quick-patch";
 import { readRecordFieldInput } from "@/lib/record-fields";
 import { checkFormFiles, formFiles, formRemovals, saveWithFormFiles } from "@/lib/record-attachments";
 import { readTaskFields, readTaskBase } from "@/lib/tasks/fields";
@@ -26,6 +33,9 @@ import { contractWhereFor } from "@/lib/contracts/service";
 import { releaseWhereFor } from "@/lib/releases/scope";
 import { addComment, RequestError, updateRequest, type Actor } from "@/lib/requests/service";
 import { cancelStatusSchedule, checkStatusSchedule, readStatusSchedule, scheduleStatusChange } from "@/lib/requests/status-schedule";
+import { TIMER_TARGET, timerActionOf } from "@/lib/requests/request-timer";
+import { conversationOrderOf } from "@/lib/requests/conversation-order";
+import { saveConversationOrder } from "@/lib/requests/conversation-order-store";
 import {
   addWorklog,
   decideApproval,
@@ -37,6 +47,8 @@ import {
   toggleFollow,
   toggleTimer,
   autoStartTimer,
+  discardTimer,
+  startTimer,
   trashRequests,
 } from "@/lib/requests/service-extras";
 import { linkChildren, unlinkChild } from "@/lib/requests/links";
@@ -70,13 +82,8 @@ export async function quickUpdate(id: string, _: FormState, formData: FormData):
   const raw = formToObject(formData);
   // The properties panel's in-place editing can be switched off (Close and Cancel still use this).
   if (raw.spotEdit && !(await getSetting("requests")).spotEdit) return { error: "Change the request with Edit." };
-  const patch: Record<string, string | null> = {};
-  for (const k of ["statusId", "priorityId", "groupId", "technicianId", "closureCodeId", "closureComments", "resolution"]) {
-    if (k in raw) patch[k] = String(raw[k] ?? "") || null;
-  }
-  // Close and Cancel from the action bar send only what they set.
-  for (const k of ["closureCodeId", "closureComments", "resolution"]) if (patch[k] === null) delete patch[k];
-  if (patch.statusId === null) delete patch.statusId;
+  // Close and Cancel send only what they set; Phase 272: the panel and Assign only what was changed.
+  const patch = quickPatch(raw);
   const denied = await patchPermissionError(user, id, patch);
   if (denied) return { error: denied };
   // The status scheduler: a later status change set along with this one.
@@ -86,7 +93,9 @@ export async function quickUpdate(id: string, _: FormState, formData: FormData):
     // The schedule is checked before the status change is saved, so a refusal leaves both undone.
     if (schedule.value) await checkStatusSchedule(user, id, schedule.value);
     await updateRequest(id, patch, actorOf(user), {
-      reason: String(raw.reason ?? "") || undefined,
+      // Phase 269: the reason the settings ask for, or the person's own Comments; kept even alone.
+      reason: String(raw.reason ?? "").trim().slice(0, 500) || undefined,
+      keepComment: true,
       acknowledged: formData.get("acknowledged") === "on",
       // The First Call Resolution box, where the form showed it.
       ...(formData.get("fcrAsked") ? { firstCallResolved: formData.get("firstCallResolved") === "on" } : {}),
@@ -97,6 +106,47 @@ export async function quickUpdate(id: string, _: FormState, formData: FormData):
   }
   refresh(request.number);
   return { ok: true, message: schedule.value ? "Updated; the status change is scheduled." : "Updated." };
+}
+
+/**
+ * Phase 237: "Stop timer" (the request's own clock): the request goes On Hold, with the comments as
+ * the status change's reason and, if asked, a status change scheduled for later.
+ */
+export async function stopRequestTimerAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const current = await db.request.findUniqueOrThrow({ where: { id }, select: { status: { select: { statusType: true, stopTimer: true } } } });
+  if (timerActionOf(current.status) !== "stop") return { error: "The request's timer is not running." };
+  const onHold = await db.status.findFirst({ where: { systemKey: TIMER_TARGET.stop }, select: { id: true } });
+  if (!onHold) return { error: "There is no On Hold status." };
+  const schedule = readStatusSchedule({ on: formData.get("scheduleOn"), statusId: formData.get("scheduleStatusId"), at: formData.get("scheduleAt") }, zoneOf(user));
+  if (!schedule.ok) return { error: "Check the scheduled status change.", fieldErrors: schedule.fieldErrors };
+  try {
+    if (schedule.value) await checkStatusSchedule(user, id, schedule.value);
+    await updateRequest(id, { statusId: onHold.id }, actorOf(user), { reason: String(formData.get("comments") ?? "").trim() || undefined });
+    if (schedule.value) await scheduleStatusChange(user, id, schedule.value);
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: schedule.value ? "Timer stopped; the status change is scheduled." : "Timer stopped." };
+}
+
+/** Phase 237: "Start timer": the request goes back to Open and its clock runs again. */
+export async function startRequestTimerAction(id: string): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const current = await db.request.findUniqueOrThrow({ where: { id }, select: { status: { select: { statusType: true, stopTimer: true } } } });
+  if (timerActionOf(current.status) !== "start") return { error: "The request's timer is already running." };
+  const open = await db.status.findFirst({ where: { systemKey: TIMER_TARGET.start }, select: { id: true } });
+  if (!open) return { error: "There is no Open status." };
+  try {
+    await updateRequest(id, { statusId: open.id }, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: "Timer started." };
 }
 
 /** Cancels the request's scheduled status change. */
@@ -119,14 +169,90 @@ export async function pickUp(id: string): Promise<FormState> {
   refresh(request.number);
 }
 
+/**
+ * The Resolution form. Phase 248: the reference's form also attaches files to the request, logs a
+ * worklog with the resolution, and "Save and Add To Solutions" opens a new solution from it. The
+ * files and the worklog's time are checked before anything is saved; they are kept once the
+ * resolution (and any status change) is.
+ */
 export async function resolveRequest(id: string, _: FormState, formData: FormData): Promise<FormState> {
-  if (String(formData.get("target")) === "save") return saveResolution(id, undefined, formData);
+  const files = formData.getAll("resolutionFiles").filter((f): f is File => f instanceof File && f.size > 0);
+  const fileError = validateFiles(files);
+  if (fileError) return { fieldErrors: { resolutionFiles: [fileError] } };
+  const wl = readResolutionWorklog({
+    add: formData.get("addWorklog") === "on",
+    hours: String(formData.get("wlHours") ?? ""),
+    minutes: String(formData.get("wlMinutes") ?? ""),
+    typeId: String(formData.get("wlTypeId") ?? ""),
+    description: String(formData.get("wlDescription") ?? ""),
+  });
+  if ("error" in wl) return { fieldErrors: { wlMinutes: [wl.error] } };
+  const state = await applyResolution(id, formData);
+  if (!state?.ok) return state;
+  const { user, request } = await guard(id, "edit");
+  if (!request) return state;
+  const actor = actorOf(user);
+  const notes: string[] = [];
+  try {
+    if (wl.worklog) {
+      await addWorklog(id, wl.worklog, actor, { useTimer: true, withResolution: true });
+      notes.push("time logged");
+    }
+    if (files.length) {
+      const stored = await saveFiles(files);
+      await db.$transaction(async (tx) => {
+        await tx.attachment.createMany({ data: stored.map((f) => ({ ...f, requestId: id, uploadedById: user.id })) });
+        await recordHistory(tx, id, actor, "resolution.files_added", { files: stored.map((f) => f.fileName) });
+      });
+      notes.push(`${files.length} ${files.length === 1 ? "file" : "files"} attached`);
+    }
+  } catch (err) {
+    refresh(request.number);
+    const failed = fail(err);
+    return { error: `${state.message ?? "Saved."} ${failed?.error ?? "The time or files could not be added."}` };
+  }
+  refresh(request.number);
+  // "Save and add to solutions": a new solution filled from this request's resolution.
+  if (formData.get("then") === "solution" && can(user, "solutions", "create")) redirect(`/solutions/new?fromRequest=${request.number}`);
+  return { ok: true, message: notes.length ? `${state.message} (${notes.join(", ")}.)` : state.message };
+}
+
+/**
+ * Phase 249: the reference's "Request Status" on the Resolution form. The current status saves the
+ * resolution alone; another moves the request with it; a completed one resolves or closes it (which
+ * needs the close permission). The life cycle's rules hold, as for any status change.
+ */
+async function applyResolution(id: string, formData: FormData): Promise<FormState> {
+  const current = await db.request.findUnique({ where: { id }, select: { statusId: true } });
+  const picked = String(formData.get("resolutionStatusId") ?? "");
+  if (!current || !picked || picked === current.statusId) return saveResolution(id, undefined, formData);
+  const status = await db.status.findUnique({ where: { id: picked }, select: { id: true, name: true, statusType: true, systemKey: true, isActive: true } });
+  if (!status?.isActive) return { fieldErrors: { resolutionStatusId: ["Choose a status."] } };
+  return status.statusType === "COMPLETED" ? closeWithResolution(id, formData, status) : moveWithResolution(id, formData, status);
+}
+
+/** Saves the resolution and moves the request to a status that does not complete it. */
+async function moveWithResolution(id: string, formData: FormData, status: { id: string; name: string }): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const resolutionHtml = takeRichText(formData, "resolution");
+  try {
+    await updateRequest(id, { statusId: status.id, resolution: String(formData.get("resolution") ?? "").trim() || null }, actorOf(user), {
+      ...(resolutionHtml !== undefined ? { html: { resolution: resolutionHtml } } : {}),
+    });
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: `Resolution saved; the request is now ${status.name}.` };
+}
+
+/** Resolves or closes the request (a completed status) with its resolution, closure code and comments. */
+async function closeWithResolution(id: string, formData: FormData, status: { id: string; name: string; systemKey: string | null }): Promise<FormState> {
   const resolutionHtml = takeRichText(formData, "resolution");
   const raw = formToObject(formData);
   const { user, request } = await guard(id, "close");
   if (!request) return { error: "You cannot close this request." };
-  const target = String(raw.target) === "closed" ? "closed" : "resolved";
-  const status = await db.status.findUniqueOrThrow({ where: { systemKey: target } });
   try {
     await updateRequest(
       id,
@@ -143,7 +269,7 @@ export async function resolveRequest(id: string, _: FormState, formData: FormDat
     return fail(err);
   }
   refresh(request.number);
-  return { ok: true, message: target === "closed" ? "Request closed." : "Request resolved." };
+  return { ok: true, message: status.systemKey === "closed" ? "Request closed." : status.systemKey === "resolved" ? "Request resolved." : `Request set to ${status.name}.` };
 }
 
 export async function saveResolution(id: string, _: FormState, formData: FormData): Promise<FormState> {
@@ -159,6 +285,13 @@ export async function saveResolution(id: string, _: FormState, formData: FormDat
   }
   refresh(request.number);
   return { ok: true, message: "Resolution saved." };
+}
+
+/** Phase 240: the conversation's order, kept for the person on every request. */
+export async function setConversationOrderAction(number: number, order: string) {
+  const user = await requireUser();
+  await saveConversationOrder(user.id, conversationOrderOf(order));
+  revalidatePath(`/requests/${number}`);
 }
 
 export async function postComment(id: string, _: FormState, formData: FormData): Promise<FormState> {
@@ -331,15 +464,43 @@ export async function logTime(id: string, _: FormState, formData: FormData): Pro
   const { user, request } = await guard(id, "edit");
   if (!request) return { error: "You cannot edit this request." };
   const raw = formToObject(formData);
-  const minutes = Number(raw.hours || 0) * 60 + Number(raw.minutes || 0);
+  // Phase 245: the reference's Add Worklog: the owner, the executed time (a start and an end, in
+  // the person's zone), the time taken (worked out from them in working hours when left blank), the
+  // cost per hour, and the first response.
+  const zone = zoneOf(user);
+  const day = (v: unknown) => (typeof v === "string" && v.trim() ? fromLocalInput(v.trim(), zone) : null);
+  const site = await db.request.findUnique({ where: { id }, select: { siteId: true } });
+  const calendar = await loadCalendar(site?.siteId ?? null);
+  const span = worklogSpan(
+    { hours: String(raw.hours ?? ""), minutes: String(raw.minutes ?? ""), start: day(raw.startedAt), end: day(raw.endedAt), includeNonOperational: raw.includeNonOperational === "on" },
+    new Date(),
+    (from, to) => businessMinutesBetween(from, to, calendar),
+  );
+  if (isSpanError(span)) return { fieldErrors: { [span.field === "minutes" ? "minutes" : span.field === "start" ? "startedAt" : "endedAt"]: [span.error] } };
+  const rate = String(raw.ratePerHour ?? "").trim();
   try {
+    // Phase 230: time logged while the person's timer runs here is that timer's, and stops it.
     await addWorklog(
       id,
-      { minutes, description: String(raw.description ?? "") || null, worklogTypeId: String(raw.worklogTypeId ?? "") || null, otherCharges: String(raw.otherCharges ?? "").trim() || 0 },
+      {
+        minutes: span.minutes,
+        startedAt: span.startedAt,
+        endedAt: span.endedAt,
+        technicianId: String(raw.technicianId ?? "") || undefined,
+        ratePerHour: rate || undefined,
+        firstResponse: raw.firstResponse === "on",
+        description: String(raw.description ?? "") || null,
+        worklogTypeId: String(raw.worklogTypeId ?? "") || null,
+        otherCharges: String(raw.otherCharges ?? "").trim() || 0,
+      },
       actorOf(user),
+      { useTimer: true },
     );
   } catch (err) {
-    if (err instanceof z.ZodError) return { fieldErrors: { minutes: ["Enter the time spent."] } };
+    if (err instanceof z.ZodError) {
+      const field = String(err.issues[0]?.path[0] ?? "minutes");
+      return { fieldErrors: { [field === "ratePerHour" || field === "otherCharges" ? field : "minutes"]: [field === "ratePerHour" ? "Enter a cost per hour of 0 or more." : field === "otherCharges" ? "Enter other charges of 0 or more." : "Enter the time spent."] } };
+    }
     return fail(err);
   }
   refresh(request.number);
@@ -351,6 +512,35 @@ export async function timer(id: string): Promise<FormState> {
   if (!request) return { error: "You cannot edit this request." };
   await toggleTimer(id, actorOf(user));
   refresh(request.number);
+}
+
+/**
+ * Phase 230: "Start my timer" in the request's Properties, with the comments given. Called from a
+ * button (the Properties may sit inside the quick update form), so it takes the comments as text.
+ */
+export async function startMyTimer(id: string, comment: string): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  try {
+    await startTimer(id, actorOf(user), typeof comment === "string" ? comment : "");
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: "Worklog timer started." };
+}
+
+/** Phase 230: "Stop my timer": stops the person's timer without logging its time. */
+export async function stopMyTimer(id: string): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  try {
+    await discardTimer(id, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(request.number);
+  return { ok: true, message: "Worklog timer stopped." };
 }
 
 /** Opening the request as its technician starts their timer (Request settings). */
@@ -402,6 +592,39 @@ export async function decide(id: string, approvalId: string, _: FormState, formD
   if (r) refresh(r.number);
   revalidatePath("/approvals");
   return { ok: true, message: decision === "APPROVED" ? "Approved." : decision === "REJECTED" ? "Rejected." : "Question sent to the requester." };
+}
+
+/** Phase 261: the approver hands this one approval to someone else (ad-hoc delegation). */
+export async function delegateApprovalAction(id: string, approvalId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const email = String(formData.get("delegateEmail") ?? "").trim().toLowerCase();
+  if (!email) return { fieldErrors: { delegateEmail: ["Enter their email address."] } };
+  const delegate = await db.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } }, select: { id: true } });
+  if (!delegate) return { fieldErrors: { delegateEmail: ["No active person has that email address."] } };
+  let name = "";
+  try {
+    name = (await delegateApproval(approvalId, delegate.id, { id: user.id, name: user.name, type: "user" })).name;
+  } catch (err) {
+    return fail(err);
+  }
+  const r = await db.request.findUnique({ where: { id }, select: { number: true } });
+  if (r) refresh(r.number);
+  revalidatePath("/approvals");
+  return { ok: true, message: `Delegated to ${name}.` };
+}
+
+/** Phase 261: the approver takes a delegated approval back. */
+export async function takeBackApprovalAction(id: string, approvalId: string): Promise<FormState> {
+  const user = await requireUser();
+  try {
+    await takeBackApproval(approvalId, { id: user.id, name: user.name, type: "user" });
+  } catch (err) {
+    return fail(err);
+  }
+  const r = await db.request.findUnique({ where: { id }, select: { number: true } });
+  if (r) refresh(r.number);
+  revalidatePath("/approvals");
+  return { ok: true, message: "Taken back." };
 }
 
 // Links and merge --------------------------------------------------------------

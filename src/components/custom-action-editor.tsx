@@ -226,7 +226,12 @@ export function CustomActionEditor({ kind, initial, options }: { kind: ActionKin
               <input value={str("url")} onChange={(e) => set({ url: e.target.value })} placeholder="https://example.com/hook" className={input} />
             </label>
           </div>
-          <Pairs label="Headers" rows={(c.headers as Pair[]) ?? []} onChange={(headers) => set({ headers })} />
+          <Pairs
+            label="Headers"
+            rows={(c.headers as Pair[]) ?? []}
+            onChange={(headers) => set({ headers })}
+            hint="Values are kept sealed. A key kept in Setup > Global variables goes here as {{global.Group.Name}}."
+          />
           <Pairs label="Parameters" rows={(c.params as Pair[]) ?? []} onChange={(params) => set({ params })} hint="Sent as the query string for GET and DELETE, as a JSON object otherwise. Values take placeholders such as {{request.ref}}." />
         </>
       ) : null}

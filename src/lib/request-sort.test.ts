@@ -41,9 +41,21 @@ describe("the request list's sort columns", () => {
       "Category",
     ])
       expect(labels).toContain(label);
+    // Phase 228: these have something behind them now.
+    for (const label of ["Total cost", "Editor", "Project ID", "Maintenance", "Last updated by"]) expect(labels).toContain(label);
     // No field behind these here.
-    for (const label of ["Total cost", "Workflow", "Editor", "Service cost", "Project ID"]) expect(labels).not.toContain(label);
+    for (const label of ["Workflow", "Service cost", "On behalf of user", "Completed by denial"]) expect(labels).not.toContain(label);
     expect(new Set(labels).size).toBe(labels.length);
+  });
+
+  it("sort by a value looked up in another table, empty last either way (Phase 228)", () => {
+    const rows = [row("a", 1, { looked: 250 }), row("b", 2), row("c", 3, { looked: 40.5 }), row("d", 4, { looked: 250 })];
+    expect(sortedRequestIds("totalCost", "asc", rows)).toEqual(["c", "d", "a", "b"]);
+    expect(sortedRequestIds("totalCost", "desc", rows)).toEqual(["d", "a", "c", "b"]);
+    expect(requestSortValue("maintenance", row("x", 9, { looked: "Weekly backup" }))).toBe("Weekly backup");
+    expect(requestSortValue("project", row("x", 9))).toBeNull();
+    expect(requestSortValue("editor", row("x", 9, { editor: { name: " Ann " } }))).toBe("Ann");
+    expect(requestSortOf("lastUpdatedBy", "asc")).toEqual({ sort: "lastUpdatedBy", dir: "asc" });
   });
 
   it("are each either worked out per request or a field the database sorts", () => {

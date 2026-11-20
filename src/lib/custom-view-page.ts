@@ -2,6 +2,7 @@
 // applied without saving), its filter, and the builder's columns. Server only.
 import { builderFields, catalogueOf, customKindsOf, type ViewModule } from "@/lib/custom-view-fields";
 import { listCustomViews } from "@/lib/custom-views";
+import { workedMatches } from "@/lib/custom-view-worked";
 import { firstWeekday } from "@/lib/instance";
 import { CRITERIA_PARAM, criteriaParam, parseCriteria, type Criteria, type Where } from "@/lib/record-criteria";
 import { criteriaWhere } from "@/lib/record-criteria-where";
@@ -19,7 +20,9 @@ export async function customViewState(module: ViewModule, userId: string, sp: Pa
   const parsed = raw ? parseCriteria(raw, catalogueOf(module), custom) : null;
   const criteria: Criteria | null = parsed?.criteria ?? null;
   const active = Boolean(saved || criteria?.conditions.length);
-  const where: Where | null = active && criteria ? criteriaWhere(criteria, catalogueOf(module), { now, zone: appTimeZone(), firstWeekday: first }, custom) : null;
+  // Phase 226: conditions on numbers worked out per record (a purchase order's totals) first.
+  const worked = active && criteria ? await workedMatches(criteria.conditions, catalogueOf(module)) : undefined;
+  const where: Where | null = active && criteria ? criteriaWhere(criteria, catalogueOf(module), { now, zone: appTimeZone(), firstWeekday: first }, custom, worked) : null;
   const keep: Record<string, string> = saved ? { saved: saved.id } : active && criteria ? { [CRITERIA_PARAM]: criteriaParam(criteria) } : {};
   return {
     views,

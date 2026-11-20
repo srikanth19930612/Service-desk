@@ -3,7 +3,9 @@ import { ReminderForm, ReminderList } from "@/components/reminders";
 import { ActionsMenu, MenuDisclosure, MenuHeading, MenuItem } from "@/components/screens";
 import { Field, Input, Select, Textarea } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
-import { follow, mergeInto, trash } from "./actions";
+import type { TimerAction } from "@/lib/requests/request-timer";
+import { RequestTimerControl } from "./timer-control";
+import { follow, mergeInto, startRequestTimerAction, stopRequestTimerAction, trash } from "./actions";
 import { addFollowerAction, convertAction, createServiceRequestAction, duplicateAction, emailTechnicianAction, forwardAction, removeFollowerAction, runMenuItemAction, shareAction, unshareAction } from "./tool-actions";
 
 /** The record's "Actions" drop-down: the less frequent request actions, grouped as on the reference. */
@@ -23,7 +25,13 @@ export function MoreActions({
   technicianName,
   menuItems = [],
   announceHref = null,
+  timer = null,
+  statuses = [],
 }: {
+  /** Phase 237: Stop timer while the request's clock runs, Start timer while its status stops it. */
+  timer?: TimerAction | null;
+  /** The statuses a scheduled change may go to (Stop timer's Schedule status change). */
+  statuses?: { value: string; label: string }[];
   /** Admin-defined entries that run a custom action (Admin > Custom menu). */
   menuItems?: { id: string; label: string }[];
   /** The request's Announcements tab, for people who may edit it. */
@@ -49,8 +57,14 @@ export function MoreActions({
   const base = `/requests/${request.number}`;
   return (
     <ActionsMenu>
+      {/* Phase 237: the request's own clock, first as on the reference. */}
+      {canEdit && timer ? (
+        <RequestTimerControl timer={timer} stop={stopRequestTimerAction.bind(null, request.id)} start={startRequestTimerAction.bind(null, request.id)} statuses={statuses} />
+      ) : null}
       <MenuItem href={`${base}?compose=note#composer`}>Add note</MenuItem>
       <MenuItem href={`${base}?tab=tasks`}>Add task</MenuItem>
+      {/* Phase 237: as the reference's Add Task from Template: the Tasks tab's template form. */}
+      {canEdit ? <MenuItem href={`${base}?tab=tasks#task-from-template`}>Add task from template</MenuItem> : null}
       <MenuDisclosure item="reminder" label="Add reminder">
         <ReminderForm requestId={request.id} idPrefix="request-reminder" defaultNote="Follow up" />
         {reminders.length ? (
@@ -129,6 +143,8 @@ export function MoreActions({
         </MenuDisclosure>
       ) : null}
       {canDelete ? <ConfirmButton action={trash.bind(null, request.id)} label="Delete" variant="menu" confirm="Move this request to the trash?" /> : null}
+      {/* Phase 237: as the reference's Submit for Approval: the Approvals tab, where approvers are chosen. */}
+      {canEdit ? <MenuItem href={`${base}?tab=approvals`}>Submit for approval</MenuItem> : null}
       {canEdit ? (
         <ConfirmButton
           action={convertAction.bind(null, request.id)}

@@ -6,6 +6,7 @@ import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { logPii } from "@/lib/privacy/pii-log";
 import { dbErrorToState, parseForm, zCheckbox, zOptionalText, zText, type FormState } from "@/lib/form";
 import { KEY_PATTERN, parseOptions, type CustomOption } from "@/lib/requests/custom-fields";
 import { fieldSlug as slug, readOptions } from "@/lib/requests/field-options";
@@ -20,6 +21,7 @@ const CustomFieldSchema = z.object({
   helpText: zOptionalText(300),
   required: zCheckbox,
   showInPortal: zCheckbox,
+  holdsPii: zCheckbox,
   isActive: zCheckbox,
   sortOrder: z.coerce.number().int().min(0).max(9999).default(0),
 });
@@ -47,11 +49,20 @@ export async function saveCustomField(id: string | null, _: FormState, formData:
 
   let rowId: string;
   try {
-    rowId = (current ? await db.customField.update({ where: { id: current.id }, data: { ...data, options } }) : await db.customField.create({ data: { ...data, key, options } })).id;
+    // A field no longer holding PII is no longer erased either (Privacy settings).
+    const privacy = data.holdsPii ? {} : { eraseOnAnonymize: false };
+    rowId = await db.$transaction(async (tx) => {
+      const row = current ? await tx.customField.update({ where: { id: current.id }, data: { ...data, ...privacy, options } }) : await tx.customField.create({ data: { ...data, ...privacy, key, options } });
+      // Phase 253: the PII log, with the change.
+      if ((current?.holdsPii ?? false) !== data.holdsPii) {
+        await logPii({ message: `Request field "${data.label}" ${data.holdsPii ? "marked as holding PII" : "no longer marked as holding PII"}.`, module: "Requests", subModule: "Additional fields", action: "Update", actorId: admin.id }, tx);
+      }
+      return row.id;
+    });
   } catch (err) {
     return dbErrorToState(err, "key");
   }
-  await audit({ actorId: admin.id, action: id ? "update" : "create", entityType: "CustomField", entityId: rowId, changes: { key, label: data.label, type: data.type } });
+  await audit({ actorId: admin.id, action: id ? "update" : "create", entityType: "CustomField", entityId: rowId, changes: { key, label: data.label, type: data.type, holdsPii: data.holdsPii } });
   revalidatePath("/admin/custom-fields");
   redirect("/admin/custom-fields");
 }

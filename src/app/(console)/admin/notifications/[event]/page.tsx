@@ -3,6 +3,7 @@ import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form"
 import { Card, Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { choiceLabel } from "@/lib/kept-choices";
 import { APPROVAL_PARTIES, CI_PEOPLE, MODULE_PLACEHOLDERS, NOTIFICATION_EVENTS, PLACEHOLDERS, pickedFor } from "@/lib/requests/notification-events";
 import { resetTemplate, saveTemplate } from "../actions";
 
@@ -13,7 +14,16 @@ export default async function NotificationEdit({ params }: PageProps<"/admin/not
   if (!def) notFound();
   const row = await db.notificationTemplate.findUnique({ where: { event } });
   const picked = pickedFor(def, row);
-  const technicianChoices = async () => (await db.user.findMany({ where: { isActive: true, userType: "TECHNICIAN" }, orderBy: { name: "asc" }, select: { id: true, name: true }, take: 500 })).map((u) => ({ value: u.id, label: u.name }));
+  // Phase 288: the people and roles already picked stay listed (marked when switched off), even past
+  // the first 500 technicians, so saving the rule keeps them.
+  const technicianChoices = async () => {
+    const select = { id: true, name: true, isActive: true } as const;
+    const [first, chosen] = await Promise.all([
+      db.user.findMany({ where: { isActive: true, userType: "TECHNICIAN" }, orderBy: { name: "asc" }, select, take: 500 }),
+      picked.length ? db.user.findMany({ where: { id: { in: picked } }, select }) : [],
+    ]);
+    return [...new Map([...first, ...chosen].map((u) => [u.id, u])).values()].sort((a, b) => a.name.localeCompare(b.name)).map((u) => ({ value: u.id, label: choiceLabel(u.name, u.isActive) }));
+  };
   const choices =
     def.pick === "technicians"
       ? await technicianChoices()
@@ -22,7 +32,13 @@ export default async function NotificationEdit({ params }: PageProps<"/admin/not
       : def.pick === "approvalParties"
         ? Object.entries(APPROVAL_PARTIES).map(([value, label]) => ({ value, label }))
         : def.pick === "changeRoles" || def.pick === "releaseRoles"
-          ? (await db.stageRole.findMany({ where: { module: def.pick === "changeRoles" ? "CHANGE" : "RELEASE", isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { key: true, name: true } })).map((r) => ({ value: r.key, label: r.name }))
+          ? (
+              await db.stageRole.findMany({
+                where: { module: def.pick === "changeRoles" ? "CHANGE" : "RELEASE", OR: [{ isActive: true }, { key: { in: picked } }] },
+                orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+                select: { key: true, name: true, isActive: true },
+              })
+            ).map((r) => ({ value: r.key, label: choiceLabel(r.name, r.isActive) }))
           : [];
   const mod = def.module ?? "request";
   const placeholders = mod === "request" ? PLACEHOLDERS : MODULE_PLACEHOLDERS[mod];
@@ -63,7 +79,7 @@ export default async function NotificationEdit({ params }: PageProps<"/admin/not
             <Field
               label={`${def.days} (${def.unit ?? "days"})`}
               name="leadDays"
-              hint={def.unit === "hours" ? "Empty or 0: one hour before." : def.when ? "Empty or 0: on the date itself." : "Empty or 0: this notice is not sent."}
+              hint={def.daysHint ? def.daysHint : def.unit === "hours" ? "Empty or 0: one hour before." : def.when ? "Empty or 0: on the date itself." : "Empty or 0: this notice is not sent."}
             >
               <div className="flex items-center gap-2">
                 <div className="w-28">

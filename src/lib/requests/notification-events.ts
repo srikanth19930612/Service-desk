@@ -59,6 +59,7 @@ export const MODULE_PLACEHOLDERS: Record<Exclude<NotificationModule, "request">,
     "change.comment": "Comment",
     "change.changes": "What was edited, one per line",
     "change.downtime": "The downtime window",
+    "change.reviewAt": "Next review on, in the reader's own format and zone",
     "link.what": "The record linked or detached, e.g. problem PB-3",
     "request.ref": "Request reference",
     "request.subject": "Request subject",
@@ -75,6 +76,7 @@ export const MODULE_PLACEHOLDERS: Record<Exclude<NotificationModule, "request">,
     "release.comment": "Comment",
     "release.roles": "Roles given or taken away",
     "release.changes": "What was edited, one per line",
+    "release.reviewAt": "Next review on, in the reader's own format and zone",
     "link.what": "The record linked or detached, e.g. change CH-6",
     "change.ref": "The change whose downtime is approved",
     "change.title": "That change's title",
@@ -225,6 +227,8 @@ export type NotificationEvent = {
   compose?: boolean;
   /** The lead time box counts hours instead of days (still saved as leadDays). */
   unit?: "hours";
+  /** What an empty box means, when it is not the usual for its unit. */
+  daysHint?: string;
   /** The days box also offers "after" the date (saved as leadAfter). */
   when?: boolean;
   /** The label of a "keep reminding every N days" choice, 1 to 7 (saved as repeatDays). */
@@ -1366,6 +1370,20 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     body: "{{actor.name}} edited the change:\n\n{{change.changes}}",
   },
   {
+    // Phase 270: the Review stage's Next review on (Phase 205), from the worker.
+    module: "change",
+    event: "change.review.due",
+    label: "Change review due",
+    audience: "The change roles picked on this rule",
+    pick: "changeRoles",
+    defaultPicked: ["reviewer", "owner"],
+    days: "Notify before the review",
+    unit: "hours",
+    daysHint: "Empty or 0: when the review time comes.",
+    subject: "[{{change.ref}}] Review due on {{change.reviewAt}}: {{change.title}}",
+    body: "The change \"{{change.title}}\" ({{change.ref}}) is due for review on {{change.reviewAt}}, as its Review stage's Next review on says.",
+  },
+  {
     module: "release",
     event: "release.assigned.requester",
     label: "Release given to its requester",
@@ -1534,6 +1552,20 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     audience: "The roles the status notifies",
     subject: "[{{release.ref}}] Release status: {{release.status}}: {{release.title}}",
     body: "{{actor.name}} moved the release to \"{{release.status}}\".\n\n{{release.comment}}",
+  },
+  {
+    // Phase 270: the Review stage's Next review on (Phase 205), from the worker.
+    module: "release",
+    event: "release.review.due",
+    label: "Release review due",
+    audience: "The release roles picked on this rule",
+    pick: "releaseRoles",
+    defaultPicked: ["reviewer", "manager"],
+    days: "Notify before the review",
+    unit: "hours",
+    daysHint: "Empty or 0: when the review time comes.",
+    subject: "[{{release.ref}}] Review due on {{release.reviewAt}}: {{release.title}}",
+    body: "The release \"{{release.title}}\" ({{release.ref}}) is due for review on {{release.reviewAt}}, as its Review stage's Next review on says.",
   },
   {
     module: "purchase",

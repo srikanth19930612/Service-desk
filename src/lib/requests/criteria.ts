@@ -1,5 +1,6 @@
 // Shared condition language for SLAs, business rules and auto-assign exclusions.
 import * as z from "zod";
+import { isCalendarDay } from "@/lib/calendar-day";
 
 /** Fields a condition can test. "ref" fields hold record ids; "text" fields hold free text. */
 export const CRITERIA_FIELDS = {
@@ -40,11 +41,33 @@ export const OPERATORS = {
   endsWith: "ends with",
   isEmpty: "is empty",
   isNotEmpty: "is not empty",
+  // Phase 224: number additional fields compared as numbers, as in custom views (Phase 223).
+  gt: "greater than",
+  lt: "less than",
+  gte: "greater than or equal to",
+  lte: "less than or equal to",
+  between: "between",
+  notBetween: "not between",
 } as const;
 export type Operator = keyof typeof OPERATORS;
 
 export const TEXT_OPERATORS: Operator[] = ["is", "isNot", "contains", "notContains", "startsWith", "endsWith", "isEmpty", "isNotEmpty"];
 export const REF_OPERATORS: Operator[] = ["is", "isNot", "isEmpty", "isNotEmpty"];
+/** Phase 224: what a number additional field takes. */
+export const NUMBER_OPERATORS: Operator[] = ["is", "isNot", "gt", "lt", "gte", "lte", "between", "notBetween", "isEmpty", "isNotEmpty"];
+/** Phase 264: what a date additional field takes: the same comparisons, of days (yyyy-mm-dd). */
+export const DATE_OPERATORS: Operator[] = NUMBER_OPERATORS;
+/** Phase 264: a date field words the comparisons as a custom view's date columns do. */
+const DATE_WORDS: Partial<Record<Operator, string>> = { gt: "after", lt: "before", gte: "on or after", lte: "on or before" };
+/** An operator in words; a date field's comparisons say after and before. */
+export const operatorWord = (op: Operator, date = false) => (date ? (DATE_WORDS[op] ?? OPERATORS[op]) : OPERATORS[op]);
+/** The operators that compare numbers or days; between and not between take two, in either order. */
+export type Comparison = "gt" | "lt" | "gte" | "lte" | "between" | "notBetween";
+export const isComparison = (op: Operator): op is Comparison => op === "gt" || op === "lt" || op === "gte" || op === "lte" || op === "between" || op === "notBetween";
+export const isRange = (op: Operator) => op === "between" || op === "notBetween";
+const isNumberText = (v: string) => v.trim() !== "" && Number.isFinite(Number(v));
+/** Phase 264: a comparison of days, not numbers: every value it names is a calendar day. */
+export const comparesDays = (values: readonly string[]) => values.length > 0 && values.every(isCalendarDay);
 /** Address lists (To, Cc): one of them is (or none is) the address, or there are none. */
 export const LIST_OPERATORS: Operator[] = REF_OPERATORS;
 
@@ -65,7 +88,8 @@ export const ConditionSchema = z
   })
   .refine(
     (c) => {
-      // Additional fields hold text, numbers, dates or option keys: every operator applies.
+      // Additional fields hold text, numbers, dates or option keys: every operator applies (a
+      // comparison finds nothing on a value that is not a number).
       if (isCustomField(c.field)) return true;
       const type = CRITERIA_FIELDS[c.field].type;
       const allowed = type === "text" ? TEXT_OPERATORS : type === "list" ? LIST_OPERATORS : REF_OPERATORS;
@@ -75,7 +99,16 @@ export const ConditionSchema = z
   )
   .refine((c) => c.operator === "isEmpty" || c.operator === "isNotEmpty" || (c.value !== undefined && c.value.length > 0), {
     error: "Enter a value.",
-  });
+  })
+  // Phase 224: a comparison takes a number, a range two. Phase 264: or days (yyyy-mm-dd), never a mix.
+  .refine(
+    (c) => {
+      if (!isComparison(c.operator)) return true;
+      const vs = Array.isArray(c.value) ? c.value : c.value === undefined ? [] : [c.value];
+      return vs.length === (isRange(c.operator) ? 2 : 1) && (vs.every(isNumberText) || comparesDays(vs));
+    },
+    { error: "Enter a number or a date, or both for a range." },
+  );
 
 export const CriteriaSchema = z.object({
   match: z.enum(["all", "any"]).default("all"),
@@ -103,8 +136,41 @@ export function customFieldsIn(criteria: Criteria | null | undefined): string[] 
 
 const norm = (v: string | null | undefined) => (v ?? "").trim().toLowerCase();
 
+/**
+ * Phase 224: a comparison of numbers. A value that is not a number (empty, text, a list) is not
+ * greater, less or between anything; "not between" keeps it, as "is not" keeps empty values.
+ * Phase 264: a comparison naming days compares days the same way (yyyy-mm-dd sorts as text); only
+ * a calendar day is one, so an empty value or other text is never after, before or between.
+ */
+function compareNumbers(c: Condition, actual: string | string[] | null | undefined): boolean {
+  const raw = Array.isArray(c.value) ? c.value : c.value !== undefined ? [c.value] : [];
+  const days = comparesDays(raw);
+  // A day as a number that sorts the same way: 2026-05-10 is 20260510.
+  const toNumber = days ? (v: string) => Number(v.replaceAll("-", "")) : Number;
+  const has = days ? isCalendarDay(actual) : typeof actual === "string" && isNumberText(actual);
+  const n = has ? toNumber(actual as string) : NaN;
+  const vs = raw.map(toNumber);
+  if (isRange(c.operator)) {
+    const [lo, hi] = vs[0] <= vs[1] ? [vs[0], vs[1]] : [vs[1], vs[0]];
+    const inside = has && n >= lo && n <= hi;
+    return c.operator === "between" ? inside : !inside;
+  }
+  if (!has) return false;
+  switch (c.operator) {
+    case "gt":
+      return n > vs[0];
+    case "lt":
+      return n < vs[0];
+    case "gte":
+      return n >= vs[0];
+    default:
+      return n <= vs[0];
+  }
+}
+
 export function evaluateCondition(c: Condition, subject: CriteriaSubject): boolean {
   const actual = (subject as Record<string, string | string[] | null | undefined>)[c.field];
+  if (isComparison(c.operator)) return compareNumbers(c, actual);
   const values = (Array.isArray(c.value) ? c.value : c.value !== undefined ? [c.value] : []).map(norm);
   // A multi-select field holds a list: "is" means it holds one of the values, "is not" that it
   // holds none of them, and the text operators look at each entry.
@@ -162,4 +228,41 @@ export function evaluateCriteria(criteria: Criteria | null | undefined, subject:
 export function parseCriteria(json: unknown): Criteria | null {
   const parsed = CriteriaSchema.safeParse(json);
   return parsed.success ? parsed.data : null;
+}
+
+/**
+ * Phase 289: whether a stored rule's conditions match. Conditions that cannot be read never match
+ * (an unreadable rule is not a rule with no conditions, which would match every request).
+ */
+export function storedCriteriaMatch(json: unknown, subject: CriteriaSubject): boolean {
+  const criteria = parseCriteria(json);
+  return criteria ? evaluateCriteria(criteria, subject) : false;
+}
+
+/**
+ * Phase 289: a stored rule's conditions for its editor. Each condition is read on its own, so one
+ * that no longer reads (an operator or value rules since tightened, a field taken out) does not
+ * empty the editor, which would make a save match every request. The ones that do not read are
+ * described, for the page to show; the save keeps only what the editor sends.
+ */
+export function criteriaForEditor(json: unknown): { criteria: Criteria; unreadable: string[] } {
+  const raw = json && typeof json === "object" ? (json as { match?: unknown; conditions?: unknown }) : {};
+  const match = raw.match === "any" ? "any" : "all";
+  const list = Array.isArray(raw.conditions) ? raw.conditions : [];
+  const conditions: Condition[] = [];
+  const unreadable: string[] = [];
+  for (const c of list.slice(0, 50)) {
+    const parsed = ConditionSchema.safeParse(c);
+    if (parsed.success) conditions.push(parsed.data);
+    else unreadable.push(describeRaw(c));
+  }
+  return { criteria: { match, conditions }, unreadable };
+}
+
+/** "field operator value" for a condition that cannot be read, as stored. */
+function describeRaw(c: unknown): string {
+  if (!c || typeof c !== "object") return String(c).slice(0, 120);
+  const { field, operator, value } = c as { field?: unknown; operator?: unknown; value?: unknown };
+  const text = [field, operator, Array.isArray(value) ? value.join(", ") : value].filter((x) => x !== undefined && x !== null && x !== "").map(String).join(" ");
+  return (text || JSON.stringify(c)).slice(0, 120);
 }

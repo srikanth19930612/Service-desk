@@ -15,7 +15,10 @@ import { isOverdueNow } from "@/lib/requests/queries";
 import { formatRef } from "@/lib/requests/ref";
 import type { SettingValue } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
-import { link, linkContractAction, linkReleaseAction, quickUpdate, unlink, unlinkContractAction, unlinkReleaseAction } from "./actions";
+import { link, linkContractAction, linkReleaseAction, quickUpdate, startMyTimer, stopMyTimer, unlink, unlinkContractAction, unlinkReleaseAction } from "./actions";
+import { WorklogTimerMenu, type RunningTimer } from "./worklog-timer-menu";
+import { RequesterRequestsDialog } from "./requester-requests-dialog";
+import { LazyDetails } from "@/components/lazy-details";
 import type { RequestAssociations, RequestDetail } from "./detail-data";
 import { AcknowledgeBox } from "@/components/acknowledge-box";
 import { FcrBox, StatusSchedulerFields, suggestedFcr } from "@/components/status-scheduler-fields";
@@ -86,7 +89,13 @@ export function SidePanel({
   order = DEFAULT_REQUEST_LAYOUT.pane,
   properties = DEFAULT_REQUEST_LAYOUT.properties,
   customDefs = [],
+  timer = { text: "No one is working on this request", timers: [] },
+  ownedAssets = null,
 }: {
+  /** Phase 236: the requester's assets this person may see; null when they may see no assets. */
+  ownedAssets?: { id: string; name: string }[] | null;
+  /** Phase 230: who is working on the request (worded for the viewer) and the running timers. */
+  timer?: { text: string; timers: RunningTimer[] };
   /** The properties in the panel, in order (request details page layout). */
   properties?: PanelProperty[];
   /** The active additional fields, for those the layout shows as properties. */
@@ -450,6 +459,20 @@ export function SidePanel({
             ) : null}
           </PropRow>
         );
+      case "worklogTimer":
+        // Phase 230: who is working on the request, and the person's own timer.
+        return (
+          <PropRow label="Worklog timer">
+            <WorklogTimerMenu
+              text={timer.text}
+              timers={timer.timers}
+              canEdit={canEdit}
+              start={startMyTimer.bind(null, request.id)}
+              stop={stopMyTimer.bind(null, request.id)}
+              addHref={`/requests/${request.number}?tab=worklogs#log-time`}
+            />
+          </PropRow>
+        );
       case "sla":
         // The service level, under the properties as on the reference.
         return <PropRow label="SLA">{request.sla?.name ?? "None"}</PropRow>;
@@ -491,8 +514,12 @@ export function SidePanel({
   const propertyRows = spot ? (
     <ActionForm action={quickUpdate.bind(null, request.id)} hideSubmit className="space-y-0">
       <input type="hidden" name="spotEdit" value="1" />
-      {/* The selects read as values; Update (and the reason) appear once one is changed. */}
-      <RevealOnChange>
+      {/* The selects read as values; Update (and the reason) appear once one is changed. Phase 271: a
+          select keeps the value it was first drawn with, so after a change made on this page (Pick up,
+          Assign) the fields start again from the request's new values. Keyed inside the form, so its
+          own message stays. Phase 272: Update sends only the properties changed here, so a page
+          someone else changed meanwhile does not put their old values back. */}
+      <RevealOnChange key={request.updatedAt.getTime()} track>
         {rows}
         <FieldError name="resolution" />
         <div data-reveal>
@@ -506,15 +533,14 @@ export function SidePanel({
         <div data-reveal className="py-1">
           <StatusSchedulerFields statuses={options.status} idPrefix="panel-schedule" />
         </div>
-        {settings.statusChangeReason !== "NONE" ? (
-          <div data-reveal className="py-2">
-            <label htmlFor="panel-reason" className="block text-[0.8rem] text-sd-muted">
-              Reason for a status change{settings.statusReasonRequired ? " *" : ""}
-            </label>
-            <input id="panel-reason" name="reason" maxLength={500} className="mt-1 h-[1.8667rem] w-full rounded border border-sd-input bg-white px-2 text-[0.8667rem]" />
-            <FieldError name="reason" />
-          </div>
-        ) : null}
+        {/* The reason the request settings ask for, or (Phase 269) the reference's free Comments. */}
+        <div data-reveal className="py-2">
+          <label htmlFor="panel-reason" className="block text-[0.8rem] text-sd-muted">
+            {settings.statusChangeReason !== "NONE" ? `Reason for a status change${settings.statusReasonRequired ? " *" : ""}` : "Comments"}
+          </label>
+          <input id="panel-reason" name="reason" maxLength={500} className="mt-1 h-[1.8667rem] w-full rounded border border-sd-input bg-white px-2 text-[0.8667rem]" />
+          <FieldError name="reason" />
+        </div>
         <span data-reveal className="block py-2">
           <SubmitButton label="Update" />
         </span>
@@ -523,9 +549,53 @@ export function SidePanel({
   ) : (
     <>{rows}</>
   );
+  // Phase 236: the reference's Requester Details: who it is, the full details on demand, the assets
+  // they own, and all their requests in a dialog; then the latest few, as before.
+  const requester = request.requester;
+  const fullDetails: [string, string | null | undefined][] = [
+    ["Employee ID", requester.employeeId],
+    ["Phone", requester.phone],
+    ["Mobile", requester.mobile],
+    ["Job title", requester.jobTitle],
+    ["Site", requester.site?.name],
+    ["Department", requester.department?.name],
+    ["Reporting manager", requester.reportingTo?.name],
+  ];
+  const linkText = "text-[0.8667rem] text-indigo-700 hover:underline";
   const previousCard = (
-      <Card className="p-4 shadow-none">
-        <h2 className="mb-1 text-sm font-semibold">Previous requests from {request.requester.name}</h2>
+      <Card className="p-4 shadow-none" data-requester-details>
+        <h2 className="mb-1 text-sm font-semibold">Requester details</h2>
+        <p className="text-[0.8667rem] font-medium text-sd-title">{requester.name}</p>
+        <a href={`mailto:${requester.email}`} className="break-all text-[0.8125rem] text-indigo-700 hover:underline">
+          {requester.email}
+        </a>
+        <div className="mt-2 flex flex-col items-start gap-1">
+          <LazyDetails name="requester-full" summary="View full details" openSummary="Hide full details" summaryClassName={linkText} className="w-full">
+            <dl className="my-1 grid grid-cols-[7.5rem_1fr] gap-x-2 gap-y-1 text-[0.8125rem]">
+              {fullDetails.map(([label, value]) => (
+                <Fragment key={label}>
+                  <dt className="text-sd-muted">{label}</dt>
+                  <dd>{value || "—"}</dd>
+                </Fragment>
+              ))}
+            </dl>
+          </LazyDetails>
+          {ownedAssets?.length ? (
+            <LazyDetails name="requester-assets" summary={`Assets owned (${ownedAssets.length})`} summaryClassName={linkText} className="w-full">
+              <ul className="my-1 space-y-0.5 text-[0.8125rem]" aria-label="Assets owned">
+                {ownedAssets.map((a) => (
+                  <li key={a.id}>
+                    <Link href={`/assets/${a.id}`} className="text-indigo-700 hover:underline">
+                      {a.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </LazyDetails>
+          ) : null}
+          <RequesterRequestsDialog number={request.number} requester={requester.name} />
+        </div>
+        <h3 className="mb-1 mt-3 text-sm font-semibold">Previous requests from {request.requester.name}</h3>
         {previous.length === 0 ? <p className="text-sm text-slate-500">None.</p> : null}
         <ul className="space-y-1 text-sm" aria-label="Previous requests">
           {previous.map((p) => (

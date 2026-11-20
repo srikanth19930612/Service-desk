@@ -2,6 +2,7 @@ import { can, getCurrentUser } from "@/lib/auth/session";
 import { csvLine } from "@/lib/csv-out";
 import { decodeConfig } from "@/lib/reports/config";
 import { runReport } from "@/lib/reports/run";
+import { listOf, logPii, reportPiiFields } from "@/lib/privacy/pii-log";
 
 /** CSV of a report, run with the downloader's own access. */
 export async function GET(request: Request) {
@@ -28,6 +29,11 @@ export async function GET(request: Request) {
     const groupOf = (k?: string) => r.groups?.find((g) => g.key === k)?.label ?? "";
     lines.push(csvLine(r.groups ? [r.groupLabel, ...r.headers] : r.headers));
     for (const row of r.rows) lines.push(csvLine(r.groups ? [groupOf(row.group), ...row.cells] : row.cells));
+  }
+  // Phase 253: a report showing PII fields goes into the PII log first (no log, no file).
+  const pii = await reportPiiFields(config);
+  if (pii.length && lines.length > 1) {
+    await logPii({ message: `Requests report exported (${lines.length - 1} ${lines.length === 2 ? "row" : "rows"}) with PII fields: ${listOf(pii)}.`, module: "Reports", subModule: "Export", action: "Export", actorId: user.id });
   }
   if ("partial" in r && r.partial) lines.push(csvLine(["(partial: the report reached its row limit)"]));
   return new Response(`﻿${lines.join("\r\n")}\r\n`, {

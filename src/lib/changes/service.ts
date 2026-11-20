@@ -4,9 +4,11 @@ import { actingFor, delegatesOf } from "@/lib/delegation";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { collidingLines, collisionMessage } from "@/lib/edit-collisions";
 import { applyRecordFields } from "@/lib/record-fields";
 import { syncAssets } from "@/lib/assets/links";
 import { syncCis } from "@/lib/cmdb/links";
+import type { InvolvedWithin } from "@/lib/involved";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { diffFields, recordHistory } from "@/lib/requests/history";
@@ -414,10 +416,26 @@ export async function createChange(input: ChangeInput, actor: ChangeActor, optio
   });
 }
 
-export async function updateChange(id: string, patch: ChangePatch, actor: ChangeActor, options: WorkflowOptions & RoleOptions & { custom?: Record<string, unknown> } = {}) {
+export async function updateChange(
+  id: string,
+  patch: ChangePatch,
+  actor: ChangeActor,
+  options: WorkflowOptions &
+    RoleOptions & {
+      custom?: Record<string, unknown>;
+      /** Phase 274: the newest history entry the edit page had seen; a save replacing changes made after it is refused. */
+      unseenSince?: Date;
+      /** The zone the refusal's times are written in. */
+      zone?: string;
+      /** Phase 278: what the edit form's involved assets and CIs could show; links outside it stay. */
+      involvedWithin?: InvolvedWithin;
+    } = {},
+) {
   const { assetIds, ciIds, ...data } = parse(ChangeSchema.partial(), patch) as Partial<ChangeData>;
   // A change always has a workflow; an empty value means "leave it".
   if (!data.workflowId || !options.canChooseWorkflow) delete data.workflowId;
+  // Phase 274: a workflow the change type brings below is the change's doing, not the page's.
+  const sentWorkflow = "workflowId" in data;
   return db.$transaction(async (tx) => {
     const current = await tx.change.findUnique({ where: { id } });
     if (!current || current.isDeleted) throw new ChangeError("That change no longer exists.");
@@ -445,12 +463,12 @@ export async function updateChange(id: string, patch: ChangePatch, actor: Change
     if (cf?.errors) throw new ChangeError("Check the highlighted fields.", cf.errors);
     if (cf) changes.push(...cf.changes);
     if (assetIds) {
-      const c = await syncAssets(tx, "change", id, assetIds);
+      const c = await syncAssets(tx, "change", id, assetIds, options.involvedWithin?.assets);
       if (c) changes.push(c);
     }
     const ciBefore = ciIds ? (await tx.changeCi.findMany({ where: { changeId: id }, select: { ciId: true } })).map((x) => x.ciId) : [];
     if (ciIds) {
-      const c = await syncCis(tx, "change", id, ciIds);
+      const c = await syncCis(tx, "change", id, ciIds, options.involvedWithin?.cis);
       if (c) changes.push(c);
     }
     // Someone newly given a built-in role must meet its criteria.
@@ -461,6 +479,13 @@ export async function updateChange(id: string, patch: ChangePatch, actor: Change
     ).catch(roleFail);
     const roleSync = options.roles ? await syncRoleHolders(tx, "CHANGE", id, options.roles).catch(roleFail) : null;
     if (roleSync) changes.push(...roleSync.changes);
+    // Phase 274: what the page sent replacing a change made after the page was drawn is refused
+    // (the links and roles synced above go back with the transaction).
+    if (options.unseenSince) {
+      const sent = changes.filter((c) => c.field !== "workflowId" || sentWorkflow);
+      const lines = await collidingLines(tx, "Change", id, options.unseenSince, sent, options.zone);
+      if (lines) throw new ChangeError(collisionMessage("change"), { overwrite: lines });
+    }
     if (!changes.length) return { change: current, conflicts };
     const change = await tx.change.update({ where: { id }, data: { ...data, ...(cf?.changes.length ? { customFields: cf.values } : {}) } as Prisma.ChangeUncheckedUpdateInput });
     await recordWork(tx, owner(id), actor, "change.updated", { changes });

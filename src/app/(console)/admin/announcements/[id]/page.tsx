@@ -27,7 +27,7 @@ export default async function AnnouncementEdit({ params, searchParams }: PagePro
     db.priority.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
     isNew ? db.announcementTemplate.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }) : [],
   ]);
-  const groups = await shareOptions();
+  const groups = await shareOptions(found?.shares.flatMap((s) => (s.technicianGroupId ? [s.technicianGroupId] : [])) ?? []);
   // A new announcement can start from a template's title, message and type.
   const template = isNew && typeof sp.template === "string" ? templates.find((t) => t.id === sp.template) : undefined;
   // ... or from a request ("Make announcement" on its page): its subject and description, read in the admin's own request scope.

@@ -59,6 +59,8 @@ export default async function CustomFieldEdit({ params }: PageProps<"/admin/cust
         <div className="space-y-2">
           <Checkbox name="required" label="Mandatory" defaultChecked={row?.required ?? false} />
           <Checkbox name="showInPortal" label="Show to requesters in the self-service portal" defaultChecked={row?.showInPortal ?? false} />
+          {/* Phase 252: whether it is erased when the requester is anonymized is set in Privacy settings. */}
+          <Checkbox name="holdsPii" label="Holds personally identifiable information (PII)" defaultChecked={row?.holdsPii ?? false} />
           <Checkbox name="isActive" label="Active" defaultChecked={row?.isActive ?? true} />
         </div>
       </ActionForm>

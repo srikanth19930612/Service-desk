@@ -7,6 +7,7 @@ import type { RecordFieldModule } from "@/generated/prisma/client";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { logPii } from "@/lib/privacy/pii-log";
 import { dbErrorToState, parseForm, zCheckbox, zOptionalText, zText, type FormState } from "@/lib/form";
 import { RECORD_MODULES } from "@/lib/record-fields";
 import { KEY_PATTERN, parseOptions, type CustomOption } from "@/lib/requests/custom-fields";
@@ -21,6 +22,8 @@ const Schema = z.object({
   options: z.string().optional(),
   helpText: zOptionalText(300),
   required: zCheckbox,
+  /** Phase 252: user fields only. */
+  holdsPii: zCheckbox,
   isActive: zCheckbox,
   sortOrder: z.coerce.number().int().min(0).max(9999).default(0),
 });
@@ -65,9 +68,21 @@ export async function saveRecordField(id: string | null, module: RecordFieldModu
     options = read.options;
   }
 
+  // Phase 252: only user fields hold PII (Privacy settings); one no longer holding it is not erased either.
+  const holdsPii = mod === "USER" && data.holdsPii;
+  const fields = { ...data, holdsPii, ...(holdsPii ? {} : { eraseOnAnonymize: false }) };
   let rowId: string;
   try {
-    rowId = (current ? await db.recordField.update({ where: { id: current.id }, data: { ...data, options } }) : await db.recordField.create({ data: { ...data, module: mod, key, options, ciTypeId: mod === "CI" ? ciTypeId : null, productTypeId: mod === "ASSET" ? productTypeId : null } })).id;
+    rowId = await db.$transaction(async (tx) => {
+      const row = current
+        ? await tx.recordField.update({ where: { id: current.id }, data: { ...fields, options } })
+        : await tx.recordField.create({ data: { ...fields, module: mod, key, options, ciTypeId: mod === "CI" ? ciTypeId : null, productTypeId: mod === "ASSET" ? productTypeId : null } });
+      // Phase 253: the PII log, with the change.
+      if ((current?.holdsPii ?? false) !== holdsPii) {
+        await logPii({ message: `User field "${data.label}" ${holdsPii ? "marked as holding PII" : "no longer marked as holding PII"}.`, module: "Users", subModule: "Additional fields", action: "Update", actorId: admin.id }, tx);
+      }
+      return row.id;
+    });
   } catch (err) {
     return dbErrorToState(err, "key");
   }

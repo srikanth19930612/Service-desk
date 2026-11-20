@@ -11,6 +11,7 @@ import { orderFor, type SortDir } from "@/lib/list-table";
 import { isRequestComputedSort, isRequestFieldSort, REQUEST_SORTS, requestSortOf, type RequestFieldSortKey, type RequestSortKey } from "./sort";
 import { fieldColumnKey, fieldSearchFilters, type ListFieldDef } from "@/lib/list-fields";
 import { KEY_PATTERN } from "./custom-fields";
+import { isTimeFilterKey, timeFilterSpan, type TimeFilterKey } from "./time-filter";
 
 /**
  * The request list's views. Phase 221 adds the reference's "My" views, Canceled requests, Pending
@@ -79,8 +80,41 @@ export type RangeKey = keyof typeof RANGES;
  * Columns the list can search one by one (the reference's search row under the column heads):
  * each value matches as "contains", ignoring case. Dates are not searched this way.
  */
-export const COLUMN_SEARCH = ["id", "subject", "requester", "technician", "group", "status", "priority", "category", "site"] as const;
+export const COLUMN_SEARCH = [
+  "id",
+  "subject",
+  "requester",
+  "technician",
+  "group",
+  "status",
+  "priority",
+  "category",
+  "site",
+  // Phase 234: the Phase 229 columns the reference's search row has a box for (names of records
+  // the request points to, and two looked up in other tables); its dates, Tasks, Approval status,
+  // Linked requests and Worklog timer have none.
+  "createdBy",
+  "department",
+  "requestType",
+  "mode",
+  "level",
+  "impact",
+  "urgency",
+  "subCategory",
+  "item",
+  "serviceCategory",
+  "template",
+  "sla",
+  "editor",
+  "lastUpdatedBy",
+  "maintenance",
+] as const;
 export type ColumnSearchKey = (typeof COLUMN_SEARCH)[number];
+/** Phase 234: column searches matched against requests looked up first (their history, maintenance runs). */
+export const LOOKED_UP_SEARCH = ["lastUpdatedBy", "maintenance"] as const;
+export type LookedUpSearchKey = (typeof LOOKED_UP_SEARCH)[number];
+/** The requests each looked-up column search matched (columnSearchIds), by column. */
+export type SearchIds = Partial<Record<LookedUpSearchKey, string[]>>;
 /** The query parameter for a column's search box. */
 export const columnSearchParam = (key: ColumnSearchKey) => `cs_${key}`;
 /** Phase 222: the query parameter for an additional field column's search box (`cs_cf.<key>`). */
@@ -94,8 +128,11 @@ export type ListParams = {
   cs: Partial<Record<ColumnSearchKey, string>>;
   /** Phase 222: search in additional field columns, by field key; all of them must match too. */
   csf: Record<string, string>;
-  /** Updated during: a preset, or custom with `from` / `to` (yyyy-mm-dd, both days included). */
-  range: RangeKey | "";
+  /**
+   * Updated during (Phase 238: the Time Filter): a preset, or custom with `from` / `to` (yyyy-mm-dd,
+   * both days included). "" when the address names none: the list then applies the person's choice.
+   */
+  range: TimeFilterKey | "";
   from: string;
   to: string;
   /** The advanced filter's conditions (match all or any), or null. */
@@ -125,6 +162,7 @@ export type ListParams = {
 };
 
 const LAYOUTS = ["list", "board", "templates", "card", "split"] as const;
+const timeFilterParam = (v: string): TimeFilterKey | "" => (isTimeFilterKey(v) ? v : "");
 
 export function parseListParams(sp: Record<string, string | string[] | undefined>): ListParams {
   const s = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
@@ -147,7 +185,7 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
     view,
     cs,
     csf,
-    range: (s("range") in RANGES ? s("range") : "") as RangeKey | "",
+    range: timeFilterParam(s("range")),
     from: day(s("from")),
     to: day(s("to")),
     adv: parseAdvanced(s("adv")),
@@ -169,14 +207,24 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
   };
 }
 
-/** One condition per filled column search box. */
-export function columnSearchWhere(cs: ListParams["cs"]): Prisma.RequestWhereInput[] {
+/**
+ * One condition per filled column search box. Phase 234: Last updated by and Maintenance match the
+ * requests looked up for them (`searchIds`); none looked up matches none.
+ */
+export function columnSearchWhere(cs: ListParams["cs"], searchIds: SearchIds = {}): Prisma.RequestWhereInput[] {
   const has = (v: string) => ({ contains: v, mode: "insensitive" as const });
   const out: Prisma.RequestWhereInput[] = [];
   for (const key of COLUMN_SEARCH) {
     const v = cs[key];
     if (!v) continue;
     switch (key) {
+      case "lastUpdatedBy":
+      case "maintenance":
+        out.push({ id: { in: searchIds[key] ?? [] } });
+        break;
+      case "serviceCategory":
+        out.push({ template: { serviceCategory: { name: has(v) } } });
+        break;
       case "id": {
         // The number, with or without its prefix ("INC-12", "#12", "12").
         const digits = v.match(/\d+/)?.[0];
@@ -209,31 +257,9 @@ function parseAdvanced(raw: string): Criteria | null {
 }
 
 /** The span a time range covers, in the app's time zone: [from, to). Null: no limit. */
-export function rangeSpan(p: Pick<ListParams, "range" | "from" | "to">, now = new Date()): { gte?: Date; lt?: Date } | null {
-  const today = DateTime.fromJSDate(now, { zone: ZONE }).startOf("day");
-  const span = (a: DateTime, b: DateTime) => ({ gte: a.toJSDate(), lt: b.toJSDate() });
-  switch (p.range) {
-    case "today":
-      return span(today, today.plus({ days: 1 }));
-    case "yesterday":
-      return span(today.minus({ days: 1 }), today);
-    case "last7":
-      return span(today.minus({ days: 6 }), today.plus({ days: 1 }));
-    case "last30":
-      return span(today.minus({ days: 29 }), today.plus({ days: 1 }));
-    case "this_month":
-      return span(today.startOf("month"), today.startOf("month").plus({ months: 1 }));
-    case "last_month":
-      return span(today.startOf("month").minus({ months: 1 }), today.startOf("month"));
-    case "custom": {
-      const out: { gte?: Date; lt?: Date } = {};
-      if (p.from) out.gte = DateTime.fromISO(p.from, { zone: ZONE }).startOf("day").toJSDate();
-      if (p.to) out.lt = DateTime.fromISO(p.to, { zone: ZONE }).startOf("day").plus({ days: 1 }).toJSDate();
-      return out.gte || out.lt ? out : null;
-    }
-    default:
-      return null;
-  }
+export function rangeSpan(p: Pick<ListParams, "range" | "from" | "to">, now = new Date(), firstWeekday = 1): { gte?: Date; lt?: Date } | null {
+  // Phase 238: one set of spans for these ranges and the request list's Time Filter.
+  return timeFilterSpan(p, now, ZONE, firstWeekday);
 }
 
 /** Requests the person changed (anything but creating them), newest first; for "Updated by me". */
@@ -251,9 +277,16 @@ export async function maintenanceRequestIds() {
   return rows.map((r) => r.entityId).filter((id): id is string => Boolean(id));
 }
 
-/** Ids some views need from other tables; the page looks them up before building the filter. */
 /** What some views and searches need read first: ids from history, and (Phase 222) the active additional fields. */
-export type ListExtra = { updatedIds?: string[]; maintenanceIds?: string[]; fieldDefs?: ListFieldDef[] };
+export type ListExtra = {
+  updatedIds?: string[];
+  maintenanceIds?: string[];
+  fieldDefs?: ListFieldDef[];
+  /** Phase 234 */
+  searchIds?: SearchIds;
+  /** Phase 238: the day weeks start on (luxon numbering), for This week and Last week; Monday when not given. */
+  firstWeekday?: number;
+};
 
 /**
  * Phase 222: one condition per filled field search box. A field that is gone or switched off is
@@ -348,11 +381,11 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
   if (p.kind === "INCIDENT" || p.kind === "SERVICE_REQUEST") filters.push({ kind: p.kind });
   if (p.templateId) filters.push({ templateId: p.templateId === "none" ? null : p.templateId });
   if (p.serviceCategoryId) filters.push({ template: { serviceCategoryId: p.serviceCategoryId } });
-  // "Updated during": the request's last activity falls in the span.
-  const span = rangeSpan(p, now);
+  // "Updated during" (Phase 238: the Time Filter): the request's last activity falls in the span.
+  const span = rangeSpan(p, now, extra.firstWeekday);
   if (span) filters.push({ lastActivityAt: span });
   if (p.adv) filters.push(criteriaWhere(p.adv));
-  filters.push(...columnSearchWhere(p.cs));
+  filters.push(...columnSearchWhere(p.cs, extra.searchIds));
   filters.push(...fieldSearchWhere(p.csf, extra.fieldDefs ?? []));
   if (p.due) {
     const d = DateTime.fromISO(p.due, { zone: ZONE }).startOf("day");

@@ -21,6 +21,7 @@ import { sendTaskEndReminders } from "@/lib/tasks/end-reminders";
 import { sendApprovalReminders } from "@/lib/requests/service-extras";
 import { sendSolutionDateNotices } from "@/lib/solutions/notices";
 import { sendDowntimeNotices } from "@/lib/cmdb/downtimes";
+import { sendReviewReminders } from "@/lib/review-reminders";
 import { sendOverdueNotices } from "@/lib/purchases/notices";
 import { sendPaymentOverdueNotices } from "@/lib/purchases/mails";
 import { sendTaskOverdueNotices } from "@/lib/tasks/notices";
@@ -189,6 +190,12 @@ export const JOBS: ScheduledJob[] = [
     run: () => sendSolutionDateNotices(),
   },
   {
+    // Phase 270: a change's or a release's Next review on coming up or come.
+    name: "reviews.reminders",
+    cron: "*/15 * * * *",
+    run: () => sendReviewReminders(),
+  },
+  {
     name: "maintenance.run",
     cron: "*/5 * * * *",
     run: () => runDueMaintenance(),
@@ -199,8 +206,9 @@ export const JOBS: ScheduledJob[] = [
     run: () => sendDueReminders(),
   },
   {
+    // Phase 251: the reminder time is a quarter hour (H:00, :15, :30 or :45), checked in each slot.
     name: "approvals.reminders",
-    cron: "5 * * * *",
+    cron: "*/15 * * * *",
     run: () => sendApprovalReminders(),
   },
   {

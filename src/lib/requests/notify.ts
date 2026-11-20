@@ -104,6 +104,8 @@ export async function notifyRequest(
       inReplyTo: thread,
       references: thread,
       autoReply: options.autoReply,
+      // Phase 239: which rule sent it, for the request conversation's Auto notifications.
+      notificationEvent: event,
     },
     (person) => {
       const values = placeholderValues(request, prefixes, extra, person);

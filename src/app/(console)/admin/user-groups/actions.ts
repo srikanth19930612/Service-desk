@@ -6,6 +6,7 @@ import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { saveUserGroupMembers } from "@/lib/group-members";
 import { dbErrorToState, parseForm, zIdList, zOptionalText, zText, type FormState } from "@/lib/form";
 
 const GroupSchema = z.object({ name: zText(), description: zOptionalText(), memberIds: zIdList });
@@ -18,8 +19,8 @@ export async function saveUserGroup(id: string | null, _: FormState, formData: F
   try {
     const group = await db.$transaction(async (tx) => {
       const g = id ? await tx.userGroup.update({ where: { id }, data }) : await tx.userGroup.create({ data });
-      await tx.userGroupMember.deleteMany({ where: { groupId: g.id } });
-      await tx.userGroupMember.createMany({ data: memberIds.map((userId) => ({ groupId: g.id, userId })) });
+      // Phase 283: members the form did not list (people switched off since) stay.
+      await saveUserGroupMembers(tx, g.id, memberIds);
       return g;
     });
     await audit({ actorId: admin.id, action: id ? "update" : "create", entityType: "UserGroup", entityId: group.id, changes: parsed.data });

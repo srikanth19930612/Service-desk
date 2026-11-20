@@ -85,6 +85,8 @@ export default async function RecordFieldEdit({ params, searchParams }: PageProp
         </Field>
         <div className="space-y-2">
           <Checkbox name="required" label="Mandatory on the form (automation and section saves are not held up by it)" defaultChecked={row?.required ?? false} />
+          {/* Phase 252: whether it is erased when the person is anonymized is set in Privacy settings. */}
+          {mod.module === "USER" ? <Checkbox name="holdsPii" label="Holds personally identifiable information (PII)" defaultChecked={row?.holdsPii ?? false} /> : null}
           <Checkbox name="isActive" label="Active" defaultChecked={row?.isActive ?? true} />
         </div>
       </ActionForm>

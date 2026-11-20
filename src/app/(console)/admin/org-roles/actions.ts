@@ -54,8 +54,12 @@ export async function saveHolders(roleId: string, _: FormState, formData: FormDa
   const wanted = scopes.map((s) => ({ scopeId: s.id, userId: String(formData.get(`holder_${s.id}`) ?? "") }));
   const ids = [...new Set(wanted.map((w) => w.userId).filter(Boolean))];
   const valid = new Set((await db.user.findMany({ where: { id: { in: ids }, isActive: true }, select: { id: true } })).map((u) => u.id));
+  // Phase 284: a scope's current holder, posted back, stays even when switched off since (the form
+  // offers them); a new holder must be active.
+  const current = new Map((await db.orgRoleHolder.findMany({ where: { roleId }, select: { scopeId: true, userId: true } })).map((h) => [h.scopeId, h.userId]));
   await db.$transaction(async (tx) => {
     for (const w of wanted) {
+      if (w.userId && current.get(w.scopeId) === w.userId) continue;
       if (w.userId && valid.has(w.userId)) {
         await tx.orgRoleHolder.upsert({ where: { roleId_scopeId: { roleId, scopeId: w.scopeId } }, create: { roleId, scopeId: w.scopeId, userId: w.userId }, update: { userId: w.userId } });
       } else {

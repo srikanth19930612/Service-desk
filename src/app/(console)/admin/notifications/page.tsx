@@ -6,6 +6,7 @@ import { NOTIFICATION_EVENTS, NOTIFICATION_MODULES, pickedFor, type Notification
 import { saveJunkFilter } from "./actions";
 import { getSetting } from "@/lib/settings";
 import { loadRequestOptions } from "@/lib/requests/options";
+import { withChosenValues } from "@/lib/requests/criteria-chosen";
 import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
 import { CriteriaEditor } from "@/components/criteria-editor";
 import { ActionForm, FieldError } from "@/components/action-form";
@@ -60,7 +61,7 @@ export default async function NotificationsPage({ searchParams }: PageProps<"/ad
           <h2 className="mb-1 text-sm font-semibold">Junk notification filter</h2>
           <p className="mb-3 text-xs text-slate-500">Requests matching these conditions send no email notifications at all (for example automated alerts from monitoring tools). Leave it empty to filter nothing.</p>
           <ActionForm action={saveJunkFilter} submitLabel="Save filter">
-            <CriteriaEditor name="junkCriteria" initial={junk} options={await loadRequestOptions()} customFields={await criteriaCustomFields()} />
+            <CriteriaEditor name="junkCriteria" initial={junk} options={await withChosenValues(await loadRequestOptions(), junk)} customFields={await criteriaCustomFields()} />
             <FieldError name="junkCriteria" />
           </ActionForm>
         </Card>

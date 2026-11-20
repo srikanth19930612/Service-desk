@@ -59,18 +59,22 @@ export async function linkCi(kind: CiOwnerKind, ownerId: string, ciId: string, a
 /**
  * Replaces the record's CIs with the given set (the form's "CIs involved"); ids that are not
  * live CIs are dropped, and an end-of-life CI stays only if it was linked already. Returns the
- * change for the record's history, or null.
+ * change for the record's history, or null. `within`: the CIs the edit form could show (Phase 278).
  */
-export async function syncCis(tx: Prisma.TransactionClient, kind: CiOwnerKind, ownerId: string, ciIds: string[]) {
+export async function syncCis(tx: Prisma.TransactionClient, kind: CiOwnerKind, ownerId: string, ciIds: string[], within?: Prisma.CiWhereInput | null) {
   const wanted = [...new Set(ciIds)];
   const before = (await ciLinkRows(tx, kind, ownerId)).map((r) => r.ciId);
   const live = wanted.length ? await tx.ci.findMany({ where: { id: { in: wanted }, isDeleted: false }, select: { id: true, state: { select: { type: true } } } }) : [];
   const valid = live.filter((c) => c.state.type === "ACTIVE" || before.includes(c.id)).map((c) => c.id);
+  // Phase 278: as for assets (syncAssets), a linked CI the form could not show the person stays linked.
+  const unchosen = before.filter((id) => !valid.includes(id));
+  const removable = within === undefined || !unchosen.length ? unchosen : within === null ? [] : (await tx.ci.findMany({ where: { AND: [within, { id: { in: unchosen } }] }, select: { id: true } })).map((c) => c.id);
   const add = valid.filter((id) => !before.includes(id));
-  const remove = before.filter((id) => !valid.includes(id));
+  const remove = unchosen.filter((id) => removable.includes(id));
   if (!add.length && !remove.length) return null;
   for (const id of add) await setCiLink(tx, kind, ownerId, id, true);
   for (const id of remove) await setCiLink(tx, kind, ownerId, id, false);
   const names = async (ids: string[]) => (ids.length ? (await tx.ci.findMany({ where: { id: { in: ids } }, select: { name: true }, orderBy: { name: "asc" } })).map((c) => c.name).join(", ") : null);
-  return { field: "cis", label: "CIs involved", from: await names(before), to: await names(valid) };
+  const after = [...before.filter((id) => !remove.includes(id)), ...add];
+  return { field: "cis", label: "CIs involved", from: await names(before), to: await names(after) };
 }

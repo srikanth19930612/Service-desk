@@ -4,7 +4,7 @@ import { NOTIFICATION_EVENTS, pickedFor } from "./notification-events";
 // Request sub-records: tasks, worklogs, approvals, links, followers, merge, trash.
 import { runTriggers } from "@/lib/automation/triggers";
 import { labourCost, rateOf } from "@/lib/costs";
-import { actingFor, delegatesOf } from "@/lib/delegation";
+import { actingForApproval, adHocDelegateOf, delegatesOf } from "@/lib/delegation";
 import { DECIDABLE_REQUEST, isDecidable } from "@/lib/my-approvals";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
@@ -23,8 +23,9 @@ import { formatRef } from "./ref";
 import { deleteRules, RequestError, runRuleActions, SYSTEM_ACTOR, updateRequest, type Actor } from "./service";
 import { autoCompleteRequest } from "./auto-complete";
 import { appTimeZone } from "@/lib/time";
-import { businessMinutesBetween } from "./business-hours";
+import { businessMinutesBetween, type BusinessCalendar } from "./business-hours";
 import { loadCalendar } from "./calendar";
+import { inReminderSlot, reminderDue } from "./approval-reminder-time";
 
 type Tx = Prisma.TransactionClient;
 
@@ -127,35 +128,86 @@ export const WorklogSchema = z.object({
   minutes: z.coerce.number().int().min(1, { error: "Enter at least one minute." }).max(24 * 60 * 7),
   startedAt: z.coerce.date().optional(),
   otherCharges: z.coerce.number().min(0).max(100_000_000).default(0),
+  /** Phase 245: the reference's Add Worklog. The technician who did the work (the person logging by default). */
+  technicianId: z.string().min(1).optional(),
+  /** When the work ended (with startedAt, the executed time); else startedAt plus the minutes. */
+  endedAt: z.coerce.date().optional(),
+  /** The cost per hour for this entry; the owner's own rate when left out. */
+  ratePerHour: z.coerce.number().min(0).max(1_000_000).optional(),
+  /** "Consider this worklog addition as first response". */
+  firstResponse: z.boolean().optional(),
 });
 
-/** Logs time on a request, or on one of its tasks (`requestTaskId`). */
-export async function addWorklog(requestId: string, input: z.input<typeof WorklogSchema>, actor: Actor, options: { requestTaskId?: string } = {}) {
+/**
+ * Logs time on a request, or on one of its tasks (`requestTaskId`). Phase 230: with `useTimer`, time
+ * logged on the request itself while the person's timer runs on it is that timer's: the timer's
+ * entry becomes the logged one (from the timer's start), so the timer stops, as the reference's
+ * "Adding worklog will stop the worklog timer".
+ */
+export async function addWorklog(
+  requestId: string,
+  input: z.input<typeof WorklogSchema>,
+  actor: Actor,
+  options: { requestTaskId?: string; useTimer?: boolean; /** Phase 248: logged with the resolution that closes the request, so the closed-request block does not apply. */ withResolution?: boolean } = {},
+) {
   if (!actor.id) throw new RequestError("Only people can log time.");
-  if ((await getSetting("requests")).blockWorklogOnClosed) {
+  if (!options.withResolution && (await getSetting("requests")).blockWorklogOnClosed) {
     const r = await db.request.findUnique({ where: { id: requestId }, select: { status: { select: { systemKey: true } } } });
     if (r?.status.systemKey === "closed" || r?.status.systemKey === "canceled") throw new RequestError("Time cannot be logged on a closed request.");
   }
   const data = WorklogSchema.parse(input);
-  const startedAt = data.startedAt ?? new Date(Date.now() - data.minutes * 60_000);
+  const startedAt = data.startedAt ?? (data.endedAt ? new Date(data.endedAt.getTime() - data.minutes * 60_000) : new Date(Date.now() - data.minutes * 60_000));
+  const endedAt = data.endedAt ?? new Date(startedAt.getTime() + data.minutes * 60_000);
+  if (endedAt <= startedAt) throw new RequestError("The end must be after the start.");
+  // Phase 245: the work may be another technician's (an active one).
+  const owner = data.technicianId ?? actor.id;
+  const other = owner !== actor.id ? await db.user.findFirst({ where: { id: owner, userType: "TECHNICIAN", isActive: true }, select: { name: true } }) : null;
+  if (owner !== actor.id && !other) throw new RequestError("Choose an active technician as the owner.", { technicianId: ["Choose an active technician."] });
   return db.$transaction(async (tx) => {
+    const rate = data.ratePerHour ?? (await rateOf(tx, owner));
+    // The first response, when asked for and none was made yet (as a reply would make it).
+    const markResponded = async () => {
+      if (!data.firstResponse) return false;
+      const done = await tx.request.updateMany({ where: { id: requestId, firstRespondedAt: null }, data: { firstRespondedAt: new Date(), isResponseOverdue: false } });
+      return done.count > 0;
+    };
+    // The person's own timer only: logging for another technician leaves it running.
+    const running = options.useTimer && !options.requestTaskId && owner === actor.id ? await tx.worklog.findFirst({ where: { requestId, technicianId: actor.id!, endedAt: null } }) : null;
+    if (running) {
+      const minutes = data.minutes;
+      const log = await tx.worklog.update({
+        where: { id: running.id },
+        data: {
+          description: data.description ?? null,
+          worklogTypeId: data.worklogTypeId ?? null,
+          minutes,
+          cost: labourCost(minutes, rate).toFixed(2),
+          otherCharges: data.otherCharges.toFixed(2),
+          endedAt: new Date(),
+        },
+      });
+      const responded = await markResponded();
+      await recordHistory(tx, requestId, actor, "worklog.timer_stopped", responded ? { minutes, firstResponse: true } : { minutes });
+      return log;
+    }
     const task = options.requestTaskId ? await tx.requestTask.findFirst({ where: { id: options.requestTaskId, requestId } }) : null;
     if (options.requestTaskId && !task) throw new RequestError("That task is not on this request.");
     const log = await tx.worklog.create({
       data: {
         requestId,
         requestTaskId: task?.id ?? null,
-        technicianId: actor.id!,
+        technicianId: owner,
         description: data.description ?? null,
         worklogTypeId: data.worklogTypeId ?? null,
         minutes: data.minutes,
-        cost: labourCost(data.minutes, await rateOf(tx, actor.id!)).toFixed(2),
+        cost: labourCost(data.minutes, rate).toFixed(2),
         otherCharges: data.otherCharges.toFixed(2),
         startedAt,
-        endedAt: new Date(startedAt.getTime() + data.minutes * 60_000),
+        endedAt,
       },
     });
-    await recordHistory(tx, requestId, actor, "worklog.added", { minutes: data.minutes });
+    const responded = await markResponded();
+    await recordHistory(tx, requestId, actor, "worklog.added", { minutes: data.minutes, ...(other ? { onBehalfOf: other.name } : {}), ...(responded ? { firstResponse: true } : {}) });
     if (task) {
       await taskAudit(tx, task.id, actor.id, "task.time_added", `${data.minutes} min`);
       await notifyTimeLogged(tx, "request", requestId, shapeOfTask(task), data.minutes, actor);
@@ -168,6 +220,8 @@ export async function addWorklog(requestId: string, input: z.input<typeof Worklo
 export async function toggleTimer(requestId: string, actor: Actor) {
   if (!actor.id) throw new RequestError("Only people can log time.");
   return db.$transaction(async (tx) => {
+    // Phase 230: the same lock as startTimer, so a start here and one in the Properties make one timer.
+    await tx.$queryRaw`SELECT id FROM "Request" WHERE id = ${requestId} FOR UPDATE`;
     const running = await tx.worklog.findFirst({ where: { requestId, technicianId: actor.id!, endedAt: null } });
     const now = new Date();
     if (running) {
@@ -180,6 +234,42 @@ export async function toggleTimer(requestId: string, actor: Actor) {
     await recordHistory(tx, requestId, actor, "worklog.timer_started");
     return { running: true, minutes: 0 };
   });
+}
+
+/**
+ * Phase 230: starts the person's timer on the request ("Start my timer"), with the comments they
+ * gave, which "Add my worklog" offers as the entry's description.
+ */
+export async function startTimer(requestId: string, actor: Actor, comment?: string | null) {
+  if (!actor.id) throw new RequestError("Only people can log time.");
+  const text = comment?.trim().slice(0, 5000) || null;
+  return db.$transaction(async (tx) => {
+    // Locked, so two starts at once make one timer.
+    await tx.$queryRaw`SELECT id FROM "Request" WHERE id = ${requestId} FOR UPDATE`;
+    if (await tx.worklog.count({ where: { requestId, technicianId: actor.id!, endedAt: null } })) throw new RequestError("Your timer is already running.");
+    const log = await tx.worklog.create({ data: { requestId, technicianId: actor.id!, startedAt: new Date(), description: text } });
+    await recordHistory(tx, requestId, actor, "worklog.timer_started");
+    return log;
+  });
+}
+
+/**
+ * Phase 230: stops the person's timer without logging its time ("Stop my timer"; the reference
+ * warns that the worklog data is lost and offers "Add my worklog" instead).
+ */
+export async function discardTimer(requestId: string, actor: Actor) {
+  if (!actor.id) throw new RequestError("Only people can log time.");
+  return db.$transaction(async (tx) => {
+    const running = await tx.worklog.findFirst({ where: { requestId, technicianId: actor.id!, endedAt: null } });
+    if (!running) throw new RequestError("Your timer is not running.");
+    await tx.worklog.delete({ where: { id: running.id } });
+    await recordHistory(tx, requestId, actor, "worklog.timer_discarded");
+  });
+}
+
+/** Phase 230: how much time a timer started at `from` would log if stopped now. */
+export async function timerMinutesNow(requestId: string, from: Date) {
+  return timerMinutes(db, requestId, from, new Date());
 }
 
 /**
@@ -241,6 +331,7 @@ export async function submitForApproval(requestId: string, stages: string[][], a
           requestId,
           stage: i + 1,
           isActive: i === 0,
+          activatedAt: i === 0 ? new Date() : null,
           anyone: Boolean(options.anyone),
           approvals: { create: approvers.map((approverId) => ({ approverId })) },
         },
@@ -268,7 +359,7 @@ async function settleStage(tx: Tx, requestId: string, stage: number, actor: Acto
   for (let n = stage; ; n++) {
     const row = await tx.approvalStage.findUnique({ where: { requestId_stage: { requestId, stage: n } }, include: { approvals: true } });
     if (!row) return "APPROVED";
-    if (!row.isActive) await tx.approvalStage.update({ where: { id: row.id }, data: { isActive: true } });
+    if (!row.isActive) await tx.approvalStage.update({ where: { id: row.id }, data: { isActive: true, activatedAt: new Date() } });
     const request = await tx.request.findUniqueOrThrow({ where: { id: requestId }, select: { requesterId: true, technicianId: true } });
     const earlier = rules.autoApproveEarlier
       ? new Set((await tx.approval.findMany({ where: { stage: { requestId, stage: { lt: n } }, status: "APPROVED" }, select: { approverId: true } })).map((a) => a.approverId))
@@ -362,7 +453,8 @@ export async function decideApproval(approvalId: string, decision: "APPROVED" | 
       where: { id: approvalId },
       include: { stage: { include: { request: { select: { isDeleted: true, status: { select: { statusType: true } } } } } } },
     });
-    const acting = await actingFor(tx, approval.approverId, actor.id);
+    // Phase 261: its ad-hoc delegate first, then the approver and those who cover them.
+    const acting = await actingForApproval(tx, approval, actor.id);
     if (!acting) throw new RequestError("This approval is assigned to someone else.");
     if (approval.status !== "PENDING" || !approval.stage.isActive) throw new RequestError("This approval is no longer waiting for you.");
     // A request canceled, closed or resolved meanwhile (or put in the trash) no longer needs the decision;
@@ -403,37 +495,63 @@ export async function decideApproval(approvalId: string, decision: "APPROVED" | 
 }
 
 /**
- * Approval reminders (Approval settings): at the set hour, approvers still pending are reminded
- * once a day, for at most the set number of days. Runs hourly (worker job approvals.reminders).
+ * Approval reminders, the reference's Approval Reminder Settings (Phase 251): once an approver has
+ * taken no action for more than the set number of operational days since being asked, they are
+ * reminded at the set time on the set number of consecutive operational days. Operational days and
+ * the time follow the request site's calendar (working days that are not holidays, its time zone).
+ * Runs every 15 minutes (worker job approvals.reminders), once in each quarter-hour slot.
  */
 export async function sendApprovalReminders(now = new Date()) {
   const rules = await getSetting("approvals");
   if (!rules.reminderDays) return 0;
-  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: appTimeZone() }).format(now));
-  if (hour !== rules.reminderHour) return 0;
+  // Nothing to do unless some calendar's clock shows the reminder time.
+  const zones = new Set([appTimeZone(), ...(await db.site.findMany({ select: { timeZone: true }, distinct: ["timeZone"] })).map((s) => s.timeZone)]);
+  if (![...zones].some((zone) => inReminderSlot(now, zone, rules.reminderHour, rules.reminderMinute))) return 0;
+  // Lower bounds only: operational time never runs ahead of the clock. The rest is decided per approval.
+  const waited = new Date(now.getTime() - rules.reminderWaitDays * 86_400_000);
   const dayAgo = new Date(now.getTime() - 20 * 60 * 60_000);
-  const due = await db.approval.findMany({
-    where: {
-      status: "PENDING",
-      reminderCount: { lt: rules.reminderDays },
-      createdAt: { lt: dayAgo },
-      OR: [{ remindedAt: null }, { remindedAt: { lt: dayAgo } }],
-      stage: { isActive: true, request: { ...DECIDABLE_REQUEST, approvalStatus: "PENDING" } },
-      // Waiting for the requester's answer (Need more info): no reminders until it comes.
-      NOT: { infoRequestedAt: { not: null }, infoAnsweredAt: null },
-    },
-    include: { approver: { select: { email: true } }, stage: { select: { requestId: true } } },
-    take: 500,
-  });
+  const calendars = new Map<string, Promise<BusinessCalendar>>();
+  const calendarOf = (siteId: string | null) => {
+    if (!calendars.has(siteId ?? "")) calendars.set(siteId ?? "", loadCalendar(siteId));
+    return calendars.get(siteId ?? "")!;
+  };
   const settings = await getSetting("requests");
-  for (const a of due) {
-    await db.$transaction(async (tx) => {
-      const full = await tx.request.findUniqueOrThrow({ where: { id: a.stage.requestId }, include: NOTIFY_INCLUDE });
-      await notifyRequest(tx, "approval.reminder.approver", full, [a.approver.email], settings, { "actor.name": "Service Desk" });
-      await tx.approval.update({ where: { id: a.id }, data: { remindedAt: now, reminderCount: { increment: 1 } } });
+  let sent = 0;
+  // In pages by id, so approvals not yet due cannot crowd out those that are.
+  for (let after = ""; ; ) {
+    const page = await db.approval.findMany({
+      where: {
+        id: { gt: after },
+        status: "PENDING",
+        reminderCount: { lt: rules.reminderDays },
+        createdAt: { lt: waited },
+        OR: [{ remindedAt: null }, { remindedAt: { lt: dayAgo } }],
+        stage: { isActive: true, OR: [{ activatedAt: null }, { activatedAt: { lt: waited } }], request: { ...DECIDABLE_REQUEST, approvalStatus: "PENDING" } },
+        // Waiting for the requester's answer (Need more info): no reminders until it comes.
+        NOT: { infoRequestedAt: { not: null }, infoAnsweredAt: null },
+      },
+      include: { approver: { select: { email: true } }, stage: { select: { requestId: true, activatedAt: true, request: { select: { siteId: true } } } } },
+      orderBy: { id: "asc" },
+      take: 500,
     });
+    for (const a of page) {
+      // Asked when the stage became active (later stages wait for the earlier ones), or when added.
+      const sentAt = a.stage.activatedAt && a.stage.activatedAt > a.createdAt ? a.stage.activatedAt : a.createdAt;
+      const cal = await calendarOf(a.stage.request.siteId);
+      if (!reminderDue({ sentAt, remindedAt: a.remindedAt, reminderCount: a.reminderCount, now, cal, rules })) continue;
+      await db.$transaction(async (tx) => {
+        const full = await tx.request.findUniqueOrThrow({ where: { id: a.stage.requestId }, include: NOTIFY_INCLUDE });
+        // Phase 261: the ad-hoc delegate who must act hears it too.
+        const delegate = await adHocDelegateOf(tx, a.delegatedToId);
+        await notifyRequest(tx, "approval.reminder.approver", full, [a.approver.email, ...(delegate ? [delegate.email] : [])], settings, { "actor.name": "Service Desk" });
+        await tx.approval.update({ where: { id: a.id }, data: { remindedAt: now, reminderCount: { increment: 1 } } });
+      });
+      sent++;
+    }
+    if (page.length < 500) break;
+    after = page[page.length - 1].id;
   }
-  return due.length;
+  return sent;
 }
 
 // ---------------------------------------------------------------------------

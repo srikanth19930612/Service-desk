@@ -15,10 +15,12 @@ import { loadCalendar } from "./calendar";
 import type { CriteriaSubject } from "./criteria";
 import { isWithinBusinessHours } from "./business-hours";
 import { diffRequest, recordHistory } from "./history";
+import { leaveMove, movedHistory } from "./leave-delegation";
 import type { Answer } from "./catalog";
 import { NOTIFY_INCLUDE, notifyRequest, type NotifiableRequest, pickedTechnicianEmails } from "./notify";
 import { plainMentions, resolveMentions } from "./mentions";
-import { applyCustomValues, customSubject, diffCustomValues, parseValues, templateOverrides, type Audience, type CustomFieldDef, type CustomValues } from "./custom-fields";
+import { applyCustomValues, CUSTOM_PREFIX, customSubject, diffCustomValues, parseValues, templateOverrides, type Audience, type CustomFieldDef, type CustomValues } from "./custom-fields";
+import { collidingLines, collisionMessage } from "@/lib/edit-collisions";
 import { missingRequired, parseDefaults, parseFieldConfig, type FieldConfig } from "./form-fields";
 import { baseState, effectiveConfig, evaluateFormRules, ruleFields, rulesFor, toFormRule, type FormValues } from "./form-rules";
 import { formatRef } from "./ref";
@@ -564,6 +566,11 @@ export async function createRequest(
         : null;
       if (slaState && status.stopTimer) slaState = { ...slaState, ...pauseClock(slaState, now, sla, cal) };
 
+      // Phase 258: a technician on leave at the date the Delegation settings name does not get it
+      // (the group hears of it instead). The due date is known only now, after the SLA.
+      const leave = await leaveMove(tx, (f.technicianId as string) ?? null, { createdAt: now, dueAt: slaState?.resolutionDueAt ?? null, at: now });
+      if (leave) f.technicianId = leave.toId;
+
       const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
 
       const created = await tx.request.create({
@@ -617,6 +624,7 @@ export async function createRequest(
         autoAssigned: Boolean(auto),
         sla: sla?.name ?? null,
       });
+      if (leave) await recordHistory(tx, created.id, SYSTEM_ACTOR, "request.delegated", movedHistory(leave));
 
       // Template tasks and approvals, in the same transaction as the request.
       await createTemplateTasks(tx, created.id, "create");
@@ -692,6 +700,11 @@ export async function updateRequest(
     files?: StoredFile[];
     /** A built-in flow (merge, approval, portal close) that is not held to the life cycle. */
     freeMove?: boolean;
+    /**
+     * Phase 269: `reason` is a person's own comment on the update (the properties' Comments): kept in
+     * the history even when nothing else changed, rather than lost.
+     */
+    keepComment?: boolean;
     /** The technician confirmed the requester accepted the fix (closure rule "confirm acknowledgement"). */
     acknowledged?: boolean;
     /** First Call Resolution as the person closing the request ticked it (else worked out from reopenings and reassignments). */
@@ -702,6 +715,16 @@ export async function updateRequest(
     quietStatus?: boolean;
     /** The rich-text editor's formatting (Phase 169); saved even when only the formatting changed. */
     html?: RequestHtml;
+    /** Phase 259: a hand-off to a backup already decided: the backup is not checked again (one hop). */
+    noLeaveMove?: boolean;
+    /**
+     * Phase 273: the newest history entry the edit page had seen when drawn. A save that would change
+     * a field someone changed after it is refused (fieldErrors.overwrite names them), so a page opened
+     * before their change does not put the old value back. Left out to save anyway.
+     */
+    unseenSince?: Date;
+    /** The zone the refusal's times are written in (the person's). */
+    zone?: string;
   } = {},
 ) {
   let ruleActions: RuleOutcome["custom"] = [];
@@ -722,6 +745,9 @@ export async function updateRequest(
     const { dates: typed, rest: parsedRest } = splitDates(parsed.data);
     const { customFields: customInput, ...rest } = parsedRest;
     const changes: Snapshot = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
+    // Phase 276: the fields the page posted, before the form rules fill any in (the check below counts
+    // only these: a fill-in of a field the requester view does not show is not the requester's).
+    const posted = new Set(Object.keys(changes));
 
     const next: Snapshot = { ...(before as unknown as Snapshot), ...changes };
 
@@ -784,6 +810,15 @@ export async function updateRequest(
       const auto = await pickTechnician(tx, assignSettings, "update", { kind: next.kind as "INCIDENT", groupId: (next.groupId as string) ?? null, technicianId: null }, criteriaSubject(next, before.requester.email, afterCustom), now);
       if (auto) next.technicianId = auto;
     }
+
+    // Phase 258: a technician newly given the request while on leave (Delegation settings) does
+    // not get it; it moves to unassigned (Phase 259: or to their backup) and the history says why.
+    // Unassigning never checks, nor a hand-off already decided (one hop).
+    const leave =
+      next.technicianId && next.technicianId !== before.technicianId && !options.noLeaveMove
+        ? await leaveMove(tx, String(next.technicianId), { createdAt: before.createdAt, dueAt: before.resolutionDueAt, at: now })
+        : null;
+    if (leave) next.technicianId = leave.toId;
 
     // Status transition rules.
     const newStatus = next.statusId !== before.statusId ? await tx.status.findUniqueOrThrow({ where: { id: String(next.statusId) } }) : before.status;
@@ -937,6 +972,18 @@ export async function updateRequest(
       ...(await diffRequest(tx, before as unknown as Record<string, unknown>, data as Record<string, unknown>)),
       ...diffCustomValues(defs, beforeCustom, afterCustom),
     ];
+    // Phase 273: the fields this save changes because they were sent (not the SLA's dates or a
+    // business rule's settings) that someone changed after the edit page was drawn. Phase 276: only
+    // the fields the page posted (not the form rules' fill-ins); on the portal, only the additional
+    // fields it posted (the console's edit form posts them all).
+    if (options.unseenSince) {
+      const sent = new Set([...posted, ...Object.entries(typed).filter(([, v]) => v !== undefined).map(([k]) => k)]);
+      const customSent = (field: string) =>
+        customInput !== undefined && field.startsWith(CUSTOM_PREFIX) && (audience !== "portal" || field.slice(CUSTOM_PREFIX.length) in customInput);
+      const own = fieldChanges.filter((c) => sent.has(c.field) || customSent(c.field));
+      const lines = await collidingLines(tx, "Request", id, options.unseenSince, own, options.zone);
+      if (lines) throw new RequestError(collisionMessage("request"), { overwrite: lines });
+    }
     // Answers edited on the portal: each changed one is a history entry of its own; new files too.
     if (options.answers) {
       const was = new Map((Array.isArray(before.answers) ? (before.answers as Answer[]) : []).map((a) => [a.id, a]));
@@ -953,6 +1000,10 @@ export async function updateRequest(
       const formatting = htmlColumns(html, next);
       const reformatted = Object.entries(formatting).some(([k, v]) => (before as unknown as Record<string, unknown>)[k] !== v);
       if (reformatted) await tx.request.update({ where: { id }, data: formatting });
+      // Phase 258: an unassigned request given to someone on leave stays unassigned; the history says why.
+      if (leave) await recordHistory(tx, id, SYSTEM_ACTOR, "request.delegated", movedHistory(leave));
+      // Phase 269: a person's comment with nothing else changed is kept (the portal's history leaves such entries out).
+      if (options.keepComment && actor.type !== "system" && options.reason?.trim()) await recordHistory(tx, id, actor, "request.updated", { changes: [], reason: options.reason.trim() } as never);
       return loadNotifiable(tx, id);
     }
     if (customInput) data.customFields = afterCustom;
@@ -976,6 +1027,7 @@ export async function updateRequest(
       ...(options.reason ? { reason: options.reason } : {}),
       ...(rules.applied.length ? { rulesApplied: rules.applied } : {}),
     } as never);
+    if (leave) await recordHistory(tx, id, SYSTEM_ACTOR, "request.delegated", movedHistory(leave));
 
     const full = await loadNotifiable(tx, id);
     const extra = { "actor.name": actor.name };

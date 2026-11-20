@@ -1,7 +1,7 @@
 import { FieldError } from "@/components/action-form";
 import { RequiredMark } from "@/components/form-rules-runner";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui";
-import { CUSTOM_PREFIX, formatCustomValue, parseOptions, type CustomFieldDef, type CustomValues } from "@/lib/requests/custom-fields";
+import { CUSTOM_PREFIX, formatCustomValue, parseOptions, removedChoices, type CustomFieldDef, type CustomValues } from "@/lib/requests/custom-fields";
 
 type Def = Pick<CustomFieldDef, "key" | "label" | "type" | "options" | "helpText"> & { required: boolean; hidden?: boolean };
 
@@ -33,6 +33,9 @@ export function CustomFieldInput({ f, values = {}, idPrefix = "" }: { f: Def; va
   const v = values[f.key];
   const wide = f.type === "TEXTAREA" || f.type === "MULTI_SELECT";
   const hint = f.helpText ?? undefined;
+  // Phase 285: the record's values whose option was removed from the field since stay choices here,
+  // selected, so saving the form keeps them until someone picks otherwise.
+  const choices = [...parseOptions(f.options).map((o) => ({ value: o.key, label: o.label })), ...removedChoices(f, v).map((k) => ({ value: k, label: `${k} (removed)` }))];
   return (
     <div key={f.key} className={wide ? "sm:col-span-2" : undefined} data-rule-field={name} hidden={f.hidden}>
       {f.type === "CHECKBOX" ? (
@@ -46,7 +49,7 @@ export function CustomFieldInput({ f, values = {}, idPrefix = "" }: { f: Def; va
           {f.type === "TEXTAREA" ? (
             <Textarea id={id} name={name} rows={4} defaultValue={typeof v === "string" ? v : ""} maxLength={10_000} />
           ) : f.type === "SELECT" ? (
-            <Select id={id} name={name} placeholder="Choose…" options={parseOptions(f.options).map((o) => ({ value: o.key, label: o.label }))} defaultValue={typeof v === "string" ? v : ""} />
+            <Select id={id} name={name} placeholder="Choose…" options={choices} defaultValue={typeof v === "string" ? v : ""} />
           ) : f.type === "MULTI_SELECT" ? (
             <select
               id={id}
@@ -55,8 +58,8 @@ export function CustomFieldInput({ f, values = {}, idPrefix = "" }: { f: Def; va
               defaultValue={Array.isArray(v) ? v : []}
               className="mt-1 block h-28 w-full rounded-md border border-slate-300 px-2 py-1 text-sm"
             >
-              {parseOptions(f.options).map((o) => (
-                <option key={o.key} value={o.key}>
+              {choices.map((o) => (
+                <option key={o.value} value={o.value}>
                   {o.label}
                 </option>
               ))}

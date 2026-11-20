@@ -3,6 +3,7 @@ import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form"
 import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { groupFormMember } from "@/lib/group-members";
 import { deleteTechnicianGroup, saveTechnicianGroup } from "../actions";
 
 const NOTICES = [
@@ -18,7 +19,8 @@ export default async function TechnicianGroupEdit({ params }: PageProps<"/admin/
   const [group, sites, technicians] = await Promise.all([
     isNew ? null : db.technicianGroup.findUnique({ where: { id }, include: { members: true } }),
     db.site.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
-    db.user.findMany({ where: { userType: "TECHNICIAN", isActive: true }, orderBy: { name: "asc" } }),
+    // The technicians to tick (Phase 279: the save keeps the other members, see group-members.ts).
+    db.user.findMany({ where: groupFormMember, orderBy: { name: "asc" } }),
   ]);
   if (!isNew && !group) notFound();
   const members = new Set(group?.members.map((m) => m.userId));

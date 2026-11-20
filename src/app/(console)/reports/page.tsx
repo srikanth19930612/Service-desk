@@ -100,6 +100,57 @@ export default async function ReportsPage() {
               </ul>
             </Card>
           ))}
+          {/* Phase 247: the reference's Request Timespent reports, worked out from each request's history. */}
+          {allowed.has("requests") ? (
+            <Card className="p-4">
+              <h3 className="mb-2 text-sm font-semibold">Request time spent</h3>
+              <ul className="space-y-1.5 text-sm">
+                {(
+                  [
+                    ["status", "Total time elapsed under each status", "How long requests stayed in each status."],
+                    ["group", "Total time elapsed under each group", "How long requests stayed with each group, on hold left out."],
+                    ["technician", "Total time elapsed under each technician", "How long requests stayed with each technician, unassigned included."],
+                  ] as const
+                ).map(([by, title, about]) => (
+                  <li key={by}>
+                    <Link href={`/reports/time-elapsed?by=${by}`} className="text-indigo-700 hover:underline">
+                      {title}
+                    </Link>
+                    <span className="text-slate-500"> · {about}</span>
+                  </li>
+                ))}
+                {/* Phase 271: each change one by one. */}
+                {(
+                  [
+                    ["status", "Time elapsed by changes in status", "Each status a request was in, from when to when, and who changed it."],
+                    ["group", "Time elapsed by changes in group", "Each group a request was with, from when to when, and who changed it."],
+                    ["technician", "Time elapsed by changes in technician", "Each technician a request was with, from when to when, and who changed it."],
+                  ] as const
+                ).map(([by, title, about]) => (
+                  <li key={`changes-${by}`}>
+                    <Link href={`/reports/time-elapsed?view=changes&by=${by}`} className="text-indigo-700 hover:underline">
+                      {title}
+                    </Link>
+                    <span className="text-slate-500"> · {about}</span>
+                  </li>
+                ))}
+                {/* Phase 265: the reference's on-hold reports. */}
+                {(
+                  [
+                    ["time", "Time elapsed under on-hold status", "How long requests were on hold, with the group and technician meanwhile."],
+                    ["periods", "Detailed on-hold time periods", "Each time a request was on hold, from when to when."],
+                  ] as const
+                ).map(([view, title, about]) => (
+                  <li key={view}>
+                    <Link href={`/reports/on-hold?view=${view}`} className="text-indigo-700 hover:underline">
+                      {title}
+                    </Link>
+                    <span className="text-slate-500"> · {about}</span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          ) : null}
         </div>
       </section>
     </div>

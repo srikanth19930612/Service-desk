@@ -139,6 +139,10 @@ enum UserType {
 
 model User {
   systemLogs                 SystemLog[]                @relation("SystemLogActor")
+  piiLogs                    PiiLog[]                   @relation("PiiLogActor")
+  requestBackupsSet          RequestDelegation[]        @relation("RequestDelegator")
+  requestBackupsTaken        RequestDelegation[]        @relation("RequestBackup")
+  approvalsDelegatedTo       Approval[]                 @relation("ApprovalAdHocDelegate")
   dataExports                DataExport[]               @relation("DataExportCreator")
   /// Availability the technician set themself ("Mark me available / unavailable"); whether it
   /// counts depends on the request settings' availability mode. Null: not set.
@@ -186,6 +190,8 @@ model User {
   navTabs                    Json?
   /// Personal request details page layout (tabs, More, blocks); null follows the organisation.
   requestLayout              Json?
+  /// Phase 240: the order of request conversations, "newest" first; null: oldest first.
+  conversationOrder          String?
   /// Columns chosen per list ({ list: column keys }); a list not named shows its defaults.
   listColumns                Json?
   /// Row colours per list (the maintenance lists' Row Color Settings), each person's own.
@@ -194,6 +200,8 @@ model User {
   listRefresh                Json?
   /// Phase 214: Table settings' display density per list ({ list: "compact" }); a list not named shows Comfort rows.
   listDensity                Json?
+  /// Phase 238: the list's Time Filter per list ({ list: "last90" }), the last activity it keeps; a list not named shows All.
+  listTimeFilter             Json?
   /// Phase 218: the views starred as favourites per list ({ list: ["open", "cv:<saved view id>"] }), listed first in its view menu.
   favouriteViews             Json?
   /// Phase 220: the lists whose favourites are pinned as quick links beside the list's title.
@@ -289,9 +297,12 @@ model User {
   announcements              Announcement[]             @relation("AnnouncementAuthor")
   announcementComments       AnnouncementComment[]
   announcementFollows        AnnouncementFollower[]
-  problemApprovals           ProblemApproval[]
-  releaseApprovals           ReleaseApproval[]
-  changeApprovals            ChangeApproval[]
+  problemApprovals           ProblemApproval[]          @relation("ProblemApprover")
+  releaseApprovals           ReleaseApproval[]          @relation("ReleaseApprover")
+  changeApprovals            ChangeApproval[]           @relation("ChangeApprover")
+  problemApprovalsDelegated  ProblemApproval[]          @relation("ProblemApprovalAdHocDelegate")
+  releaseApprovalsDelegated  ReleaseApproval[]          @relation("ReleaseApprovalAdHocDelegate")
+  changeApprovalsDelegated   ChangeApproval[]           @relation("ChangeApprovalAdHocDelegate")
   solutionComments           SolutionComment[]
   solutionTopicsOwned        SolutionTopic[]            @relation("SolutionTopicOwner")
   taskComments               TaskComment[]
@@ -339,6 +350,8 @@ model User {
   seesReporteeRequests       Boolean                    @default(false)
   /// Address of the SMS gateway for this technician (e.g. number@carrier).
   smsEmail                   String?
+  /// Privacy settings: when the person's personal data was anonymized (they stay, inactive, under another name).
+  anonymizedAt               DateTime?
   changesApproved            Change[]                   @relation("ChangeApprover")
   changeRoleHolds            ChangeRoleHolder[]         @relation("ChangeRoleHolder")
   releaseRoleHolds           ReleaseRoleHolder[]        @relation("ReleaseRoleHolder")
@@ -579,6 +592,9 @@ model EmailMessage {
   note         String?
   /// Outbound only: files sent with it (StoredFile[] pointing at files already in storage).
   attachments  Json           @default("[]")
+  /// Outbound only (Phase 239): the notification rule that sent it (Setup > Notification templates), as
+  /// "request.created.requester"; null for mail sent by hand and for mail queued before Phase 239.
+  notificationEvent String?
   createdAt    DateTime       @default(now())
 
   @@index([direction, status, sendAfter])
@@ -1268,17 +1284,19 @@ enum ApprovalDecision {
 
 /// Approval stages run in order; a stage is approved when all its approvers approve.
 model ApprovalStage {
-  id        String           @id @default(cuid())
-  requestId String
-  request   Request          @relation(fields: [requestId], references: [id], onDelete: Cascade)
-  stage     Int
-  status    ApprovalDecision @default(PENDING)
+  id          String           @id @default(cuid())
+  requestId   String
+  request     Request          @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  stage       Int
+  status      ApprovalDecision @default(PENDING)
   /// Approvers of a stage are asked only once all earlier stages are approved.
-  isActive  Boolean          @default(false)
+  isActive    Boolean          @default(false)
   /// When true, one approval completes the stage; otherwise everyone must approve.
-  anyone    Boolean          @default(false)
-  approvals Approval[]
-  createdAt DateTime         @default(now())
+  anyone      Boolean          @default(false)
+  /// When the stage became active and its approvers were asked (approval reminders wait from here).
+  activatedAt DateTime?
+  approvals   Approval[]
+  createdAt   DateTime         @default(now())
 
   @@unique([requestId, stage])
 }
@@ -1304,6 +1322,10 @@ model Approval {
   infoRequestedBy   User?            @relation("ApprovalInfoAsker", fields: [infoRequestedById], references: [id], onDelete: SetNull)
   infoAnswer        String?
   infoAnsweredAt    DateTime?
+  /// Phase 261: ad-hoc delegation of this one approval by its approver (Delegation settings).
+  delegatedToId     String?
+  delegatedTo       User?            @relation("ApprovalAdHocDelegate", fields: [delegatedToId], references: [id], onDelete: SetNull)
+  delegatedAt       DateTime?
   createdAt         DateTime         @default(now())
 
   @@unique([stageId, approverId])
@@ -1738,15 +1760,19 @@ model ReleaseApprovalLevel {
 }
 
 model ReleaseApproval {
-  id         String               @id @default(cuid())
-  levelId    String
-  level      ReleaseApprovalLevel @relation(fields: [levelId], references: [id], onDelete: Cascade)
-  approverId String
-  approver   User                 @relation(fields: [approverId], references: [id], onDelete: Cascade)
-  status     ApprovalDecision     @default(PENDING)
-  comment    String?
-  actedAt    DateTime?
-  createdAt  DateTime             @default(now())
+  id            String               @id @default(cuid())
+  levelId       String
+  level         ReleaseApprovalLevel @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  approverId    String
+  approver      User                 @relation("ReleaseApprover", fields: [approverId], references: [id], onDelete: Cascade)
+  status        ApprovalDecision     @default(PENDING)
+  comment       String?
+  actedAt       DateTime?
+  /// Phase 262: ad-hoc delegation of this one approval by its approver (Delegation settings).
+  delegatedToId String?
+  delegatedTo   User?                @relation("ReleaseApprovalAdHocDelegate", fields: [delegatedToId], references: [id], onDelete: SetNull)
+  delegatedAt   DateTime?
+  createdAt     DateTime             @default(now())
 
   @@unique([levelId, approverId])
   @@index([approverId, status])
@@ -1774,30 +1800,38 @@ model ChangeApprovalLevel {
 }
 
 model ChangeApproval {
-  id         String              @id @default(cuid())
-  levelId    String
-  level      ChangeApprovalLevel @relation(fields: [levelId], references: [id], onDelete: Cascade)
-  approverId String
-  approver   User                @relation(fields: [approverId], references: [id], onDelete: Cascade)
-  status     ApprovalDecision    @default(PENDING)
-  comment    String?
-  actedAt    DateTime?
-  createdAt  DateTime            @default(now())
+  id            String              @id @default(cuid())
+  levelId       String
+  level         ChangeApprovalLevel @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  approverId    String
+  approver      User                @relation("ChangeApprover", fields: [approverId], references: [id], onDelete: Cascade)
+  status        ApprovalDecision    @default(PENDING)
+  comment       String?
+  actedAt       DateTime?
+  /// Phase 262: ad-hoc delegation of this one approval by its approver (Delegation settings).
+  delegatedToId String?
+  delegatedTo   User?               @relation("ChangeApprovalAdHocDelegate", fields: [delegatedToId], references: [id], onDelete: SetNull)
+  delegatedAt   DateTime?
+  createdAt     DateTime            @default(now())
 
   @@unique([levelId, approverId])
   @@index([approverId, status])
 }
 
 model ProblemApproval {
-  id         String               @id @default(cuid())
-  levelId    String
-  level      ProblemApprovalLevel @relation(fields: [levelId], references: [id], onDelete: Cascade)
-  approverId String
-  approver   User                 @relation(fields: [approverId], references: [id], onDelete: Cascade)
-  status     ApprovalDecision     @default(PENDING)
-  comment    String?
-  actedAt    DateTime?
-  createdAt  DateTime             @default(now())
+  id            String               @id @default(cuid())
+  levelId       String
+  level         ProblemApprovalLevel @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  approverId    String
+  approver      User                 @relation("ProblemApprover", fields: [approverId], references: [id], onDelete: Cascade)
+  status        ApprovalDecision     @default(PENDING)
+  comment       String?
+  actedAt       DateTime?
+  /// Phase 262: ad-hoc delegation of this one approval by its approver (Delegation settings).
+  delegatedToId String?
+  delegatedTo   User?                @relation("ProblemApprovalAdHocDelegate", fields: [delegatedToId], references: [id], onDelete: SetNull)
+  delegatedAt   DateTime?
+  createdAt     DateTime             @default(now())
 
   @@unique([levelId, approverId])
   @@index([approverId, status])
@@ -2335,6 +2369,8 @@ model Change {
   scheduledEnd     DateTime?
   /// Phase 205: the Review stage's Next review on, and the UAT and Release stages' own schedules.
   nextReviewAt     DateTime?
+  /// Phase 270: the Next review on whose reminder was last sent (or passed, the rule off).
+  reviewSentFor    DateTime?
   stageSchedules   ChangeStageSchedule[]
   downtimeStart    DateTime?
   downtimeEnd      DateTime?
@@ -2564,6 +2600,8 @@ model Release {
   stageSchedules ReleaseStageSchedule[]
   /// Phase 205: the Review stage's Next review on.
   nextReviewAt   DateTime?
+  /// Phase 270: the Next review on whose reminder was last sent (or passed, the rule off).
+  reviewSentFor  DateTime?
   downtimes      CiDowntime[]
   approvalLevels ReleaseApprovalLevel[]
   notes          WorkNote[]
@@ -4100,18 +4138,22 @@ enum CustomFieldType {
 /// An extra request field defined by an administrator. `key` is stable and never reused;
 /// options are [{ key, label }] so labels can be renamed without breaking stored values.
 model CustomField {
-  id           String          @id @default(cuid())
-  key          String          @unique
-  label        String
-  type         CustomFieldType @default(TEXT)
-  options      Json            @default("[]")
-  helpText     String?
-  required     Boolean         @default(false)
-  showInPortal Boolean         @default(false)
-  isActive     Boolean         @default(true)
-  sortOrder    Int             @default(0)
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
+  id               String          @id @default(cuid())
+  key              String          @unique
+  label            String
+  type             CustomFieldType @default(TEXT)
+  options          Json            @default("[]")
+  helpText         String?
+  required         Boolean         @default(false)
+  showInPortal     Boolean         @default(false)
+  /// Holds personally identifiable information; erased from a person's requests when they are
+  /// anonymized, if eraseOnAnonymize (Privacy settings).
+  holdsPii         Boolean         @default(false)
+  eraseOnAnonymize Boolean         @default(false)
+  isActive         Boolean         @default(true)
+  sortOrder        Int             @default(0)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
 }
 
 enum FormRuleScope {
@@ -4612,24 +4654,28 @@ enum RecordFieldModule {
 
 /// An additional field on problems, changes, releases or assets (request fields are CustomField).
 model RecordField {
-  id            String            @id @default(cuid())
-  module        RecordFieldModule
+  id               String            @id @default(cuid())
+  module           RecordFieldModule
   /// CI fields only: the CI type they belong to (they also apply to its sub-types).
-  ciTypeId      String?
-  ciType        CiType?           @relation(fields: [ciTypeId], references: [id], onDelete: Cascade)
+  ciTypeId         String?
+  ciType           CiType?           @relation(fields: [ciTypeId], references: [id], onDelete: Cascade)
   /// Asset fields only: the product type they belong to; none means every asset.
-  productTypeId String?
-  productType   ProductType?      @relation(fields: [productTypeId], references: [id], onDelete: Cascade)
-  key           String
-  label         String
-  type          CustomFieldType   @default(TEXT)
-  options       Json              @default("[]")
-  helpText      String?
-  required      Boolean           @default(false)
-  isActive      Boolean           @default(true)
-  sortOrder     Int               @default(0)
-  createdAt     DateTime          @default(now())
-  updatedAt     DateTime          @updatedAt
+  productTypeId    String?
+  productType      ProductType?      @relation(fields: [productTypeId], references: [id], onDelete: Cascade)
+  key              String
+  label            String
+  type             CustomFieldType   @default(TEXT)
+  options          Json              @default("[]")
+  helpText         String?
+  required         Boolean           @default(false)
+  /// User fields: holds personally identifiable information; erased when the person is
+  /// anonymized, if eraseOnAnonymize (Privacy settings).
+  holdsPii         Boolean           @default(false)
+  eraseOnAnonymize Boolean           @default(false)
+  isActive         Boolean           @default(true)
+  sortOrder        Int               @default(0)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
 
   @@unique([module, key])
   @@index([productTypeId])
@@ -5091,6 +5137,45 @@ model SystemLog {
   @@index([type])
 }
 
+/// Phase 259: a backup technician who takes a technician's requests for a period (the reference's
+/// user-specific delegation for requests). Set by the technician or by an administrator.
+model RequestDelegation {
+  id           String   @id @default(cuid())
+  technicianId String
+  technician   User     @relation("RequestDelegator", fields: [technicianId], references: [id], onDelete: Cascade)
+  backupId     String
+  backup       User     @relation("RequestBackup", fields: [backupId], references: [id], onDelete: Cascade)
+  startsAt     DateTime
+  endsAt       DateTime
+  reason       String?
+  createdById  String?
+  createdAt    DateTime @default(now())
+
+  @@index([technicianId, startsAt, endsAt])
+  @@index([backupId])
+}
+
+/// Phase 253: the PII log (Setup > Data administration), as the reference's PII/ePHI Log: who did
+/// what with personal information. Written with the action it records; never holds personal
+/// values; not deleted from the app.
+model PiiLog {
+  id        String   @id @default(cuid())
+  message   String
+  module    String
+  subModule String?
+  /// What was done: Update, Anonymize, Erase, Export, Send.
+  action    String
+  /// The reference's Type column; ours has no ePHI distinction, so "PII".
+  type      String   @default("PII")
+  /// A person, when one did it; null: the system (scheduled reports).
+  actorId   String?
+  actor     User?    @relation("PiiLogActor", fields: [actorId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([module])
+}
+
 /// Phase 166: the last run of each scheduled job. The newest start is the worker's heartbeat.
 model JobStatus {
   name          String    @id
@@ -5431,6 +5516,18 @@ model CustomMenuItem {
   isActive  Boolean      @default(true)
   sortOrder Int          @default(0)
   createdAt DateTime     @default(now())
+}
+
+/// Phase 246: Setup > Developer space > Global variables: named values (up to ten a group), such as
+/// API keys, that webhook actions use as {{global.<group>.<name>}}.
+model GlobalVariableGroup {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  /// [{ name, value }]; each value sealed ("v1:…") when SETTINGS_SECRET_KEY is set.
+  variables   Json     @default("[]")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
 
 /// Assets involved in a problem.

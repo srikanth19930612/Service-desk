@@ -1,7 +1,23 @@
 import type { Prisma } from "@/generated/prisma/client";
 
 export const REQUEST_DETAIL_INCLUDE = {
-  requester: { select: { id: true, name: true, email: true, phone: true, mobile: true, jobTitle: true, isVip: true, customFields: true, department: { select: { name: true } }, site: { select: { name: true } } } },
+  requester: {
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      phone: true,
+      mobile: true,
+      jobTitle: true,
+      isVip: true,
+      customFields: true,
+      department: { select: { name: true } },
+      site: { select: { name: true } },
+      // Phase 236: the side panel's Requester details.
+      employeeId: true,
+      reportingTo: { select: { name: true } },
+    },
+  },
   technician: { select: { id: true, name: true } },
   createdBy: { select: { name: true } },
   cancelRequestedBy: { select: { name: true } },

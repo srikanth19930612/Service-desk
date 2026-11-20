@@ -4,6 +4,7 @@ import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
 import { Checkbox, Field, PageHeader, Select } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { loadRequestOptions } from "@/lib/requests/options";
+import { withChosenValues } from "@/lib/requests/criteria-chosen";
 import { getSetting } from "@/lib/settings";
 import { saveAutoAssign } from "./actions";
 
@@ -56,7 +57,7 @@ export default async function AutoAssignPage() {
         </Field>
         <div>
           <h2 className="mb-2 text-sm font-medium">Do not auto-assign requests matching</h2>
-          <CriteriaEditor name="excludeCriteria" initial={s.excludeCriteria} options={options} customFields={await criteriaCustomFields()} />
+          <CriteriaEditor name="excludeCriteria" initial={s.excludeCriteria} options={await withChosenValues(options, s.excludeCriteria)} customFields={await criteriaCustomFields()} />
           <FieldError name="excludeCriteria" />
         </div>
       </ActionForm>

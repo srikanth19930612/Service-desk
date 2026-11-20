@@ -10,15 +10,16 @@ export default async function PriorityMatrixPage() {
     db.impact.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     db.urgency.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     db.priority.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
-    db.priorityMatrix.findMany(),
+    db.priorityMatrix.findMany({ include: { priority: { select: { id: true, name: true, isActive: true } } } }),
   ]);
-  const cell = (i: string, u: string) => cells.find((c) => c.impactId === i && c.urgencyId === u)?.priorityId ?? "";
+  const stored = (i: string, u: string) => cells.find((c) => c.impactId === i && c.urgencyId === u);
+  const cell = (i: string, u: string) => stored(i, u)?.priorityId ?? "";
 
   return (
     <div>
       <PageHeader
         title="Priority matrix"
-        description="When a request has both impact and urgency, its priority is taken from this grid. Whether people may override it is set under Request settings."
+        description="When a request has both impact and urgency, its priority is taken from this grid. Whether people may override it is set under Request settings. Impacts and urgencies switched off are not shown; their cells are kept."
       />
       <ActionForm action={savePriorityMatrix} className="space-y-4">
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
@@ -51,6 +52,11 @@ export default async function PriorityMatrixPage() {
                             {p.name}
                           </option>
                         ))}
+                        {/* Phase 280: a priority switched off stays this cell's until another is chosen. */}
+                        {(() => {
+                          const own = stored(i.id, u.id)?.priority;
+                          return own && !own.isActive ? <option value={own.id}>{`${own.name} (inactive)`}</option> : null;
+                        })()}
                       </select>
                     </td>
                   ))}

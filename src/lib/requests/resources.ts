@@ -5,7 +5,7 @@
 // (the earlier decisions stay in the request's history).
 import { db } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
-import { parseApprovalConfig, readAnswers, parseQuestions, type Answer } from "./catalog";
+import { parseApprovalConfig, readAnswers, parseQuestions, withUnaskedAnswers, type Answer } from "./catalog";
 import { recordHistory } from "./history";
 import { RequestError, startTemplateApprovals, type Actor } from "./service";
 
@@ -19,8 +19,10 @@ export async function updateResources(requestId: string, form: FormData, actor: 
     if (r.isDeleted || r.archivedAt || r.status.statusType === "COMPLETED") throw new RequestError("This request can no longer be changed.");
     const questions = parseQuestions(r.template?.questions);
     if (r.kind !== "SERVICE_REQUEST" || !questions.length) throw new RequestError("This request has no resources to change.");
-    const { answers, errors } = readAnswers(questions, form);
+    const { answers: given, errors } = readAnswers(questions, form);
     if (Object.keys(errors).length) throw new RequestError("Check the highlighted fields.", errors);
+    // Phase 281: answers to questions no longer on the template were not on the form; they stay.
+    const answers = withUnaskedAnswers(r.answers, given, questions);
 
     const before = new Map((Array.isArray(r.answers) ? (r.answers as Answer[]) : []).map((a) => [a.id, a.value]));
     const after = new Map(answers.map((a) => [a.id, a.value]));

@@ -14,6 +14,9 @@ import { buildListWhere, parseListParams } from "@/lib/requests/queries";
 import { addComment, createRequest, RequestError, SYSTEM_ACTOR, updateRequest } from "@/lib/requests/service";
 import { addWorklog, decideApproval, saveTask, sendApprovalReminders, submitForApproval } from "@/lib/requests/service-extras";
 import { getSetting, saveSetting, type SettingKey } from "@/lib/settings";
+import { onOperationalDay } from "@/lib/requests/approval-reminder-time";
+import { loadCalendar } from "@/lib/requests/calendar";
+import { DateTime } from "luxon";
 import { sendTaskStartReminders } from "@/lib/tasks/reminders";
 import { loadUserContext } from "@/lib/auth/user-context";
 import { addTask, setTaskStatus, updateTask } from "@/lib/work/items";
@@ -309,9 +312,16 @@ describe("settings, approvals and notifications", () => {
 
   it("approves automatically, tells the other approvers and reminds those still pending", async () => {
     const before = await getSetting("approvals");
-    await saveSetting("approvals", { ...before, autoApproveRequester: true, notifyOtherApprovers: true, reminderDays: 2, reminderHour: Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: (await import("@/lib/time")).appTimeZone() }).format(new Date())) });
+    // Phase 251: reminders go at 10:00 on operational days, after more than one operational day.
+    await saveSetting("approvals", { ...before, autoApproveRequester: true, notifyOtherApprovers: true, reminderDays: 2, reminderWaitDays: 1, reminderHour: 10, reminderMinute: 0 });
     try {
       const r = await createRequest({ kind: "SERVICE_REQUEST", subject: `${P}approvals`, requesterId: tech.id }, tech);
+      // 10:05 on an operational day of the request site's calendar, whatever day the test runs.
+      const cal = await loadCalendar(r.siteId);
+      let at = DateTime.now().setZone(cal.timeZone).set({ hour: 10, minute: 5, second: 0, millisecond: 0 });
+      while (!onOperationalDay(at.toJSDate(), cal)) at = at.plus({ days: 1 });
+      const now = at.toJSDate();
+      const longAgo = new Date(now.getTime() - 10 * 86_400_000);
       // Stage 1: the requester is the approver, so it is approved at once; stage 2 waits.
       await submitForApproval(r.id, [[tech.id], [other.id, requester.id]], tech);
       const stages = await db.approvalStage.findMany({ where: { requestId: r.id }, orderBy: { stage: "asc" }, include: { approvals: true } });
@@ -320,17 +330,18 @@ describe("settings, approvals and notifications", () => {
       // One approver acting tells the other one.
       const otherApproval = stages[1].approvals.find((a) => a.approverId === other.id)!;
       const pendingApproval = stages[1].approvals.find((a) => a.approverId === requester.id)!;
-      await db.approval.update({ where: { id: pendingApproval.id }, data: { createdAt: new Date(Date.now() - 2 * 86_400_000) } });
+      await db.approval.update({ where: { id: pendingApproval.id }, data: { createdAt: longAgo } });
+      await db.approvalStage.update({ where: { id: stages[1].id }, data: { activatedAt: longAgo } });
       const reqUser = await db.user.findUniqueOrThrow({ where: { id: requester.id } });
       const told = () => db.emailMessage.count({ where: { entityId: r.id, toAddresses: { has: reqUser.email } } });
       const before1 = await told();
       await decideApproval(otherApproval.id, "APPROVED", null, other);
       expect(await told()).toBeGreaterThan(before1);
       // The one still pending is reminded once a day.
-      const sent = await sendApprovalReminders();
+      const sent = await sendApprovalReminders(now);
       expect(sent).toBeGreaterThanOrEqual(1);
       expect((await db.approval.findUniqueOrThrow({ where: { id: pendingApproval.id } })).reminderCount).toBe(1);
-      await sendApprovalReminders();
+      await sendApprovalReminders(now);
       expect((await db.approval.findUniqueOrThrow({ where: { id: pendingApproval.id } })).reminderCount).toBe(1);
     } finally {
       await saveSetting("approvals", before);

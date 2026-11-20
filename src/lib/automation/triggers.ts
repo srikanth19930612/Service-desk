@@ -4,7 +4,7 @@
 import { db } from "@/lib/db";
 import { isWithinBusinessHours } from "@/lib/requests/business-hours";
 import { loadCalendar } from "@/lib/requests/calendar";
-import { evaluateCriteria, parseCriteria } from "@/lib/requests/criteria";
+import { storedCriteriaMatch } from "@/lib/requests/criteria";
 import { recordHistory } from "@/lib/requests/history";
 import { subjectForRequest, type Actor } from "@/lib/requests/service";
 import { runCustomActions } from "./run";
@@ -33,7 +33,8 @@ export async function runTriggers(event: TriggerEvent, requestId: string, actor:
     for (const t of triggers) {
       if (t.executeDuring === "WITHIN_HOURS" && !inHours) continue;
       if (t.executeDuring === "OUTSIDE_HOURS" && inHours) continue;
-      if (!evaluateCriteria(parseCriteria(t.criteria), subject)) continue;
+      // Phase 289: a trigger whose conditions cannot be read runs on nothing (not every request).
+      if (!storedCriteriaMatch(t.criteria, subject)) continue;
       fired.push(t.name);
       await runCustomActions(t.actionIds, requestId, actor, `Trigger "${t.name}"`);
     }

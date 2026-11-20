@@ -52,18 +52,22 @@ export const isSurveyLanguage = (code: string) => NAMES.has(code);
 export const languageName = (code: string) => NAMES.get(code) ?? code;
 export const isRtl = (code: string) => RTL.has(code);
 
-/** The page's texts, as the translation form lists them. */
+/**
+ * The page's texts, as the translation form lists them. Phase 256 names them as the reference's
+ * Survey Settings do: Welcome, Thanks (above the Send button), Success and Failure messages.
+ */
 export const SURVEY_MESSAGES = [
   ["heading", "Heading"],
   ["intro", "Welcome message"],
   ["comment", "Comment box"],
   ["yes", "Yes"],
   ["no", "No"],
+  ["beforeSend", "Thanks message (above the Send button)"],
   ["send", "Send button"],
-  ["thanks", "Thanks message"],
+  ["thanks", "Success message"],
   ["required", "When answers are missing"],
   ["choose", "Under an unanswered question"],
-  ["answered", "Already answered"],
+  ["answered", "Failure message (already answered)"],
   ["expired", "Expired link"],
   ["invalid", "Link not valid"],
 ] as const;
@@ -71,8 +75,8 @@ export const SURVEY_MESSAGES = [
 export type SurveyMessageKey = (typeof SURVEY_MESSAGES)[number][0];
 export type SurveyTexts = Record<SurveyMessageKey, string>;
 
-/** The fixed texts; the welcome and thanks messages come from the survey settings. */
-export const SURVEY_PAGE_TEXT: Omit<SurveyTexts, "intro" | "thanks"> = {
+/** The fixed texts; the welcome, thanks, success and failure messages come from the survey settings. */
+export const SURVEY_PAGE_TEXT: Omit<SurveyTexts, "intro" | "thanks" | "beforeSend"> = {
   heading: "How did we do?",
   comment: "Anything else you want to tell us?",
   yes: "Yes",
@@ -85,10 +89,13 @@ export const SURVEY_PAGE_TEXT: Omit<SurveyTexts, "intro" | "thanks"> = {
   invalid: "This survey link is not valid.",
 };
 
-export const defaultSurveyTexts = (settings: { intro: string; thanks: string }): SurveyTexts => ({
+export const defaultSurveyTexts = (settings: { intro: string; thanks: string; beforeSend?: string; failure?: string }): SurveyTexts => ({
   ...SURVEY_PAGE_TEXT,
   intro: settings.intro,
   thanks: settings.thanks,
+  beforeSend: settings.beforeSend?.trim() ?? "",
+  // A blank failure message keeps the standard text.
+  answered: settings.failure?.trim() || SURVEY_PAGE_TEXT.answered,
 });
 
 export type TranslationTexts = {

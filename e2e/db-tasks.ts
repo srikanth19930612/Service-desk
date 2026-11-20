@@ -86,6 +86,8 @@ async function cleanup() {
   await db.businessRule.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.trigger.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.customMenuItem.deleteMany({ where: { label: { startsWith: "E2E " } } });
+  // Phase 246: global variable groups the specs made (their names cannot hold spaces).
+  await db.globalVariableGroup.deleteMany({ where: { name: { startsWith: "E2E" } } });
   await db.customAction.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.announcement.deleteMany({ where: { title: { startsWith: "E2E " } } });
   // Reminders stay listed until completed, so leftovers would pile up across runs.
@@ -146,6 +148,10 @@ async function cleanup() {
   // Votes on seeded articles by throwaway users go with the users.
   await db.sla.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.technicianGroup.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  // Phase 280: the priority matrix test's impact and priority (their cells go with them).
+  await matrixClear();
+  // Phase 283: user groups the specs made (their members go with them).
+  await db.userGroup.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.site.deleteMany({ where: { name: { startsWith: "E2E " } } });
   await db.department.deleteMany({ where: { name: { startsWith: "E2E " } } });
   // Export jobs the test users made, with their files (a failed run can leave one behind).
@@ -339,6 +345,458 @@ async function restoreDrill(name: string | undefined, ok: string | undefined, se
   });
 }
 
+/**
+ * Phase 241: an E2E request raised this many days ago, or (with a text) its message that starts with
+ * that text, so a conversation spans several days. Only requests whose subject starts with "E2E ".
+ */
+async function daysAgo(number: string | undefined, days: string | undefined, text: string | undefined) {
+  const request = await db.request.findUniqueOrThrow({ where: { number: Number(number) }, select: { id: true, subject: true } });
+  if (!request.subject.startsWith("E2E ")) throw new Error("Only E2E requests.");
+  const at = new Date(Date.now() - Number(days) * 86_400_000);
+  if (!text) {
+    await db.request.update({ where: { id: request.id }, data: { createdAt: at } });
+    return;
+  }
+  const { count } = await db.requestComment.updateMany({ where: { requestId: request.id, body: { startsWith: text } }, data: { createdAt: at } });
+  if (count !== 1) throw new Error(`Expected one message starting "${text}", found ${count}.`);
+}
+
+/** Phase 243: an E2E request's one history entry of this action, moved this many days back. */
+async function historyDaysAgo(number: string | undefined, action: string | undefined, days: string | undefined) {
+  const request = await db.request.findUniqueOrThrow({ where: { number: Number(number) }, select: { id: true, subject: true } });
+  if (!request.subject.startsWith("E2E ")) throw new Error("Only E2E requests.");
+  const { count } = await db.auditLog.updateMany({ where: { entityType: "Request", entityId: request.id, action }, data: { createdAt: new Date(Date.now() - Number(days) * 86_400_000) } });
+  if (count !== 1) throw new Error(`Expected one "${action}" entry, found ${count}.`);
+}
+
+/**
+ * Phase 277: an E2E purchase order given this many lines ("<prefix> 1", "<prefix> 2", …), as restocking
+ * or Duplicate can make them, without the order form. Only orders whose title starts with "E2E ".
+ */
+async function purchaseLines(id: string | undefined, count: string | undefined, prefix: string | undefined) {
+  const po = await db.purchaseOrder.findUniqueOrThrow({ where: { id }, select: { id: true, title: true } });
+  if (!po.title.startsWith("E2E ")) throw new Error("Only E2E purchase orders.");
+  const n = Number(count);
+  if (!Number.isInteger(n) || n < 1 || n > 100) throw new Error("Give 1 to 100 lines.");
+  await db.$transaction([
+    db.purchaseLine.deleteMany({ where: { orderId: po.id } }),
+    db.purchaseLine.createMany({ data: Array.from({ length: n }, (_, i) => ({ orderId: po.id, description: `${prefix ?? "Line"} ${i + 1}`, quantity: i + 1, unitPrice: 10, sortOrder: i })) }),
+  ]);
+}
+
+/**
+ * Phase 278: a technician (`email`, password in E2E_TMP_PASSWORD) who may edit problems but sees only
+ * their own assets and CIs, and an "E2E P278 problem" linked to one asset and one CI of theirs and one
+ * of each they cannot see. Prints the problem's number. The run's cleanup removes all of it.
+ */
+async function involvedSetup(email: string | undefined) {
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  await db.user.deleteMany({ where: { email } });
+  await db.role.deleteMany({ where: { name: "E2E P278 Viewer" } });
+  const role = await db.role.create({
+    data: {
+      name: "E2E P278 Viewer",
+      permissions: { create: [{ module: "problems", action: "view" }, { module: "problems", action: "edit" }, { module: "assets", action: "view", scope: "OWN" }] },
+    },
+  });
+  const tech = await db.user.create({ data: { email, name: "E2E P278 Tech", userType: "TECHNICIAN", passwordHash: await bcrypt.hash(process.env.E2E_TMP_PASSWORD!, 10), roles: { create: { roleId: role.id } } } });
+  const product = await db.product.findFirstOrThrow();
+  const state = await db.assetState.findUniqueOrThrow({ where: { systemKey: "in_store" } });
+  const tag = Date.now().toString(36);
+  const asset = (name: string, userId: string | null) => db.asset.create({ data: { name: `E2E P278 ${name}`, tag: `E2E-P278-${name}-${tag}`, productId: product.id, stateId: state.id, userId } });
+  const type = await db.ciType.findFirstOrThrow({ where: { isActive: true } });
+  const ciState = await db.ciState.findFirstOrThrow({ where: { type: "ACTIVE", isActive: true } });
+  const ci = (name: string, ownerId: string | null) => db.ci.create({ data: { name: `E2E P278 ${name} ${tag}`, ciTypeId: type.id, stateId: ciState.id, ownerId } });
+  const links = [await asset("mine", tech.id), await asset("theirs", null)];
+  const cis = [await ci("mine", tech.id), await ci("theirs", null)];
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('problem_number_seq')`;
+  const problem = await db.problem.create({
+    data: {
+      number: Number(nextval),
+      title: `E2E P278 problem ${tag}`,
+      assetLinks: { create: links.map((a) => ({ assetId: a.id })) },
+      ciLinks: { create: cis.map((c) => ({ ciId: c.id })) },
+    },
+  });
+  console.log(`P278 ${problem.number}`);
+}
+
+/**
+ * Phase 279: "E2E P279 group" with E2E Tech and an inactive technician (`email`) as members, and an
+ * inactive "E2E P279 old" group E2E Tech belongs to. Prints their ids as JSON after "P279 ".
+ */
+async function membershipSetup(email: string | undefined) {
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  await db.user.deleteMany({ where: { email } });
+  await db.technicianGroup.deleteMany({ where: { name: { startsWith: "E2E P279 " } } });
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL } });
+  const gone = await db.user.create({ data: { email, name: "E2E P279 Gone", userType: "TECHNICIAN", isActive: false } });
+  const group = await db.technicianGroup.create({ data: { name: "E2E P279 group", members: { create: [{ userId: tech.id }, { userId: gone.id }] }, notifyNewIds: [gone.id] } });
+  const old = await db.technicianGroup.create({ data: { name: "E2E P279 old", isActive: false, members: { create: { userId: tech.id } } } });
+  console.log(`P279 ${JSON.stringify({ group: group.id, old: old.id, tech: tech.id, gone: gone.id })}`);
+}
+
+/** Phase 279: the members of an E2E group and its notify-new list, as JSON after "P279 ". */
+async function membershipRead(groupId: string | undefined) {
+  const g = await db.technicianGroup.findUniqueOrThrow({ where: { id: groupId }, select: { name: true, notifyNewIds: true, members: { select: { userId: true } } } });
+  if (!g.name.startsWith("E2E ")) throw new Error("Only E2E groups.");
+  console.log(`P279 ${JSON.stringify({ members: g.members.map((m) => m.userId).sort(), notifyNewIds: g.notifyNewIds })}`);
+}
+
+/** Phase 280: the matrix's E2E impacts and priorities go (their cells with them). */
+async function matrixClear() {
+  await db.impact.deleteMany({ where: { name: { startsWith: "E2E P280 " } } });
+  await db.priority.deleteMany({ where: { name: { startsWith: "E2E P280 " } } });
+}
+
+/**
+ * Phase 280: an active impact "E2E P280 team" whose cell with the first active urgency holds an
+ * inactive priority "E2E P280 gone", and an inactive impact "E2E P280 site" with a cell of its own.
+ * Prints the ids as JSON after "P280 ".
+ */
+async function matrixSetup() {
+  await matrixClear();
+  const urgency = await db.urgency.findFirstOrThrow({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
+  const priority = await db.priority.findFirstOrThrow({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
+  const team = await db.impact.create({ data: { name: "E2E P280 team", sortOrder: 9001 } });
+  const site = await db.impact.create({ data: { name: "E2E P280 site", sortOrder: 9002, isActive: false } });
+  const gone = await db.priority.create({ data: { name: "E2E P280 gone", sortOrder: 9001, isActive: false } });
+  await db.priorityMatrix.createMany({
+    data: [
+      { impactId: team.id, urgencyId: urgency.id, priorityId: gone.id },
+      { impactId: site.id, urgencyId: urgency.id, priorityId: priority.id },
+    ],
+  });
+  console.log(`P280 ${JSON.stringify({ team: team.id, site: site.id, gone: gone.id, urgency: urgency.id, urgencyName: urgency.name, priority: priority.id })}`);
+}
+
+/** Phase 280: the cells of the E2E impacts, as "impact=priority" (by id) JSON after "P280 ". */
+async function matrixRead() {
+  const cells = await db.priorityMatrix.findMany({ where: { impact: { name: { startsWith: "E2E P280 " } } } });
+  console.log(`P280 ${JSON.stringify(cells.map((c) => `${c.impactId}=${c.priorityId}`).sort())}`);
+}
+
+/**
+ * Phase 281: an "E2E P281 Laptop" service whose request (by the E2E requester) answered "Cost centre",
+ * a question then taken off the service. Prints the request's number after "P281 ".
+ */
+async function answersSetup() {
+  await db.requestTemplate.deleteMany({ where: { name: "E2E P281 Laptop" } });
+  const asked = [
+    { id: "model", label: "Laptop model", type: "SELECT", required: true, options: ["Small", "Large"] },
+    { id: "why", label: "Justification", type: "TEXT", required: false },
+  ];
+  const template = await db.requestTemplate.create({ data: { name: "E2E P281 Laptop", kind: "SERVICE_REQUEST", questions: [...asked, { id: "cc", label: "Cost centre", type: "TEXT", required: false }] } });
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+  const request = await db.request.create({
+    data: {
+      number: Number(nextval),
+      subject: `E2E P281 laptop ${Date.now().toString(36)}`,
+      kind: "SERVICE_REQUEST",
+      templateId: template.id,
+      requesterId: requester.id,
+      statusId: open.id,
+      answers: [
+        { id: "model", label: "Laptop model", value: "Small" },
+        { id: "why", label: "Justification", value: "E2E P281 new starter" },
+        { id: "cc", label: "Cost centre", value: "E2E P281 CC-9" },
+      ],
+    },
+  });
+  await db.requestTemplate.update({ where: { id: template.id }, data: { questions: asked } });
+  console.log(`P281 ${request.number}`);
+}
+
+/**
+ * Phase 283: an inactive technician (`email`) who may approve purchases, named the only approver of
+ * "E2E P283 level", and an "E2E P283 group" user group with them and E2E Requester as members.
+ * Prints the ids as JSON after "P283 ".
+ */
+async function inactiveSetup(email: string | undefined) {
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  await db.user.deleteMany({ where: { email } });
+  await db.purchaseApprovalLevel.deleteMany({ where: { name: "E2E P283 level" } });
+  await db.userGroup.deleteMany({ where: { name: "E2E P283 group" } });
+  await db.role.deleteMany({ where: { name: "E2E P283 Buyer" } });
+  const role = await db.role.create({ data: { name: "E2E P283 Buyer", permissions: { create: [{ module: "purchases", action: "approve" }] } } });
+  const gone = await db.user.create({ data: { email, name: "E2E P283 Gone", userType: "TECHNICIAN", isActive: false, roles: { create: { roleId: role.id } } } });
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  const level = await db.purchaseApprovalLevel.create({ data: { name: "E2E P283 level", minTotal: "1000000.00", sortOrder: 9999, approverIds: [gone.id] } });
+  const group = await db.userGroup.create({ data: { name: "E2E P283 group", members: { create: [{ userId: gone.id }, { userId: requester.id }] } } });
+  console.log(`P283 ${JSON.stringify({ level: level.id, group: group.id, gone: gone.id, requester: requester.id })}`);
+}
+
+/** Phase 283: the level's approvers and the group's members, as JSON after "P283 ". */
+async function inactiveRead() {
+  const level = await db.purchaseApprovalLevel.findFirstOrThrow({ where: { name: "E2E P283 level" } });
+  const group = await db.userGroup.findFirstOrThrow({ where: { name: "E2E P283 group" }, include: { members: true } });
+  console.log(`P283 ${JSON.stringify({ approverIds: level.approverIds, members: group.members.map((m) => m.userId).sort() })}`);
+}
+
+/**
+ * Phase 284: choices switched off after they were made. "on": an inactive custom action run by an
+ * "E2E P284 trigger"; an inactive completed status as the only status archived (the closure setting is
+ * kept aside to put back); an "E2E P284 role" held by an inactive person (`email`). Prints ids as JSON
+ * after "P284 ". "read": what the trigger, the setting and the role hold now. "off": puts the setting back
+ * and removes the rest.
+ */
+async function keptChoices(step: string | undefined, email: string | undefined) {
+  const SAVED = "e2e.p284.closure";
+  if (step === "off") {
+    const saved = await db.setting.findUnique({ where: { key: SAVED } });
+    if (saved) {
+      const value = (saved.value as { value?: unknown }).value;
+      if (value === undefined) await db.setting.deleteMany({ where: { key: "closure" } });
+      else await db.setting.upsert({ where: { key: "closure" }, create: { key: "closure", value: value as never }, update: { value: value as never } });
+      await db.setting.delete({ where: { key: SAVED } });
+    }
+    await db.trigger.deleteMany({ where: { name: "E2E P284 trigger" } });
+    await db.customAction.deleteMany({ where: { name: "E2E P284 action" } });
+    await db.status.deleteMany({ where: { name: "E2E P284 done" } });
+    await db.orgRole.deleteMany({ where: { name: "E2E P284 role" } });
+    if (email) await db.user.deleteMany({ where: { email } });
+    return;
+  }
+  if (step === "read") {
+    const trigger = await db.trigger.findFirstOrThrow({ where: { name: "E2E P284 trigger" } });
+    const closure = await db.setting.findUnique({ where: { key: "closure" } });
+    const role = await db.orgRole.findFirstOrThrow({ where: { name: "E2E P284 role" }, include: { holders: true } });
+    console.log(`P284 ${JSON.stringify({ actionIds: trigger.actionIds, archiveStatusIds: (closure?.value as { archiveStatusIds?: string[] } | null)?.archiveStatusIds ?? [], holders: role.holders.map((h) => h.userId) })}`);
+    return;
+  }
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  await keptChoices("off", email);
+  const closure = await db.setting.findUnique({ where: { key: "closure" } });
+  await db.setting.create({ data: { key: SAVED, value: { value: (closure?.value ?? undefined) as never } } });
+  const action = await db.customAction.create({ data: { name: "E2E P284 action", kind: "WEBHOOK", isActive: false, config: { url: "https://example.invalid/hook", method: "POST" } } });
+  const trigger = await db.trigger.create({ data: { name: "E2E P284 trigger", isActive: false, onCreate: true, actionIds: [action.id] } });
+  const done = await db.status.create({ data: { name: "E2E P284 done", statusType: "COMPLETED", isActive: false, sortOrder: 9999 } });
+  const value = { ...((closure?.value as object | null) ?? {}), archiveStatusIds: [done.id] };
+  await db.setting.upsert({ where: { key: "closure" }, create: { key: "closure", value }, update: { value } });
+  const gone = await db.user.create({ data: { email, name: "E2E P284 Gone", userType: "TECHNICIAN", isActive: false } });
+  const role = await db.orgRole.create({ data: { name: "E2E P284 role", level: "ORGANIZATION", holders: { create: { scopeId: "ORG", userId: gone.id } } } });
+  console.log(`P284 ${JSON.stringify({ trigger: trigger.id, action: action.id, done: done.id, role: role.id, gone: gone.id })}`);
+}
+
+/**
+ * Phase 285: an "E2E P285 Tier" additional field on problems offering only "Silver", and an
+ * "E2E P285 problem" holding "gold", an option since removed. "read" prints the problem's tier.
+ */
+async function removedChoice(step: string | undefined) {
+  if (step === "read") {
+    const p = await db.problem.findFirstOrThrow({ where: { title: { startsWith: "E2E P285 problem" } } });
+    console.log(`P285 ${JSON.stringify({ tier: (p.customFields as Record<string, unknown>).e2ep285tier ?? null, title: p.title })}`);
+    return;
+  }
+  await db.recordField.deleteMany({ where: { key: "e2ep285tier" } });
+  await db.recordField.create({ data: { module: "PROBLEM", key: "e2ep285tier", label: "E2E P285 Tier", type: "SELECT", options: [{ key: "silver", label: "Silver" }], sortOrder: 9285 } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('problem_number_seq')`;
+  const problem = await db.problem.create({ data: { number: Number(nextval), title: `E2E P285 problem ${Date.now().toString(36)}`, customFields: { e2ep285tier: "gold" } } });
+  console.log(`P285 ${JSON.stringify({ number: problem.number })}`);
+}
+
+/**
+ * Phase 286: an "E2E P286 template" service whose category, portal site and stage approver were all
+ * switched off since they were chosen. "make <email>" prints its id after "P286 "; "read" prints what
+ * it holds; "off" removes the category (the run's cleanup takes the rest).
+ */
+async function templateKept(step: string | undefined, email: string | undefined) {
+  if (step === "read") {
+    const t = await db.requestTemplate.findFirstOrThrow({ where: { name: "E2E P286 template" } });
+    console.log(`P286 ${JSON.stringify({ serviceCategoryId: t.serviceCategoryId, visibility: t.visibility, approvalConfig: t.approvalConfig })}`);
+    return;
+  }
+  await db.requestTemplate.deleteMany({ where: { name: "E2E P286 template" } });
+  await db.serviceCategory.deleteMany({ where: { name: "E2E P286 category" } });
+  await db.site.deleteMany({ where: { name: "E2E P286 site" } });
+  if (step === "off") return;
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  await db.user.deleteMany({ where: { email } });
+  const gone = await db.user.create({ data: { email, name: "E2E P286 Gone", userType: "TECHNICIAN", isActive: false } });
+  const category = await db.serviceCategory.create({ data: { name: "E2E P286 category", isActive: false } });
+  const site = await db.site.create({ data: { name: "E2E P286 site", isActive: false } });
+  const t = await db.requestTemplate.create({
+    data: {
+      name: "E2E P286 template",
+      kind: "SERVICE_REQUEST",
+      serviceCategoryId: category.id,
+      visibility: { userGroupIds: [], siteIds: [site.id], departmentIds: [] },
+      approvalConfig: [{ approvers: [{ type: "user", userId: gone.id }] }],
+    },
+  });
+  console.log(`P286 ${JSON.stringify({ template: t.id, category: category.id, site: site.id, gone: gone.id })}`);
+}
+
+/**
+ * Phase 287: an "E2E P287 template" that makes the additional field "E2E P287 old" mandatory and places
+ * it on its own, after which the field is switched off. "make" prints its id after "P287 "; "read"
+ * prints its field settings and layout.
+ */
+async function templateFields(step: string | undefined) {
+  if (step === "read") {
+    const t = await db.requestTemplate.findFirstOrThrow({ where: { name: "E2E P287 template" } });
+    console.log(`P287 ${JSON.stringify({ fieldConfig: t.fieldConfig, formLayout: t.formLayout })}`);
+    return;
+  }
+  await db.requestTemplate.deleteMany({ where: { name: "E2E P287 template" } });
+  await db.customField.deleteMany({ where: { key: "e2ep287old" } });
+  await db.customField.create({ data: { key: "e2ep287old", label: "E2E P287 old", type: "TEXT", isActive: false } });
+  const t = await db.requestTemplate.create({
+    data: {
+      name: "E2E P287 template",
+      kind: "INCIDENT",
+      fieldConfig: { "cf.e2ep287old": { hidden: false, required: true } },
+      formLayout: { sections: [{ title: "", left: ["subject", "description"], right: ["cf.e2ep287old"] }] },
+    },
+  });
+  console.log(`P287 ${JSON.stringify({ template: t.id })}`);
+}
+
+/**
+ * Phase 288: things picked before they were switched off. "make <email>": an announcement shared only
+ * with an inactive "E2E P288 group"; a contract with an inactive type, vendor and technician to remind
+ * (`email`); the "approval.missing" rule picking that technician (its row kept aside to put back).
+ * Prints ids as JSON after "P288 ". "read": what each holds. "off": puts the rule back, removes the rest.
+ */
+async function kept288(step: string | undefined, email: string | undefined) {
+  const SAVED = "e2e.p288.rule";
+  const EVENT = "approval.missing";
+  if (step === "read") {
+    const a = await db.announcement.findFirstOrThrow({ where: { title: "E2E P288 announcement" }, include: { shares: true } });
+    const c = await db.contract.findFirstOrThrow({ where: { name: "E2E P288 contract" } });
+    const rule = await db.notificationTemplate.findUnique({ where: { event: EVENT } });
+    console.log(`P288 ${JSON.stringify({ shares: a.shares.map((s) => s.technicianGroupId), typeId: c.contractTypeId, vendorId: c.vendorId, notifyUserIds: c.notifyUserIds, recipients: rule?.recipients ?? null })}`);
+    return;
+  }
+  const saved = await db.setting.findUnique({ where: { key: SAVED } });
+  if (saved) {
+    const row = (saved.value as { row?: Record<string, unknown> | null }).row;
+    await db.notificationTemplate.deleteMany({ where: { event: EVENT } });
+    if (row) await db.notificationTemplate.create({ data: row as never });
+    await db.setting.delete({ where: { key: SAVED } });
+  }
+  await db.announcement.deleteMany({ where: { title: "E2E P288 announcement" } });
+  await db.technicianGroup.deleteMany({ where: { name: "E2E P288 group" } });
+  await db.contract.deleteMany({ where: { name: "E2E P288 contract" } });
+  await db.contractType.deleteMany({ where: { name: "E2E P288 type" } });
+  await db.vendor.deleteMany({ where: { name: "E2E P288 vendor" } });
+  if (email) await db.user.deleteMany({ where: { email } });
+  if (step === "off") return;
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  const rule = await db.notificationTemplate.findUnique({ where: { event: EVENT } });
+  const kept = rule ? { event: rule.event, enabled: rule.enabled, subject: rule.subject, body: rule.body, recipients: rule.recipients, leadDays: rule.leadDays, leadAfter: rule.leadAfter, repeatDays: rule.repeatDays } : null;
+  await db.setting.create({ data: { key: SAVED, value: { row: kept } as never } });
+  const gone = await db.user.create({ data: { email, name: "E2E P288 Gone", userType: "TECHNICIAN", isActive: false } });
+  const group = await db.technicianGroup.create({ data: { name: "E2E P288 group", isActive: false } });
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const announcement = await db.announcement.create({
+    data: { title: "E2E P288 announcement", body: "E2E P288", access: "SHARED", startsAt: new Date(), createdById: admin.id, shares: { create: { technicianGroupId: group.id } } },
+  });
+  const type = await db.contractType.create({ data: { name: "E2E P288 type", isActive: false } });
+  const vendor = await db.vendor.create({ data: { name: "E2E P288 vendor", isActive: false } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('contract_number_seq')`;
+  const contract = await db.contract.create({
+    data: { number: Number(nextval), name: "E2E P288 contract", contractTypeId: type.id, vendorId: vendor.id, notifyUserIds: [gone.id], startDate: new Date("2026-01-01T00:00:00Z"), endDate: new Date("2027-12-31T00:00:00Z"), createdById: admin.id },
+  });
+  await db.notificationTemplate.upsert({
+    where: { event: EVENT },
+    create: { event: EVENT, enabled: true, subject: "E2E P288", body: "E2E P288", recipients: [gone.id] },
+    update: { recipients: [gone.id] },
+  });
+  console.log(`P288 ${JSON.stringify({ announcement: announcement.id, group: group.id, contract: contract.id, type: type.id, vendor: vendor.id, gone: gone.id })}`);
+}
+
+/**
+ * Phase 289: an inactive "E2E P289 trigger" whose conditions are one that reads and one that no
+ * longer does. "make" prints its id after "P289 "; "read" prints its conditions.
+ */
+async function unreadableTrigger(step: string | undefined) {
+  if (step === "read") {
+    const t = await db.trigger.findFirstOrThrow({ where: { name: "E2E P289 trigger" } });
+    console.log(`P289 ${JSON.stringify({ criteria: t.criteria })}`);
+    return;
+  }
+  await db.trigger.deleteMany({ where: { name: "E2E P289 trigger" } });
+  await db.customAction.deleteMany({ where: { name: "E2E P289 action" } });
+  const action = await db.customAction.create({ data: { name: "E2E P289 action", kind: "WEBHOOK", isActive: false, config: { url: "https://example.invalid/hook", method: "POST" } } });
+  const t = await db.trigger.create({
+    data: {
+      name: "E2E P289 trigger",
+      isActive: false,
+      onCreate: true,
+      actionIds: [action.id],
+      criteria: { match: "all", conditions: [{ field: "subject", operator: "contains", value: "printer" }, { field: "subject", operator: "gt", value: "abc" }] },
+    },
+  });
+  console.log(`P289 ${JSON.stringify({ trigger: t.id })}`);
+}
+
+/**
+ * Phase 290: an inactive "E2E P290 SLA" for an inactive site whose first resolution escalation notifies
+ * and reassigns to an inactive technician (the run's own address). "make" prints the ids after "P290 ";
+ * "read" prints what is stored; "off" removes them.
+ */
+async function slaKept(step: string | undefined, email: string | undefined) {
+  if (step === "read") {
+    const s = await db.sla.findFirstOrThrow({ where: { name: "E2E P290 SLA" }, include: { escalations: true } });
+    const e = s.escalations.find((x) => x.kind === "RESOLUTION" && x.level === 1);
+    console.log(`P290 ${JSON.stringify({ siteId: s.siteId, notifyUserIds: e?.notifyUserIds ?? null, reassignToId: e?.reassignToId ?? null })}`);
+    return;
+  }
+  await db.sla.deleteMany({ where: { name: "E2E P290 SLA" } });
+  await db.site.deleteMany({ where: { name: "E2E P290 site" } });
+  if (step === "off") {
+    if (email?.endsWith(E2E_DOMAIN)) await db.user.deleteMany({ where: { email } });
+    return;
+  }
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  await db.user.deleteMany({ where: { email } });
+  const gone = await db.user.create({ data: { email, name: "E2E P290 Gone", userType: "TECHNICIAN", isActive: false } });
+  const site = await db.site.create({ data: { name: "E2E P290 site", isActive: false } });
+  const sla = await db.sla.create({
+    data: {
+      name: "E2E P290 SLA",
+      kind: "INCIDENT",
+      isActive: false,
+      siteId: site.id,
+      resolutionMinutes: 480,
+      sortOrder: 9999,
+      escalations: { create: [{ kind: "RESOLUTION", level: 1, offsetMinutes: 30, notifyUserIds: [gone.id], reassignToId: gone.id }] },
+    },
+  });
+  console.log(`P290 ${JSON.stringify({ sla: sla.id, site: site.id, gone: gone.id })}`);
+}
+
+/**
+ * Phase 291: an inactive "E2E P291 trigger" whose one condition picks an inactive category and a value
+ * since removed. "make" prints the ids after "P291 "; "read" prints its conditions; "off" removes them.
+ */
+async function chosenCriteria(step: string | undefined) {
+  if (step === "read") {
+    const t = await db.trigger.findFirstOrThrow({ where: { name: "E2E P291 trigger" } });
+    console.log(`P291 ${JSON.stringify({ criteria: t.criteria })}`);
+    return;
+  }
+  await db.trigger.deleteMany({ where: { name: "E2E P291 trigger" } });
+  await db.customAction.deleteMany({ where: { name: "E2E P291 action" } });
+  await db.category.deleteMany({ where: { name: "E2E P291 category" } });
+  if (step === "off") return;
+  const category = await db.category.create({ data: { name: "E2E P291 category", isActive: false } });
+  const action = await db.customAction.create({ data: { name: "E2E P291 action", kind: "WEBHOOK", isActive: false, config: { url: "https://example.invalid/hook", method: "POST" } } });
+  const t = await db.trigger.create({
+    data: {
+      name: "E2E P291 trigger",
+      isActive: false,
+      onCreate: true,
+      actionIds: [action.id],
+      criteria: { match: "all", conditions: [{ field: "categoryId", operator: "is", value: [category.id, "removed-p291"] }] },
+    },
+  });
+  console.log(`P291 ${JSON.stringify({ trigger: t.id, category: category.id })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -354,7 +812,47 @@ const task = process.argv[2];
             ? restoreDrill(process.argv[3], process.argv[4], process.argv[5])
             : task === "drills-clear"
               ? db.restoreDrill.deleteMany({ where: { backupName: { startsWith: "E2E-" } } }).then(() => undefined)
-              : cleanup())
+              : task === "days-ago"
+                ? daysAgo(process.argv[3], process.argv[4], process.argv[5])
+                : task === "history-days-ago"
+                  ? historyDaysAgo(process.argv[3], process.argv[4], process.argv[5])
+                  : task === "po-lines"
+                    ? purchaseLines(process.argv[3], process.argv[4], process.argv.slice(5).join(" ") || undefined)
+                    : task === "involved"
+                      ? involvedSetup(process.argv[3])
+                      : task === "memberships"
+                        ? membershipSetup(process.argv[3])
+                        : task === "members-of"
+                          ? membershipRead(process.argv[3])
+                          : task === "matrix"
+                            ? matrixSetup()
+                            : task === "matrix-read"
+                              ? matrixRead()
+                              : task === "matrix-clear"
+                                ? matrixClear()
+                                : task === "answers"
+                                  ? answersSetup()
+                                  : task === "inactive"
+                                    ? inactiveSetup(process.argv[3])
+                                    : task === "inactive-read"
+                                      ? inactiveRead()
+                                      : task === "kept-choices"
+                                        ? keptChoices(process.argv[3], process.argv[4])
+                                        : task === "removed-choice"
+                                          ? removedChoice(process.argv[3])
+                                          : task === "template-kept"
+                                            ? templateKept(process.argv[3], process.argv[4])
+                                            : task === "template-fields"
+                                              ? templateFields(process.argv[3])
+                                              : task === "kept-288"
+                                                ? kept288(process.argv[3], process.argv[4])
+                                                : task === "unreadable-trigger"
+                                                  ? unreadableTrigger(process.argv[3])
+                                                  : task === "sla-kept"
+                                                    ? slaKept(process.argv[3], process.argv[4])
+                                                    : task === "chosen-criteria"
+                                                      ? chosenCriteria(process.argv[3])
+                                                      : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

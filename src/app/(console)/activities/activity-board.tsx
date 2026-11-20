@@ -223,7 +223,7 @@ function ColumnButton({ label, onClick, children }: { label: string; onClick: ()
 
 const field = "mt-1 w-full rounded border border-sd-input bg-white px-2 py-1 text-[0.8667rem]";
 
-/** The request's status dialog: the reason when one is asked, and the closure details when it closes. */
+/** The request's status dialog: the reason when one is asked (else free Comments), and the closure details when it closes. */
 function StatusDialog({
   title,
   completed,
@@ -260,7 +260,8 @@ function StatusDialog({
   }, [onCancel]);
   const errors = [state?.error, ...Object.values(state?.fieldErrors ?? {}).flat()].filter(Boolean) as string[];
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 p-4 pt-24">
+    // The overlay scrolls: a tall dialog (closing, with its comments) keeps its buttons in reach on short screens.
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-4 pt-24">
       <div role="dialog" aria-modal="true" aria-labelledby="status-dialog-title" className="w-full max-w-lg rounded-lg bg-white shadow-xl">
         <h2 id="status-dialog-title" className="border-b border-sd-border px-4 py-3 text-[0.9333rem] font-semibold">
           {title}
@@ -299,12 +300,11 @@ function StatusDialog({
               ) : null}
             </>
           ) : null}
-          {asksReason ? (
-            <label className="block text-[0.8rem] text-sd-muted">
-              Reason{reasonRequired ? " *" : ""}
-              <textarea name="reason" rows={2} maxLength={500} className={field} ref={(el) => void (first.current ??= el)} />
-            </label>
-          ) : null}
+          {/* The reason the request settings ask for, or (Phase 269) the reference's free Comments. */}
+          <label className="block text-[0.8rem] text-sd-muted">
+            {asksReason ? `Reason${reasonRequired ? " *" : ""}` : "Comments"}
+            <textarea name="reason" rows={2} maxLength={500} className={field} ref={(el) => void (first.current ??= el)} />
+          </label>
           <fieldset className="space-y-1.5 rounded border border-sd-border p-2">
             <legend className="px-1 text-[0.8rem] text-sd-muted">Status Scheduler</legend>
             <label className="flex items-center gap-2 text-[0.8667rem] text-slate-700">

@@ -35,6 +35,7 @@ import { RULE_KEYS, type RuleKey } from "@/lib/projects/rules";
 import { recordNumber } from "@/lib/record-number";
 import { readTaskFields } from "@/lib/tasks/fields";
 import { checkFormFiles, formFiles, formRemovals, saveWithFormFiles } from "@/lib/record-attachments";
+import { seenOptions } from "@/lib/edit-collisions";
 
 const actorOf = (u: CurrentUser): Actor => ({ id: u.id, name: u.name, type: "user" });
 function fail(err: unknown): FormState {
@@ -83,7 +84,8 @@ export async function saveProjectAction(id: string | null, _: FormState, formDat
           estimatedCost: s("estimatedCost"),
         },
         actorOf(user),
-        { templateId: s("templateId") ?? undefined, custom: readRecordFieldInput(formData) },
+        // Phase 275: an edit page opened before someone else's change asks before putting their values back.
+        { templateId: s("templateId") ?? undefined, custom: readRecordFieldInput(formData), ...(id ? seenOptions(formData, user) : {}) },
       ), (p) => p.id)
     ).id;
   } catch (err) {

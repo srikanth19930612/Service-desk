@@ -19,6 +19,10 @@ export const QuestionSchema = z.object({
   required: z.boolean().default(false),
   help: z.string().max(500).optional(),
   options: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
+  /** Phase 252: the answer holds personally identifiable information (PII)... */
+  pii: z.boolean().optional(),
+  /** ...and is erased when the requester is anonymized (set in Privacy settings). */
+  erase: z.boolean().optional(),
 });
 export const QuestionsSchema = z.array(QuestionSchema).max(50);
 export type Question = z.infer<typeof QuestionSchema>;
@@ -97,6 +101,19 @@ export function readAnswers(questions: Question[], form: FormData): { answers: A
     answers.push({ id: q.id, label: q.label, value });
   }
   return { answers, errors };
+}
+
+/**
+ * Phase 281: the answers to save when a request's answers are edited. The form asks only the
+ * template's current questions, so the stored answers to questions taken off the template since
+ * (or re-added under a new id) were never on it; they stay, after the answers given. Pure.
+ */
+export function withUnaskedAnswers(stored: unknown, given: Answer[], questions: Question[]): Answer[] {
+  const asked = new Set(questions.map((q) => q.id));
+  const kept = (Array.isArray(stored) ? stored : []).filter(
+    (a): a is Answer => Boolean(a) && typeof a === "object" && typeof a.id === "string" && typeof a.label === "string" && typeof a.value === "string" && !asked.has(a.id),
+  );
+  return [...given, ...kept.filter((a, i) => kept.findIndex((b) => b.id === a.id) === i)];
 }
 
 /** Turns approval rules into approver ids per stage. Stages with nobody resolvable are dropped. */

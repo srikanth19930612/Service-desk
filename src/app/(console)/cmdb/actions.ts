@@ -18,6 +18,7 @@ import { stageRights } from "@/lib/stage-roles";
 import { formToObject, type FormState } from "@/lib/form";
 import { oneProblemWhere } from "@/lib/problems/scope";
 import { oneRequestWhere } from "@/lib/requests/scope";
+import { seenOptions } from "@/lib/edit-collisions";
 
 const actorOf = (u: CurrentUser): CmdbActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -43,7 +44,8 @@ export async function saveCiAction(id: string | null, _: FormState, formData: Fo
         id,
         { name: s("name") ?? "", ciTypeId: s("ciTypeId") ?? "", stateId: s("stateId"), description: s("description"), ownerId: s("ownerId"), managedById: s("managedById"), siteId: s("siteId") },
         actorOf(user),
-        { custom: readRecordFieldInput(formData), customType: String(formData.get(TYPE_MARKER) ?? "") || null },
+        // Phase 275: an edit page opened before someone else's change asks before putting their values back.
+        { custom: readRecordFieldInput(formData), customType: String(formData.get(TYPE_MARKER) ?? "") || null, ...(id ? seenOptions(formData, user) : {}) },
       )
     ).id;
   } catch (err) {

@@ -5,6 +5,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { CriteriaSchema } from "@/lib/requests/criteria";
 import { DATE_TIME_FORMATS } from "@/lib/date-format";
+import { PEOPLE_SCOPE_KEYS } from "@/lib/portal-scope";
 
 const statusKey = z.enum(["open", "in_progress", "on_hold", "resolved", "closed", "canceled"]);
 
@@ -156,9 +157,15 @@ export const SETTINGS = {
     autoApproveEarlier: z.boolean().default(false),
     /** Ask a service request's template approvers again after its resources (answers) change. */
     restartOnResourceUpdate: z.boolean().default(false),
-    /** Remind pending approvers once a day for this many days (0: no reminders), at this hour. */
+    /**
+     * Phase 251, the reference's Approval Reminder Settings: once an approver has taken no action
+     * for more than `reminderWaitDays` operational days, remind them on `reminderDays` consecutive
+     * operational days (0: no reminders) at reminderHour:reminderMinute, in the request site's time.
+     */
     reminderDays: z.number().int().min(0).max(9).default(0),
+    reminderWaitDays: z.number().int().min(1).max(9).default(1),
     reminderHour: z.number().int().min(0).max(23).default(9),
+    reminderMinute: z.union([z.literal(0), z.literal(15), z.literal(30), z.literal(45)]).default(0),
   }),
   portal: z.object({
     /** Requesters may close their own resolved requests. */
@@ -177,8 +184,12 @@ export const SETTINGS = {
      */
     showDepartmentRequests: z.boolean().default(false),
     welcomeText: z.string().max(500).default("How can we help you?"),
-    /** Who a requester may raise requests for (when allowOnBehalf is on). */
-    onBehalfScope: z.enum(["department", "site", "all"]).default("department"),
+    /**
+     * Who a requester may raise requests for (when allowOnBehalf is on). Phase 254: the reference's
+     * six choices, requesters or users (technicians too) in the same department, site or anywhere;
+     * the plain values mean users, as before.
+     */
+    onBehalfScope: z.enum(PEOPLE_SCOPE_KEYS).default("department"),
     /** "direct": the requester cancels; "request": the requester asks the technician to. */
     cancelMode: z.enum(["direct", "request"]).default("direct"),
     /** Requesters editing the subject and description of their own open requests. */
@@ -191,7 +202,7 @@ export const SETTINGS = {
     requesterReminders: z.boolean().default(false),
     /** Requesters can add people to keep informed when they reply, chosen from this scope. */
     allowRecipients: z.boolean().default(false),
-    recipientScope: z.enum(["department", "site", "all"]).default("department"),
+    recipientScope: z.enum(PEOPLE_SCOPE_KEYS).default("department"),
     /** Show the service cost to approvers on their approvals page. */
     showCostsToApprovers: z.boolean().default(false),
     /** What portal search looks in. */
@@ -251,8 +262,14 @@ export const SETTINGS = {
     everyNth: z.number().int().min(1).max(100).default(1),
     /** Days the survey link stays valid. */
     validDays: z.number().int().min(1).max(90).default(14),
+    /** The reference's Welcome Message, shown when the survey opens. */
     intro: z.string().max(1000).default("Please tell us how we did with your request. It takes under a minute."),
+    /** The reference's Success Message, shown once the answers are sent. */
     thanks: z.string().max(1000).default("Thank you for your feedback."),
+    /** Phase 256, the reference's Thanks Message: shown just above the Send button (blank: none). */
+    beforeSend: z.string().max(1000).default(""),
+    /** Phase 256, the reference's Failure Message: for someone who already answered (blank: the standard text). */
+    failure: z.string().max(1000).default("Thanks, we already have your answers for this request."),
   }),
   /** Instance settings (Setup > Instance settings); saved by their own page, logo included. */
   instance: z.object({
@@ -353,6 +370,49 @@ export const SETTINGS = {
    */
   twoFactor: z.object({
     required: z.enum(["none", "admins", "technicians", "everyone"]).default("none"),
+  }),
+  /**
+   * Phase 257, the reference's Setup > Automation > Delegation: whether approvals can be delegated
+   * at all, who may set up their own, and whether the approver may still decide while delegated.
+   * The defaults keep how delegation worked before.
+   */
+  delegation: z.object({
+    enabled: z.boolean().default(true),
+    technicians: z.boolean().default(true),
+    requesters: z.boolean().default(true),
+    originalApproverActs: z.boolean().default(true),
+    /**
+     * Phase 258, the reference's Delegate Request Ownership: a request whose technician is on leave
+     * on the date chosen (the request's created date, due date, or when it is assigned) is moved to
+     * unassigned. "none" (the default) leaves it.
+     */
+    requestOwnership: z.enum(["none", "unassign"]).default("none"),
+    requestBasedOn: z.enum(["created", "due", "assignment"]).default("created"),
+    /**
+     * Phase 260, the reference's Delegate Approvals: "orgRole" lets the holder of this organization
+     * role (for the approver's own site or department) act for an approver on leave who has no
+     * delegation of their own. "none" (the default) leaves their approvals waiting.
+     */
+    approvals: z.enum(["none", "orgRole"]).default("none"),
+    approvalsRoleId: z.string().nullable().default(null),
+    /** Phase 261, the reference's "Enable ad-hoc delegations for approvals": an approver hands one request approval to someone. Off by default. */
+    adHoc: z.boolean().default(false),
+  }),
+  /**
+   * Phase 255, the reference's Maintenance Management > Configuration > Maintenance ID Settings:
+   * the prefix of each kind's schedule IDs (RQM-2, CHM-1, TKM-1 by default).
+   */
+  maintenance: z.object({
+    requestPrefix: z.string().trim().max(10).default("RQM-"),
+    changePrefix: z.string().trim().max(10).default("CHM-"),
+    taskPrefix: z.string().trim().max(10).default("TKM-"),
+  }),
+  /**
+   * Phase 252, the reference's Privacy Settings: offer "Anonymize" on a person (their name
+   * replaced, their personal details and the PII fields marked for erasing removed). Off by default.
+   */
+  privacy: z.object({
+    anonymize: z.boolean().default(false),
   }),
   /** The outcome of the last Entra sync (Setup shows it). */
   entraSyncState: z.object({

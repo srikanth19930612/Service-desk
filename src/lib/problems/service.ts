@@ -3,6 +3,7 @@ import { notifyProblemClosed, notifyProblemGroup, notifyProblemRequestLink } fro
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { collidingLines, collisionMessage } from "@/lib/edit-collisions";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { diffFields, recordHistory } from "@/lib/requests/history";
@@ -10,6 +11,7 @@ import { getSetting } from "@/lib/settings";
 import { applyRecordFields } from "@/lib/record-fields";
 import { syncAssets } from "@/lib/assets/links";
 import { syncCis } from "@/lib/cmdb/links";
+import type { InvolvedWithin } from "@/lib/involved";
 import { taskRowsFor } from "./templates";
 import { recordWork, type WorkActor } from "@/lib/work/items";
 
@@ -179,7 +181,20 @@ export async function createProblem(input: ProblemInput, actor: ProblemActor, op
   });
 }
 
-export async function updateProblem(id: string, patch: ProblemPatch, actor: ProblemActor, options: { custom?: Record<string, unknown> } = {}) {
+export async function updateProblem(
+  id: string,
+  patch: ProblemPatch,
+  actor: ProblemActor,
+  options: {
+    custom?: Record<string, unknown>;
+    /** Phase 274: the newest history entry the edit page had seen; a save replacing changes made after it is refused. */
+    unseenSince?: Date;
+    /** The zone the refusal's times are written in. */
+    zone?: string;
+    /** Phase 278: what the edit form's involved assets and CIs could show; links outside it stay. */
+    involvedWithin?: InvolvedWithin;
+  } = {},
+) {
   const { assetIds, ciIds, ...data } = parse(ProblemSchema.partial().extend({ title: ProblemSchema.shape.title.optional() }), patch) as Partial<z.infer<typeof ProblemSchema>>;
   const settings = await getSetting("itsm");
   return db.$transaction(async (tx) => {
@@ -210,12 +225,18 @@ export async function updateProblem(id: string, patch: ProblemPatch, actor: Prob
     if (cf?.errors) throw new ProblemError("Check the highlighted fields.", cf.errors);
     if (cf) changes.push(...cf.changes);
     if (assetIds) {
-      const c = await syncAssets(tx, "problem", id, assetIds);
+      const c = await syncAssets(tx, "problem", id, assetIds, options.involvedWithin?.assets);
       if (c) changes.push(c);
     }
     if (ciIds) {
-      const c = await syncCis(tx, "problem", id, ciIds);
+      const c = await syncCis(tx, "problem", id, ciIds, options.involvedWithin?.cis);
       if (c) changes.push(c);
+    }
+    // Phase 274: everything here came from the page, so any of it replacing a change made after
+    // the page was drawn is refused (the links synced above go back with the transaction).
+    if (options.unseenSince) {
+      const lines = await collidingLines(tx, "Problem", id, options.unseenSince, changes, options.zone);
+      if (lines) throw new ProblemError(collisionMessage("problem"), { overwrite: lines });
     }
     if (!changes.length) return current;
     const problem = await tx.problem.update({

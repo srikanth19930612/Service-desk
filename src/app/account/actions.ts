@@ -13,6 +13,7 @@ import { revalidatePath } from "next/cache";
 import { accentOf, fontSizeOf, themeOf, navStyleOf, navBackgroundOf } from "@/lib/appearance";
 import type { FormState } from "@/lib/form";
 import { addDelegation, DelegationError, endDelegation } from "@/lib/delegation";
+import { addRequestBackup, BackupError, endRequestBackup } from "@/lib/requests/request-backup";
 import { addLeaveFor, LeaveError, leaveFields, removeLeave } from "@/lib/leave";
 import { fromLocalInput } from "@/lib/local-time";
 import { AvailabilityError, setMyAvailability } from "@/lib/availability";
@@ -111,6 +112,40 @@ export async function addDelegationAction(_: FormState, formData: FormData): Pro
   }
   revalidatePath("/account");
   return { ok: true, message: "Approvals delegated." };
+}
+
+/** Phase 259: a technician sets a backup who takes their requests for a period. */
+export async function addMyBackupAction(_: FormState, formData: FormData): Promise<FormState> {
+  const me = await requireUser();
+  if (me.userType !== "TECHNICIAN") return { error: "Only technicians have requests to hand over." };
+  const startsAt = fromLocalInput(String(formData.get("startsAt") ?? ""), zoneOf(me));
+  const endsAt = fromLocalInput(String(formData.get("endsAt") ?? ""), zoneOf(me));
+  const errors: Record<string, string[]> = {};
+  if (Number.isNaN(startsAt.getTime())) errors.startsAt = ["Pick a date and time."];
+  if (Number.isNaN(endsAt.getTime())) errors.endsAt = ["Pick a date and time."];
+  const backupId = String(formData.get("backupId") ?? "");
+  if (!backupId) errors.backupId = ["Choose a technician."];
+  if (Object.keys(errors).length) return { fieldErrors: errors };
+  try {
+    const { moved } = await addRequestBackup(me.id, { backupId, startsAt, endsAt, reason: String(formData.get("reason") ?? "").trim().slice(0, 200) || null }, me.id, false);
+    revalidatePath("/account");
+    return { ok: true, message: moved ? `Backup set. ${moved} open ${moved === 1 ? "request was" : "requests were"} handed over.` : "Backup set." };
+  } catch (err) {
+    if (err instanceof BackupError) return { error: err.message, fieldErrors: err.fieldErrors };
+    throw err;
+  }
+}
+
+export async function endMyBackupAction(id: string): Promise<FormState> {
+  const me = await requireUser();
+  try {
+    await endRequestBackup(id, me.id, me.id);
+  } catch (err) {
+    if (err instanceof BackupError) return { error: err.message };
+    throw err;
+  }
+  revalidatePath("/account");
+  return { ok: true };
 }
 
 export async function endDelegationAction(id: string): Promise<FormState> {

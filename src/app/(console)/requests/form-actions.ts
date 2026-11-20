@@ -11,6 +11,7 @@ import { fromLocalInput, toLocalInput } from "@/lib/local-time";
 import { EDITABLE_DATE_ITEMS } from "@/lib/requests/form-layout";
 import { zoneOf } from "@/lib/time";
 import { readCustomInput } from "@/lib/requests/custom-fields";
+import { seenOptions } from "@/lib/edit-collisions";
 import { patchPermissionError } from "@/lib/requests/patch-permissions";
 import { linkChildren } from "@/lib/requests/links";
 import { oneRequestWhere } from "@/lib/requests/scope";
@@ -168,10 +169,13 @@ export async function updateRequestAction(id: string, _: FormState, formData: Fo
   if (denied) return { error: denied };
   let number: number;
   try {
+    // Phase 273: a page opened before someone else's change is stopped before it puts their values
+    // back, unless the person chose to save anyway.
     const updated = await updateRequest(id, patch, { id: user.id, name: user.name, type: "user" }, {
       form: true,
       acknowledged: formData.get("acknowledged") === "on",
       ...(descriptionHtml !== undefined ? { html: { description: descriptionHtml } } : {}),
+      ...seenOptions(formData, user),
     });
     number = updated.number;
   } catch (err) {

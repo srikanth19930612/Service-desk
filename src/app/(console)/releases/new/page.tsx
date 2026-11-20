@@ -83,6 +83,7 @@ export default async function NewReleasePage({ searchParams }: PageProps<"/relea
   const hint = template && !source ? [template.description, taskCount ? `${taskCount} task(s) are added when you create the release.` : null].filter(Boolean).join(" ") : "";
   const copyRef = copy ? `${(await getSetting("itsm")).releasePrefix}${copy.number}` : null;
   const copyCis = copy ? await linkedCiIds("release", copy.id) : [];
+  const copyAssets = copy ? await linkedAssetIds("release", copy.id) : [];
   const copyValues = copy
     ? {
         ...Object.fromEntries(COPIED_FIELDS.map((k) => [k, copy[k]])),
@@ -126,7 +127,7 @@ export default async function NewReleasePage({ searchParams }: PageProps<"/relea
             <ModuleFormRules module="RELEASE" templateId={template?.id ?? null} isCreate />
           </>
         }
-        involved={{ options: await involvedOptions(user, copyCis), assetIds: copy ? await linkedAssetIds("release", copy.id) : [], ciIds: copyCis }}
+        involved={{ options: await involvedOptions(user, copyCis, copyAssets), assetIds: copyAssets, ciIds: copyCis }}
         key={copy ? `copy-${copy.id}` : (template?.id ?? "blank")}
         templateId={template?.id}
         action={saveRelease.bind(null, null, source?.id ?? null)}

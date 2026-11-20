@@ -7,10 +7,12 @@ import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { dbErrorToState, formToObject, type FormState } from "@/lib/form";
-import { ApprovalConfigSchema, QuestionsSchema, TaskTemplatesSchema } from "@/lib/requests/catalog";
-import { TEMPLATE_FIELDS, type FieldConfig } from "@/lib/requests/form-fields";
+import { ApprovalConfigSchema, parseQuestions, QuestionsSchema, TaskTemplatesSchema } from "@/lib/requests/catalog";
+import { logPii, questionPiiChanges } from "@/lib/privacy/pii-log";
+import { parseFieldConfig, TEMPLATE_FIELDS, type FieldConfig } from "@/lib/requests/form-fields";
 import { Prisma } from "@/generated/prisma/client";
-import { formLayoutToSave, requesterLayoutToSave } from "@/lib/requests/form-layout";
+import { DEFAULT_FORM_LAYOUT, DEFAULT_REQUESTER_LAYOUT, formLayoutToSave, parseFormLayout, parseRequesterLayout, requesterLayoutToSave } from "@/lib/requests/form-layout";
+import { withUnlistedFieldConfig, withUnlistedPlacements } from "@/lib/requests/template-kept";
 import { createDesignerField, DesignerFieldError } from "@/lib/designer-field";
 
 const TemplateSchema = z.object({
@@ -105,10 +107,17 @@ export async function saveTemplate(id: string | null, _: FormState, formData: Fo
   const posted = (name: string) => (typeof raw[name] === "string" ? (raw[name] as string) : null);
   // The additional fields the designers listed, each placeable on its own.
   const customKeys = (await db.customField.findMany({ where: { isActive: true }, select: { key: true } })).map((f) => f.key);
-  const layout = formLayoutToSave(posted, customKeys);
+  // Phase 287: what the page did not list (additional fields switched off) is carried over from the
+  // stored template: their settings, and their places in the layouts unless a layout is reset.
+  const stored = id ? await db.requestTemplate.findUnique({ where: { id }, select: { fieldConfig: true, formLayout: true, requesterLayout: true } }) : null;
+  Object.assign(fieldConfig, withUnlistedFieldConfig({ ...fieldConfig }, parseFieldConfig(stored?.fieldConfig), customKeys));
+  const asked = formLayoutToSave(posted, customKeys);
+  const layout = asked === undefined || posted("resetLayout") === "on" ? asked : withUnlistedPlacements(asked, DEFAULT_FORM_LAYOUT, parseFormLayout(stored?.formLayout), customKeys);
   const formLayout = layout === undefined ? {} : { formLayout: layout ? (layout as unknown as Prisma.InputJsonValue) : Prisma.DbNull };
   // The requester view (the portal's form), the same way.
-  const requesterView = requesterLayoutToSave(posted, customKeys);
+  const askedView = requesterLayoutToSave(posted, customKeys);
+  const requesterView =
+    askedView === undefined || posted("resetRequesterLayout") === "on" ? askedView : withUnlistedPlacements(askedView, DEFAULT_REQUESTER_LAYOUT, parseRequesterLayout(stored?.requesterLayout), customKeys);
   const requesterLayout = requesterView === undefined ? {} : { requesterLayout: requesterView ? (requesterView as unknown as Prisma.InputJsonValue) : Prisma.DbNull };
 
   // Life cycle: only an existing one; anything else posted is dropped.
@@ -119,7 +128,13 @@ export async function saveTemplate(id: string | null, _: FormState, formData: Fo
     const t = await db.$transaction(async (tx) => {
       if (parsed.data.isDefault) await tx.requestTemplate.updateMany({ where: { kind: parsed.data.kind }, data: { isDefault: false } });
       const data = { ...parsed.data, defaults, fieldConfig, ...catalog, lifeCycleId, ...formLayout, ...requesterLayout };
-      return id ? tx.requestTemplate.update({ where: { id }, data }) : tx.requestTemplate.create({ data });
+      const before = id ? parseQuestions((await tx.requestTemplate.findUnique({ where: { id }, select: { questions: true } }))?.questions) : [];
+      const saved = id ? await tx.requestTemplate.update({ where: { id }, data }) : await tx.requestTemplate.create({ data });
+      // Phase 253: the PII log, for questions marked or no longer marked as holding PII (or removed while marked).
+      for (const line of questionPiiChanges(before, catalog.questions)) {
+        await logPii({ message: `${line} in "${saved.name}".`, module: "Requests", subModule: "Service templates", action: "Update", actorId: admin.id }, tx);
+      }
+      return saved;
     });
     await audit({ actorId: admin.id, action: id ? "update" : "create", entityType: "RequestTemplate", entityId: t.id, changes: { ...parsed.data, defaults, fieldConfig } });
   } catch (err) {

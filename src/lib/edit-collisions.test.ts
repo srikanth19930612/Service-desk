@@ -1,0 +1,62 @@
+// Phase 273: which changes made after an edit page was drawn a save would replace, and how they read.
+import { describe, expect, it } from "vitest";
+import { collisionLines, collisionMessage, collisions, postedSeenMark, readSeenMark, type UnseenChange } from "./edit-collisions";
+
+const at = new Date("2032-03-10T10:42:00Z");
+const unseen: UnseenChange[] = [
+  { field: "technicianId", label: "Technician", by: "Meera", at, to: "Rahul" },
+  { field: "priorityId", label: "Priority", by: "The system", at, to: null },
+  { field: "cf.floor", label: "Floor", by: "Meera", at, to: "3" },
+];
+
+describe("collisions", () => {
+  it("keeps only the unseen changes to fields this save changes", () => {
+    expect(collisions([{ field: "technicianId" }, { field: "subject" }], unseen).map((u) => u.field)).toEqual(["technicianId"]);
+    expect(collisions([{ field: "cf.floor" }], unseen).map((u) => u.label)).toEqual(["Floor"]);
+    expect(collisions([{ field: "subject" }], unseen)).toEqual([]);
+    expect(collisions([], unseen)).toEqual([]);
+  });
+});
+
+describe("collisionLines", () => {
+  it("says what each field was changed to, by whom and when", () => {
+    const [technician, priority] = collisionLines(unseen.slice(0, 2), "UTC");
+    expect(technician).toMatch(/^Technician: changed to Rahul by Meera, .*10:42.*\.$/);
+    expect(priority).toMatch(/^Priority: changed to none by The system, /);
+  });
+
+  it("shortens a long value", () => {
+    const [line] = collisionLines([{ ...unseen[0], label: "Description", to: "x".repeat(200) }], "UTC");
+    expect(line).toContain(`to ${"x".repeat(79)}… by`);
+  });
+});
+
+describe("readSeenMark", () => {
+  it("reads a posted time, and nothing else", () => {
+    expect(readSeenMark(at.toISOString())?.getTime()).toBe(at.getTime());
+    expect(readSeenMark("1970-01-01T00:00:00.000Z")?.getTime()).toBe(0);
+    expect(readSeenMark("")).toBeNull();
+    expect(readSeenMark("not a time")).toBeNull();
+    expect(readSeenMark(null)).toBeNull();
+  });
+
+  it("is not read from a form whose person chose to save anyway (Phase 274)", () => {
+    const form = (overwrite: boolean) => {
+      const f = new FormData();
+      f.set("seenHistory", at.toISOString());
+      if (overwrite) f.set("overwrite", "on");
+      return f;
+    };
+    expect(postedSeenMark(form(false))?.getTime()).toBe(at.getTime());
+    expect(postedSeenMark(form(true))).toBeNull();
+  });
+});
+
+describe("collisionMessage", () => {
+  it("names the kind of record", () => {
+    expect(collisionMessage("problem")).toBe("This problem was changed after you opened this page. Saving would replace those changes with the values here.");
+    // Phase 276: the milestone's and the order's own words.
+    expect(collisionMessage("milestone")).toMatch(/^This milestone was changed /);
+    expect(collisionMessage("purchase order")).toMatch(/^This purchase order was changed /);
+  });
+});

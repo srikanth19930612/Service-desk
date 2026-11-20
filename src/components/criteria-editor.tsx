@@ -3,9 +3,12 @@
 import { useState } from "react";
 import {
   CRITERIA_FIELDS,
+  DATE_OPERATORS,
   isCustomField,
-  OPERATORS,
+  isRange,
   LIST_OPERATORS,
+  NUMBER_OPERATORS,
+  operatorWord,
   REF_OPERATORS,
   TEXT_OPERATORS,
   type Condition,
@@ -17,8 +20,12 @@ import {
 
 type Option = { value: string; label: string };
 export type CriteriaOptions = Record<string, Option[]>;
-/** An additional request field conditions can test. `choices` are its options (pick lists, check boxes). */
-export type CriteriaCustomField = { key: string; label: string; choices?: Option[] };
+/**
+ * An additional request field conditions can test. `choices` are its options (pick lists, check
+ * boxes); `number` marks a number field, which takes the comparisons (Phase 224); `date` a date
+ * field, which compares days (Phase 264).
+ */
+export type CriteriaCustomField = { key: string; label: string; choices?: Option[]; number?: boolean; date?: boolean };
 
 type Field = CriteriaField | CustomCriteriaField;
 
@@ -26,8 +33,6 @@ const EDITABLE_FIELDS = (Object.keys(CRITERIA_FIELDS) as CriteriaField[]).filter
   const meta = CRITERIA_FIELDS[f];
   return !("source" in meta && meta.source === "user");
 });
-
-const ALL_OPERATORS = Object.keys(OPERATORS) as Operator[];
 
 /** Edits a criteria object and posts it as JSON in a hidden input named `name`. */
 export function CriteriaEditor({
@@ -51,8 +56,24 @@ export function CriteriaEditor({
   // Free text unless the field has a fixed list of values.
   const typeOf = (f: Field) => (CRITERIA_FIELDS[f as CriteriaField] as { type: string }).type;
   const isText = (f: Field) => (isCustomField(f) ? !custom(f)?.choices : typeOf(f) === "text" || typeOf(f) === "list");
+  const isNumber = (f: Field) => isCustomField(f) && Boolean(custom(f)?.number);
+  const isDate = (f: Field) => isCustomField(f) && Boolean(custom(f)?.date);
   const operatorsFor = (f: Field): Operator[] =>
-    isCustomField(f) ? (custom(f)?.choices ? REF_OPERATORS : ALL_OPERATORS) : typeOf(f) === "list" ? LIST_OPERATORS : isText(f) ? TEXT_OPERATORS : REF_OPERATORS;
+    isCustomField(f)
+      ? custom(f)?.choices
+        ? REF_OPERATORS
+        : isNumber(f)
+          ? NUMBER_OPERATORS
+          : isDate(f)
+            ? DATE_OPERATORS
+            : TEXT_OPERATORS
+      : typeOf(f) === "list"
+        ? LIST_OPERATORS
+        : isText(f)
+          ? TEXT_OPERATORS
+          : REF_OPERATORS;
+  /** The empty value a field and operator start from: two numbers for a range, text, or picks. */
+  const blankValue = (f: Field, op: Operator): Condition["value"] => (isRange(op) ? ["", ""] : isText(f) ? "" : []);
   const valueOptions = (f: Field): Option[] => {
     if (isCustomField(f)) return custom(f)?.choices ?? [];
     const meta = CRITERIA_FIELDS[f] as { type: string; source?: string; options?: readonly string[] };
@@ -83,7 +104,7 @@ export function CriteriaEditor({
               aria-label="Field"
               onChange={(e) => {
                 const field = e.target.value as Field;
-                update(i, { field, operator: operatorsFor(field)[0], value: isText(field) ? "" : [] });
+                update(i, { field, operator: operatorsFor(field)[0], value: blankValue(field, operatorsFor(field)[0]) });
               }}
               className="rounded border border-slate-300 px-2 py-1"
             >
@@ -103,15 +124,46 @@ export function CriteriaEditor({
               ) : null}
               {unknown ? <option value={c.field}>{c.field} (no longer exists)</option> : null}
             </select>
-            <select value={c.operator} aria-label="Operator" onChange={(e) => update(i, { operator: e.target.value as Operator })} className="rounded border border-slate-300 px-2 py-1">
-              {operatorsFor(c.field).map((o) => (
+            <select
+              value={c.operator}
+              aria-label="Operator"
+              onChange={(e) => {
+                const operator = e.target.value as Operator;
+                // A range holds two numbers, the other operators one value: start afresh when that changes.
+                update(i, isRange(operator) === isRange(c.operator) ? { operator } : { operator, value: blankValue(c.field, operator) });
+              }}
+              className="rounded border border-slate-300 px-2 py-1"
+            >
+              {/* A saved condition keeps its operator even when the field no longer offers it (a number or date field's "contains"). */}
+              {(operatorsFor(c.field).includes(c.operator) ? operatorsFor(c.field) : [c.operator, ...operatorsFor(c.field)]).map((o) => (
                 <option key={o} value={o}>
-                  {OPERATORS[o]}
+                  {operatorWord(o, isDate(c.field))}
                 </option>
               ))}
             </select>
             {needsValue ? (
-              isText(c.field) ? (
+              isDate(c.field) && DATE_OPERATORS.includes(c.operator) ? (
+                // Phase 264: a day, or the two days of a range in either order.
+                isRange(c.operator) ? (
+                  <span className="flex items-center gap-1 text-slate-500">
+                    <input type="date" value={values[0] ?? ""} onChange={(e) => update(i, { value: [e.target.value, values[1] ?? ""] })} aria-label="From" className="rounded border border-slate-300 px-2 py-1" />
+                    and
+                    <input type="date" value={values[1] ?? ""} onChange={(e) => update(i, { value: [values[0] ?? "", e.target.value] })} aria-label="To" className="rounded border border-slate-300 px-2 py-1" />
+                  </span>
+                ) : (
+                  <input type="date" value={typeof c.value === "string" ? c.value : ""} onChange={(e) => update(i, { value: e.target.value })} aria-label="Value" className="rounded border border-slate-300 px-2 py-1" />
+                )
+              ) : isNumber(c.field) && (isRange(c.operator) || NUMBER_OPERATORS.includes(c.operator)) ? (
+                isRange(c.operator) ? (
+                  <span className="flex items-center gap-1 text-slate-500">
+                    <input type="number" step="any" value={values[0] ?? ""} onChange={(e) => update(i, { value: [e.target.value, values[1] ?? ""] })} aria-label="From" className="w-28 rounded border border-slate-300 px-2 py-1" />
+                    and
+                    <input type="number" step="any" value={values[1] ?? ""} onChange={(e) => update(i, { value: [values[0] ?? "", e.target.value] })} aria-label="To" className="w-28 rounded border border-slate-300 px-2 py-1" />
+                  </span>
+                ) : (
+                  <input type="number" step="any" value={typeof c.value === "string" ? c.value : ""} onChange={(e) => update(i, { value: e.target.value })} aria-label="Value" className="w-40 rounded border border-slate-300 px-2 py-1" />
+                )
+              ) : isText(c.field) ? (
                 <input
                   value={typeof c.value === "string" ? c.value : ""}
                   onChange={(e) => update(i, { value: e.target.value })}
@@ -131,6 +183,14 @@ export function CriteriaEditor({
                       {o.label}
                     </option>
                   ))}
+                  {/* Phase 291: a value picked before and no longer offered stays shown and picked. */}
+                  {values
+                    .filter((v) => v && !valueOptions(c.field).some((o) => o.value === v))
+                    .map((v) => (
+                      <option key={`gone-${v}`} value={v}>
+                        {isCustomField(c.field) ? `${v} (removed)` : "A removed value"}
+                      </option>
+                    ))}
                 </select>
               )
             ) : null}

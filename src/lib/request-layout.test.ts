@@ -43,7 +43,7 @@ describe("request details page layout", () => {
   it("shows today's panel properties unless a layout picks its own", () => {
     expect(DEFAULT_PANEL_PROPERTIES).toEqual([
       "requestId", "status", "lifeCycle", "priority", "technician", "groupSite", "tasks", "checklists", "reminders",
-      "approvalStatus", "attachments", "dueBy", "sla", "responseDue", "resolutionDue", "pausedSince", "resolvedAt", "closedAt",
+      "approvalStatus", "attachments", "dueBy", "worklogTimer", "sla", "responseDue", "resolutionDue", "pausedSince", "resolvedAt", "closedAt",
     ]);
     // A layout saved before properties could be chosen keeps today's; a stored choice is kept as it is.
     expect(parseRequestLayout({ tabs: [] })!.properties).toEqual(DEFAULT_PANEL_PROPERTIES);

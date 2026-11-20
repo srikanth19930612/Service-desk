@@ -16,12 +16,18 @@ import { ModuleFormRules } from "@/components/module-form-rules";
 import { customRoleHolders } from "@/lib/stage-roles";
 import { recordNumber } from "@/lib/record-number";
 import { recordAttachments } from "@/lib/record-attachments";
+import { OverwriteBox } from "@/components/action-form";
+import { seenMark, SEEN_FIELD } from "@/lib/edit-collisions";
 
 export default async function EditChangePage({ params }: PageProps<"/changes/[number]/edit">) {
   const user = await requireUser();
   const number = recordNumber((await params).number) ?? 0;
   const scope = changeWhereFor(user, "edit");
   if (!scope || !Number.isInteger(number)) notFound();
+  // Phase 274: what this page has seen, taken before the change is read (a change in between only asks).
+  const found = await db.change.findFirst({ where: { AND: [scope, { number, completedAt: null }] }, select: { id: true } });
+  if (!found) notFound();
+  const seen = await seenMark("Change", found.id);
   const change = await db.change.findFirst({
     where: { AND: [scope, { number, completedAt: null }] },
     include: { requester: { select: { id: true, name: true, email: true } } },
@@ -39,10 +45,17 @@ export default async function EditChangePage({ params }: PageProps<"/changes/[nu
     >
       <ChangeForm
         customRoles={await customRoleHolders("CHANGE", change.id)}
-        additional={<><RecordFieldInputs defs={await recordFieldDefs("CHANGE")} values={change.customFields} /><ModuleFormRules module="CHANGE" templateId={change.templateId} isCreate={false} /></>}
+        additional={
+          <>
+            <RecordFieldInputs defs={await recordFieldDefs("CHANGE")} values={change.customFields} />
+            <ModuleFormRules module="CHANGE" templateId={change.templateId} isCreate={false} />
+            <input type="hidden" name={SEEN_FIELD} value={seen.toISOString()} />
+            <OverwriteBox href={back} />
+          </>
+        }
         involved={await (async () => {
-          const ciIds = await linkedCiIds("change", change.id);
-          return { options: await involvedOptions(user, ciIds), assetIds: await linkedAssetIds("change", change.id), ciIds };
+          const [ciIds, assetIds] = await Promise.all([linkedCiIds("change", change.id), linkedAssetIds("change", change.id)]);
+          return { options: await involvedOptions(user, ciIds, assetIds), assetIds, ciIds };
         })()}
         action={saveChange.bind(null, change.id, null, null)}
         options={options}

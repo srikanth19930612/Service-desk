@@ -25,6 +25,39 @@ export type DateTimeFormat = (typeof DATE_TIME_FORMATS)[number];
 
 export const isDateTimeFormat = (v: unknown): v is DateTimeFormat => typeof v === "string" && (DATE_TIME_FORMATS as readonly string[]).includes(v);
 
+/**
+ * Phase 241: the date part of each format, for a day on its own (a conversation's day pills).
+ * "default" has none: the desk's usual date ("18 Nov 2026") comes from formatDate.
+ */
+export const DATE_ONLY_FORMATS: Record<Exclude<DateTimeFormat, "default">, string> = {
+  "MMM dd, yyyy hh:mm a": "MMM dd, yyyy",
+  "EEE, dd MMM yyyy HH:mm:ss": "EEE, dd MMM yyyy",
+  "yy-MM-dd HH:mm:ss": "yy-MM-dd",
+  "HH:mm:ss, yyyy.MM.dd": "yyyy.MM.dd",
+  "HH:mm:ss, yyyy.MMM.dd": "yyyy.MMM.dd",
+  "EEE, MMM dd HH:mm:ss z yyyy": "EEE, MMM dd yyyy",
+  "MM-dd-yyyy HH:mm:ss": "MM-dd-yyyy",
+  "dd-MM-yyyy HH:mm:ss": "dd-MM-yyyy",
+  "yyyy-MM-dd HH:mm:ss": "yyyy-MM-dd",
+  "dd/MM/yyyy HH:mm": "dd/MM/yyyy",
+  "MM/dd/yyyy hh:mm a": "MM/dd/yyyy",
+};
+
+/** Phase 243: the time part of each format, for a time under its day (a request's History). */
+export const TIME_ONLY_FORMATS: Record<Exclude<DateTimeFormat, "default">, string> = {
+  "MMM dd, yyyy hh:mm a": "hh:mm a",
+  "EEE, dd MMM yyyy HH:mm:ss": "HH:mm:ss",
+  "yy-MM-dd HH:mm:ss": "HH:mm:ss",
+  "HH:mm:ss, yyyy.MM.dd": "HH:mm:ss",
+  "HH:mm:ss, yyyy.MMM.dd": "HH:mm:ss",
+  "EEE, MMM dd HH:mm:ss z yyyy": "HH:mm:ss z",
+  "MM-dd-yyyy HH:mm:ss": "HH:mm:ss",
+  "dd-MM-yyyy HH:mm:ss": "HH:mm:ss",
+  "yyyy-MM-dd HH:mm:ss": "HH:mm:ss",
+  "dd/MM/yyyy HH:mm": "HH:mm",
+  "MM/dd/yyyy hh:mm a": "hh:mm a",
+};
+
 let current: DateTimeFormat = "default";
 
 /**

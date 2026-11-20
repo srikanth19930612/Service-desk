@@ -4,6 +4,7 @@ import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { fromLocalInput } from "@/lib/local-time";
+import { moveOpenRequests } from "@/lib/requests/leave-sweep";
 
 const localDateIn = (zone?: string) => z
   .string()
@@ -70,9 +71,19 @@ export async function addLeaveFor(userId: string, input: LeaveInput, actorId: st
   if (input.typeId && !type?.isActive) throw new LeaveError("Choose an active type.", { typeId: ["Choose an active type."] });
   const row = await db.technicianUnavailability.create({ data: { userId, ...input, createdById: actorId } });
   await audit({ actorId, action: "create", entityType: "TechnicianUnavailability", entityId: row.id, changes: { userId, ...input } });
+  await moveRequestsForLeave(row);
   return row;
 }
 
+/**
+ * Phase 258: leave entered moves the technician's open requests whose created or due date (as the
+ * Delegation settings say) falls inside it: to unassigned, or (Phase 259) to a backup covering that
+ * date. Only leave counts: a meeting entered later moves nothing. Removing leave hands nothing back.
+ */
+async function moveRequestsForLeave(leave: { userId: string; startsAt: Date; endsAt: Date; typeId: string | null }) {
+  if (leave.typeId && !(await db.unavailabilityType.findFirst({ where: { id: leave.typeId, isLeave: true }, select: { id: true } }))) return 0;
+  return moveOpenRequests(leave.userId, leave);
+}
 /** Removes an entry. With `ownerId`, only that technician's own entries can be removed. */
 export async function removeLeave(id: string, actorId: string, ownerId?: string) {
   const done = await db.technicianUnavailability.deleteMany({ where: { id, ...(ownerId ? { userId: ownerId } : {}) } });

@@ -17,6 +17,7 @@ import {
   generatedRange,
   MAINTENANCE_STATES,
   maintenanceRef,
+  prefixesOf,
   maintenanceState,
   moduleOfKind,
   monthDays,
@@ -62,7 +63,7 @@ export default async function MaintenanceSchedulePage({ params, searchParams }: 
   const m = await db.maintenanceSchedule.findUnique({ where: { id }, include: { requester: named, technician: named, group: { select: { name: true } }, priority: { select: { name: true } } } });
   if (!m) notFound();
   const canEdit = can(user, "maintenance", "edit");
-  const ref = maintenanceRef(m);
+  const ref = maintenanceRef(m, prefixesOf(await getSetting("maintenance")));
   const state = maintenanceState(m);
   const tab = sp.tab === "generated" || sp.tab === "history" || (sp.tab === "tasks" && m.kind === "REQUEST") ? sp.tab : "details";
   const str = (v: unknown) => (typeof v === "string" ? v : "");

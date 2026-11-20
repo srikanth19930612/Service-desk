@@ -1,12 +1,23 @@
 import { ActionForm, FieldError, FormMessages, SubmitButton } from "@/components/action-form";
 import { FormFooter } from "@/components/screens";
 import { ButtonLink, Field, Input, Select, Textarea } from "@/components/ui";
-import { PURCHASE_LINE_ROWS } from "@/lib/purchases/service";
+import { PurchaseLineRows, type FormLine } from "./line-rows";
 
 type Opt = { value: string; label: string };
 type Line = { productId: string | null; serviceId?: string | null; description: string; quantity: number; unitPrice: unknown; partNumber?: string | null; taxRate?: unknown; costCenterId?: string | null; glCodeId?: string | null };
 const day = (d?: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
-const cell = "block w-full rounded border border-sd-input bg-white px-2 py-1 text-[0.8667rem]";
+/** A line as its row shows it: the picker's value (a product id, or "service:<id>") and each box's text. */
+const asRow = (l: Line): FormLine => ({
+  item: l.serviceId ? `service:${l.serviceId}` : (l.productId ?? ""),
+  description: l.description ?? "",
+  partNumber: l.partNumber ?? "",
+  quantity: String(l.quantity),
+  unitPrice: String(l.unitPrice),
+  // A zero tax rate is left empty; beside a price, the action reads empty as none.
+  taxRate: l.taxRate !== undefined && Number(l.taxRate) ? String(l.taxRate) : "",
+  costCenterId: l.costCenterId ?? "",
+  glCodeId: l.glCodeId ?? "",
+});
 // Two columns of side-labelled fields under section headings, as on the reference forms.
 const grid = "grid gap-x-8 gap-y-3 lg:grid-cols-2";
 const heading = "mb-3 w-full border-b border-sd-border pb-1 text-[0.8667rem] font-semibold text-sd-title";
@@ -31,7 +42,6 @@ export function PurchaseForm({
   cancelHref: string;
 }) {
   const v = (k: string) => (values[k] === null || values[k] === undefined ? "" : values[k] instanceof Date ? day(values[k] as Date) : String(values[k]));
-  const rows = Array.from({ length: PURCHASE_LINE_ROWS }, (_, i) => lines[i] ?? null);
   return (
     <ActionForm action={action} className="sd-form space-y-6" hideSubmit hideMessages>
       <div className={grid}>
@@ -71,84 +81,8 @@ export function PurchaseForm({
         <p className="mb-2 text-xs text-slate-500">
           Choose a product to turn received items into assets. Leave the price empty to use the vendor&apos;s price (and its tax rate), else the item&apos;s cost. Empty rows are ignored.
         </p>
-        <div className="overflow-x-auto rounded border border-sd-border bg-white">
-          <table className="min-w-full text-[0.8667rem]">
-            <thead className="border-b border-sd-border text-left text-xs font-medium text-sd-muted">
-              <tr>
-                <th className="px-2 py-2">Product</th>
-                <th className="px-2 py-2">Description</th>
-                <th className="w-28 px-2 py-2">Part no.</th>
-                <th className="w-24 px-2 py-2">Quantity</th>
-                <th className="w-32 px-2 py-2">Unit price</th>
-                <th className="w-24 px-2 py-2">Tax %</th>
-                <th className="w-36 px-2 py-2">Cost centre</th>
-                <th className="w-36 px-2 py-2">GL code</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((l, i) => (
-                <tr key={i}>
-                  <td className="px-2 py-1">
-                    <select name={`line_product_${i}`} aria-label={`Line ${i + 1} product`} defaultValue={l?.serviceId ? `service:${l.serviceId}` : (l?.productId ?? "")} className={cell}>
-                      <option value="">— Not an asset —</option>
-                      <optgroup label="Products">
-                        {options.product.map((p) => (
-                          <option key={p.value} value={p.value}>
-                            {p.label}
-                          </option>
-                        ))}
-                      </optgroup>
-                      {options.service?.length ? (
-                        <optgroup label="Services">
-                          {options.service.map((p) => (
-                            <option key={p.value} value={`service:${p.value}`}>
-                              {p.label}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ) : null}
-                    </select>
-                  </td>
-                  <td className="px-2 py-1">
-                    <input name={`line_desc_${i}`} aria-label={`Line ${i + 1} description`} defaultValue={l?.description ?? ""} className={cell} />
-                  </td>
-                  <td className="px-2 py-1">
-                    <input name={`line_part_${i}`} aria-label={`Line ${i + 1} part number`} defaultValue={l?.partNumber ?? ""} className={cell} />
-                  </td>
-                  <td className="px-2 py-1">
-                    <input name={`line_qty_${i}`} aria-label={`Line ${i + 1} quantity`} type="number" min={1} defaultValue={l ? l.quantity : ""} className={cell} />
-                  </td>
-                  <td className="px-2 py-1">
-                    <input name={`line_price_${i}`} aria-label={`Line ${i + 1} unit price`} inputMode="decimal" defaultValue={l ? String(l.unitPrice) : ""} className={cell} />
-                  </td>
-                  <td className="px-2 py-1">
-                    <input name={`line_tax_${i}`} aria-label={`Line ${i + 1} tax rate`} inputMode="decimal" defaultValue={l && l.taxRate !== undefined && Number(l.taxRate) ? String(l.taxRate) : ""} className={cell} />
-                  </td>
-                  <td className="px-2 py-1">
-                    <select name={`line_cc_${i}`} aria-label={`Line ${i + 1} cost centre`} defaultValue={l?.costCenterId ?? ""} className={cell}>
-                      <option value="">— Same as the order —</option>
-                      {options.costCenter.map((c) => (
-                        <option key={c.value} value={c.value}>
-                          {c.label}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="px-2 py-1">
-                    <select name={`line_gl_${i}`} aria-label={`Line ${i + 1} GL code`} defaultValue={l?.glCodeId ?? ""} className={cell}>
-                      <option value="">— Same as the order —</option>
-                      {options.glCode.map((g) => (
-                        <option key={g.value} value={g.value}>
-                          {g.label}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {/* Phase 277: a row for every line the order has, with more on request (line-rows.tsx). */}
+        <PurchaseLineRows lines={lines.map(asRow)} options={{ product: options.product, service: options.service, costCenter: options.costCenter, glCode: options.glCode }} />
       </fieldset>
       <fieldset>
         <legend className={heading}>Totals</legend>

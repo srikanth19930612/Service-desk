@@ -6,10 +6,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { duplicatePurchase } from "@/lib/copy-records";
+import { savingAnyway, seenOptions } from "@/lib/edit-collisions";
 import { PurchaseLinkError, setPurchaseRequest } from "@/lib/purchases/notices";
 import { db } from "@/lib/db";
 import { addPurchaseNote, remindApprovers, sendPurchaseEmail, type ComposeKind } from "@/lib/purchases/mails";
 import { formToObject, type FormState } from "@/lib/form";
+import { MAX_LINES_MESSAGE, postedLineRows, PURCHASE_MAX_LINES, ROWS_DRAWN_FIELD } from "@/lib/purchases/line-rows";
 import { lineDefaults } from "@/lib/purchases/vendor-items";
 import {
   cancelPurchase,
@@ -24,7 +26,6 @@ import {
   savePurchase,
   submitPurchase,
   trashPurchases,
-  PURCHASE_LINE_ROWS,
   type Actor,
   type PurchaseInput,
 } from "@/lib/purchases/service";
@@ -51,13 +52,18 @@ export async function savePurchaseAction(id: string | null, _: FormState, formDa
   const raw = formToObject(formData);
   const s = (k: string) => (String(raw[k] ?? "").trim() === "" ? null : String(raw[k]).trim());
   const lines: PurchaseInput["lines"] = [];
-  for (let i = 0; i < PURCHASE_LINE_ROWS; i++) {
+  // Phase 277: every row the form posted, however many it had (it draws a row for each line the
+  // order has and more on request); a row with no description and no item is empty.
+  const rows = postedLineRows(Object.keys(raw));
+  const filled = rows.filter((i) => s(`line_desc_${i}`) || s(`line_product_${i}`));
+  // Refused before any line is looked up.
+  if (filled.length > PURCHASE_MAX_LINES) return { error: MAX_LINES_MESSAGE };
+  for (const i of filled) {
     const description = s(`line_desc_${i}`);
     // The item picker holds a product id, or "service:<id>" for a service line.
     const item = s(`line_product_${i}`);
     const serviceId = item?.startsWith("service:") ? item.slice("service:".length) : null;
     const productId = serviceId ? null : item;
-    if (!description && !item) continue;
     // A picked product or service fills the description, part number and GL code left empty; the
     // price left empty is the order vendor's price for it, else its cost (see lineDefaults).
     const picked = serviceId
@@ -96,7 +102,14 @@ export async function savePurchaseAction(id: string | null, _: FormState, formDa
           signingAuthority: s("signingAuthority"),
         },
         actorOf(user),
-        { custom: readRecordFieldInput(formData) },
+        // Phase 276: the edit page's mark (a new order, from the same action, is not checked).
+        // Phase 277: and the rows the page had, so one that could not show every line cannot delete
+        // the rest. "Save anyway" from a page that drew every line replaces them knowingly; one from a
+        // page drawn before every line had a row (no marker) is still held to the count.
+        {
+          custom: readRecordFieldInput(formData),
+          ...(id ? { ...seenOptions(formData, user), ...(savingAnyway(formData) && formData.has(ROWS_DRAWN_FIELD) ? {} : { rowsShown: rows.length }) } : {}),
+        },
       )
     ).id;
   } catch (err) {

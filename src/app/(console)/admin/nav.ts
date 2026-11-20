@@ -33,6 +33,7 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
       { href: "/admin/user-groups", label: "User groups" },
       { href: "/admin/sign-in", label: "Sign in with Microsoft" },
       { href: "/admin/two-factor", label: "Two-factor sign-in" },
+      { href: "/admin/privacy", label: "Privacy settings" },
     ],
   },
   {
@@ -72,6 +73,7 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
         short: "Other record fields",
       },
       { href: "/admin/request-settings", label: "Request settings" },
+      { href: "/admin/maintenance-settings", label: "Maintenance settings" },
     ],
   },
   {
@@ -167,9 +169,11 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
       { href: "/admin/custom-actions", label: "Custom actions" },
       { href: "/admin/triggers", label: "Triggers" },
       { href: "/admin/custom-menu", label: "Custom menu" },
+      { href: "/admin/global-variables", label: "Global variables" },
       { href: "/admin/auto-assign", label: "Technician auto-assign" },
       { href: "/admin/closure-rules", label: "Closure rules" },
       { href: "/admin/notifications", label: "Notification templates" },
+      { href: "/admin/delegation", label: "Delegation" },
       { href: "/admin/leave", label: "Technician leave" },
       { href: "/admin/lookups/unavailability-types", label: "Unavailability types" },
     ],
@@ -180,6 +184,7 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
     links: [
       { href: "/admin/audit-log", label: "Audit log" },
       { href: "/admin/system-log", label: "System log" },
+      { href: "/admin/pii-log", label: "PII log" },
       { href: "/admin/system-status", label: "System status" },
       { href: "/admin/export-data", label: "Export data" },
       { href: "/admin/mailbox", label: "Mailbox" },

@@ -26,6 +26,8 @@ export type OutgoingEmail = {
   messageId?: string;
   /** An automatic answer (a receipt, a rejection): sent with Auto-Submitted so other systems do not answer it. */
   autoReply?: boolean;
+  /** Phase 239: the notification rule sending it (Setup > Notification templates); none for mail sent by hand. */
+  notificationEvent?: string;
 };
 
 /** Base URL of this app for links in emails. */
@@ -84,7 +86,14 @@ export function requestIdFromReferences(...headers: (string | null | undefined)[
  * block on SMTP and the email commits atomically with the change that caused it.
  */
 export async function enqueueEmail(email: OutgoingEmail, tx: Tx = db) {
-  const to = [...new Set(email.to.map((a) => a.trim().toLowerCase()).filter(Boolean))];
+  // Addresses under the reserved name "invalid" (RFC 2606) can never be delivered: anonymized
+  // people's (Phase 252) and unknown senders'. They are left out rather than failing and retrying.
+  const deliverable = (a: string) => !/[.@]invalid$/.test(a);
+  const named = [...new Set(email.to.map((a) => a.trim().toLowerCase()).filter(Boolean))].filter(deliverable);
+  const copied = (email.cc ?? []).filter((a) => deliverable(a.trim().toLowerCase()));
+  // Phase 253: when every To address was left out, those copied still get the mail, as its To.
+  const to = named.length ? named : [...new Set(copied.map((a) => a.trim().toLowerCase()).filter(Boolean))];
+  const cc = named.length ? copied : [];
   if (to.length === 0) return null;
   // Files go along while they fit the mail limit; the rest are named so nobody misses them.
   const attachments: StoredFile[] = [];
@@ -105,8 +114,8 @@ export async function enqueueEmail(email: OutgoingEmail, tx: Tx = db) {
       status: "QUEUED",
       fromAddress: defaultFrom(),
       toAddresses: to,
-      ccAddresses: email.cc ?? [],
-      bccAddresses: [...new Set((email.bcc ?? []).map((a) => a.trim().toLowerCase()).filter(Boolean))],
+      ccAddresses: cc,
+      bccAddresses: [...new Set((email.bcc ?? []).map((a) => a.trim().toLowerCase()).filter(Boolean))].filter(deliverable),
       attachments: attachments as unknown as Prisma.InputJsonValue,
       subject: email.subject.slice(0, 500),
       textBody: email.text + note,
@@ -117,6 +126,7 @@ export async function enqueueEmail(email: OutgoingEmail, tx: Tx = db) {
       inReplyTo: email.inReplyTo ?? null,
       references: email.references ?? null,
       sendAfter: email.sendAfter ?? new Date(),
+      notificationEvent: email.notificationEvent ?? null,
       ...(email.autoReply ? { headers: { "auto-submitted": "auto-replied" } } : {}),
     },
   });

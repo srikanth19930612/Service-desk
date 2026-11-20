@@ -6,6 +6,7 @@ import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { levelApproversAfterSave } from "@/lib/group-members";
 import { dbErrorToState, parseForm, zCheckbox, zText, type FormState } from "@/lib/form";
 
 const Schema = z.object({
@@ -21,10 +22,11 @@ export async function saveApprovalLevel(id: string | null, _: FormState, formDat
   const admin = await requireAdmin("admin.assets");
   const parsed = parseForm(Schema, formData);
   if (!parsed.ok) return parsed.state;
-  // Approvers must be active technicians; anything else posted is dropped.
+  // Approvers ticked must be active technicians; anything else posted is dropped. Phase 283: those
+  // the form did not list (switched off, or whose role no longer approves) stay.
   const asked = [...new Set(formData.getAll("approverIds").map(String))];
-  const valid = asked.length ? await db.user.findMany({ where: { id: { in: asked }, isActive: true, userType: "TECHNICIAN" }, select: { id: true } }) : [];
-  const data = { ...parsed.data, minTotal: parsed.data.minTotal.toFixed(2), approverIds: valid.map((u) => u.id) };
+  const stored = id ? ((await db.purchaseApprovalLevel.findUnique({ where: { id }, select: { approverIds: true } }))?.approverIds ?? []) : [];
+  const data = { ...parsed.data, minTotal: parsed.data.minTotal.toFixed(2), approverIds: await levelApproversAfterSave(db, stored, asked) };
   try {
     const row = id ? await db.purchaseApprovalLevel.update({ where: { id }, data }) : await db.purchaseApprovalLevel.create({ data });
     await audit({ actorId: admin.id, action: id ? "update" : "create", entityType: "PurchaseApprovalLevel", entityId: row.id, changes: { name: data.name, minTotal: data.minTotal } });

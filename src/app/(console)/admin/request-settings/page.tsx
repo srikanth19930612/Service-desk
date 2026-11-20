@@ -3,10 +3,15 @@ import { Card, Checkbox, Field, Input, PageHeader, Select } from "@/components/u
 import { requireAdmin } from "@/lib/auth/session";
 import { getSetting } from "@/lib/settings";
 import { db } from "@/lib/db";
-import { saveSettingsForm } from "./actions";
+import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
+import { saveNextRequestNumber, saveSettingsForm } from "./actions";
 import { CriteriaEditor } from "@/components/criteria-editor";
 import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
 import { loadRequestOptions } from "@/lib/requests/options";
+import { withChosenValues } from "@/lib/requests/criteria-chosen";
+import { lowestNext, MAX_REQUEST_NUMBER } from "@/lib/requests/request-numbering";
+import { requestNumbering } from "@/lib/requests/request-numbering-data";
+import { REMINDER_MINUTES, REMINDER_WAIT_DAYS } from "@/lib/requests/approval-reminder-time";
 
 const STATUS_OPTIONS = [
   { value: "open", label: "Open" },
@@ -20,14 +25,15 @@ const STATUS_OPTIONS = [
 export default async function RequestSettingsPage() {
   await requireAdmin("admin.helpdesk");
   const requestOptions = await loadRequestOptions();
-  const [requests, closure, approvals, completedStatuses, templates, onHoldStatuses] = await Promise.all([
-    getSetting("requests"),
-    getSetting("closure"),
-    getSetting("approvals"),
-    db.status.findMany({ where: { statusType: "COMPLETED", isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
-    db.requestTemplate.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+  const [requests, closure, approvals] = await Promise.all([getSetting("requests"), getSetting("closure"), getSetting("approvals")]);
+  // Phase 284: choices already made stay listed (marked when switched off), so a save keeps them.
+  const pick = { id: true, name: true, isActive: true } as const;
+  const [completedStatuses, templates, onHoldStatuses, numbering] = await Promise.all([
+    db.status.findMany({ where: { AND: [{ statusType: "COMPLETED" }, listedOrChosen({ isActive: true }, closure.archiveStatusIds)] }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: pick }),
+    db.requestTemplate.findMany({ where: listedOrChosen({ isActive: true }, closure.archiveExcludeTemplateIds), orderBy: { name: "asc" }, select: pick }),
     // On-hold statuses: those that stop the timer and do not complete the request.
-    db.status.findMany({ where: { stopTimer: true, statusType: { not: "COMPLETED" }, isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
+    db.status.findMany({ where: listedOrChosen({ stopTimer: true, statusType: { not: "COMPLETED" as const }, isActive: true }, requests.onHoldReplyStatusIds), orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: pick }),
+    requestNumbering(),
   ]);
 
   return (
@@ -103,7 +109,7 @@ export default async function RequestSettingsPage() {
               <p className="text-xs text-slate-500">From these on-hold statuses (none ticked: any of them):</p>
               <div className="flex flex-wrap gap-x-5 gap-y-1">
                 {onHoldStatuses.map((st) => (
-                  <Checkbox key={st.id} name="onHoldReplyStatusIds" value={st.id} label={st.name} defaultChecked={requests.onHoldReplyStatusIds.includes(st.id)} />
+                  <Checkbox key={st.id} name="onHoldReplyStatusIds" value={st.id} label={choiceLabel(st.name, st.isActive)} defaultChecked={requests.onHoldReplyStatusIds.includes(st.id)} />
                 ))}
               </div>
               <Checkbox name="onHoldTechnicianReply" label="Technicians' email replies move the request too" defaultChecked={requests.onHoldTechnicianReply} />
@@ -183,9 +189,28 @@ export default async function RequestSettingsPage() {
             </Field>
             <Checkbox name="statusReasonRequired" label="The reason is mandatory" defaultChecked={requests.statusReasonRequired} />
             <Checkbox name="blockWorklogOnClosed" label="Prevent adding worklogs to closed requests, problems, changes, releases and projects" defaultChecked={requests.blockWorklogOnClosed} />
-            <Checkbox name="worklogIncludeNonOperational" label="Count non-operational hours in the time a worklog timer logs" defaultChecked={requests.worklogIncludeNonOperational} />
+            <Checkbox
+              name="worklogIncludeNonOperational"
+              label="Include non-operational hours in the time spent on new worklogs (Log time starts ticked) and in the time a worklog timer logs"
+              defaultChecked={requests.worklogIncludeNonOperational}
+            />
             <Checkbox name="worklogAutoStart" label="Start the worklog timer when the technician opens their request" defaultChecked={requests.worklogAutoStart} />
           </div>
+        </ActionForm>
+      </Card>
+
+      <Card className="p-5">
+        <h2 className="mb-1 font-semibold">Request numbers</h2>
+        <p className="mb-4 text-xs text-slate-500">
+          Incidents and service requests share one sequence. The next request will be number {numbering.next}
+          {numbering.highestUsed ? `; the highest number used so far is ${numbering.highestUsed}` : ""}. Numbers only move forward, so none is used twice.
+        </p>
+        <ActionForm action={saveNextRequestNumber} submitLabel="Set next number" className="flex flex-wrap items-end gap-3">
+          <Field label="Next request number" name="nextNumber" hint={`${lowestNext(numbering.next, numbering.highestUsed)} or higher.`}>
+            {/* No min: a lower number reaches the server, which says why it is refused. */}
+            <Input name="nextNumber" type="number" max={MAX_REQUEST_NUMBER} step={1} required defaultValue={numbering.next} className="w-40" />
+            <FieldError name="nextNumber" />
+          </Field>
         </ActionForm>
       </Card>
 
@@ -215,7 +240,7 @@ export default async function RequestSettingsPage() {
             <p className="mb-2 text-xs text-slate-500">None ticked: every completed status.</p>
             <div className="flex flex-wrap gap-x-5 gap-y-1">
               {completedStatuses.map((st) => (
-                <Checkbox key={st.id} name="archiveStatusIds" value={st.id} label={st.name} defaultChecked={closure.archiveStatusIds.includes(st.id)} />
+                <Checkbox key={st.id} name="archiveStatusIds" value={st.id} label={choiceLabel(st.name, st.isActive)} defaultChecked={closure.archiveStatusIds.includes(st.id)} />
               ))}
             </div>
           </fieldset>
@@ -223,13 +248,13 @@ export default async function RequestSettingsPage() {
             <legend className="px-1 text-sm font-medium text-slate-700">Never archive requests from these templates</legend>
             <div className="flex flex-wrap gap-x-5 gap-y-1">
               {templates.map((t) => (
-                <Checkbox key={t.id} name="archiveExcludeTemplateIds" value={t.id} label={t.name} defaultChecked={closure.archiveExcludeTemplateIds.includes(t.id)} />
+                <Checkbox key={t.id} name="archiveExcludeTemplateIds" value={t.id} label={choiceLabel(t.name, t.isActive)} defaultChecked={closure.archiveExcludeTemplateIds.includes(t.id)} />
               ))}
             </div>
           </fieldset>
           <fieldset className="rounded-md border border-slate-200 p-3">
             <legend className="px-1 text-sm font-medium text-slate-700">Exclude requests: those matching these conditions are never archived</legend>
-            <CriteriaEditor name="archiveExcludeCriteria" initial={closure.archiveExcludeCriteria} options={requestOptions} customFields={await criteriaCustomFields()} />
+            <CriteriaEditor name="archiveExcludeCriteria" initial={closure.archiveExcludeCriteria} options={await withChosenValues(requestOptions, closure.archiveExcludeCriteria)} customFields={await criteriaCustomFields()} />
             <FieldError name="archiveExcludeCriteria" />
           </fieldset>
         </ActionForm>
@@ -244,16 +269,31 @@ export default async function RequestSettingsPage() {
           <Checkbox name="autoApproveTechnician" label="Approve automatically when the approver is the assigned technician" defaultChecked={approvals.autoApproveTechnician} />
           <Checkbox name="autoApproveEarlier" label="Approve automatically when the same approver approved an earlier stage" defaultChecked={approvals.autoApproveEarlier} />
           <Checkbox name="restartOnResourceUpdate" label="Restart the approval of a service request after its resources are updated" defaultChecked={approvals.restartOnResourceUpdate} />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Remind pending approvers daily for (days, 0 = never)" name="reminderDays">
-              <Input name="reminderDays" type="number" min={0} max={9} defaultValue={approvals.reminderDays} className="w-28" />
-              <FieldError name="reminderDays" />
-            </Field>
-            <Field label="Reminder hour (0-23)" name="reminderHour">
-              <Input name="reminderHour" type="number" min={0} max={23} defaultValue={approvals.reminderHour} className="w-28" />
-              <FieldError name="reminderHour" />
-            </Field>
-          </div>
+          {/* Phase 251: the reference's Approval Reminder Settings. */}
+          <fieldset className="rounded-md border border-slate-200 p-3">
+            <legend className="px-1 text-sm font-medium text-slate-700">Approval reminders</legend>
+            <p className="mb-3 text-xs text-slate-500">
+              Operational days are working days that are not holidays in the calendar of the request&apos;s site, and the time is that site&apos;s time.
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Remind pending approvers on this many consecutive operational days (0 = never)" name="reminderDays">
+                <Input name="reminderDays" type="number" min={0} max={9} defaultValue={approvals.reminderDays} className="w-28" />
+                <FieldError name="reminderDays" />
+              </Field>
+              <Field label="When no action is taken for more than (operational days)" name="reminderWaitDays">
+                <Select name="reminderWaitDays" options={REMINDER_WAIT_DAYS.map((d) => ({ value: String(d), label: String(d) }))} defaultValue={String(approvals.reminderWaitDays)} className="w-28" />
+                <FieldError name="reminderWaitDays" />
+              </Field>
+              <Field label="Reminder hour" name="reminderHour">
+                <Select name="reminderHour" options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: String(h).padStart(2, "0") }))} defaultValue={String(approvals.reminderHour)} className="w-28" />
+                <FieldError name="reminderHour" />
+              </Field>
+              <Field label="Reminder minute" name="reminderMinute">
+                <Select name="reminderMinute" options={REMINDER_MINUTES.map((m) => ({ value: String(m), label: String(m).padStart(2, "0") }))} defaultValue={String(approvals.reminderMinute)} className="w-28" />
+                <FieldError name="reminderMinute" />
+              </Field>
+            </div>
+          </fieldset>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="While waiting for approval" name="pendingStatus">
               <Select name="pendingStatus" options={STATUS_OPTIONS} placeholder="— Leave unchanged —" defaultValue={approvals.pendingStatus ?? ""} />

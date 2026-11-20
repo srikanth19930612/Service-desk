@@ -85,6 +85,37 @@ export function SubmitButton({ label }: { label: string }) {
   );
 }
 
+/**
+ * Phase 273: after a save refused because the record changed since the page was opened, the
+ * changes it would replace, a link to see the record as it is now, and a box to save anyway.
+ * What the person typed stays in the form either way.
+ */
+export function OverwriteBox({ href }: { href: string }) {
+  const state = use(FormStateContext);
+  const lines = state?.fieldErrors?.overwrite;
+  if (!lines?.length) return null;
+  return (
+    <section aria-label="Changed since you opened this page" data-overwrite className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+      <p className="font-medium">Changed since you opened this page:</p>
+      <ul className="mt-1 list-disc space-y-0.5 pl-5">
+        {lines.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+      <p className="mt-2">
+        <a href={href} target="_blank" rel="noopener" className="text-indigo-700 underline">
+          See it as it is now
+        </a>{" "}
+        (in a new tab; what you typed here stays).
+      </p>
+      <label className="mt-2 flex items-center gap-2 font-medium">
+        <input type="checkbox" name="overwrite" className="h-4 w-4" />
+        Save anyway, replacing those changes with the values here
+      </label>
+    </section>
+  );
+}
+
 export function FieldError({ name }: { name: string }) {
   const state = use(FormStateContext);
   const errors = state?.fieldErrors?.[name];

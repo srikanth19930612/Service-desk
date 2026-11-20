@@ -25,6 +25,8 @@ const APPROVAL_ACTIONS: Record<string, string> = {
   "approval.approved": "Approved",
   "approval.rejected": "Rejected",
   "approval.restarted": "Approval restarted",
+  "approval.delegated": "Approval delegated",
+  "approval.delegation_taken_back": "Approval taken back",
   "approval.info_requested": "More information asked",
   "approval.info_answered": "Information given",
 };

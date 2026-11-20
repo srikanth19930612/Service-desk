@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { parseForm, zCheckbox, type FormState } from "@/lib/form";
 import { CHANGE_ROLES } from "@/lib/changes/stages";
 import { RELEASE_ROLES } from "@/lib/releases/stages";
-import { APPROVAL_PARTIES, CI_PEOPLE, NOTIFICATION_EVENTS } from "@/lib/requests/notification-events";
+import { APPROVAL_PARTIES, CI_PEOPLE, NOTIFICATION_EVENTS, pickedFor } from "@/lib/requests/notification-events";
 import { saveSetting } from "@/lib/settings";
 import { unknownCustomFieldError } from "@/lib/requests/criteria-fields";
 import { CriteriaSchema } from "@/lib/requests/criteria";
@@ -26,7 +26,8 @@ export async function saveTemplate(event: string, _: FormState, formData: FormDa
   if (!parsed.ok) return parsed.state;
   // Picked recipients belong to the events that ask for them; other saves leave them alone.
   const def = NOTIFICATION_EVENTS.find((e) => e.event === event)!;
-  const recipients = def.pick ? await readPicked(def.pick, formData) : undefined;
+  const row = def.pick ? await db.notificationTemplate.findUnique({ where: { event }, select: { recipients: true } }) : null;
+  const recipients = def.pick ? await readPicked(def.pick, formData, pickedFor(def, row)) : undefined;
   // "Notify N days before", on the rules that have it.
   let leadDays: number | null | undefined;
   if (def.days) {
@@ -54,21 +55,25 @@ export async function saveTemplate(event: string, _: FormState, formData: FormDa
   return { ok: true, message: "Template saved." };
 }
 
-/** The technicians (active ones) or change roles (existing keys) ticked on the rule. */
-async function readPicked(pick: NonNullable<(typeof NOTIFICATION_EVENTS)[number]["pick"]>, formData: FormData) {
+/**
+ * The technicians (active ones) or change roles (existing keys) ticked on the rule. Phase 288: one the
+ * rule already picks stays when posted back, though switched off since (the page offers it, marked).
+ */
+async function readPicked(pick: NonNullable<(typeof NOTIFICATION_EVENTS)[number]["pick"]>, formData: FormData, stored: readonly string[]) {
   const ids = [...new Set(formData.getAll("recipients").filter((v): v is string => typeof v === "string" && v.length > 0))].slice(0, 200);
+  const held = (id: string) => stored.includes(id);
   if (pick === "approvalParties") return ids.filter((k) => k in APPROVAL_PARTIES);
+  const technicians = async () =>
+    (await db.user.findMany({ where: { id: { in: ids }, userType: "TECHNICIAN" }, select: { id: true, isActive: true } })).filter((u) => u.isActive || held(u.id)).map((u) => u.id);
   if (pick === "ciPeople") {
     // "Owned by" / "Managed by", and technicians by name.
-    const techs = (await db.user.findMany({ where: { id: { in: ids }, isActive: true, userType: "TECHNICIAN" }, select: { id: true } })).map((u) => u.id);
-    return [...ids.filter((k) => k in CI_PEOPLE), ...techs];
+    return [...ids.filter((k) => k in CI_PEOPLE), ...(await technicians())];
   }
-  if (pick === "technicians") {
-    return (await db.user.findMany({ where: { id: { in: ids }, isActive: true, userType: "TECHNICIAN" }, select: { id: true } })).map((u) => u.id);
-  }
+  if (pick === "technicians") return technicians();
   const release = pick === "releaseRoles";
   const builtIn = release ? RELEASE_ROLES.map((r) => r.key) : [...CHANGE_ROLES.map((r) => r.key), "cab"];
-  const keys = new Set([...builtIn, ...(await db.stageRole.findMany({ where: { module: release ? "RELEASE" : "CHANGE", isActive: true }, select: { key: true } })).map((r) => r.key)]);
+  const roles = await db.stageRole.findMany({ where: { module: release ? "RELEASE" : "CHANGE" }, select: { key: true, isActive: true } });
+  const keys = new Set([...builtIn, ...roles.filter((r) => r.isActive || held(r.key)).map((r) => r.key)]);
   return ids.filter((k) => keys.has(k));
 }
 

@@ -5,20 +5,14 @@ import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import type { FormState } from "@/lib/form";
+import { postedCells, savePriorityCells } from "@/lib/priority-matrix";
 
 export async function savePriorityMatrix(_: FormState, formData: FormData): Promise<FormState> {
   const admin = await requireAdmin("admin.helpdesk");
-  const cells: { impactId: string; urgencyId: string; priorityId: string }[] = [];
-  for (const [key, value] of formData.entries()) {
-    if (!key.startsWith("cell:") || typeof value !== "string" || !value) continue;
-    const [, impactId, urgencyId] = key.split(":");
-    cells.push({ impactId, urgencyId, priorityId: value });
-  }
-  await db.$transaction(async (tx) => {
-    await tx.priorityMatrix.deleteMany();
-    await tx.priorityMatrix.createMany({ data: cells });
-  });
-  await audit({ actorId: admin.id, action: "update", entityType: "PriorityMatrix", changes: { cells: cells.length } });
+  // Phase 280: only the cells the page posted change; those of an impact or urgency switched off stay.
+  const cells = postedCells(formData.entries());
+  const saved = await db.$transaction((tx) => savePriorityCells(tx, cells));
+  await audit({ actorId: admin.id, action: "update", entityType: "PriorityMatrix", changes: { cells: saved.set, cleared: saved.cleared } });
   revalidatePath("/admin/priority-matrix");
   return { ok: true, message: "Priority matrix saved." };
 }

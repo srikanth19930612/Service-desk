@@ -10,6 +10,9 @@ export async function criteriaCustomFields(): Promise<CriteriaCustomField[]> {
   return defs.map((d) => ({
     key: d.key,
     label: d.label,
+    // Phase 224: a number field takes the comparisons; Phase 264: a date field compares days.
+    ...(d.type === "NUMBER" ? { number: true } : {}),
+    ...(d.type === "DATE" ? { date: true } : {}),
     choices:
       d.type === "SELECT" || d.type === "MULTI_SELECT"
         ? parseOptions(d.options).map((o) => ({ value: o.key, label: o.label }))

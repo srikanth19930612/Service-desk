@@ -29,12 +29,14 @@ export async function loadMaintenanceOptions(user: ScopedUser, keepAssetIds: str
   // A request starts in one of its open, in-progress or on-hold statuses.
   const statuses = await db.status.findMany({ where: { isActive: true, statusType: { not: "COMPLETED" } }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } });
   const assetScope = assetWhereFor(user, "view");
-  const assets = await db.asset.findMany({
-    where: { isDeleted: false, OR: [...(assetScope ? [assetScope] : []), { id: { in: keepAssetIds } }] },
-    orderBy: { tag: "asc" },
-    take: 500,
-    select: { id: true, tag: true, name: true },
-  });
+  const select = { id: true, tag: true, name: true } as const;
+  const [first, own] = await Promise.all([
+    assetScope ? db.asset.findMany({ where: { AND: [assetScope, { isDeleted: false }] }, orderBy: { tag: "asc" }, take: 500, select }) : [],
+    // Phase 282: the schedule's own assets are listed however far down the tags they sort; past the
+    // first 500 they had no choice on the form, and the next save dropped them.
+    keepAssetIds.length ? db.asset.findMany({ where: { id: { in: keepAssetIds }, isDeleted: false }, select }) : [],
+  ]);
+  const assets = [...new Map([...first, ...own].map((a) => [a.id, a])).values()].sort((a, b) => a.tag.localeCompare(b.tag));
   const opt = (r: { id: string; name: string }[]) => r.map((x) => ({ value: x.id, label: x.name }));
   return {
     template: opt(template),

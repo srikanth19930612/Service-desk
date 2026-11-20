@@ -3,9 +3,14 @@
 import { DateTime } from "luxon";
 import type { MaintenanceKind, Prisma, WindowRecurrence } from "@/generated/prisma/client";
 
-/** The reference's IDs: RQM-2 for requests, CHM-1 for changes, TKM-1 for tasks. */
+/** The reference's IDs: RQM-2 for requests, CHM-1 for changes, TKM-1 for tasks (the default prefixes). */
 export const MAINTENANCE_PREFIX: Record<MaintenanceKind, string> = { REQUEST: "RQM-", CHANGE: "CHM-", TASK: "TKM-" };
-export const maintenanceRef = (s: { kind: MaintenanceKind; number: number }) => `${MAINTENANCE_PREFIX[s.kind]}${s.number}`;
+export const MAINTENANCE_KIND_LABEL: Record<MaintenanceKind, string> = { REQUEST: "Request", CHANGE: "Change", TASK: "Task" };
+
+/** Phase 255: the prefixes set in Maintenance settings, by kind. */
+export const prefixesOf = (s: { requestPrefix: string; changePrefix: string; taskPrefix: string }): Record<MaintenanceKind, string> => ({ REQUEST: s.requestPrefix, CHANGE: s.changePrefix, TASK: s.taskPrefix });
+
+export const maintenanceRef = (s: { kind: MaintenanceKind; number: number }, prefixes: Record<MaintenanceKind, string> = MAINTENANCE_PREFIX) => `${prefixes[s.kind]}${s.number}`;
 
 /** The list's modules, as the reference's Requests / Changes / Tasks switch. */
 export const MAINTENANCE_MODULES = { requests: "Requests", changes: "Changes", tasks: "Tasks" } as const;

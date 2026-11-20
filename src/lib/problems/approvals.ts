@@ -11,7 +11,7 @@ import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { levelOutcome, RULE_LABEL, type LevelRule } from "@/lib/approval-rule";
 import { db } from "@/lib/db";
-import { actingFor, delegatesOf } from "@/lib/delegation";
+import { actingForApproval, delegatesOf, type ApprovalScope } from "@/lib/delegation";
 import { appUrl, enqueueEmail } from "@/lib/mail/outbox";
 import { getSetting } from "@/lib/settings";
 import { recordWork } from "@/lib/work/items";
@@ -34,7 +34,7 @@ export const LevelSchema = z.object({
 
 const asWorkActor = (a: ProblemActor) => ({ id: a.id, type: a.type, name: a.name });
 
-async function problemLink(tx: Tx, problemId: string) {
+export async function problemLink(tx: Tx, problemId: string) {
   const [p, itsm] = await Promise.all([tx.problem.findUniqueOrThrow({ where: { id: problemId }, select: { number: true, title: true, technician: { select: { email: true, isActive: true } } } }), getSetting("itsm", tx)]);
   return { ref: `${itsm.problemPrefix}${p.number}`, title: p.title, url: `${appUrl()}/problems/${p.number}?tab=approvals`, technician: p.technician?.isActive ? p.technician.email : null };
 }
@@ -144,7 +144,8 @@ export async function decideProblemApproval(approvalId: string, decision: "APPRO
   await db.$transaction(async (tx) => {
     const approval = await tx.problemApproval.findUnique({ where: { id: approvalId }, include: { level: { include: { problem: { select: { id: true, isDeleted: true, status: true } } } } } });
     if (!approval) throw new ProblemError("That approval no longer exists.");
-    const acting = await actingFor(tx, approval.approverId, actor.id);
+    // Phase 262: its ad-hoc delegate decides it too, on the approver's behalf.
+    const acting = await actingForApproval(tx, approval, actor.id);
     if (!acting) throw new ProblemError("This approval is assigned to someone else.");
     const level = approval.level;
     if (approval.status !== "PENDING" || level.status !== "PENDING" || !level.isActive) throw new ProblemError("This approval is no longer waiting for you.");
@@ -172,10 +173,13 @@ export const problemApprovalLevels = (problemId: string) =>
   db.problemApprovalLevel.findMany({
     where: { problemId },
     orderBy: { position: "asc" },
-    include: { createdBy: { select: { name: true } }, approvals: { orderBy: { createdAt: "asc" }, include: { approver: { select: { id: true, name: true } } } } },
+    include: {
+      createdBy: { select: { name: true } },
+      approvals: { orderBy: { createdAt: "asc" }, include: { approver: { select: { id: true, name: true } }, delegatedTo: { select: { name: true } } } },
+    },
   });
 
-/** Problem approvals waiting on these approvers (themselves and the people who delegated to them). */
-export function pendingProblemApprovalWhere(ids: string[]): Prisma.ProblemApprovalWhereInput {
-  return { approverId: { in: ids }, status: "PENDING", level: { isActive: true, status: "PENDING", problem: DECIDABLE_PROBLEM } };
+/** Phase 262: problem approvals waiting, within a person's scope (approvalScopeFor: theirs, those they cover, those delegated to them). */
+export function pendingProblemApprovalWhereIn(scope: ApprovalScope): Prisma.ProblemApprovalWhereInput {
+  return { AND: [scope, { status: "PENDING", level: { isActive: true, status: "PENDING", problem: DECIDABLE_PROBLEM } }] };
 }

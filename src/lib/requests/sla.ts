@@ -9,7 +9,7 @@
 import type { Prisma, Sla } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { addBusinessMinutes, businessMinutesBetween, type BusinessCalendar, type ClockOptions } from "./business-hours";
-import { evaluateCriteria, parseCriteria, type CriteriaSubject } from "./criteria";
+import { storedCriteriaMatch, type CriteriaSubject } from "./criteria";
 
 type Tx = Prisma.TransactionClient | typeof db;
 
@@ -96,7 +96,8 @@ export async function matchSla(
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
   });
   for (const sla of slas) {
-    if (evaluateCriteria(parseCriteria(sla.criteria), subject)) return sla;
+    // Phase 289: an SLA whose conditions cannot be read matches nothing (not every request).
+    if (storedCriteriaMatch(sla.criteria, subject)) return sla;
   }
   return null;
 }

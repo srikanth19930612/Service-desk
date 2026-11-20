@@ -23,7 +23,7 @@ type Level = {
   isActive: boolean;
   sentAt: Date | null;
   decidedAt: Date | null;
-  approvals: { id: string; status: Decision; comment: string | null; actedAt: Date | null; approver: { id: string; name: string } }[];
+  approvals: { id: string; status: Decision; comment: string | null; actedAt: Date | null; approver: { id: string; name: string }; delegatedTo: { name: string } | null }[];
 };
 
 export function StageApprovals({
@@ -36,6 +36,7 @@ export function StageApprovals({
   canDelete,
   actFor,
   technicians,
+  delegation,
 }: {
   /** The record's server actions: add a level to this stage, delete a level, decide an approval. */
   actions: { add: FormAction; remove: (levelId: string) => ButtonAction; decide: (approvalId: string) => FormAction; noun: string };
@@ -47,9 +48,14 @@ export function StageApprovals({
   canAdd: boolean;
   /** Setup > Release roles: Allow to delete approvals. */
   canDelete: boolean;
-  /** The viewer and the people who delegated approvals to them. */
+  /** The approvals the viewer decides (Phase 262: those in their scope, approvalScopeFor). */
   actFor: string[];
   technicians: { id: string; name: string; email: string }[];
+  /**
+   * Phase 263: ad-hoc delegation from the stage. The approver, or the record's manager, hands a
+   * waiting approval to someone (while ad-hoc delegation is on) or takes it back (always).
+   */
+  delegation?: { delegate: (approvalId: string) => FormAction; takeBack: (approvalId: string) => ButtonAction; viewerId: string; isManager: boolean; adHoc: boolean };
 }) {
   const rejected = levels.some((l) => l.status === "REJECTED");
   return (
@@ -82,9 +88,10 @@ export function StageApprovals({
                   <span className="font-medium">{a.approver.name}</span>
                   <Badge color={DECISION[a.status].color}>{DECISION[a.status].label}</Badge>
                   {a.actedAt ? <span className="text-[0.8rem] text-sd-muted">{formatDateTime(a.actedAt)}</span> : null}
+                  {a.delegatedTo && a.status === "PENDING" ? <span className="text-[0.8rem] text-sd-muted">Delegated to {a.delegatedTo.name}</span> : null}
                 </div>
                 {a.comment ? <p className="mt-1 whitespace-pre-wrap text-slate-600">{a.comment}</p> : null}
-                {isCurrent && l.isActive && l.status === "PENDING" && a.status === "PENDING" && actFor.includes(a.approver.id) ? (
+                {isCurrent && l.isActive && l.status === "PENDING" && a.status === "PENDING" && actFor.includes(a.id) ? (
                   <ActionForm action={actions.decide(a.id)} submitLabel="Submit decision" className="mt-2 max-w-lg space-y-2">
                     <Field label="Decision" name="decision" id={`rdecision-${a.id}`}>
                       <Select
@@ -102,6 +109,20 @@ export function StageApprovals({
                       <FieldError name="comment" />
                     </Field>
                   </ActionForm>
+                ) : null}
+                {delegation && isCurrent && l.isActive && l.status === "PENDING" && a.status === "PENDING" && (a.approver.id === delegation.viewerId || delegation.isManager) ? (
+                  a.delegatedTo ? (
+                    <div className="mt-2">
+                      <ConfirmButton action={delegation.takeBack(a.id)} label="Take back" variant="ghost" ariaLabel={`Take back ${a.approver.name}'s approval`} />
+                    </div>
+                  ) : delegation.adHoc ? (
+                    <ActionForm action={delegation.delegate(a.id)} submitLabel="Delegate" className="mt-2 grid max-w-lg gap-2">
+                      <Field label="Delegate this approval to (email)" name="delegateEmail" id={`stage-delegate-${a.id}`}>
+                        <Input id={`stage-delegate-${a.id}`} name="delegateEmail" type="email" autoComplete="off" />
+                        <FieldError name="delegateEmail" />
+                      </Field>
+                    </ActionForm>
+                  ) : null
                 ) : null}
               </li>
             ))}

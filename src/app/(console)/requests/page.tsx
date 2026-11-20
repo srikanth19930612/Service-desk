@@ -3,7 +3,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { FavouriteStar, favouriteMenu } from "@/components/favourite-star";
-import { CalendarClock, Columns2, Columns3, LayoutGrid, List, PanelRight, SquareKanban } from "lucide-react";
+import { Archive, CalendarClock, Columns2, Columns3, LayoutGrid, List, PanelRight, SquareKanban, Trash2 } from "lucide-react";
+import { requestViewSections } from "@/lib/requests/view-menu";
 import { FilterPanel, ListScreen, listToolButton, menuItem, NewSplitButton, Paging, ViewSelector } from "@/components/screens";
 import { ToolbarSearch } from "@/components/screens-client";
 import { cx, Input } from "@/components/ui";
@@ -248,9 +249,6 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     currentView,
     pinned,
   );
-  const menuHeading = "px-2 pb-1 pt-1 text-[0.7333rem] font-semibold uppercase tracking-wide text-slate-400";
-  const menuRow = (on: boolean) => cx("flex items-center gap-1 rounded pl-2", on ? "bg-indigo-50" : "hover:bg-slate-50");
-  const menuLink = (on: boolean) => cx("min-w-0 flex-1 truncate py-1 text-[0.8667rem]", on ? "font-medium text-indigo-700" : "text-slate-700 hover:text-indigo-700");
   // Phase 221: the reference's Request type switch, kept with the view.
   const kinds = [
     { value: "INCIDENT", label: "Incidents" },
@@ -259,24 +257,15 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   ];
   const kindNow = p.kind === "INCIDENT" || p.kind === "SERVICE_REQUEST" ? p.kind : "";
 
+  // Phase 242: the reference's sections: My groups, Public views and Shared requests (by name), with
+  // Trash and Archived requests at the foot.
+  const menuSections = requestViewSections(viewLinks);
+
   // Saved views sit in the view drop-down, under the built-in views.
   const saved = (
     <>
-      {myGroups.length ? (
-        <nav aria-label="My groups" className="pb-1">
-          <div className={menuHeading}>My groups</div>
-          {groupLinks.map((g) => (
-            <div key={g.key} data-view-label={g.label} className={menuRow(g.key === currentView)}>
-              <Link href={g.href} aria-current={g.key === currentView ? "page" : undefined} className={menuLink(g.key === currentView)}>
-                {g.label}
-              </Link>
-              {fav.star(g)}
-            </div>
-          ))}
-        </nav>
-      ) : null}
       {views.length ? (
-        <nav aria-label="My views" className="pb-1">
+        <nav aria-label="My views" data-view-section className="pb-1">
           <div className="px-2 pb-1 pt-1 text-[0.7333rem] font-semibold uppercase tracking-wide text-slate-400">My views</div>
           {views.map((v) => (
             <div key={v.id} data-view-label={v.name} className="flex items-center gap-1 rounded pl-2 hover:bg-slate-50">
@@ -418,9 +407,18 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
           current={currentView}
           views={viewLinks}
           search={fav.search}
-          favourites={fav.favourites}
+          favourites={<div data-view-section>{fav.favourites}</div>}
           star={fav.star}
+          sections={[
+            { label: "My groups", views: myGroups.length ? groupLinks : [] },
+            { label: "Public views", views: menuSections.publicViews },
+            { label: "Shared requests", views: menuSections.shared },
+          ]}
           saved={saved}
+          foot={menuSections.foot.map((v) => ({
+            ...v,
+            icon: v.key === "trash" ? <Trash2 className="h-3.5 w-3.5 text-sd-muted" aria-hidden /> : <Archive className="h-3.5 w-3.5 text-sd-muted" aria-hidden />,
+          }))}
         />
       }
       filter={

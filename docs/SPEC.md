@@ -4410,7 +4410,7 @@ The views opened there agreed with the readings below: All My Requests, My Open 
 - **Not changed:**
   - Our Open requests stays every open request; the reference's Open Requests is the Open status alone, and its Pending Requests is ours.
   - Our names stay where the views were already there (Unassigned, Overdue, Due today), so links and saved views keep them.
-- **Not built:** the reference's grouping of the views under Public views and Shared request (ours are one list), and its My groups for a person outside every group (it lists them; ours hides the section).
+- **Not built:** the reference's My groups for a person outside every group (it lists them; ours hides the section). The grouping under Public views and Shared request came in Phase 242.
 - **Tests:**
   - **An integration test on real requests:**
     - The new views' names.
@@ -5096,6 +5096,39 @@ Seen in the reference on 18 November 2026, on the demo's request #36 with a note
     - A note's header folding it (its text and links hidden, the header and other notes still shown) and opening it again.
     - The description folding the same way.
     - Newest first: Today, Yesterday, then the date, and the description last.
+
+## Phase 242 — The request list's view menu in the reference's sections
+
+Seen in the reference on 18 November 2026, on the request list's view menu:
+- **The order:** the Search Views box, then Favorites, My Groups (a view per group and All My Groups), Public Views and Shared Request (Pending Requests Shared with me, Requests Shared with Me).
+- **Trashed Requests and Archived Requests** sit at the foot, each with an icon, after a divider.
+- **Public Views are listed by name,** from All My Requests to Unassigned Requests.
+- **A search** ("shared") left only Shared Request with its two views. Favorites, My Groups and Public Views went, and the foot's two links stayed.
+
+Ours had one "Views" list, in an order of our own, with Trash and Archived requests in it and My groups below it.
+- **The menu now has the reference's sections,** in its order (`ViewSelector`'s `sections` and `foot`, `src/lib/requests/view-menu.ts`):
+  - Favourites, then My groups, Public views and Shared requests.
+  - Each section is a list named by its heading.
+  - My groups shows only for people in a group, as before (Phase 221).
+- **Public views are by name,** as in the reference. Shared requests holds Pending requests shared with me and Shared with me.
+- **Trash and Archived requests sit at the foot,** after My views, Save this view and Request type, each with its icon. They have no star there; an existing favourite of either stays in Favourites.
+- **A search** (Phase 219) hides a section, Favourites and My views included, when none of its views match. The foot's two links stay.
+- **Different from the reference:**
+  - The heading reads "Shared requests".
+  - Our view names stay as they were (Phase 221), and the order follows them. Our views the reference has no match for (Awaiting update, Cancel flag raised, Waiting for the editor) sort in by name too.
+- **Not changed:** the other lists' view menus, which keep their one list.
+- **Tests:**
+  - **Unit tests:** the public views by name, the shared views apart, the foot's order, My groups left out, and no view lost.
+  - **An integration test** on real requests:
+    - Every view the sections and the foot offer opens for a technician.
+    - The Shared requests views hold what was shared (open only in Pending).
+    - Trash and Archived requests hold the trashed and archived requests, which All requests leaves out.
+  - **A browser test:**
+    - The sections in order, the public views by name, and the two shared views apart.
+    - The foot's two links last, without stars.
+    - A search ("shared") leaving only Shared requests and the foot, and clearing it bringing the sections back.
+    - The foot's links opening Trash and Archived requests.
+    - No My groups for a person in no group.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

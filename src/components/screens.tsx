@@ -70,6 +70,8 @@ export function ViewSelector({
   search,
   favourites,
   star,
+  sections,
+  foot,
 }: {
   title: string;
   count?: string;
@@ -86,7 +88,38 @@ export function ViewSelector({
   favourites?: ReactNode;
   /** Phase 218: the star beside a view (add to or remove from favourites). */
   star?: (view: ViewLink) => ReactNode;
+  /**
+   * Phase 242: the views in named sections (the request list's My groups, Public views and Shared
+   * requests), in place of one "Views" list. A search hides a section none of whose views match.
+   */
+  sections?: { label: string; views: ViewLink[] }[];
+  /** Phase 242: views at the foot of the menu, never hidden by a search (the reference's Trashed and Archived). */
+  foot?: (ViewLink & { icon?: ReactNode })[];
 }) {
+  const viewRow = (v: ViewLink) =>
+    star ? (
+      <div key={v.key} data-view-label={v.label} className={cx("flex items-center gap-1 rounded-md", v.key === current ? "bg-indigo-50" : "hover:bg-slate-100")}>
+        <Link
+          href={v.href}
+          aria-current={v.key === current ? "page" : undefined}
+          className={cx("min-w-0 flex-1 truncate px-2 py-1.5 text-[0.8125rem]", v.key === current ? "font-medium text-indigo-700" : "text-sd-text")}
+        >
+          {v.label}
+        </Link>
+        {star(v)}
+      </div>
+    ) : (
+      <Link
+        key={v.key}
+        href={v.href}
+        data-view-label={v.label}
+        aria-current={v.key === current ? "page" : undefined}
+        className={cx("block rounded-md px-2 py-1.5 text-[0.8125rem]", v.key === current ? "bg-indigo-50 font-medium text-indigo-700" : "text-sd-text hover:bg-slate-100")}
+      >
+        {v.label}
+      </Link>
+    );
+  const sectionHeading = "px-2 pb-1 pt-1 text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-sd-muted";
   const selector = !views?.length ? (
     <div className="flex items-baseline gap-2">
       <h1 className={viewTitle}>{title}</h1>
@@ -104,32 +137,37 @@ export function ViewSelector({
       <nav data-view-menu className="absolute left-0 z-40 mt-1.5 max-h-[min(36rem,80vh)] w-[min(20rem,calc(100vw-2rem))] overflow-y-auto rounded-[0.875rem] border border-sd-border bg-white p-1.5 shadow-pop" aria-label={label}>
         {search}
         {favourites}
-        <div className="px-2 pb-1 pt-1 text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-sd-muted">Views</div>
-        {views.map((v) =>
-          star ? (
-            <div key={v.key} data-view-label={v.label} className={cx("flex items-center gap-1 rounded-md", v.key === current ? "bg-indigo-50" : "hover:bg-slate-100")}>
-              <Link
-                href={v.href}
-                aria-current={v.key === current ? "page" : undefined}
-                className={cx("min-w-0 flex-1 truncate px-2 py-1.5 text-[0.8125rem]", v.key === current ? "font-medium text-indigo-700" : "text-sd-text")}
-              >
-                {v.label}
-              </Link>
-              {star(v)}
-            </div>
-          ) : (
-            <Link
-              key={v.key}
-              href={v.href}
-              data-view-label={v.label}
-              aria-current={v.key === current ? "page" : undefined}
-              className={cx("block rounded-md px-2 py-1.5 text-[0.8125rem]", v.key === current ? "bg-indigo-50 font-medium text-indigo-700" : "text-sd-text hover:bg-slate-100")}
-            >
-              {v.label}
-            </Link>
-          ),
+        {sections ? (
+          sections
+            .filter((s) => s.views.length)
+            .map((s) => (
+              <nav key={s.label} aria-label={s.label} data-view-section className="pb-1">
+                <div className={sectionHeading}>{s.label}</div>
+                {s.views.map(viewRow)}
+              </nav>
+            ))
+        ) : (
+          <>
+            <div className={sectionHeading}>Views</div>
+            {views.map(viewRow)}
+          </>
         )}
         {saved ? <div className="mt-1 border-t border-sd-border pt-1">{saved}</div> : null}
+        {foot?.length ? (
+          <div data-view-foot className="mt-1 border-t border-sd-border pt-1">
+            {foot.map((v) => (
+              <Link
+                key={v.key}
+                href={v.href}
+                aria-current={v.key === current ? "page" : undefined}
+                className={cx("flex items-center gap-2 rounded-md px-2 py-1.5 text-[0.8125rem]", v.key === current ? "bg-indigo-50 font-medium text-indigo-700" : "text-sd-text hover:bg-slate-100")}
+              >
+                {v.icon}
+                {v.label}
+              </Link>
+            ))}
+          </div>
+        ) : null}
       </nav>
     </details>
   );

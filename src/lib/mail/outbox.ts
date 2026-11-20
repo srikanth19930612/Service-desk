@@ -86,7 +86,10 @@ export function requestIdFromReferences(...headers: (string | null | undefined)[
  * block on SMTP and the email commits atomically with the change that caused it.
  */
 export async function enqueueEmail(email: OutgoingEmail, tx: Tx = db) {
-  const to = [...new Set(email.to.map((a) => a.trim().toLowerCase()).filter(Boolean))];
+  // Addresses under the reserved name "invalid" (RFC 2606) can never be delivered: anonymized
+  // people's (Phase 252) and unknown senders'. They are left out rather than failing and retrying.
+  const deliverable = (a: string) => !/[.@]invalid$/.test(a);
+  const to = [...new Set(email.to.map((a) => a.trim().toLowerCase()).filter(Boolean))].filter(deliverable);
   if (to.length === 0) return null;
   // Files go along while they fit the mail limit; the rest are named so nobody misses them.
   const attachments: StoredFile[] = [];
@@ -107,8 +110,8 @@ export async function enqueueEmail(email: OutgoingEmail, tx: Tx = db) {
       status: "QUEUED",
       fromAddress: defaultFrom(),
       toAddresses: to,
-      ccAddresses: email.cc ?? [],
-      bccAddresses: [...new Set((email.bcc ?? []).map((a) => a.trim().toLowerCase()).filter(Boolean))],
+      ccAddresses: (email.cc ?? []).filter((a) => deliverable(a.trim().toLowerCase())),
+      bccAddresses: [...new Set((email.bcc ?? []).map((a) => a.trim().toLowerCase()).filter(Boolean))].filter(deliverable),
       attachments: attachments as unknown as Prisma.InputJsonValue,
       subject: email.subject.slice(0, 500),
       textBody: email.text + note,

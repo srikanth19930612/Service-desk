@@ -20,6 +20,7 @@ const CustomFieldSchema = z.object({
   helpText: zOptionalText(300),
   required: zCheckbox,
   showInPortal: zCheckbox,
+  holdsPii: zCheckbox,
   isActive: zCheckbox,
   sortOrder: z.coerce.number().int().min(0).max(9999).default(0),
 });
@@ -47,11 +48,13 @@ export async function saveCustomField(id: string | null, _: FormState, formData:
 
   let rowId: string;
   try {
-    rowId = (current ? await db.customField.update({ where: { id: current.id }, data: { ...data, options } }) : await db.customField.create({ data: { ...data, key, options } })).id;
+    // A field no longer holding PII is no longer erased either (Privacy settings).
+    const privacy = data.holdsPii ? {} : { eraseOnAnonymize: false };
+    rowId = (current ? await db.customField.update({ where: { id: current.id }, data: { ...data, ...privacy, options } }) : await db.customField.create({ data: { ...data, ...privacy, key, options } })).id;
   } catch (err) {
     return dbErrorToState(err, "key");
   }
-  await audit({ actorId: admin.id, action: id ? "update" : "create", entityType: "CustomField", entityId: rowId, changes: { key, label: data.label, type: data.type } });
+  await audit({ actorId: admin.id, action: id ? "update" : "create", entityType: "CustomField", entityId: rowId, changes: { key, label: data.label, type: data.type, holdsPii: data.holdsPii } });
   revalidatePath("/admin/custom-fields");
   redirect("/admin/custom-fields");
 }

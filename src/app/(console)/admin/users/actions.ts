@@ -86,6 +86,10 @@ export async function saveUser(id: string | null, _: FormState, formData: FormDa
   if (id === admin.id && (!data.isActive || !data.loginEnabled)) {
     return { error: "You cannot deactivate your own account." };
   }
+  // Phase 252: an anonymized person's details stay erased.
+  if (id && (await db.user.findUnique({ where: { id }, select: { anonymizedAt: true } }))?.anonymizedAt) {
+    return { error: "This person was anonymized: their details can no longer be changed." };
+  }
 
   // Requesters always get the Requester role; technicians get what the admin picked.
   const requesterRole = await db.role.findUnique({ where: { name: "Requester" } });

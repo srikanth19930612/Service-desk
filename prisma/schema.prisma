@@ -343,6 +343,8 @@ model User {
   seesReporteeRequests       Boolean                    @default(false)
   /// Address of the SMS gateway for this technician (e.g. number@carrier).
   smsEmail                   String?
+  /// Privacy settings: when the person's personal data was anonymized (they stay, inactive, under another name).
+  anonymizedAt               DateTime?
   changesApproved            Change[]                   @relation("ChangeApprover")
   changeRoleHolds            ChangeRoleHolder[]         @relation("ChangeRoleHolder")
   releaseRoleHolds           ReleaseRoleHolder[]        @relation("ReleaseRoleHolder")
@@ -4109,18 +4111,22 @@ enum CustomFieldType {
 /// An extra request field defined by an administrator. `key` is stable and never reused;
 /// options are [{ key, label }] so labels can be renamed without breaking stored values.
 model CustomField {
-  id           String          @id @default(cuid())
-  key          String          @unique
-  label        String
-  type         CustomFieldType @default(TEXT)
-  options      Json            @default("[]")
-  helpText     String?
-  required     Boolean         @default(false)
-  showInPortal Boolean         @default(false)
-  isActive     Boolean         @default(true)
-  sortOrder    Int             @default(0)
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
+  id               String          @id @default(cuid())
+  key              String          @unique
+  label            String
+  type             CustomFieldType @default(TEXT)
+  options          Json            @default("[]")
+  helpText         String?
+  required         Boolean         @default(false)
+  showInPortal     Boolean         @default(false)
+  /// Holds personally identifiable information; erased from a person's requests when they are
+  /// anonymized, if eraseOnAnonymize (Privacy settings).
+  holdsPii         Boolean         @default(false)
+  eraseOnAnonymize Boolean         @default(false)
+  isActive         Boolean         @default(true)
+  sortOrder        Int             @default(0)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
 }
 
 enum FormRuleScope {
@@ -4621,24 +4627,28 @@ enum RecordFieldModule {
 
 /// An additional field on problems, changes, releases or assets (request fields are CustomField).
 model RecordField {
-  id            String            @id @default(cuid())
-  module        RecordFieldModule
+  id               String            @id @default(cuid())
+  module           RecordFieldModule
   /// CI fields only: the CI type they belong to (they also apply to its sub-types).
-  ciTypeId      String?
-  ciType        CiType?           @relation(fields: [ciTypeId], references: [id], onDelete: Cascade)
+  ciTypeId         String?
+  ciType           CiType?           @relation(fields: [ciTypeId], references: [id], onDelete: Cascade)
   /// Asset fields only: the product type they belong to; none means every asset.
-  productTypeId String?
-  productType   ProductType?      @relation(fields: [productTypeId], references: [id], onDelete: Cascade)
-  key           String
-  label         String
-  type          CustomFieldType   @default(TEXT)
-  options       Json              @default("[]")
-  helpText      String?
-  required      Boolean           @default(false)
-  isActive      Boolean           @default(true)
-  sortOrder     Int               @default(0)
-  createdAt     DateTime          @default(now())
-  updatedAt     DateTime          @updatedAt
+  productTypeId    String?
+  productType      ProductType?      @relation(fields: [productTypeId], references: [id], onDelete: Cascade)
+  key              String
+  label            String
+  type             CustomFieldType   @default(TEXT)
+  options          Json              @default("[]")
+  helpText         String?
+  required         Boolean           @default(false)
+  /// User fields: holds personally identifiable information; erased when the person is
+  /// anonymized, if eraseOnAnonymize (Privacy settings).
+  holdsPii         Boolean           @default(false)
+  eraseOnAnonymize Boolean           @default(false)
+  isActive         Boolean           @default(true)
+  sortOrder        Int               @default(0)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
 
   @@unique([module, key])
   @@index([productTypeId])

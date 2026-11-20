@@ -5486,6 +5486,38 @@ The reference's Advanced Portal Settings hold "Approval Reminder Settings": noti
   - **An integration test** on the real job: a second stage reached just now is not reminded though raised long ago; not outside the quarter hour; once that day; not on a day off; the next operational day the last reminder, then no more; nothing when switched off; the settings' defaults and allowed values. Phases 34 and 60's reminder tests now pick an operational day at the set time, so they pass on any day and hour.
   - **A browser test:** the reminder days, wait, hour and minute saved and shown again (put back afterwards), with the reference's choices offered.
 
+## Phase 252 — Privacy settings: personal information and anonymizing people
+
+The reference's Privacy Settings (Users & Permissions) let fields be marked as holding personally identifiable information (PII), and a person who leaves and asks to be forgotten be anonymized: their name replaced by other text, the PII fields chosen erased, the rest of their requests kept for audits. The demo keeps the page behind an Enable button, so it was read from the reference's public help.
+
+- **Marking PII** ("Holds personally identifiable information (PII)"):
+  - on additional request fields;
+  - on additional user fields (only user fields among the other modules' fields);
+  - on service template questions ("Holds PII" beside Required).
+- **Setup > Users & permissions > Privacy settings** (`/admin/privacy`; `src/lib/privacy/`):
+  - "Show the option to anonymize a person's data", off by default.
+  - "Erase these PII fields when a person is anonymized": every field and question marked as PII, ticked one by one (none by default). A field no longer marked as PII is no longer erased either.
+- **Anonymize this person** (Technicians / Requesters > the person; shown when the setting is on, not on yourself):
+  - "Replace the name with" (filled with "Anonymized user" and six letters, editable), and "I understand this cannot be undone".
+  - The person: their name is replaced. Their address becomes `anonymized-<id>@anonymized.invalid`, which no mail reaches. First and last name, phone, mobile, job title, employee ID, description, SMS address, password, two-factor secret, recovery codes and Microsoft sign-in link are cleared. They become inactive and cannot sign in, and their sessions and password links end. The user fields ticked for erasing are removed.
+  - Their requests (every request they raised, trashed and archived ones too): the request fields and answers ticked for erasing are emptied. In those requests' history, the old and new values of those fields read "(erased)". Each request changed gets a history entry, "Personal information erased", naming the fields (never their values).
+  - Their own audit entries (as the person changed) read "(erased)" for their name, address and other details.
+  - Their address is replaced wherever addresses are stored, also when written as "Name <address>": mail (from, to, cc, bcc), replies and requester messages (sender, to, cc), requests' To, Cc and notify lists, and the notify lists of contracts and maintenance schedules.
+  - Mail is no longer queued to addresses under the reserved name "invalid" (RFC 2606), so notifications and approval reminders meant for the anonymized person are left out rather than failing and retrying.
+  - The action's audit entry names the erased user fields, not their values. The person's page then says when they were anonymized, and their details can no longer be changed. "Erase again" erases what is ticked now from their requests, keeping the name given the first time; it also finishes an erase that stopped half way.
+  - Refused while the setting is off, for yourself, and for the last active person with Setup rights.
+- **Kept for audits** (as the reference keeps "other details"): conversations, notes, mail bodies, attachments, and names already written into history and audit entries by the person's own actions.
+- **A limit:** answers are erased by the questions the request's template has now. Answers to a question since removed from the template, or a request whose template was changed, keep those answers.
+- **Data:** CustomField and RecordField get holdsPii and eraseOnAnonymize; User gets anonymizedAt. Template questions get pii and erase in their stored list. One migration.
+- **Different from the reference:**
+  - The reference deletes the person; ours cannot delete people (requests, approvals and history refer to them), so the person stays, inactive, under the new name.
+  - The reference erases PII on a schedule every 8 hours; ours erases at once (request by request, so a person with many requests is no single transaction).
+  - The reference's PII/ePHI log and its password for exported files are not part of this phase.
+- **Tests:**
+  - **Unit tests:** the replacement name and address; erasing field values and answers; "(erased)" in both shapes of request history; the person's audit entries.
+  - **An integration test:** the PII list and erase choices saved (the instance's other choices kept). Refused while off and for yourself. A person anonymized: details, sign-in, sessions and password links gone; their audit entries scrubbed; marked fields and answers erased and the others kept, on a trashed and archived request too; history scrubbed with one "Personal information erased" entry; their address replaced in mail, a requester message, the request's Cc and notify lists; mail to the new address left out. Someone else's requests, mail and fields untouched. A second run safe, keeping the name. (The last-administrator refusal is not tested: the shared test database always has other administrators.)
+  - **A browser test:** the PII mark on request and user fields; anonymizing turned on; a throwaway requester anonymized from their page, after the confirmation is asked for; the setting put back afterwards.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

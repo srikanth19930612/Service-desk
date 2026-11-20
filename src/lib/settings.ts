@@ -360,6 +360,13 @@ export const SETTINGS = {
   twoFactor: z.object({
     required: z.enum(["none", "admins", "technicians", "everyone"]).default("none"),
   }),
+  /**
+   * Phase 252, the reference's Privacy Settings: offer "Anonymize" on a person (their name
+   * replaced, their personal details and the PII fields marked for erasing removed). Off by default.
+   */
+  privacy: z.object({
+    anonymize: z.boolean().default(false),
+  }),
   /** The outcome of the last Entra sync (Setup shows it). */
   entraSyncState: z.object({
     at: z.string().nullable().default(null),

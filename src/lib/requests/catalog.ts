@@ -19,6 +19,10 @@ export const QuestionSchema = z.object({
   required: z.boolean().default(false),
   help: z.string().max(500).optional(),
   options: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
+  /** Phase 252: the answer holds personally identifiable information (PII)... */
+  pii: z.boolean().optional(),
+  /** ...and is erased when the requester is anonymized (set in Privacy settings). */
+  erase: z.boolean().optional(),
 });
 export const QuestionsSchema = z.array(QuestionSchema).max(50);
 export type Question = z.infer<typeof QuestionSchema>;

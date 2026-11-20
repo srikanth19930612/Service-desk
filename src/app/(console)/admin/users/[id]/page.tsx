@@ -2,16 +2,21 @@ import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Checkbox, Field, Input, PageHeader, Select } from "@/components/ui";
+import { Card, Checkbox, Field, Input, PageHeader, Select } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { randomName } from "@/lib/privacy/anonymize";
+import { getSetting } from "@/lib/settings";
+import { formatDateTime } from "@/lib/time";
+import { anonymizePerson } from "../../privacy/actions";
 import { resetTwoFactor, saveUser, sendInvite } from "../actions";
 
 export default async function UserEdit({ params, searchParams }: PageProps<"/admin/users/[id]">) {
-  await requireAdmin("admin.users");
+  const admin = await requireAdmin("admin.users");
   const { id } = await params;
   const sp = await searchParams;
   const isNew = id === "new";
+  const privacy = await getSetting("privacy");
   const [user, sites, departments, roles, groups, managers] = await Promise.all([
     isNew
       ? null
@@ -28,6 +33,25 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
   const groupIds = new Set(user?.technicianGroups.map((g) => g.groupId));
   // Opened from the console's Requesters tab: back there, not to Setup.
   const back = sp.from === "requesters" && userType === "REQUESTER" ? "/requesters" : `/admin/users?type=${userType}`;
+
+  // Phase 252: an anonymized person stays as they are; with Privacy settings on, anyone else
+  // (but yourself) can be anonymized here, and a stopped erase can be finished.
+  if (user?.anonymizedAt) {
+    return (
+      <div className="max-w-3xl space-y-4">
+        <PageHeader back={{ href: back, label: userType === "TECHNICIAN" ? "Technicians" : "Requesters" }} title={user.name} description="Anonymized" />
+        <Card className="space-y-2 p-4 text-sm text-slate-700">
+          <p>This person was anonymized on {formatDateTime(user.anonymizedAt)}. Their details can no longer be changed, and they cannot sign in.</p>
+          {privacy.anonymize ? <p className="text-slate-500">Erasing again removes the PII fields now ticked in Privacy settings from their requests too.</p> : null}
+        </Card>
+        {privacy.anonymize ? (
+          <ActionForm action={anonymizePerson.bind(null, user.id)} submitLabel="Erase again">
+            <input type="hidden" name="confirm" value="on" />
+          </ActionForm>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -172,6 +196,22 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
           {isNew ? <Checkbox name="sendInvite" label="Email an invitation to set a password" defaultChecked /> : null}
         </div>
       </ActionForm>
+      {user && privacy.anonymize && user.id !== admin.id ? (
+        <Card className="mt-8 max-w-3xl border-red-200 p-4">
+          <h2 className="mb-1 text-sm font-semibold">Anonymize this person</h2>
+          <p className="mb-3 text-[0.8125rem] text-slate-600">
+            Their name is replaced, their email address and other details are cleared, they can no longer sign in, and the PII fields ticked in Privacy settings are erased from them and their requests. This cannot be undone.
+          </p>
+          <ActionForm action={anonymizePerson.bind(null, user.id)} submitLabel="Anonymize">
+            <Field label="Replace the name with" name="anonymizedName" id="anonymizedName">
+              <Input id="anonymizedName" name="name" defaultValue={randomName()} maxLength={120} className="w-80" />
+              <FieldError name="name" />
+            </Field>
+            <Checkbox name="confirm" label="I understand this cannot be undone" />
+            <FieldError name="confirm" />
+          </ActionForm>
+        </Card>
+      ) : null}
     </div>
   );
 }

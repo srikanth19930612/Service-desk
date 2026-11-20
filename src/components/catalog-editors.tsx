@@ -17,7 +17,7 @@ export function QuestionsEditor({ initial }: { initial: Question[] }) {
       <input type="hidden" name="questions" value={JSON.stringify(items)} />
       {items.length === 0 ? <p className="text-sm text-slate-500">No questions.</p> : null}
       {items.map((q, i) => (
-        <div key={q.id} className="grid gap-2 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-[1fr_10rem_auto_auto]">
+        <div key={q.id} className="grid gap-2 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-[1fr_10rem_auto_auto_auto]">
           <input value={q.label} placeholder="Question" aria-label="Question" onChange={(e) => set(i, { label: e.target.value })} className={input} />
           <select value={q.type} aria-label="Answer type" onChange={(e) => set(i, { type: e.target.value as QuestionType })} className={input}>
             {Object.entries(QUESTION_TYPES).map(([k, v]) => (
@@ -29,6 +29,10 @@ export function QuestionsEditor({ initial }: { initial: Question[] }) {
           <label className="flex items-center gap-1 text-sm">
             <input type="checkbox" checked={q.required} onChange={(e) => set(i, { required: e.target.checked })} /> Required
           </label>
+          {/* Phase 252: the reference's "Holds personally identifiable information (PII)". */}
+          <label className="flex items-center gap-1 text-sm" title="Holds personally identifiable information (PII)">
+            <input type="checkbox" checked={Boolean(q.pii)} onChange={(e) => set(i, { pii: e.target.checked, ...(e.target.checked ? {} : { erase: false }) })} /> Holds PII
+          </label>
           <button type="button" onClick={() => setItems((xs) => xs.filter((_, j) => j !== i))} className="rounded px-2 text-slate-500 hover:bg-slate-100" aria-label="Remove question">
             ✕
           </button>
@@ -38,7 +42,7 @@ export function QuestionsEditor({ initial }: { initial: Question[] }) {
               placeholder="Choices, separated by commas"
               aria-label="Choices"
               onChange={(e) => set(i, { options: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
-              className={`${input} sm:col-span-4`}
+              className={`${input} sm:col-span-5`}
             />
           ) : null}
         </div>

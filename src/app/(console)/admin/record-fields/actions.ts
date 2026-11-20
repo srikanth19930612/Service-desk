@@ -21,6 +21,8 @@ const Schema = z.object({
   options: z.string().optional(),
   helpText: zOptionalText(300),
   required: zCheckbox,
+  /** Phase 252: user fields only. */
+  holdsPii: zCheckbox,
   isActive: zCheckbox,
   sortOrder: z.coerce.number().int().min(0).max(9999).default(0),
 });
@@ -65,9 +67,12 @@ export async function saveRecordField(id: string | null, module: RecordFieldModu
     options = read.options;
   }
 
+  // Phase 252: only user fields hold PII (Privacy settings); one no longer holding it is not erased either.
+  const holdsPii = mod === "USER" && data.holdsPii;
+  const fields = { ...data, holdsPii, ...(holdsPii ? {} : { eraseOnAnonymize: false }) };
   let rowId: string;
   try {
-    rowId = (current ? await db.recordField.update({ where: { id: current.id }, data: { ...data, options } }) : await db.recordField.create({ data: { ...data, module: mod, key, options, ciTypeId: mod === "CI" ? ciTypeId : null, productTypeId: mod === "ASSET" ? productTypeId : null } })).id;
+    rowId = (current ? await db.recordField.update({ where: { id: current.id }, data: { ...fields, options } }) : await db.recordField.create({ data: { ...fields, module: mod, key, options, ciTypeId: mod === "CI" ? ciTypeId : null, productTypeId: mod === "ASSET" ? productTypeId : null } })).id;
   } catch (err) {
     return dbErrorToState(err, "key");
   }

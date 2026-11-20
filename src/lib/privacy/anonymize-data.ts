@@ -1,0 +1,191 @@
+// Phase 252: the reference's Privacy Settings. Which fields hold personal information (PII) and
+// are erased, and anonymizing a person. We cannot delete people (requests, history and approvals
+// refer to them), so the person stays, inactive, under another name; the reference deletes them.
+import type { Prisma } from "@/generated/prisma/client";
+import { audit } from "@/lib/audit";
+import { hasSetupRights } from "@/lib/auth/setup-rights";
+import { db } from "@/lib/db";
+import { parseQuestions } from "@/lib/requests/catalog";
+import { CUSTOM_PREFIX } from "@/lib/requests/custom-fields";
+import { recordHistory } from "@/lib/requests/history";
+import { getSetting } from "@/lib/settings";
+import { anonymizedEmail, CLEARED_DETAILS, eraseAnswers, randomName, scrubFieldChanges, scrubUserChanges, withoutKeys } from "./anonymize";
+
+export class PrivacyError extends Error {}
+
+/** A template question that holds PII: `ref` is "templateId:questionId". */
+export type PiiQuestion = { ref: string; template: string; label: string; erase: boolean };
+
+/** The fields marked as holding PII, with whether each is erased when a person is anonymized. */
+export async function piiFields() {
+  const requestFields = await db.customField.findMany({ where: { holdsPii: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }], select: { id: true, label: true, isActive: true, eraseOnAnonymize: true } });
+  const userFields = await db.recordField.findMany({ where: { module: "USER", holdsPii: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }], select: { id: true, label: true, isActive: true, eraseOnAnonymize: true } });
+  const templates = await db.requestTemplate.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, questions: true } });
+  const questions: PiiQuestion[] = templates.flatMap((t) =>
+    parseQuestions(t.questions)
+      .filter((q) => q.pii)
+      .map((q) => ({ ref: `${t.id}:${q.id}`, template: t.name, label: q.label, erase: Boolean(q.erase) })),
+  );
+  return { requestFields, userFields, questions };
+}
+
+/** Saves which PII fields are erased; fields not marked as holding PII are left alone. */
+export async function saveErasure(pick: { requestFieldIds: string[]; userFieldIds: string[]; questionRefs: string[] }) {
+  const refs = new Set(pick.questionRefs);
+  await db.$transaction(async (tx) => {
+    await tx.customField.updateMany({ where: { holdsPii: true }, data: { eraseOnAnonymize: false } });
+    await tx.customField.updateMany({ where: { holdsPii: true, id: { in: pick.requestFieldIds } }, data: { eraseOnAnonymize: true } });
+    await tx.recordField.updateMany({ where: { module: "USER", holdsPii: true }, data: { eraseOnAnonymize: false } });
+    await tx.recordField.updateMany({ where: { module: "USER", holdsPii: true, id: { in: pick.userFieldIds } }, data: { eraseOnAnonymize: true } });
+    for (const t of await tx.requestTemplate.findMany({ select: { id: true, questions: true } })) {
+      const questions = parseQuestions(t.questions);
+      if (!questions.some((q) => q.pii)) continue;
+      const next = questions.map((q) => (q.pii ? { ...q, erase: refs.has(`${t.id}:${q.id}`) } : q));
+      if (next.some((q, i) => Boolean(q.erase) !== Boolean(questions[i].erase))) await tx.requestTemplate.update({ where: { id: t.id }, data: { questions: next } });
+    }
+  });
+}
+
+/** What anonymizing erases: request field keys (with labels), user field keys, and questions per template. */
+async function erasure() {
+  const requestFields = await db.customField.findMany({ where: { holdsPii: true, eraseOnAnonymize: true }, select: { key: true, label: true } });
+  const userFields = await db.recordField.findMany({ where: { module: "USER", holdsPii: true, eraseOnAnonymize: true }, select: { key: true, label: true } });
+  const questions = new Map<string, Set<string>>();
+  for (const t of await db.requestTemplate.findMany({ select: { id: true, questions: true } })) {
+    const ids = parseQuestions(t.questions).filter((q) => q.pii && q.erase).map((q) => q.id);
+    if (ids.length) questions.set(t.id, new Set(ids));
+  }
+  return { requestFields, userFields, questions };
+}
+
+/** The last active person with Setup rights cannot be anonymized: nobody could run Setup afterwards. */
+async function lastAdministrator(userId: string) {
+  const people = await db.user.findMany({
+    where: { isActive: true, anonymizedAt: null, OR: [{ id: userId }, { roles: { some: {} } }] },
+    select: { id: true, roles: { select: { role: { select: { permissions: { select: { module: true, action: true } } } } } } },
+  });
+  const admins = people.filter((p) => hasSetupRights(p.roles.flatMap((r) => r.role.permissions)));
+  return admins.some((p) => p.id === userId) && admins.length === 1;
+}
+
+/** Columns holding mail addresses: lists, and single addresses. Fixed names, never user input. */
+const ADDRESS_LISTS = [
+  ["EmailMessage", "toAddresses"],
+  ["EmailMessage", "ccAddresses"],
+  ["EmailMessage", "bccAddresses"],
+  ["RequestComment", "toAddresses"],
+  ["RequestComment", "ccAddresses"],
+  ["Request", "emailsToNotify"],
+  ["Request", "emailTo"],
+  ["Request", "emailCc"],
+  ["Contract", "emailsToNotify"],
+  ["MaintenanceSchedule", "emailsToNotify"],
+] as const;
+const ADDRESSES = [
+  ["EmailMessage", "fromAddress"],
+  ["RequestComment", "authorEmail"],
+] as const;
+
+/**
+ * Replaces an address wherever mail addresses are stored: mail, replies and notes, and notify
+ * lists (case aside, and also written as "Name <address>").
+ */
+async function replaceAddress(tx: Prisma.TransactionClient, from: string, to: string) {
+  const old = from.toLowerCase();
+  const tail = `<${old}>`;
+  // $1 the address, $2 it in angle brackets, $3 the new one.
+  const match = (c: string) => `(lower(${c}) = $1 OR right(lower(${c}), length($2)) = $2)`;
+  for (const [table, column] of ADDRESS_LISTS) {
+    await tx.$executeRawUnsafe(
+      `UPDATE "${table}" SET "${column}" = ARRAY(SELECT CASE WHEN ${match("a")} THEN $3 ELSE a END FROM unnest("${column}") WITH ORDINALITY AS x(a, n) ORDER BY n)
+       WHERE EXISTS (SELECT 1 FROM unnest("${column}") AS y(a) WHERE ${match("a")})`,
+      old,
+      tail,
+      to,
+    );
+  }
+  for (const [table, column] of ADDRESSES) {
+    await tx.$executeRawUnsafe(`UPDATE "${table}" SET "${column}" = $3 WHERE ${match(`"${column}"`)}`, old, tail, to);
+  }
+}
+
+/**
+ * Anonymizes a person: their name is replaced (by `name`, or "Anonymized user" and six letters),
+ * their address by one no mail reaches, their other details cleared, and they can no longer sign
+ * in. The user fields, request fields and template answers marked as PII to erase lose their
+ * values, on the person and on every request they raised (trashed and archived ones too), and the
+ * history of those requests no longer shows the erased values. Running it again finishes an erase
+ * that stopped half way; the name given the first time stays.
+ */
+export async function anonymizeUser(userId: string, actor: { id: string }, name?: string) {
+  if (!(await getSetting("privacy")).anonymize) throw new PrivacyError("Turn on anonymizing in Privacy settings first.");
+  if (userId === actor.id) throw new PrivacyError("You cannot anonymize yourself.");
+  const user = await db.user.findUnique({ where: { id: userId }, select: { email: true, anonymizedAt: true } });
+  if (!user) throw new PrivacyError("This person no longer exists.");
+  if (!user.anonymizedAt && (await lastAdministrator(userId))) throw new PrivacyError("This is the last active administrator: give someone else the Administrator role first.");
+  const { requestFields, userFields, questions } = await erasure();
+  const userKeys = userFields.map((f) => f.key);
+  const newEmail = anonymizedEmail(userId);
+  const actorRef = { id: actor.id, type: "user" as const };
+
+  // 1. The person, their sign-in, their own audit entries and their address in stored mail.
+  await db.$transaction(async (tx) => {
+    const current = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { customFields: true, anonymizedAt: true } });
+    const fields = withoutKeys(current.customFields, userKeys);
+    await tx.user.update({
+      where: { id: userId },
+      data: {
+        ...CLEARED_DETAILS,
+        ...(current.anonymizedAt ? {} : { name: (name?.trim() || randomName()).slice(0, 120), anonymizedAt: new Date() }),
+        email: newEmail,
+        customFields: fields.values as Prisma.InputJsonValue,
+      },
+    });
+    await tx.session.deleteMany({ where: { userId } });
+    await tx.passwordResetToken.deleteMany({ where: { userId } });
+    for (const e of await tx.auditLog.findMany({ where: { entityType: "User", entityId: userId }, select: { id: true, changes: true } })) {
+      const s = scrubUserChanges(e.changes, userKeys);
+      if (s.touched) await tx.auditLog.update({ where: { id: e.id }, data: { changes: s.changes as Prisma.InputJsonValue } });
+    }
+    if (user.email.toLowerCase() !== newEmail) await replaceAddress(tx, user.email, newEmail);
+    // No values: the entry says what was done, not what was there.
+    await audit({ actorId: actor.id, action: "anonymize", entityType: "User", entityId: userId, changes: { erasedUserFields: userFields.map((f) => f.label) } }, tx);
+  });
+
+  // 2. Their requests, a page at a time so one with thousands of requests is no single transaction.
+  const keys = requestFields.map((f) => f.key);
+  const labelOf = new Map(requestFields.map((f) => [f.key, f.label]));
+  let requests = 0;
+  for (let after = ""; ; ) {
+    const page = await db.request.findMany({ where: { requesterId: userId, id: { gt: after } }, select: { id: true, templateId: true, customFields: true, answers: true }, orderBy: { id: "asc" }, take: 200 });
+    for (const r of page) {
+      const qids = (r.templateId && questions.get(r.templateId)) || new Set<string>();
+      const cf = withoutKeys(r.customFields, keys);
+      const ans = eraseAnswers(r.answers, qids);
+      const names = new Set([...keys.map((k) => `${CUSTOM_PREFIX}${k}`), ...[...qids].flatMap((id) => [`answer.${id}`, id])]);
+      if (!names.size) continue;
+      await db.$transaction(async (tx) => {
+        if (cf.erased.length || ans.erased.length) {
+          await tx.request.update({ where: { id: r.id }, data: { customFields: cf.values as Prisma.InputJsonValue, ...(ans.answers ? { answers: ans.answers as Prisma.InputJsonValue } : {}) } });
+        }
+        let scrubbed = 0;
+        for (const e of await tx.auditLog.findMany({ where: { entityType: "Request", entityId: r.id }, select: { id: true, changes: true } })) {
+          const s = scrubFieldChanges(e.changes, names);
+          if (!s.touched) continue;
+          await tx.auditLog.update({ where: { id: e.id }, data: { changes: s.changes as Prisma.InputJsonValue } });
+          scrubbed++;
+        }
+        const labels = [...cf.erased.map((k) => labelOf.get(k) ?? k), ...ans.erased];
+        if (labels.length || scrubbed) {
+          requests++;
+          await recordHistory(tx, r.id, actorRef, "privacy.erased", {
+            changes: [{ field: "privacy.erased", label: "Personal information erased", from: null, to: labels.length ? labels.join(", ") : "Earlier values in this history" }],
+          });
+        }
+      });
+    }
+    if (page.length < 200) break;
+    after = page[page.length - 1].id;
+  }
+  return { requests };
+}

@@ -25,7 +25,8 @@ async function loadSummary(userId: string) {
   const [counts, waiting, approvals, votes] = await Promise.all([
     Promise.all(SUMMARY_KEYS.map(async (k) => [k, await db.request.count({ where: ownTabWhere(userId, SUMMARY_FILTERS[k].tab, k) })] as const)),
     pendingApprovalCount(userId),
-    db.approval.count({ where: { approverId: { in: ids } } }),
+    // Phase 261: approvals delegated to them ad hoc count too.
+    db.approval.count({ where: { OR: [{ approverId: { in: ids } }, { delegatedToId: userId }] } }),
     db.cabVote.count({ where: { approverId: { in: ids } } }),
   ]);
   return { counts: Object.fromEntries(counts) as Record<SummaryFilter, number>, waiting: approvals + votes > 0 ? waiting : null };

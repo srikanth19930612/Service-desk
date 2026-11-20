@@ -25,6 +25,8 @@ const DelegationSchema = z.object({
     .string()
     .optional()
     .transform((v) => v || null),
+  /** Phase 261: ad-hoc delegation of one approval. */
+  adHoc: zCheckbox,
 });
 
 /** Phase 259: an administrator sets a backup technician for anyone. */

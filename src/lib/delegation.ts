@@ -136,6 +136,55 @@ export async function actingFor(tx: Tx, approverId: string, actorId: string | nu
   const approver = await tx.user.findUnique({ where: { id: approverId }, select: { name: true } });
   return { onBehalfOf: approver?.name ?? null };
 }
+
+// Phase 261: ad-hoc delegation of one request approval -------------------------------------------
+
+/** Ad-hoc delegations count only while delegation and ad-hoc delegation are both on. */
+const adHocOn = (rules: Rules) => rules.enabled && rules.adHoc;
+
+/**
+ * Whether `actorId` may decide (or ask about) this request approval, and on whose behalf: its
+ * ad-hoc delegate (able to act) first, for the approver; the approver themself unless they may not
+ * act while it is delegated; then everyone `actingFor` allows (their own delegates, a role holder).
+ */
+export async function actingForApproval(tx: Tx, approval: { approverId: string; delegatedToId: string | null }, actorId: string | null, now = new Date()) {
+  if (!actorId) return null;
+  const rules = await getSetting("delegation", tx);
+  if (adHocOn(rules) && approval.delegatedToId && (await tx.user.findFirst({ where: { id: approval.delegatedToId, ...ABLE_DELEGATE }, select: { id: true } }))) {
+    if (actorId === approval.delegatedToId) {
+      const approver = await tx.user.findUnique({ where: { id: approval.approverId }, select: { name: true } });
+      return { onBehalfOf: approver?.name ?? null };
+    }
+    if (actorId === approval.approverId && !rules.originalApproverActs) return null;
+  }
+  return actingFor(tx, approval.approverId, actorId, now);
+}
+
+/**
+ * The request approvals `userId` may decide now, as a filter that says the same as
+ * `actingForApproval`: their own (unless delegated away to an able delegate while the original
+ * approver may not act), those of the people they cover, and those delegated to them ad hoc.
+ */
+export async function approvalScopeFor(tx: Tx, userId: string, now = new Date()): Promise<Prisma.ApprovalWhereInput> {
+  const rules = await getSetting("delegation", tx);
+  const ids = await approverIdsFor(tx, userId, now);
+  const others = ids.filter((id) => id !== userId);
+  const parts: Prisma.ApprovalWhereInput[] = [];
+  if (ids.includes(userId)) {
+    const awayFromMe = adHocOn(rules) && !rules.originalApproverActs;
+    parts.push(awayFromMe ? { approverId: userId, NOT: { delegatedToId: { not: null }, delegatedTo: ABLE_DELEGATE } } : { approverId: userId });
+  }
+  if (others.length) parts.push({ approverId: { in: others } });
+  if (adHocOn(rules)) parts.push({ delegatedToId: userId, delegatedTo: ABLE_DELEGATE });
+  return parts.length ? { OR: parts } : { id: "" };
+}
+
+/** The ad-hoc delegate of an approval who should hear about it (reminders): active and able, while it counts. */
+export async function adHocDelegateOf(tx: Tx, delegatedToId: string | null) {
+  if (!delegatedToId || !adHocOn(await getSetting("delegation", tx))) return null;
+  return tx.user.findFirst({ where: { id: delegatedToId, ...ABLE_DELEGATE }, select: { id: true, email: true, name: true } });
+}
+
 /** Why `userType` may not set up a delegation now, or null when they may. */
 export async function delegationRefusal(userType: string, tx: Tx = db) {
   const rules = await getSetting("delegation", tx);

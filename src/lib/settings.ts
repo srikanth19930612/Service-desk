@@ -395,6 +395,8 @@ export const SETTINGS = {
      */
     approvals: z.enum(["none", "orgRole"]).default("none"),
     approvalsRoleId: z.string().nullable().default(null),
+    /** Phase 261, the reference's "Enable ad-hoc delegations for approvals": an approver hands one request approval to someone. Off by default. */
+    adHoc: z.boolean().default(false),
   }),
   /**
    * Phase 255, the reference's Maintenance Management > Configuration > Maintenance ID Settings:

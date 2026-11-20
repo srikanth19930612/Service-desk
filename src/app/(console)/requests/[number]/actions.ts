@@ -5,6 +5,7 @@ import { moveTask } from "@/lib/tasks/order";
 import { updateResources } from "@/lib/requests/resources";
 import { changeEditor } from "@/lib/requests/editors";
 import { askForInfo } from "@/lib/requests/need-info";
+import { delegateApproval, takeBackApproval } from "@/lib/requests/approval-delegation";
 import { acceptCancelFlag, rejectCancelFlag } from "@/lib/requests/cancel-flags";
 import { getSetting } from "@/lib/settings";
 
@@ -593,6 +594,39 @@ export async function decide(id: string, approvalId: string, _: FormState, formD
   if (r) refresh(r.number);
   revalidatePath("/approvals");
   return { ok: true, message: decision === "APPROVED" ? "Approved." : decision === "REJECTED" ? "Rejected." : "Question sent to the requester." };
+}
+
+/** Phase 261: the approver hands this one approval to someone else (ad-hoc delegation). */
+export async function delegateApprovalAction(id: string, approvalId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const email = String(formData.get("delegateEmail") ?? "").trim().toLowerCase();
+  if (!email) return { fieldErrors: { delegateEmail: ["Enter their email address."] } };
+  const delegate = await db.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } }, select: { id: true } });
+  if (!delegate) return { fieldErrors: { delegateEmail: ["No active person has that email address."] } };
+  let name = "";
+  try {
+    name = (await delegateApproval(approvalId, delegate.id, { id: user.id, name: user.name, type: "user" })).name;
+  } catch (err) {
+    return fail(err);
+  }
+  const r = await db.request.findUnique({ where: { id }, select: { number: true } });
+  if (r) refresh(r.number);
+  revalidatePath("/approvals");
+  return { ok: true, message: `Delegated to ${name}.` };
+}
+
+/** Phase 261: the approver takes a delegated approval back. */
+export async function takeBackApprovalAction(id: string, approvalId: string): Promise<FormState> {
+  const user = await requireUser();
+  try {
+    await takeBackApproval(approvalId, { id: user.id, name: user.name, type: "user" });
+  } catch (err) {
+    return fail(err);
+  }
+  const r = await db.request.findUnique({ where: { id }, select: { number: true } });
+  if (r) refresh(r.number);
+  revalidatePath("/approvals");
+  return { ok: true, message: "Taken back." };
 }
 
 // Links and merge --------------------------------------------------------------

@@ -21,6 +21,8 @@ const ACTION_LABELS: Record<string, string> = {
   "privacy.erased": "Personal information erased",
   "request.delegated": "Technician away: request handed on",
   "approval.restarted": "Approval restarted",
+  "approval.delegated": "Approval delegated",
+  "approval.delegation_taken_back": "Approval taken back",
   "request.cancel_flag_rejected": "Request to cancel rejected",
   "comment.reply": "Reply sent",
   "comment.note": "Note added",

@@ -2,7 +2,7 @@ import { ActionForm, FieldError } from "@/components/action-form";
 import { ApprovalInfo } from "@/components/approval-info";
 import { Badge, Card, Field, Select, Textarea } from "@/components/ui";
 import { db } from "@/lib/db";
-import { approverIdsFor } from "@/lib/delegation";
+import { approvalScopeFor } from "@/lib/delegation";
 import { formatDateTime } from "@/lib/time";
 import { decide, requestApproval } from "../actions";
 
@@ -30,11 +30,14 @@ export async function ApprovalsTab({
     db.approvalStage.findMany({
       where: { requestId },
       orderBy: { stage: "asc" },
-      include: { approvals: { include: { approver: { select: { name: true, email: true } } } } },
+      include: { approvals: { include: { approver: { select: { name: true, email: true } }, delegatedTo: { select: { name: true } } } } },
     }),
     db.user.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true }, take: 500 }),
-    // The viewer decides their own approvals and those delegated to them.
-    approverIdsFor(db, userId),
+    // The viewer decides the approvals in their scope (Phase 261): their own, those delegated to them,
+    // ad hoc or by date, and those of approvers they cover; the same rule the server enforces.
+    approvalScopeFor(db, userId).then((scope) =>
+      db.approval.findMany({ where: { AND: [scope, { stage: { requestId } }] }, select: { id: true } }).then((rows) => rows.map((r) => r.id)),
+    ),
   ]);
   const approverOptions = approvers.map((a) => ({ value: a.id, label: `${a.name} (${a.email})` }));
 
@@ -57,10 +60,11 @@ export async function ApprovalsTab({
                   <span className="font-medium">{a.approver.name}</span>
                   <Badge color={DECISION[a.status].color}>{DECISION[a.status].label}</Badge>
                   {a.actedAt ? <span className="text-xs text-slate-500">{formatDateTime(a.actedAt, timeZone)}</span> : null}
+                  {a.delegatedTo && a.status === "PENDING" ? <span className="text-xs text-slate-500">Delegated to {a.delegatedTo.name}</span> : null}
                 </div>
                 {a.comment ? <p className="mt-1 whitespace-pre-wrap text-slate-600">{a.comment}</p> : null}
                 <ApprovalInfo approval={a} waiting={decidable && a.status === "PENDING" && s.isActive} timeZone={timeZone} />
-                {decidable && actFor.includes(a.approverId) && a.status === "PENDING" && s.isActive ? (
+                {decidable && actFor.includes(a.id) && a.status === "PENDING" && s.isActive ? (
                   <ActionForm action={decide.bind(null, requestId, a.id)} submitLabel="Submit decision" className="mt-2 max-w-lg space-y-2">
                     <Field label="Decision" name="decision">
                       <Select

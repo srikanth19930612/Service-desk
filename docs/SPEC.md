@@ -5652,6 +5652,21 @@ The reference's Delegation page has "Delegate Approvals": Take No Action, or To 
   - **An integration test:** the role holder for the approver's department decides, lists and is notified while the approver is on leave, and someone else is not; the approver may still decide when allowed; not after the leave, not for a meeting, not where nobody holds the role, not with the setting off or delegation off; the approver's own delegation wins; the approver waits when they may not act. The earlier delegation tests (Phases 18, 37, 44, 60, 134, 257) still pass.
   - **A browser test:** "To organization role" without a role is refused; with one it is saved and shown again; put back afterwards.
 
+## Phase 261 — Ad-hoc delegation of one approval
+
+The reference's Delegation page has "Enable ad-hoc delegations for approvals": approvers can delegate their approvals (and change and release managers within their modules), and "Allow original approver to take action on delegated approvals" lets the approver still act. Ours could delegate approvals only for a period (Phase 18), never one at a time.
+
+- **Setup > Automation > Delegation > "Enable ad-hoc delegations for approvals"** (off by default; only while delegation is enabled).
+- **My approvals:** on each of their own pending request approvals, the approver can "Delegate this approval to (email)" someone active who can sign in (not themself). The card then says "Delegated to …" and offers "Take back". The delegate is told, as an approver is, and the request's history says who it was delegated to (`src/lib/requests/approval-delegation.ts`).
+- **The delegate** sees it among their approvals ("On behalf of" the approver) and can decide it or ask Need more info, on the approver's behalf; the history says so. One hop: only the approver delegates, so the delegate cannot pass it on. Reminders (Phase 251) go to the delegate as well as the approver. The request's Approvals tab shows "Delegated to …".
+- **The approver** may still decide it while "Allow the original approver to act" is on; off, they wait while the delegate can act. A delegate who can no longer act (inactive, locked out, anonymized) hands it back, as does turning ad-hoc delegation (or delegation) off: such delegations then count for nothing. The approver can take it back at any time, whatever the settings; the history says so.
+- **One rule for lists and decisions** (`approvalScopeFor` and `actingForApproval` in `src/lib/delegation.ts`): My approvals, its count, the portal summary and the Approvals tab show exactly the approvals the person may decide.
+- **Data:** Approval.delegatedToId and delegatedAt. One migration.
+- **Not built:** ad-hoc delegation of problem, change and release approvals and CAB votes, and change or release managers delegating within their modules.
+- **Tests:**
+  - **An integration test:** refused while off, to anyone but the approver and to the approver themself; the delegate is told, decides and asks on the approver's behalf with history, and cannot pass it on, while someone else cannot act; the approver acts while allowed and waits when not; a delegate who cannot sign in, or ad-hoc delegation turned off, hands it back; taking back works with it off; reminders reach the delegate; for each case the lists and the decisions agree. The earlier approval and delegation tests still pass.
+  - **A browser test:** with it on, an approver delegates a request approval from My approvals, sees "Delegated to", takes it back and decides it; the setting is put back afterwards.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

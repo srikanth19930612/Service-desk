@@ -2,14 +2,14 @@ import { moneyFormatter } from "@/lib/money";
 import { ApprovalInfo } from "@/components/approval-info";
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
-import { ActionForm, FieldError } from "@/components/action-form";
+import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { ListScreen, ModuleIcon, rowTitleLink, ViewSelector } from "@/components/screens";
-import { Card, Field, Select, Textarea } from "@/components/ui";
+import { Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { impactAnalysis } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
-import { delegatorsOf } from "@/lib/delegation";
-import { pendingApprovalWhere, pendingCabVoteWhere } from "@/lib/my-approvals";
+import { approvalScopeFor, delegatorsOf } from "@/lib/delegation";
+import { pendingApprovalWhereIn, pendingCabVoteWhere } from "@/lib/my-approvals";
 import { pendingProblemApprovalWhere, RULE_LABEL } from "@/lib/problems/approvals";
 import { pendingSignOffs } from "@/lib/stage-roles";
 import { formatRef } from "@/lib/requests/ref";
@@ -24,7 +24,7 @@ import { pendingChangeApprovalWhere } from "@/lib/changes/approvals";
 import { CHANGE_STAGE_LABEL } from "@/lib/changes/stages";
 import { pendingReleaseApprovalWhere } from "@/lib/releases/approvals";
 import { RELEASE_STAGE_LABEL } from "@/lib/releases/stages";
-import { decide } from "../(console)/requests/[number]/actions";
+import { decide, delegateApprovalAction, takeBackApprovalAction } from "../(console)/requests/[number]/actions";
 
 // Open to every signed-in user: approvers are often managers without console access. The
 // layout puts it in the console for technicians and in the portal for everyone else.
@@ -35,7 +35,9 @@ export default async function MyApprovalsPage() {
   const delegators = await delegatorsOf(db, user.id);
   const approverIds = [user.id, ...delegators.map((d) => d.id)];
   const onBehalf = (approverId: string) => (approverId === user.id ? null : delegators.find((d) => d.id === approverId)?.name);
-  const [settings, itsm, cabVotes, pending, portal, money] = await Promise.all([
+  // Phase 261: request approvals in the person's scope (theirs, those they cover, those delegated to them).
+  const scope = await approvalScopeFor(db, user.id);
+  const [settings, itsm, cabVotes, pending, portal, money, delegation] = await Promise.all([
     getSetting("requests"),
     getSetting("itsm"),
     db.cabVote.findMany({
@@ -57,15 +59,19 @@ export default async function MyApprovalsPage() {
       },
     }),
     db.approval.findMany({
-      where: pendingApprovalWhere(approverIds),
+      where: pendingApprovalWhereIn(scope),
       orderBy: { createdAt: "asc" },
       include: {
+        approver: { select: { name: true } },
+        delegatedTo: { select: { name: true } },
         stage: { include: { request: { include: { requester: { select: { name: true } }, priority: { select: { name: true } }, template: { select: { cost: true, costNote: true } } } } } },
       },
     }),
     getSetting("portal"),
     moneyFormatter(),
+    getSetting("delegation"),
   ]);
+  const adHoc = delegation.enabled && delegation.adHoc;
   // Change and release stages waiting for the person's sign-off (Setup > Change / Release roles),
   // and problem approval levels sent to them.
   const [signOffs, problemApprovals, releaseApprovals, changeApprovals] = await Promise.all([
@@ -291,7 +297,9 @@ export default async function MyApprovalsPage() {
         })}
         {pending.map((a) => {
           const r = a.stage.request;
-          const behalf = onBehalf(a.approverId);
+          // Phase 261: delegated to this person ad hoc, it is on the approver's behalf.
+          const behalf = a.delegatedToId === user.id && a.approverId !== user.id ? a.approver.name : onBehalf(a.approverId);
+          const mine = a.approverId === user.id;
           return (
             <Card key={a.id} className="p-4">
               <CardHead
@@ -303,6 +311,7 @@ export default async function MyApprovalsPage() {
               <Facts
                 items={[
                   behalf ? <Fact key="behalf" label="On behalf of" value={behalf} /> : null,
+                  mine && a.delegatedTo ? <Fact key="delegated" label="Delegated to" value={a.delegatedTo.name} /> : null,
                   <Fact key="stage" label="Stage" value={a.stage.stage} />,
                   <Fact key="requested" label="Requested" value={formatDateTime(a.createdAt)} />,
                   <Fact key="raised" label="Raised by" value={r.requester.name} />,
@@ -335,6 +344,20 @@ export default async function MyApprovalsPage() {
                   <FieldError name="comment" />
                 </Field>
               </ActionForm>
+              {/* Phase 261: the approver hands this one approval to someone, or takes it back. */}
+              {mine && a.delegatedToId ? (
+                <div className="mt-2">
+                  <ConfirmButton action={takeBackApprovalAction.bind(null, r.id, a.id)} label="Take back" variant="ghost" />
+                </div>
+              ) : null}
+              {mine && adHoc && !a.delegatedToId ? (
+                <ActionForm action={delegateApprovalAction.bind(null, r.id, a.id)} submitLabel="Delegate" className="mt-2 grid max-w-lg gap-2">
+                  <Field label="Delegate this approval to (email)" name="delegateEmail" id={`delegate-${a.id}`}>
+                    <Input name="delegateEmail" id={`delegate-${a.id}`} type="email" autoComplete="off" />
+                    <FieldError name="delegateEmail" />
+                  </Field>
+                </ActionForm>
+              ) : null}
             </Card>
           );
         })}

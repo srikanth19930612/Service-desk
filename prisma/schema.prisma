@@ -142,6 +142,7 @@ model User {
   piiLogs                    PiiLog[]                   @relation("PiiLogActor")
   requestBackupsSet          RequestDelegation[]        @relation("RequestDelegator")
   requestBackupsTaken        RequestDelegation[]        @relation("RequestBackup")
+  approvalsDelegatedTo       Approval[]                 @relation("ApprovalAdHocDelegate")
   dataExports                DataExport[]               @relation("DataExportCreator")
   /// Availability the technician set themself ("Mark me available / unavailable"); whether it
   /// counts depends on the request settings' availability mode. Null: not set.
@@ -1318,6 +1319,10 @@ model Approval {
   infoRequestedBy   User?            @relation("ApprovalInfoAsker", fields: [infoRequestedById], references: [id], onDelete: SetNull)
   infoAnswer        String?
   infoAnsweredAt    DateTime?
+  /// Phase 261: ad-hoc delegation of this one approval by its approver (Delegation settings).
+  delegatedToId     String?
+  delegatedTo       User?            @relation("ApprovalAdHocDelegate", fields: [delegatedToId], references: [id], onDelete: SetNull)
+  delegatedAt       DateTime?
   createdAt         DateTime         @default(now())
 
   @@unique([stageId, approverId])

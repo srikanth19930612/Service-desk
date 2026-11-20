@@ -74,6 +74,11 @@ export default async function DelegationSettingsPage() {
             While an approver is on leave and has not delegated their approvals themself, the holder of this role for the approver&apos;s own site or department decides them for them, sees them among their approvals and is told of new ones. An approver&apos;s own delegation always comes first.
           </p>
         </fieldset>
+        {/* Phase 261: the reference's "Enable ad-hoc delegations for approvals". */}
+        <Checkbox name="adHoc" label="Enable ad-hoc delegations for approvals" defaultChecked={rules.adHoc} />
+        <p className="pl-6 text-xs text-slate-500">
+          An approver can hand one pending request approval to someone else from My approvals, who decides it on their behalf, and can take it back at any time. Off: those delegations count for nothing.
+        </p>
         <Checkbox name="technicians" label="Technicians can set up delegation" defaultChecked={rules.technicians} />
         <Checkbox name="requesters" label="Requesters can set up delegation" defaultChecked={rules.requesters} />
         <p className="pl-6 text-xs text-slate-500">Delegations already set up keep running until they end.</p>

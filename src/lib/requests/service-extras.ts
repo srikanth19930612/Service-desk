@@ -4,7 +4,7 @@ import { NOTIFICATION_EVENTS, pickedFor } from "./notification-events";
 // Request sub-records: tasks, worklogs, approvals, links, followers, merge, trash.
 import { runTriggers } from "@/lib/automation/triggers";
 import { labourCost, rateOf } from "@/lib/costs";
-import { actingFor, delegatesOf } from "@/lib/delegation";
+import { actingForApproval, adHocDelegateOf, delegatesOf } from "@/lib/delegation";
 import { DECIDABLE_REQUEST, isDecidable } from "@/lib/my-approvals";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
@@ -453,7 +453,8 @@ export async function decideApproval(approvalId: string, decision: "APPROVED" | 
       where: { id: approvalId },
       include: { stage: { include: { request: { select: { isDeleted: true, status: { select: { statusType: true } } } } } } },
     });
-    const acting = await actingFor(tx, approval.approverId, actor.id);
+    // Phase 261: its ad-hoc delegate first, then the approver and those who cover them.
+    const acting = await actingForApproval(tx, approval, actor.id);
     if (!acting) throw new RequestError("This approval is assigned to someone else.");
     if (approval.status !== "PENDING" || !approval.stage.isActive) throw new RequestError("This approval is no longer waiting for you.");
     // A request canceled, closed or resolved meanwhile (or put in the trash) no longer needs the decision;
@@ -540,7 +541,9 @@ export async function sendApprovalReminders(now = new Date()) {
       if (!reminderDue({ sentAt, remindedAt: a.remindedAt, reminderCount: a.reminderCount, now, cal, rules })) continue;
       await db.$transaction(async (tx) => {
         const full = await tx.request.findUniqueOrThrow({ where: { id: a.stage.requestId }, include: NOTIFY_INCLUDE });
-        await notifyRequest(tx, "approval.reminder.approver", full, [a.approver.email], settings, { "actor.name": "Service Desk" });
+        // Phase 261: the ad-hoc delegate who must act hears it too.
+        const delegate = await adHocDelegateOf(tx, a.delegatedToId);
+        await notifyRequest(tx, "approval.reminder.approver", full, [a.approver.email, ...(delegate ? [delegate.email] : [])], settings, { "actor.name": "Service Desk" });
         await tx.approval.update({ where: { id: a.id }, data: { remindedAt: now, reminderCount: { increment: 1 } } });
       });
       sent++;

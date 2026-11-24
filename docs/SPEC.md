@@ -6480,6 +6480,20 @@ The condition editor offered active values only (statuses, priorities, categorie
   - **A browser test:** a trigger whose condition picks an inactive category and a value since removed shows both picked; picking one more category keeps both, and the save stores all three. With the old editor it fails: neither is shown picked.
   - **Other browser tests** on the pages above still pass.
 
+## Phase 292 — A custom action shows and keeps choices switched off since
+
+A custom action's settings editor offered active choices only. The settings are kept in the page as they were stored, so an untouched save kept a choice switched off since, but the page showed nothing picked for it, and picking anything in the same box dropped it without a word.
+
+- **Choices kept:** an approval's approvers, a task's template, group and owner, a checklist's template, a timer's "when the timer ends" and "when the timer is aborted" actions, and the values a field update sets. Each is now listed, marked "(inactive)", and shown picked; new picks still come from active ones.
+- **Choices removed since** (the record deleted) are listed as "A removed value", picked, so they can be seen and unpicked.
+- **Not changed:** what a custom action does with a choice switched off (it still uses what is stored). The business rule page's own site and actions are a later phase.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** the choices a stored action names are found per kind (task, checklist, approval, timer, field update grouped by the list each value comes from); odd settings name nothing; every settable field has a list.
+  - **An integration test:** an action's own group and status switched off since are added to the editor's lists, marked; listed values are not repeated and removed ones are left to the editor.
+  - **A browser test:** an approval with an inactive and a removed approver shows both picked and keeps them when another is picked; a task with an inactive template and group and a timer whose follow-up action is inactive show and keep them. With the old editor it fails: neither approver is shown picked.
+  - **Other browser tests** on custom actions, business rules and triggers still pass (Phases 8, 29, 74, 95, 161, 246, 284, 289 and 291). Two of them failed once on a freshly started development server (pages still compiling) and passed when run again.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

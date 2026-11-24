@@ -797,6 +797,37 @@ async function chosenCriteria(step: string | undefined) {
   console.log(`P291 ${JSON.stringify({ trigger: t.id, category: category.id })}`);
 }
 
+/**
+ * Phase 292: inactive "E2E P292 ..." custom actions that name choices switched off since: an approval
+ * with an inactive approver (the run's own address) and one since removed, a task with an inactive
+ * template and group, and a timer whose "ends" action is inactive. "make" prints the ids after
+ * "P292 "; "read" prints the stored settings; "off" removes them.
+ */
+async function actionKept(step: string | undefined, email: string | undefined) {
+  const names = ["E2E P292 timer", "E2E P292 approval", "E2E P292 task", "E2E P292 follow-up"];
+  if (step === "read") {
+    const rows = await db.customAction.findMany({ where: { name: { in: names } }, select: { name: true, config: true } });
+    console.log(`P292 ${JSON.stringify(Object.fromEntries(rows.map((r) => [r.name.replace("E2E P292 ", ""), r.config])))}`);
+    return;
+  }
+  await db.customAction.deleteMany({ where: { name: { in: names } } });
+  await db.taskTemplate.deleteMany({ where: { name: "E2E P292 template" } });
+  await db.technicianGroup.deleteMany({ where: { name: "E2E P292 group" } });
+  if (email?.endsWith(E2E_DOMAIN)) await db.user.deleteMany({ where: { email } });
+  if (step === "off") return;
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  const gone = await db.user.create({ data: { email, name: "E2E P292 Gone", userType: "TECHNICIAN", isActive: false } });
+  const template = await db.taskTemplate.create({ data: { name: "E2E P292 template", title: "E2E P292 task", isActive: false } });
+  const group = await db.technicianGroup.create({ data: { name: "E2E P292 group", isActive: false } });
+  const followUp = await db.customAction.create({ data: { name: "E2E P292 follow-up", kind: "WEBHOOK", isActive: false, config: { url: "https://example.invalid/hook", method: "POST" } } });
+  const approval = await db.customAction.create({ data: { name: "E2E P292 approval", kind: "APPROVAL", isActive: false, config: { approverIds: [gone.id, "removed-p292"], rule: "everyone" } } });
+  const taskAction = await db.customAction.create({ data: { name: "E2E P292 task", kind: "TASK", isActive: false, config: { templateId: template.id, title: "", groupId: group.id, ownerId: null, dueInHours: null } } });
+  const timer = await db.customAction.create({
+    data: { name: "E2E P292 timer", kind: "TIMER", isActive: false, config: { days: 0, hours: 1, minutes: 0, operationalHours: false, pauseAtStop: false, abortWhen: null, onAbort: [], onEnd: [followUp.id], clearOnClose: true } },
+  });
+  console.log(`P292 ${JSON.stringify({ approval: approval.id, task: taskAction.id, timer: timer.id, gone: gone.id, template: template.id, group: group.id, followUp: followUp.id })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -852,7 +883,9 @@ const task = process.argv[2];
                                                     ? slaKept(process.argv[3], process.argv[4])
                                                     : task === "chosen-criteria"
                                                       ? chosenCriteria(process.argv[3])
-                                                      : cleanup())
+                                                      : task === "action-kept"
+                                                        ? actionKept(process.argv[3], process.argv[4])
+                                                        : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

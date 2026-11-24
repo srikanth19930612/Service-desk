@@ -6510,6 +6510,20 @@ Four more pages offered active choices only, and their saves store what the form
   - **A browser test:** a business rule, trigger and technician group for an inactive site, the rule setting an inactive status and running an inactive custom action, and a requester at that site reporting to an inactive manager each show their choices, marked, and keep them when saved. With the old pages it fails at the first: the rule's site shows "— All sites —".
   - **Other browser tests** on these pages still pass.
 
+## Phase 294 — Rule editors keep the actions that read
+
+A rule's actions are stored as one list, like its conditions (Phase 289), and an action can stop reading when the rules for actions change (a field taken out, a value left empty).
+
+- **Business rules** read their actions all or nothing. A rule with one action that no longer reads did not run (still the case) and its editor opened with no actions. A save then needed an action added, and replaced all the stored ones with it. The editor now reads the actions one by one: it shows those that read, and a warning above it lists the others in words ("set removedField x") and says the rule does not run until it is saved again.
+- **Form rules** gave the editor no actions at all when the rule's conditions did not all read, so it showed its starting "Show" action instead, and a save (even only to rename the rule) replaced the rule's actions with that one. Actions that did not read were also dropped without a word. The editor now reads the actions one by one whatever the conditions, warns about those that do not read ("left out when the rule runs"), and no longer adds its starting action to a rule that has stored actions.
+- **Saving keeps only the actions shown**, as the warning says.
+- **Not changed:** when a rule runs: a business rule with an unreadable action is skipped, and a form rule applies the actions that read.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** a business rule's and a form rule's actions are read one by one; those that do not read are described; a form rule's actions are read even when its conditions are not; the description of a stored item.
+  - **A browser test:** a form rule with an unreadable condition and action shows its readable "Hide" action, not the starting "Show", and names the other; a business rule shows its readable abort action and names the other; saving keeps the readable ones. With the old pages it fails: there is no warning.
+  - **Other browser tests** on business rules and form rules still pass.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

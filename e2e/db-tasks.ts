@@ -875,6 +875,41 @@ async function siteKept(step: string | undefined, email: string | undefined, man
   console.log(`P293 ${JSON.stringify({ site: site.id, status: status.id, action: action.id, manager: manager.id, rule: rule.id, trigger: trigger.id, group: group.id, person: person.id })}`);
 }
 
+/**
+ * Phase 294: an inactive "E2E P294 rule" (business rule) with one action that reads and one that no
+ * longer does, and an inactive "E2E P294 form rule" whose conditions include one that no longer reads
+ * and whose actions are one that reads and one that does not. "make" prints the ids after "P294 ";
+ * "read" prints the stored actions; "off" removes them.
+ */
+async function unreadableActions(step: string | undefined) {
+  if (step === "read") {
+    const [rule, form] = await Promise.all([db.businessRule.findFirstOrThrow({ where: { name: "E2E P294 rule" } }), db.formRule.findFirstOrThrow({ where: { name: "E2E P294 form rule" } })]);
+    console.log(`P294 ${JSON.stringify({ rule: rule.actions, form: form.actions })}`);
+    return;
+  }
+  await db.businessRule.deleteMany({ where: { name: "E2E P294 rule" } });
+  await db.formRule.deleteMany({ where: { name: "E2E P294 form rule" } });
+  if (step === "off") return;
+  const rule = await db.businessRule.create({
+    data: {
+      name: "E2E P294 rule",
+      isActive: false,
+      onCreate: true,
+      criteria: { match: "all", conditions: [] },
+      actions: [{ type: "abort", message: "E2E P294 refused" }, { type: "set", field: "removedField", value: "x" }],
+    },
+  });
+  const form = await db.formRule.create({
+    data: {
+      name: "E2E P294 form rule",
+      isActive: false,
+      conditions: { match: "all", conditions: [{ field: "subject", operator: "contains", value: "printer" }, { field: "subject", operator: "gt", value: "abc" }] },
+      actions: [{ type: "hide", field: "description" }, { type: "explode", field: "description" }],
+    },
+  });
+  console.log(`P294 ${JSON.stringify({ rule: rule.id, form: form.id })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -934,7 +969,9 @@ const task = process.argv[2];
                                                         ? actionKept(process.argv[3], process.argv[4])
                                                         : task === "site-kept"
                                                           ? siteKept(process.argv[3], process.argv[4], process.argv[5])
-                                                          : cleanup())
+                                                          : task === "unreadable-actions"
+                                                            ? unreadableActions(process.argv[3])
+                                                            : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

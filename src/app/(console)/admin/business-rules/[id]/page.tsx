@@ -12,7 +12,7 @@ import { loadRequestOptions } from "@/lib/requests/options";
 import { withChosenValues, withListedValues } from "@/lib/requests/criteria-chosen";
 import { chosenInRuleActions } from "@/lib/automation/action-chosen";
 import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
-import { RuleActionsSchema } from "@/lib/requests/rules";
+import { ruleActionsForEditor } from "@/lib/requests/rules";
 import { deleteRule, saveRule } from "../actions";
 
 export default async function RuleEdit({ params }: PageProps<"/admin/business-rules/[id]">) {
@@ -29,7 +29,8 @@ export default async function RuleEdit({ params }: PageProps<"/admin/business-ru
     db.customAction.findMany({ where: listedOrChosen({ isActive: true }, chosen.actionIds), orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } }),
   ]);
   const options = await withListedValues(requestOptions, { ...chosen.fields, site: [...(chosen.fields.site ?? []), ...(rule?.siteId ? [rule.siteId] : [])] });
-  const actions = RuleActionsSchema.safeParse(rule?.actions ?? []);
+  // Phase 294: the stored actions one by one; those that no longer read are named above the editor.
+  const stored = ruleActionsForEditor(rule?.actions);
 
   return (
     <div>
@@ -93,7 +94,8 @@ export default async function RuleEdit({ params }: PageProps<"/admin/business-ru
         </div>
         <div>
           <h2 className="mb-2 font-medium">Do this</h2>
-          <RuleActionsEditor name="actions" initial={actions.success ? actions.data : []} options={{ ...options, customAction: customActions.map((c) => ({ value: c.id, label: choiceLabel(c.name, c.isActive) })) }} />
+          <UnreadableConditions items={stored.unreadable} noun="action" />
+          <RuleActionsEditor name="actions" initial={stored.actions} options={{ ...options, customAction: customActions.map((c) => ({ value: c.id, label: choiceLabel(c.name, c.isActive) })) }} />
           <FieldError name="actions" />
         </div>
         <div className="space-y-2">

@@ -7,9 +7,13 @@ type Option = { value: string; label: string };
 /** A field rules can act on; `choices` lists the values "fill in" can use (none: free text). */
 export type RuleTarget = { key: string; label: string; choices?: Option[] };
 
-/** Edits form rule actions and posts them as JSON in a hidden input named `name`. */
-export function FormRuleActionsEditor({ name, initial, targets }: { name: string; initial: FormRuleAction[]; targets: RuleTarget[] }) {
-  const [actions, setActions] = useState<FormRuleAction[]>(initial.length ? initial : [{ type: "show", field: targets[0]?.key ?? "description" }]);
+/**
+ * Edits form rule actions and posts them as JSON in a hidden input named `name`. A new rule starts
+ * with one "Show" action; `startEmpty` (Phase 294: the stored actions did not read) starts with none,
+ * so a save cannot put that action in their place.
+ */
+export function FormRuleActionsEditor({ name, initial, targets, startEmpty = false }: { name: string; initial: FormRuleAction[]; targets: RuleTarget[]; startEmpty?: boolean }) {
+  const [actions, setActions] = useState<FormRuleAction[]>(initial.length || startEmpty ? initial : [{ type: "show", field: targets[0]?.key ?? "description" }]);
   const update = (i: number, patch: Partial<FormRuleAction>) => setActions((as) => as.map((a, j) => (j === i ? { ...a, ...patch } : a)));
   const target = (key: string) => targets.find((t) => t.key === key);
 

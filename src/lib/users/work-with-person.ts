@@ -5,6 +5,7 @@
 // both, so an admin can hand the work on and fix the setup.
 import { chosenInAction, chosenInRuleActions } from "@/lib/automation/action-chosen";
 import { db } from "@/lib/db";
+import { OPEN_STATUSES, PENDING_STATUSES } from "@/lib/problems/list";
 
 export type WorkCount = { key: string; label: string; count: number; href?: string };
 export type NamedIn = { key: string; label: string; items: { name: string; href: string }[] };
@@ -20,7 +21,8 @@ export async function workWithPerson(userId: string, options: { technician: bool
     // The request list's "Open" view: an in-progress status (on hold included), not deleted or archived.
     db.request.count({ where: { technicianId: userId, isDeleted: false, archivedAt: null, status: { statusType: "IN_PROGRESS" } } }),
     db.requestTask.count({ where: { ownerId: userId, status: { notIn: ["COMPLETED", "CANCELED"] }, request: { isDeleted: false } } }),
-    db.problem.count({ where: { technicianId: userId, closedAt: null, isDeleted: false } }),
+    // Phase 302: as the problem list's Open and Pending views count them, so the links match.
+    db.problem.groupBy({ by: ["status"], where: { technicianId: userId, isDeleted: false, status: { in: [...OPEN_STATUSES, ...PENDING_STATUSES] } }, _count: true }),
     db.change.count({ where: { OR: [{ ownerId: userId }, { managerId: userId }], completedAt: null, isDeleted: false } }),
     db.release.count({ where: { OR: [{ managerId: userId }, { engineerId: userId }], completedAt: null, isDeleted: false } }),
     db.approval.count({ where: { ...pending, stage: { isActive: true, status: "PENDING", request: { isDeleted: false } } } }),
@@ -29,14 +31,16 @@ export async function workWithPerson(userId: string, options: { technician: bool
     db.releaseApproval.count({ where: { ...pending, level: { isActive: true, status: "PENDING", release: { isDeleted: false } } } }),
   ]);
   const approvals = requestApprovals + problemApprovals + changeApprovals + releaseApprovals;
+  const problemCount = (statuses: readonly string[]) => problems.filter((g) => statuses.includes(g.status)).reduce((n, g) => n + g._count, 0);
   const open: WorkCount[] = [
     ...(options.technician
       ? [
           { key: "requests", label: "Open requests assigned", count: requests, href: `/requests?view=open&technician=${userId}` },
           { key: "tasks", label: "Open request tasks owned", count: tasks },
-          { key: "problems", label: "Open problems assigned", count: problems },
-          { key: "changes", label: "Open changes owned or managed", count: changes },
-          { key: "releases", label: "Open releases managed or engineered", count: releases },
+          { key: "problems", label: "Open problems assigned", count: problemCount(OPEN_STATUSES), href: `/problems?view=open&person=${userId}` },
+          { key: "pendingProblems", label: "Pending problems assigned", count: problemCount(PENDING_STATUSES), href: `/problems?view=pending&person=${userId}` },
+          { key: "changes", label: "Open changes owned or managed", count: changes, href: `/changes?view=open&person=${userId}` },
+          { key: "releases", label: "Open releases managed or engineered", count: releases, href: `/releases?view=open&person=${userId}` },
         ]
       : []),
     { key: "approvals", label: "Approvals waiting on them", count: approvals },

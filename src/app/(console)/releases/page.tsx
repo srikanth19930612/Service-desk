@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PersonFilterNote } from "@/components/person-filter-note";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { CalendarDays, ChevronDown, LayoutList, List, Network, Settings, StickyNote } from "lucide-react";
@@ -27,7 +28,7 @@ import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
 import { fieldColumns, fieldOf, fieldSorts, fieldText, type ListFieldDef } from "@/lib/list-fields";
 import { fieldSortIds, listFieldDefs } from "@/lib/list-fields-store";
 import { inIdOrder, orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
-import { isReleaseView, RELEASE_SORTS, RELEASE_VIEWS, releaseViewOrder, releaseViewWhere, type ReleaseView } from "@/lib/releases/list";
+import { isReleaseView, RELEASE_SORTS, RELEASE_VIEWS, releaseViewOrder, releasePersonWhere, releaseViewWhere, type ReleaseView } from "@/lib/releases/list";
 import { releaseWhereFor } from "@/lib/releases/scope";
 import { isReleaseComputedSort, linkedReleaseLabel } from "@/lib/releases/sort";
 import { linkedReleases, releaseSortIds } from "@/lib/releases/sort-ids";
@@ -79,6 +80,9 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
   const view: ReleaseView = custom ? "all" : isReleaseView(sp.view) ? sp.view : "open";
   const viewKeep: Record<string, string> = custom ? cvs.keep : { view };
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
+  // Phase 302: ?person= narrows the list to one person's records (Setup > Users' "Still with this person").
+  const person = typeof sp.person === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(sp.person) ? sp.person : null;
+  const personName = person ? ((await db.user.findUnique({ where: { id: person }, select: { name: true } }))?.name ?? null) : null;
   const page = pageNumber(sp.page);
   // Cards (the reference's Template view) unless the List view's table is asked for.
   const table = sp.layout === "table";
@@ -102,7 +106,7 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
   const num = trailingRecordNumber(q);
   const search: Prisma.ReleaseWhereInput = q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, ...(num ? [{ number: num }] : [])] } : {};
   const viewWhere = custom ? (cvs.where as Prisma.ReleaseWhereInput) : releaseViewWhere(view, { userId: user.id });
-  const where: Prisma.ReleaseWhereInput = { AND: [base, viewWhere, search] };
+  const where: Prisma.ReleaseWhereInput = { AND: [base, viewWhere, search, ...(person ? [releasePersonWhere(person)] : [])] };
   // Phase 209: people, pick lists and stage are sorted per release (releaseSortIds); every other
   // column by the database.
   const computed = own && isReleaseComputedSort(own) ? own : null;
@@ -152,7 +156,7 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
     linked: table && columns.some((c) => c.key === "linked") ? await linkedReleases(scope, rows) : new Map(),
     fields: fieldDefs,
   };
-  const keep = { ...viewKeep, ...(q ? { q } : {}), ...(table ? { layout: "table" } : {}), ...(size !== 25 ? { size: String(size) } : {}), ...(sort ? { sort, dir } : {}) };
+  const keep = { ...viewKeep, ...(q ? { q } : {}), ...(table ? { layout: "table" } : {}), ...(size !== 25 ? { size: String(size) } : {}), ...(sort ? { sort, dir } : {}), ...(person ? { person } : {}) };
   const qs = (patch: Record<string, string | number | null>) => {
     const p = new URLSearchParams(keep);
     for (const [k, v] of Object.entries(patch)) {
@@ -192,6 +196,7 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
 
   return (
     <ListScreen
+        above={person ? <PersonFilterNote name={personName} what="the releases managed or engineered by" clearHref={qs({ person: null, page: null })} /> : undefined}
       selector={
         <div className="flex items-center gap-1">
           <ViewSelector

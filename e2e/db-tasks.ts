@@ -1037,6 +1037,23 @@ async function toRequester(step: string | undefined, email: string | undefined) 
   console.log(`P301 ${JSON.stringify({ tech: tech.id })}`);
 }
 
+/**
+ * Phase 302: an inactive technician (the run's own address) with an open "E2E P302 problem", and
+ * an "E2E P302 other problem" for nobody. "make" prints the ids after "P302 "; "off" removes them.
+ */
+async function personList(step: string | undefined, email: string | undefined) {
+  await db.problem.deleteMany({ where: { title: { in: ["E2E P302 problem", "E2E P302 other problem"] } } });
+  if (email?.endsWith(E2E_DOMAIN)) await db.user.deleteMany({ where: { email } });
+  if (step === "off") return;
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  const tech = await db.user.create({ data: { email, name: "E2E P302 Leaver", userType: "TECHNICIAN", isActive: false } });
+  for (const [title, technicianId] of [["E2E P302 problem", tech.id], ["E2E P302 other problem", null]] as const) {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('problem_number_seq')`;
+    await db.problem.create({ data: { number: Number(nextval), title, technicianId } });
+  }
+  console.log(`P302 ${JSON.stringify({ tech: tech.id })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -1108,7 +1125,9 @@ const task = process.argv[2];
                                                                     ? workWith(process.argv[3], process.argv[4])
                                                                     : task === "to-requester"
                                                                       ? toRequester(process.argv[3], process.argv[4])
-                                                                      : cleanup())
+                                                                      : task === "person-list"
+                                                                        ? personList(process.argv[3], process.argv[4])
+                                                                        : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

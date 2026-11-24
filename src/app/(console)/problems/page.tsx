@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PersonFilterNote } from "@/components/person-filter-note";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import type { Prisma } from "@/generated/prisma/client";
@@ -29,7 +30,7 @@ import { fieldSortIds, listFieldDefs } from "@/lib/list-fields-store";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { inIdOrder, orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { PROBLEM_APPROVAL_LABEL, PROBLEM_STATUS_LABEL, PROBLEM_STATUSES, type ProblemStatusKey } from "@/lib/problems/labels";
-import { COMPLETED_STATUSES, isProblemView, PROBLEM_SORTS, PROBLEM_VIEWS, problemViewOrder, problemViewWhere, type ProblemView } from "@/lib/problems/list";
+import { COMPLETED_STATUSES, isProblemView, PROBLEM_SORTS, PROBLEM_VIEWS, problemViewOrder, problemPersonWhere, problemViewWhere, type ProblemView } from "@/lib/problems/list";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { isProblemComputedSort } from "@/lib/problems/sort";
 import { problemLinkCounts, problemSortIds } from "@/lib/problems/sort-ids";
@@ -77,6 +78,9 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
   const view: ProblemView = custom ? "all" : isProblemView(sp.view) ? sp.view : "open";
   const viewKeep: Record<string, string> = custom ? cvs.keep : { view };
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
+  // Phase 302: ?person= narrows the list to one person's records (Setup > Users' "Still with this person").
+  const person = typeof sp.person === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(sp.person) ? sp.person : null;
+  const personName = person ? ((await db.user.findUnique({ where: { id: person }, select: { name: true } }))?.name ?? null) : null;
   const page = pageNumber(sp.page);
   // Cards (the reference's Template view) unless the List view's table or the board is asked
   // for; `layout=list` (older links) is the cards too.
@@ -103,7 +107,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
   const num = trailingRecordNumber(q);
   const search: Prisma.ProblemWhereInput = q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, ...(num ? [{ number: num }] : [])] } : {};
   const viewWhere = custom ? (cvs.where as Prisma.ProblemWhereInput) : problemViewWhere(view, { userId: user.id });
-  const where: Prisma.ProblemWhereInput = { AND: [base, viewWhere, search] };
+  const where: Prisma.ProblemWhereInput = { AND: [base, viewWhere, search, ...(person ? [problemPersonWhere(person)] : [])] };
   // Phase 210: people, pick lists, status and approval status are sorted per problem
   // (problemSortIds); the dates, ID and title by the database.
   const computed = own && isProblemComputedSort(own) ? own : null;
@@ -159,7 +163,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
           { changes: shown.has("changes") ? changeWhereFor(user, "view") : null, requests: shown.has("requests") ? requestWhereFor(user, "view") : null },
         )
       : { changes: null, requests: null };
-  const keep = { ...viewKeep, ...(q ? { q } : {}), ...(board ? { layout: "board" } : table ? { layout: "table" } : {}), ...(size !== 25 ? { size: String(size) } : {}), ...(sort ? { sort, dir } : {}) };
+  const keep = { ...viewKeep, ...(q ? { q } : {}), ...(board ? { layout: "board" } : table ? { layout: "table" } : {}), ...(size !== 25 ? { size: String(size) } : {}), ...(sort ? { sort, dir } : {}), ...(person ? { person } : {}) };
   const qs = (patch: Record<string, string | number | null>) => {
     const p = new URLSearchParams(keep);
     for (const [k, v] of Object.entries(patch)) {
@@ -186,6 +190,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
 
   return (
     <ListScreen
+        above={person ? <PersonFilterNote name={personName} what="the problems assigned to" clearHref={qs({ person: null, page: null })} /> : undefined}
       selector={
         <div className="flex items-center gap-1">
           <ViewSelector

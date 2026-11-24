@@ -128,3 +128,8 @@ export const CHANGE_SORTS = {
   urgency: { label: "Urgency", field: "urgency" },
   workflow: { label: "Workflow", field: "workflow.name" },
 } satisfies Record<string, SortColumn>;
+
+/** Phase 302: ?person= (Setup > Users' "Still with this person"): the change's owner or manager, as that panel counts. */
+export function changePersonWhere(personId: string): Prisma.ChangeWhereInput {
+  return { OR: [{ ownerId: personId }, { managerId: personId }] };
+}

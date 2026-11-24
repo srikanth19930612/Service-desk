@@ -91,3 +91,8 @@ export const RELEASE_SORTS = {
   type: { label: "Type", field: "type" },
   urgency: { label: "Urgency", field: "urgency" },
 } satisfies Record<string, SortColumn>;
+
+/** Phase 302: ?person= (Setup > Users' "Still with this person"): the release's manager or engineer, as that panel counts. */
+export function releasePersonWhere(personId: string): Prisma.ReleaseWhereInput {
+  return { OR: [{ managerId: personId }, { engineerId: personId }] };
+}

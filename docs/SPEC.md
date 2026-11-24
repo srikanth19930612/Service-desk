@@ -6628,6 +6628,19 @@ Phase 300 left a one-step hand-on of a technician's work to be built as the refe
   - **A browser test:** "Change to requester" on a technician with an open request leaves it unassigned and says so; the button is gone afterwards. With the old page it fails: there is no button.
   - **Other browser tests** on the user pages still pass.
 
+## Phase 302 — Problem, change and release lists for one person
+
+Phase 300's "Still with this person" linked only its open requests count, as the other lists had no filter by person.
+
+- **The problem, change and release lists** take `?person=<id>` alongside any view: problems assigned to them (technician), changes they own or manage, releases they manage or engineer. A line above the list says whose records are shown, with "Show everyone's" to go back. Paging, sorting, layout and page size keep the filter; picking another view starts afresh.
+- **"Still with this person"** now links its problem, change and release counts to those lists. Problems are counted as the list's views count them: "Open problems assigned" (Open, In progress) and "Pending problems assigned" (Pending), each linked to its view, so a count is always what its link shows (Phase 300 counted every problem not closed, resolved ones included).
+- **Not built:** a person filter on the request tasks list and the approvals lists (their counts stay unlinked).
+- **No migration and no new setting.**
+- **Tests:**
+  - **An integration test:** for a technician with open, in-progress, pending and resolved problems, an open and a completed change and a release they engineer, the panel's counts and links are right, and each list's own view query with the person filter finds the same number.
+  - **A browser test:** the panel's open problems link opens the problem list narrowed to the person, saying so and leaving out another problem; "Show everyone's" shows it again. With the old page it fails: the count is not a link.
+  - **Other browser tests** on the problem, change and release lists and the user pages still pass.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

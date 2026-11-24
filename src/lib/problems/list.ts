@@ -106,3 +106,8 @@ export const PROBLEM_SORTS = {
   template: { label: "Template", field: "template" },
   urgency: { label: "Urgency", field: "urgency" },
 } satisfies Record<string, SortColumn>;
+
+/** Phase 302: ?person= (Setup > Users' "Still with this person"): the problem's technician, as that panel counts. */
+export function problemPersonWhere(personId: string): Prisma.ProblemWhereInput {
+  return { technicianId: personId };
+}

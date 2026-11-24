@@ -1038,6 +1038,16 @@ async function toRequester(step: string | undefined, email: string | undefined) 
 }
 
 /**
+ * Phase 305: someone else picks the request (by number) up meanwhile: its technician becomes the
+ * E2E technician, as their own Pick up would. Prints their name after "P305 ".
+ */
+async function pickUpHeld(number: string | undefined) {
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL }, select: { id: true, name: true } });
+  await db.request.update({ where: { number: Number(number) }, data: { technicianId: tech.id } });
+  console.log(`P305 ${JSON.stringify({ name: tech.name })}`);
+}
+
+/**
  * Phase 302: an inactive technician (the run's own address) with an open "E2E P302 problem", and
  * an "E2E P302 other problem" for nobody. "make" prints the ids after "P302 "; "off" removes them.
  */
@@ -1127,7 +1137,9 @@ const task = process.argv[2];
                                                                       ? toRequester(process.argv[3], process.argv[4])
                                                                       : task === "person-list"
                                                                         ? personList(process.argv[3], process.argv[4])
-                                                                        : cleanup())
+                                                                        : task === "pickup-held"
+                                                                          ? pickUpHeld(process.argv[3])
+                                                                          : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

@@ -21,6 +21,7 @@ import { NOTIFY_INCLUDE, notifyRequest, type NotifiableRequest, pickedTechnician
 import { plainMentions, resolveMentions } from "./mentions";
 import { applyCustomValues, CUSTOM_PREFIX, customSubject, diffCustomValues, parseValues, templateOverrides, type Audience, type CustomFieldDef, type CustomValues } from "./custom-fields";
 import { collidingLines, collisionMessage } from "@/lib/edit-collisions";
+import { pickedUpMessage } from "@/lib/requests/pick-up";
 import { missingRequired, parseDefaults, parseFieldConfig, type FieldConfig } from "./form-fields";
 import { baseState, effectiveConfig, evaluateFormRules, ruleFields, rulesFor, toFormRule, type FormValues } from "./form-rules";
 import { formatRef } from "./ref";
@@ -730,11 +731,22 @@ export async function updateRequest(
     unseenSince?: Date;
     /** The zone the refusal's times are written in (the person's). */
     zone?: string;
+    /**
+     * Phase 305: Pick up. The request is taken only while it has no technician (or already has the
+     * person): one someone else holds is refused, naming them. The row is locked first, so of two
+     * people picking it up at once the second finds it taken.
+     */
+    pickUp?: boolean;
   } = {},
 ) {
   let ruleActions: RuleOutcome["custom"] = [];
   const run = async (tx: Tx) => {
     const now = new Date();
+    if (options.pickUp) {
+      await tx.$queryRaw`SELECT id FROM "Request" WHERE id = ${id} FOR UPDATE`;
+      const held = await tx.request.findUnique({ where: { id }, select: { technician: { select: { id: true, name: true } } } });
+      if (held?.technician && held.technician.id !== actor.id) throw new RequestError(pickedUpMessage(held.technician.name));
+    }
     const settings = await getSetting("requests", tx);
     const closure = await getSetting("closure", tx);
     const assignSettings = await getSetting("autoAssign", tx);

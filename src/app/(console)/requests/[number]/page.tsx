@@ -6,6 +6,7 @@ import { trackView } from "@/lib/recent";
 import { ReplyAll, StickyNote } from "lucide-react";
 import Link from "next/link";
 import { seenMark, SEEN_FIELD } from "@/lib/edit-collisions";
+import { offersPickUp } from "@/lib/requests/pick-up";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError, OverwriteBox } from "@/components/action-form";
 import { ActionGroup, BackButton, groupItem, groupPopover, MetaChip, MetaField, MetaSep, ModuleIcon, PrevNext, RecordScreen, type RecordTab } from "@/components/screens";
@@ -271,7 +272,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
                 </div>
               </details>
             ) : null}
-            {request.technicianId !== user.id && !request.archivedAt && can(user, "requests", "assign") ? <ConfirmButton action={pickUp.bind(null, request.id)} label="Pick up" variant="group" /> : null}
+            {offersPickUp(request) && !request.archivedAt && can(user, "requests", "assign") ? <ConfirmButton action={pickUp.bind(null, request.id)} label="Pick up" variant="group" /> : null}
             {canEdit && can(user, "requests", "assign") ? (
               <details className="relative">
                 <summary className={groupItem}>Assign</summary>

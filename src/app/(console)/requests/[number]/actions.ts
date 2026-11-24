@@ -166,7 +166,8 @@ export async function pickUp(id: string): Promise<FormState> {
   const { user, request } = await guard(id, "assign");
   if (!request) return { error: "You cannot assign this request." };
   try {
-    await updateRequest(id, { technicianId: user.id }, actorOf(user));
+    // Phase 305: unassigned requests only; one someone else picked up since the page was drawn is refused.
+    await updateRequest(id, { technicianId: user.id }, actorOf(user), { pickUp: true });
   } catch (err) {
     return fail(err);
   }

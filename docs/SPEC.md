@@ -6602,7 +6602,7 @@ Switching a technician off leaves their open requests, tasks and approvals where
   - **Open work:** open requests assigned to them (linked to the request list's Open view filtered to them), open request tasks they own, open problems assigned, open changes they own or manage, open releases they manage or engineer, and approvals of requests, problems, changes and releases waiting on them (theirs and not delegated, or delegated to them). Requesters, who can be manager approvers, see the approvals line only.
   - **Named in setup:** SLA escalations that notify or reassign to them, business rules that set them as technician, custom actions that name them (approvers, task owner, a field update), categories with them as default technician, maintenance schedules (as technician or a task's owner), and organization roles they hold, each linked to its page.
 - **Once they are switched off** the panel says so and that automation no longer gives them work, but what is listed stays with them until handed on.
-- **Not built:** a one-step "hand on their open requests" (the reference's behaviour when a technician is switched off or deleted was not checked; to be built to match it). CAB membership and votes, and purchase order approvals, are not listed. The counts other than open requests are not linked, as their lists have no filter by person yet.
+- **Not built:** a one-step "hand on their open requests" (the reference's behaviour when a technician is switched off or deleted was not checked; to be built to match it). CAB membership and votes, and purchase order approvals, are not listed (CAB membership and purchase approvals came in Phase 308). The counts other than open requests are not linked, as their lists have no filter by person yet.
 - **No migration and no new setting.**
 - **Tests:**
   - **Integration tests:** a technician switched off with an open and a closed request, a task, an approval, an SLA escalation, a business rule, a custom action, a category default and an organization role gets the right counts and links (the closed request and an unrelated action left out); a requester gets the approvals line only, and someone with nothing gets nothing.
@@ -6708,6 +6708,21 @@ The reference's change page has Pick up next to Assign, as its request and probl
   - **Unit:** the Pick up offer now takes the holder (technician, owner or engineer) of any record.
   - **A browser test:** on a new change and a new release with nobody holding them, Pick up takes it and goes away; freed again and then taken by someone else after the page was drawn, Pick up is refused, naming them, and is gone after a reload. With Phase 306's pages it fails: there is no Pick up to press.
   - **Other browser tests** for changes and releases (their specs, Phase 172) and Phases 305 and 306 still pass on a production build.
+
+## Phase 308 — Purchase approvals and CABs in "Still with this person"
+
+Phase 300's panel left out the change advisory boards a person sits on and the purchase orders waiting on their approval, so a technician being switched off or handed over could still hold up a purchase without the page saying so.
+
+- **Open work** gains "Purchase orders waiting on their approval": orders waiting for approval whose current step (the first one still pending) names them, each listed by its number and title and linked to the order (the purchase list has no filter by approver). A step that names nobody is open to everyone allowed to approve purchases, so it is no one's in particular and is not counted; nor are orders that are decided, trashed or their own. Requesters, who cannot approve purchases, do not get the line.
+- **Named in setup** gains:
+  - "Change advisory boards (member)": each CAB they sit on, linked to it;
+  - "Purchase approvals": "Default approvers" when they are among the purchase default approvers (linked to the operations settings), and each purchase approval level that names them.
+- **Not built:** a separate line for CAB votes waiting on them, and a person filter on the purchase list.
+- **No migration and no new setting.**
+- **Tests:**
+  - **An integration test:** a technician named by the current step of two orders (one at its second step), but not by an order whose current step names someone else, one whose step names nobody, a decided one, their own and a trashed one, gets those two orders listed and linked; their CAB (not another) and the default approvers and a level naming them are listed; a requester gets no purchase line. With the old code it fails.
+  - **A browser test:** a technician on a CAB and named by an order's current step shows both; the order's link opens it. With the old page it fails: there is no purchase line.
+  - **Other browser tests** on the user pages (Phases 300–302) still pass on a production build.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

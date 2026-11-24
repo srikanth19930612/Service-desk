@@ -6,8 +6,10 @@
 import { chosenInAction, chosenInRuleActions } from "@/lib/automation/action-chosen";
 import { db } from "@/lib/db";
 import { OPEN_STATUSES, PENDING_STATUSES } from "@/lib/problems/list";
+import { getSetting } from "@/lib/settings";
 
-export type WorkCount = { key: string; label: string; count: number; href?: string };
+/** A count of open work; `href` links the count, `items` (Phase 308) link each record instead. */
+export type WorkCount = { key: string; label: string; count: number; href?: string; items?: { name: string; href: string }[] };
 export type NamedIn = { key: string; label: string; items: { name: string; href: string }[] };
 export type WorkWithPerson = { open: WorkCount[]; namedIn: NamedIn[] };
 
@@ -31,6 +33,9 @@ export async function workWithPerson(userId: string, options: { technician: bool
     db.releaseApproval.count({ where: { ...pending, level: { isActive: true, status: "PENDING", release: { isDeleted: false } } } }),
   ]);
   const approvals = requestApprovals + problemApprovals + changeApprovals + releaseApprovals;
+  // Phase 308: purchase orders whose current approval step names them (a step naming nobody is open
+  // to everyone allowed to approve purchases, so it is no one's in particular).
+  const waitingOrders = options.technician ? await purchaseOrdersWaitingOn(userId) : [];
   const problemCount = (statuses: readonly string[]) => problems.filter((g) => statuses.includes(g.status)).reduce((n, g) => n + g._count, 0);
   const open: WorkCount[] = [
     ...(options.technician
@@ -44,9 +49,10 @@ export async function workWithPerson(userId: string, options: { technician: bool
         ]
       : []),
     { key: "approvals", label: "Approvals waiting on them", count: approvals },
+    { key: "purchaseApprovals", label: "Purchase orders waiting on their approval", count: waitingOrders.length, items: waitingOrders },
   ].filter((w) => w.count > 0);
 
-  const [escalations, rules, actions, categories, schedules, scheduleTasks, roles] = await Promise.all([
+  const [escalations, rules, actions, categories, schedules, scheduleTasks, roles, cabs, levels, ops] = await Promise.all([
     db.slaEscalation.findMany({ where: { OR: [{ notifyUserIds: { has: userId } }, { reassignToId: userId }] }, select: { sla: { select: { id: true, name: true } } } }),
     // Small tables: their stored settings are read as the editors read them (Phases 292–293).
     db.businessRule.findMany({ select: { id: true, name: true, actions: true }, orderBy: { name: "asc" } }),
@@ -55,6 +61,10 @@ export async function workWithPerson(userId: string, options: { technician: bool
     db.maintenanceSchedule.findMany({ where: { technicianId: userId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.maintenanceTask.findMany({ where: { ownerId: userId }, select: { schedule: { select: { id: true, name: true } } } }),
     db.orgRoleHolder.findMany({ where: { userId }, select: { role: { select: { id: true, name: true } } } }),
+    // Phase 308: the CABs they sit on, and the purchase approval setup that names them.
+    db.cabMember.findMany({ where: { userId }, select: { cab: { select: { id: true, name: true } } } }),
+    db.purchaseApprovalLevel.findMany({ where: { approverIds: { has: userId } }, select: { id: true, name: true } }),
+    getSetting("operations"),
   ]);
   const unique = (items: { name: string; href: string }[]) => [...new Map(items.map((i) => [i.href, i])).values()].sort((a, b) => a.name.localeCompare(b.name));
   const namedIn: NamedIn[] = [
@@ -81,6 +91,26 @@ export async function workWithPerson(userId: string, options: { technician: bool
       items: unique([...schedules, ...scheduleTasks.map((t) => t.schedule)].map((s) => ({ name: s.name, href: `/maintenance/${s.id}` }))),
     },
     { key: "roles", label: "Organization roles held", items: unique(roles.map((r) => ({ name: r.role.name, href: `/admin/org-roles/${r.role.id}` }))) },
+    { key: "cabs", label: "Change advisory boards (member)", items: unique(cabs.map((m) => ({ name: m.cab.name, href: `/admin/cabs/${m.cab.id}` }))) },
+    {
+      key: "purchaseApprovers",
+      label: "Purchase approvals",
+      items: [
+        ...(ops.poDefaultApproverIds.includes(userId) ? [{ name: "Default approvers", href: "/admin/operations-settings" }] : []),
+        ...unique(levels.map((l) => ({ name: l.name, href: `/admin/purchase-approvals/${l.id}` }))),
+      ],
+    },
   ].filter((n) => n.items.length > 0);
   return { open, namedIn };
+}
+
+/** Orders waiting for approval whose current step (the first one pending) names the person. */
+async function purchaseOrdersWaitingOn(userId: string): Promise<{ name: string; href: string }[]> {
+  const orders = await db.purchaseOrder.findMany({
+    where: { status: "PENDING_APPROVAL", deletedAt: null, requestedById: { not: userId }, approvals: { some: { status: "PENDING", approverIds: { has: userId } } } },
+    select: { id: true, number: true, title: true, approvals: { where: { status: "PENDING" }, orderBy: { sortOrder: "asc" }, take: 1, select: { approverIds: true } } },
+    orderBy: { number: "asc" },
+  });
+  const prefix = (await getSetting("operations")).purchasePrefix;
+  return orders.filter((o) => o.approvals[0]?.approverIds.includes(userId)).map((o) => ({ name: `${prefix}${o.number} ${o.title}`, href: `/purchases/${o.id}` }));
 }

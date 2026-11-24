@@ -26,7 +26,23 @@ export function WorkWithPersonPanel({ work, active }: { work: WorkWithPerson; ac
             <ul className="mb-3 space-y-1 text-[0.8125rem]">
               {work.open.map((w) => (
                 <li key={w.key} data-work={w.key}>
-                  {w.href ? (
+                  {w.items?.length ? (
+                    // Phase 308: each record linked (purchase orders have no list for one approver).
+                    <>
+                      <span>
+                        {w.label}: {w.count}
+                      </span>
+                      <span className="text-slate-600"> — </span>
+                      {w.items.map((i, k) => (
+                        <span key={i.href}>
+                          {k ? ", " : null}
+                          <Link href={i.href} className="text-indigo-700 hover:underline">
+                            {i.name}
+                          </Link>
+                        </span>
+                      ))}
+                    </>
+                  ) : w.href ? (
                     <Link href={w.href} className="text-indigo-700 hover:underline">
                       {w.label}: {w.count}
                     </Link>

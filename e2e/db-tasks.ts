@@ -1084,6 +1084,34 @@ async function pickUpRecord(kind: string | undefined, number: string | undefined
 }
 
 /**
+ * Phase 308: a technician (the run's own address) on an "E2E P308 CAB" and named by the current
+ * approval step of an "E2E P308 laptops" purchase order. "make" prints the ids after "P308 "; "off"
+ * removes them.
+ */
+async function workPurchase(step: string | undefined, email: string | undefined) {
+  await db.purchaseOrder.deleteMany({ where: { title: "E2E P308 laptops" } });
+  await db.cab.deleteMany({ where: { name: "E2E P308 CAB" } });
+  if (email?.endsWith(E2E_DOMAIN)) await db.user.deleteMany({ where: { email } });
+  if (step === "off") return;
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  const tech = await db.user.create({ data: { email, name: "E2E P308 Approver", userType: "TECHNICIAN" } });
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const last = await db.purchaseOrder.aggregate({ _max: { number: true } });
+  const po = await db.purchaseOrder.create({
+    data: {
+      number: (last._max.number ?? 0) + 1,
+      title: "E2E P308 laptops",
+      requestedById: admin.id,
+      status: "PENDING_APPROVAL",
+      lines: { create: { description: "Laptop", quantity: 2, unitPrice: 800 } },
+      approvals: { create: [{ levelName: "Default approvers", sortOrder: 0, approverIds: [tech.id] }] },
+    },
+  });
+  const cab = await db.cab.create({ data: { name: "E2E P308 CAB", members: { create: [{ userId: tech.id }] } } });
+  console.log(`P308 ${JSON.stringify({ tech: tech.id, po: po.id, cab: cab.id })}`);
+}
+
+/**
  * Phase 302: an inactive technician (the run's own address) with an open "E2E P302 problem", and
  * an "E2E P302 other problem" for nobody. "make" prints the ids after "P302 "; "off" removes them.
  */
@@ -1179,7 +1207,9 @@ const task = process.argv[2];
                                                                             ? pickUpProblem(process.argv[3])
                                                                             : task === "pickup-record"
                                                                               ? pickUpRecord(process.argv[3], process.argv[4], process.argv[5])
-                                                                              : cleanup())
+                                                                              : task === "work-purchase"
+                                                                                ? workPurchase(process.argv[3], process.argv[4])
+                                                                                : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

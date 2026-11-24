@@ -6556,6 +6556,17 @@ The stage band of a change and of a release has a "Status in <stage>" form (a st
   - **Other browser tests** on the change and release stage bands still pass.
   - **Test hardened:** Phase 42's reminder test ticked the new reminder's row while the "New reminder" panel (left open to show "Reminder set.") was still over it; with few reminders listed the panel covers the row and the tick never lands. It passed before only when other reminders pushed the row lower. The test now closes the panel first; the page is unchanged.
 
+## Phase 297 — A change window keeps its change types switched off since
+
+A freeze or maintenance window can be limited to some change types; ticking none means it applies to every change. The page listed active change types only, so a window limited to a type switched off since showed nothing ticked, and its next save (even only to move its dates) stored no types: the window then froze or opened every change.
+
+- **The page** now lists the window's own change types, marked "(inactive)", ticked; new ones still come from the active types. The save already stored what was ticked.
+- **Checked in the same sweep, no change needed:** every other page with several choices either already keeps the ones it holds (Phases 278–294), lists every choice whether switched off or not (life cycle and response template groups, solution groups, contract sites, a CAB's own members, product types), or only adds new entries (report schedules, task templates, mentions). Single choices from lists capped at a number of people (change and release owners, topic owners) are covered by Phase 295's select.
+- **No migration and no new setting.**
+- **Tests:**
+  - **A browser test:** a window limited to an inactive change type shows it ticked, marked, and keeps it when saved. With the old page it fails: the type is not listed.
+  - **Other browser tests** on change windows still pass (Phases 142 and 268, and changes).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

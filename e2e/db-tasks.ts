@@ -969,6 +969,27 @@ async function stageStatusKept(step: string | undefined, number: string | undefi
   console.log(`P296 ${JSON.stringify({ status: status.id })}`);
 }
 
+/**
+ * Phase 297: an inactive "E2E P297 window" (freeze) for one change type, "E2E P297 type", switched
+ * off since. "make" prints the ids after "P297 "; "read" prints the window's change types; "off"
+ * removes them.
+ */
+async function windowKept(step: string | undefined) {
+  if (step === "read") {
+    const w = await db.changeWindow.findFirstOrThrow({ where: { name: "E2E P297 window" } });
+    console.log(`P297 ${JSON.stringify({ changeTypeIds: w.changeTypeIds })}`);
+    return;
+  }
+  await db.changeWindow.deleteMany({ where: { name: "E2E P297 window" } });
+  await db.changeType.deleteMany({ where: { name: "E2E P297 type" } });
+  if (step === "off") return;
+  const type = await db.changeType.create({ data: { name: "E2E P297 type", isActive: false, sortOrder: 9999 } });
+  const w = await db.changeWindow.create({
+    data: { name: "E2E P297 window", kind: "FREEZE", startsAt: new Date("2031-09-01T18:00:00Z"), durationMinutes: 120, timeZone: "UTC", changeTypeIds: [type.id], isActive: false },
+  });
+  console.log(`P297 ${JSON.stringify({ window: w.id, type: type.id })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -1034,7 +1055,9 @@ const task = process.argv[2];
                                                               ? selectKept(process.argv[3], process.argv[4])
                                                               : task === "stage-status-kept"
                                                                 ? stageStatusKept(process.argv[3], process.argv[4])
-                                                                : cleanup())
+                                                                : task === "window-kept"
+                                                                  ? windowKept(process.argv[3])
+                                                                  : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

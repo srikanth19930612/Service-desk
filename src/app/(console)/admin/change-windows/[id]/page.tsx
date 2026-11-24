@@ -5,6 +5,7 @@ import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form"
 import { Checkbox, Field, Input, PageHeader, Select } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
 import { deleteWindow, saveWindow } from "../../change-admin/actions";
 
 const WEEKDAYS = [
@@ -21,12 +22,14 @@ export default async function WindowEdit({ params }: PageProps<"/admin/change-wi
   await requireAdmin("admin.helpdesk");
   const { id } = await params;
   const isNew = id === "new";
-  const [w, types, sites] = await Promise.all([
-    isNew ? null : db.changeWindow.findUnique({ where: { id } }),
-    db.changeType.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } }),
+  const w = isNew ? null : await db.changeWindow.findUnique({ where: { id } });
+  if (!isNew && !w) notFound();
+  // Phase 297: the window's own change types stay listed (marked) once switched off. Ticking none
+  // means every change type, so dropping them on save widened the window to every change.
+  const [types, sites] = await Promise.all([
+    db.changeType.findMany({ where: listedOrChosen({ isActive: true }, w?.changeTypeIds ?? []), orderBy: { sortOrder: "asc" } }),
     db.site.findMany({ select: { timeZone: true } }),
   ]);
-  if (!isNew && !w) notFound();
   const zones = [...new Set([appTimeZone(), "UTC", ...sites.map((s) => s.timeZone), ...(w ? [w.timeZone] : [])])];
   const zone = w?.timeZone ?? sites[0]?.timeZone ?? appTimeZone();
   const start = w ? DateTime.fromJSDate(w.startsAt, { zone }).toFormat("yyyy-LL-dd'T'HH:mm") : "";
@@ -106,7 +109,7 @@ export default async function WindowEdit({ params }: PageProps<"/admin/change-wi
           <legend className="text-sm font-medium text-slate-700">Applies to</legend>
           <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
             {types.map((t) => (
-              <Checkbox key={t.id} name="changeTypeIds" value={t.id} label={t.name} defaultChecked={w?.changeTypeIds.includes(t.id)} />
+              <Checkbox key={t.id} name="changeTypeIds" value={t.id} label={choiceLabel(t.name, t.isActive)} defaultChecked={w?.changeTypeIds.includes(t.id)} />
             ))}
           </div>
           <p className="mt-1 text-xs text-slate-500">None ticked means every change. Emergency changes are never blocked by a freeze.</p>

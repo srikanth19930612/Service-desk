@@ -101,7 +101,7 @@ export async function quickUpdate(id: string, _: FormState, formData: FormData):
       // The First Call Resolution box, where the form showed it.
       ...(formData.get("fcrAsked") ? { firstCallResolved: formData.get("firstCallResolved") === "on" } : {}),
       // Phase 303: the panel posts when its page was drawn; a property it changes that someone else
-      // changed since is refused, unless the person ticks Save anyway (Assign, Close and Cancel post none).
+      // changed since is refused, unless the person ticks Save anyway. Phase 304: Assign, Close and Cancel too.
       ...seenOptions(formData, user),
     });
     if (schedule.value) await scheduleStatusChange(user, id, schedule.value);

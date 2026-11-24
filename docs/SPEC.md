@@ -6647,11 +6647,23 @@ Phase 272 made the request page's properties panel send only the properties chan
 
 - **The panel's Update** now carries when its page was drawn. A property it changes that someone else changed since is refused with the Edit page's box, "Changed since you opened this page", naming each such change (who, when, to what), with a link to see the request as it is now and "Save anyway, replacing those changes with the values here". What the person picked stays in the panel; ticking the box and pressing Update saves it.
 - **A different property** still saves at once, keeping the other change (Phase 272).
-- **Not changed:** Assign, Close and Cancel still save without the check (they post no mark), and neither does the request list's spot edit.
+- **Not changed:** Assign, Close and Cancel still save without the check (they post no mark; Phase 304 adds it), and neither does the request list's spot edit.
 - **No migration and no new setting.**
 - **Tests:**
   - **A browser test:** a page drawn before another tab set the priority to High refuses its own change to Low, naming the change; Save anyway then saves Low. With the old panel it fails: Low replaces High at once. Phase 272's test (another property changed meanwhile) still passes.
   - **Other browser tests** on the request page still pass.
+
+## Phase 304 — Assign, Close and Cancel ask too
+
+Phase 303 left the request page's Assign, Close and Cancel saving without the check: a page drawn before someone else picked the request up could assign someone else over them, and a page drawn before a status change could close or cancel over it, without a word.
+
+- **Assign, Close and Cancel** now carry when their page was drawn, as the properties panel does. A change they would make to a field someone else changed since (Assign's group or technician, Close's status and closure code, Cancel's status) is refused in their own popover with the same box, "Changed since you opened this page", naming each change, with the link to see the request as it is now and "Save anyway". Ticking it and pressing the button again saves.
+- **Only what the save would change counts:** Assign still sends only the group or technician changed in it (Phase 272), so changing the group alone keeps a technician picked up meanwhile without asking.
+- **Not changed:** the request list's spot edit and Pick up still save without the check.
+- **No migration and no new setting.**
+- **Tests:**
+  - **A browser test:** a page drawn before another tab picked the request up refuses its Assign to someone else, naming the pick-up, then Save anyway assigns them; after another tab sets In Progress, its Cancel is refused naming the status, then Save anyway cancels. With Phase 303's page it fails: Assign replaces the pick-up at once.
+  - **Other browser tests** on the request page (Phases 269, 272, 273 and 303, the request and portal specs) still pass on a production build.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

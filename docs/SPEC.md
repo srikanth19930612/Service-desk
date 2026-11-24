@@ -6307,7 +6307,7 @@ A technician group's form (Setup > Technician groups) lists only active technici
   - **A technician's form** (`saveUserGroups`) replaces only the active groups; memberships of inactive groups stay. Saving a person as a requester still removes every membership, as before.
   - **The forms** take their lists from the same rules the saves use (`groupFormMember`, `userFormGroup`), so they cannot drift apart.
 - **Not built:**
-  - **The forms do not say** that unlisted members or groups exist; they show again when the person or group is switched back on.
+  - **The forms do not say** that unlisted members or groups exist; they show again when the person or group is switched back on. (The group's form names them, with Remove, from Phase 310; the technician's form from Phase 311.)
   - **The other two forms** named in Phase 277 (the priority matrix, service request answers).
 - **No migration and no new setting.**
 - **Tests:**
@@ -6755,6 +6755,18 @@ Phases 279 and 283 made the technician group, user group and purchase approval l
   - **An integration test:** a technician group and a user group lose the switched-off members ticked Remove and keep another; a level loses a kept approver ticked Remove, even its last named one (then nobody is named), and keeps them without Remove. With the old code it fails.
   - **A browser test:** a technician group's switched-off member is named and removed with Remove, leaving the list to notify too; a level's and a user group's are removed the same way. With the old forms it fails: there is no Remove box.
   - **Phases 279 and 283's browser tests** now look for the listed boxes by their exact names (the Remove box names the person too) and for the level's new box; they still pass on a production build, as does Phase 293's.
+
+## Phase 311 — Remove a technician from a switched-off group on their own form
+
+Phase 279 made a technician's form in Setup > Users keep their memberships of switched-off groups, which it does not list to tick, but it said nothing of them (Phase 279's open note), and they could only be ended from the group's own form once the group was switched back on.
+
+- **A technician's form** now names those groups above the boxes, "Also in groups that are switched off (kept when you save)", each with a Remove box (the box Phase 310 added to the group forms). Ticking Remove and saving takes the person out of that group only.
+- **Remove only takes out of groups the form keeps:** a group ticked in the list stays, and Remove never adds the person to a group.
+- **No migration and no new setting.**
+- **Tests:**
+  - **An integration test:** a technician in an active group and two switched-off ones leaves the one ticked Remove and keeps the others; Remove beside a ticked group, or a group they are not in, changes nothing; without Remove a switched-off group stays. With the old code it fails.
+  - **A browser test:** E2E Tech's form names the switched-off group with a Remove box; ticking it and saving takes them out of it and leaves them in the active group. With the old form it fails: the group is not named.
+  - **Phase 279's browser test** looks for the listed group boxes by names starting with the group's (the Remove box names it too); it and the user-page tests (Phases 283, 293, 300, 301 and 310) still pass on a production build.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

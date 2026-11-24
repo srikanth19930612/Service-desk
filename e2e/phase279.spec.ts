@@ -33,7 +33,8 @@ test("saving a group or a technician keeps the memberships their forms do not li
   // E2E Tech's own form lists the active group (ticked) but not the inactive one; saved as it is.
   await page.goto(`/admin/users/${ids.tech}`);
   await expect(page.getByRole("checkbox", { name: /E2E P279 group/ })).toBeChecked();
-  await expect(page.getByRole("checkbox", { name: /E2E P279 old/ })).toHaveCount(0);
+  // Not among the boxes to tick (Phase 311 names it with a Remove box of its own).
+  await expect(page.getByRole("checkbox", { name: /^E2E P279 old/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.waitForURL(/\/admin\/users\?/, { timeout: 30_000 });
   expect(run("members-of", ids.old).members).toEqual([ids.tech]);

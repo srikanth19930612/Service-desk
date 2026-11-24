@@ -2,6 +2,7 @@ import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { KeptEntries } from "@/components/kept-entries";
 import { Card, Checkbox, Field, Input, PageHeader, Select } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -21,7 +22,7 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
   const sp = await searchParams;
   const isNew = id === "new";
   const privacy = await getSetting("privacy");
-  const user = isNew ? null : await db.user.findUnique({ where: { id }, include: { roles: true, technicianGroups: true } });
+  const user = isNew ? null : await db.user.findUnique({ where: { id }, include: { roles: true, technicianGroups: { include: { group: { select: { id: true, name: true, isActive: true } } } } } });
   // Phase 293: the person's own site and manager stay listed (marked) once switched off, so a save
   // keeps them instead of clearing them.
   const [sites, departments, roles, groups, managers] = await Promise.all([
@@ -36,6 +37,11 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
   const userType = user?.userType ?? (sp.type === "REQUESTER" ? "REQUESTER" : "TECHNICIAN");
   const roleIds = new Set(user?.roles.map((r) => r.roleId));
   const groupIds = new Set(user?.technicianGroups.map((g) => g.groupId));
+  // Phase 311: memberships of switched-off groups, which the boxes cannot show, each with a Remove box.
+  const keptGroups = (user?.technicianGroups ?? [])
+    .filter((m) => !m.group.isActive)
+    .map((m) => ({ id: m.group.id, name: m.group.name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
   // Opened from the console's Requesters tab: back there, not to Setup.
   const back = sp.from === "requesters" && userType === "REQUESTER" ? "/requesters" : `/admin/users?type=${userType}`;
 
@@ -162,6 +168,7 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
             </fieldset>
             <fieldset className="rounded-lg border border-slate-200 p-4">
               <legend className="px-1 text-sm font-medium">Technician groups</legend>
+              <KeptEntries entries={keptGroups} intro="Also in groups that are switched off (kept when you save)." />
               <div className="space-y-2">
                 {groups.map((g) => (
                   <Checkbox

@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { KeptPeople } from "@/components/kept-people";
+import { KeptEntries } from "@/components/kept-entries";
 import { Field, Input, PageHeader, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -38,7 +38,7 @@ export default async function UserGroupEdit({ params }: PageProps<"/admin/user-g
           <Textarea name="description" defaultValue={group?.description ?? undefined} />
         </Field>
         <Field label="Members" name="memberIds" hint="Hold Ctrl (or Cmd) to select several.">
-          <KeptPeople people={kept} intro="Also members, but switched off (kept when you save)." />
+          <KeptEntries entries={kept} intro="Also members, but switched off (kept when you save)." />
           <select
             id="memberIds"
             name="memberIds"

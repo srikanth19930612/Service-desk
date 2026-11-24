@@ -11,7 +11,7 @@ import { clientIp } from "@/lib/auth/throttle";
 import { turnOff } from "@/lib/auth/two-factor";
 import { headers } from "next/headers";
 import { db } from "@/lib/db";
-import { saveUserGroups } from "@/lib/group-members";
+import { removedKept, saveUserGroups } from "@/lib/group-members";
 import { changeToRequester, ToRequesterError, type ToRequesterResult } from "@/lib/users/to-requester";
 import { dbErrorToState, parseForm, zCheckbox, zIdList, zOptionalId, zOptionalText, zText, type FormState } from "@/lib/form";
 
@@ -109,8 +109,8 @@ export async function saveUser(id: string | null, _: FormState, formData: FormDa
       await tx.userRole.deleteMany({ where: { userId: user.id } });
       await tx.userRole.createMany({ data: roles.map((roleId) => ({ userId: user.id, roleId })) });
       // A technician's groups: the active ones ticked, and (Phase 279) memberships of groups the form
-      // does not list (inactive ones) kept. A requester belongs to no group.
-      if (data.userType === "TECHNICIAN") await saveUserGroups(tx, user.id, groupIds);
+      // does not list (inactive ones) kept, unless (Phase 311) ticked Remove. A requester belongs to no group.
+      if (data.userType === "TECHNICIAN") await saveUserGroups(tx, user.id, groupIds, removedKept(formData));
       else await tx.technicianGroupMember.deleteMany({ where: { userId: user.id } });
       if (!data.isActive || !data.loginEnabled) await tx.session.deleteMany({ where: { userId: user.id } });
       if (!id && sendInvite && data.loginEnabled) await sendPasswordLink(user, "invite", tx);

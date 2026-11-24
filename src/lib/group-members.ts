@@ -87,10 +87,11 @@ export async function levelApproversAfterSave(tx: Pick<Tx, "user">, stored: stri
  * A technician's groups after their form is saved: the active groups ticked, and memberships of
  * groups the form did not list (inactive ones).
  */
-export async function saveUserGroups(tx: Tx, userId: string, ticked: string[]): Promise<string[]> {
+export async function saveUserGroups(tx: Tx, userId: string, ticked: string[], removed: readonly string[] = []): Promise<string[]> {
   const stored = await tx.technicianGroupMember.findMany({ where: { userId }, select: { groupId: true, group: { select: { isActive: true } } } });
   const unseen = stored.filter((m) => !m.group.isActive).map((m) => m.groupId);
-  const groups = keepUndrawn(stored.map((m) => m.groupId), ticked, (id) => !unseen.includes(id));
+  // Phase 311: a switched-off group ticked Remove on the person's form goes.
+  const groups = keepUndrawn(stored.map((m) => m.groupId), ticked, (id) => !unseen.includes(id), removed);
   await tx.technicianGroupMember.deleteMany({ where: { userId, groupId: { notIn: groups } } });
   await tx.technicianGroupMember.createMany({ data: groups.map((groupId) => ({ userId, groupId })), skipDuplicates: true });
   return groups;

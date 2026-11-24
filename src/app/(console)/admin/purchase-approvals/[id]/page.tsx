@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { KeptPeople } from "@/components/kept-people";
+import { KeptEntries } from "@/components/kept-entries";
 import { Checkbox, Field, Input, PageHeader } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -42,8 +42,8 @@ export default async function ApprovalLevelEdit({ params }: PageProps<"/admin/pu
           <p className="mb-2 text-xs text-slate-500">Leave all unticked to let anyone who may approve purchases decide this level. Nobody can approve their own order.</p>
           {approvers.length === 0 ? <p className="text-sm text-slate-500">No one has a role that may approve purchases yet.</p> : null}
           {/* Phase 310: each with a Remove box (Phase 283 only named them). */}
-          <KeptPeople
-            people={unlisted}
+          <KeptEntries
+            entries={unlisted}
             intro="Also named, but switched off or no longer able to approve purchases (kept when you save)."
             note="With nobody named left, anyone who may approve purchases decides this level."
           />

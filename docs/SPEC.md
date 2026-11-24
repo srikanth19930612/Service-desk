@@ -6289,8 +6289,8 @@ The edit pages of problems, changes and releases offer "Assets involved" and "CI
 - **The choices** (`involvedOptions`): besides the first thousand of each, the edit page always offers every asset and CI the record already links that the person may see, sorted in with the rest. Copying a release does the same for the copied links.
 - **Unchanged:** new records only add links; the record pages' Assets and CIs tabs link and unlink one at a time; an end-of-life CI stays only if it was linked already.
 - **Not built:**
-  - **The other four forms** named in Phase 277 (technician group members, a technician's groups, the priority matrix, service request answers).
-  - **The record's Assets and CIs tabs** still list only what the person may see, with no note that others are linked.
+  - **The other four forms** named in Phase 277 (technician group members, a technician's groups, the priority matrix, service request answers). (Built in Phases 279–281.)
+  - **The record's Assets and CIs tabs** still list only what the person may see, with no note that others are linked. (They did already say "N more linked … are outside your access"; the edit form says so from Phase 312.)
   - **Downtimes:** a change's or release's downtime has its own "CIs involved" among the change's CIs, not changed here.
 - **No migration and no new setting.**
 - **Tests:**
@@ -6767,6 +6767,18 @@ Phase 279 made a technician's form in Setup > Users keep their memberships of sw
   - **An integration test:** a technician in an active group and two switched-off ones leaves the one ticked Remove and keeps the others; Remove beside a ticked group, or a group they are not in, changes nothing; without Remove a switched-off group stays. With the old code it fails.
   - **A browser test:** E2E Tech's form names the switched-off group with a Remove box; ticking it and saving takes them out of it and leaves them in the active group. With the old form it fails: the group is not named.
   - **Phase 279's browser test** looks for the listed group boxes by names starting with the group's (the Remove box names it too); it and the user-page tests (Phases 283, 293, 300, 301 and 310) still pass on a production build.
+
+## Phase 312 — The edit form says which links it cannot show
+
+Since Phase 278 the edit pages of problems, changes and releases keep the assets and CIs linked outside the editor's access: "Assets involved" and "CIs involved" do not offer them, and the save leaves them linked. The record's Assets and CIs tabs already said "N more linked … are outside your access", but the edit form said nothing, so an editor could think the record held only what was listed.
+
+- **The two pickers on those edit pages** now say, below each, how many more of the record's links are outside the person's access, such as "1 more linked asset is outside your access: it is not listed here and stays linked when you save." Nothing is shown when every link is offered.
+- **New records** (and a release copied from another) show no note: they only link what was picked, as before.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit:** the count is of the record's links its choices do not hold, once each, and zero when all are offered.
+  - **A browser test** (Phase 278's set-up): a technician who sees one of a problem's two assets and one of its two CIs gets both notes on its edit page; an administrator, who sees all four, gets none. With the old page it fails: there is no note.
+  - **Other browser tests** on these pages (problems, changes, releases, Phases 274 and 278) still pass on a production build.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

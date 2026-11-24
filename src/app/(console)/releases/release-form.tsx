@@ -90,7 +90,7 @@ export function ReleaseForm({
         <CategoryFields options={options} values={values} />
         {involved ? (
           <div className={grid}>
-            <InvolvedFields options={involved.options} assetIds={involved.assetIds} ciIds={involved.ciIds} />
+            <InvolvedFields options={involved.options} assetIds={involved.assetIds} ciIds={involved.ciIds} keepsUnseen={involved.keepsUnseen} />
           </div>
         ) : null}
       </section>

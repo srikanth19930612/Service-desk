@@ -55,7 +55,7 @@ export default async function EditChangePage({ params }: PageProps<"/changes/[nu
         }
         involved={await (async () => {
           const [ciIds, assetIds] = await Promise.all([linkedCiIds("change", change.id), linkedAssetIds("change", change.id)]);
-          return { options: await involvedOptions(user, ciIds, assetIds), assetIds, ciIds };
+          return { options: await involvedOptions(user, ciIds, assetIds), assetIds, ciIds, keepsUnseen: true };
         })()}
         action={saveChange.bind(null, change.id, null, null)}
         options={options}

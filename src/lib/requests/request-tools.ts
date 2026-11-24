@@ -1,6 +1,7 @@
 // Request detail actions: duplicate, convert between incident and service request, forward.
 import * as z from "zod";
 import { db } from "@/lib/db";
+import { activeSettable } from "@/lib/automation/active-values";
 import { renderEmailHtml } from "@/lib/mail/outbox";
 import { enqueueEmailFor } from "@/lib/mail/personal";
 import { getSetting } from "@/lib/settings";
@@ -20,6 +21,22 @@ export async function duplicateRequest(id: string, actor: Actor) {
   const r = await db.request.findUnique({ where: { id } });
   if (!r || r.isDeleted) throw new RequestError("That request no longer exists.");
   const settings = await getSetting("requests");
+  // Phase 299: the copy starts only with values still switched on (a group, priority or category
+  // switched off since is left out, for the copy's rules and defaults to fill in).
+  const kept = (
+    await activeSettable(db, {
+      groupId: r.groupId,
+      siteId: r.siteId,
+      priorityId: r.priorityId,
+      impactId: r.impactId,
+      urgencyId: r.urgencyId,
+      levelId: r.levelId,
+      requestTypeId: r.requestTypeId,
+      categoryId: r.categoryId,
+      subCategoryId: r.subCategoryId,
+      itemId: r.itemId,
+    })
+  ).set;
   const copy = await createRequest(
     {
       kind: r.kind,
@@ -27,18 +44,18 @@ export async function duplicateRequest(id: string, actor: Actor) {
       subject: r.subject,
       description: r.description,
       requesterId: r.requesterId,
-      groupId: r.groupId,
-      siteId: r.siteId,
-      priorityId: r.priorityId,
-      impactId: r.impactId,
+      groupId: kept.groupId ?? null,
+      siteId: kept.siteId ?? null,
+      priorityId: kept.priorityId ?? null,
+      impactId: kept.impactId ?? null,
       impactDetails: r.impactDetails,
-      urgencyId: r.urgencyId,
-      levelId: r.levelId,
+      urgencyId: kept.urgencyId ?? null,
+      levelId: kept.levelId ?? null,
       modeId: r.modeId,
-      requestTypeId: r.requestTypeId,
-      categoryId: r.categoryId,
-      subCategoryId: r.subCategoryId,
-      itemId: r.itemId,
+      requestTypeId: kept.requestTypeId ?? null,
+      categoryId: kept.categoryId ?? null,
+      subCategoryId: kept.subCategoryId ?? null,
+      itemId: kept.itemId ?? null,
       emailsToNotify: r.emailsToNotify,
       customFields: parseValues(r.customFields) as Record<string, unknown>,
     },

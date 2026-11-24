@@ -6582,6 +6582,18 @@ Phases 284–297 kept the choices people made on forms after those choices were 
   - **Integration tests:** values switched off, a requester as technician and approvers switched off are left out; a business rule and a category default do not assign a technician switched off (the default does once switched on); a custom action's field update, task owner and approval leave out a technician and approver switched off, fail visibly when nothing is left, and send the approval to the active approver only. With the old code the request is assigned to the technician switched off and all three actions run.
   - **Other browser tests** on business rules, triggers, custom actions and SLAs still pass (15 specs). On a freshly started development server six of them timed out on ordinary fills and clicks; all of them pass on a production build of this phase.
 
+## Phase 299 — Scheduled and duplicated requests start only with values still switched on
+
+Two more places raise a request from stored values, as Phase 298 found for rules and custom actions.
+
+- **Maintenance schedules** raised their request or change with the technician, group, priority, change type and request fields saved on the schedule, so a weekly schedule kept assigning to someone who had left, or raising changes of a type no longer used. The request or change now gets only values still switched on; a technician switched off is left out, so the record goes to the group or to auto-assign. A **task** schedule still fails its run for an owner switched off, so the schedule shows "Failed" until it is given an active owner (Phase 152), since a task needs an owner.
+- **Duplicating a request** copied its group, site, priority, impact, urgency, level, request type and category as they were; the copy now starts only with those still switched on (its rules and defaults fill in the rest). The technician was never copied.
+- **Checked, no change needed:** a contract's renewal request already skips an owner switched off; commands in a request raised by email already name only active technicians and categories.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration tests:** a request schedule and a change schedule whose technician, priority and change type were switched off raise records without them, while a task schedule's run still fails; a duplicated request leaves out a category switched off and the original keeps it. With the old code the request goes to the technician switched off and the copy keeps the category.
+  - **Other browser tests** on maintenance schedules and request duplication still pass.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chosenInAction, SETTABLE_SOURCE } from "./action-chosen";
+import { chosenInAction, chosenInRuleActions, SETTABLE_SOURCE } from "./action-chosen";
 import { SETTABLE_FIELDS } from "@/lib/requests/rules";
 
 // Phase 292: what a stored custom action names, so its page keeps those choices listed.
@@ -45,5 +45,29 @@ describe("chosenInAction", () => {
 
   it("gives every settable field a list", () => {
     expect(Object.keys(SETTABLE_SOURCE).sort()).toEqual(Object.keys(SETTABLE_FIELDS).sort());
+  });
+});
+
+// Phase 293: what a stored business rule's actions name, read one action at a time.
+describe("chosenInRuleActions", () => {
+  it("finds the custom actions run and the values set, by list, once each", () => {
+    expect(
+      chosenInRuleActions([
+        { type: "set", field: "statusId", value: "s1" },
+        { type: "custom", actionIds: ["a1", "a2"] },
+        { type: "notify", to: ["technician"], subject: "x", body: "y" },
+        { type: "set", field: "siteId", value: "site1" },
+        { type: "custom", actionIds: ["a2", "a3"] },
+        { type: "set", field: "statusId", value: "s1" },
+        { type: "abort", message: "no" },
+      ]),
+    ).toEqual({ actionIds: ["a1", "a2", "a3"], fields: { status: ["s1"], site: ["site1"] } });
+  });
+
+  it("skips actions that do not read and keeps the ones that do", () => {
+    expect(
+      chosenInRuleActions([null, "junk", { type: "set", field: "nonsense", value: "x" }, { type: "set", field: "groupId", value: "" }, { type: "custom", actionIds: "a1" }, { type: "set", field: "groupId", value: "g1" }]),
+    ).toEqual({ actionIds: ["a1"], fields: { group: ["g1"] } });
+    for (const odd of [null, undefined, "text", {}, 7]) expect(chosenInRuleActions(odd)).toEqual({ actionIds: [], fields: {} });
   });
 });

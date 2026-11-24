@@ -6494,6 +6494,22 @@ A custom action's settings editor offered active choices only. The settings are 
   - **A browser test:** an approval with an inactive and a removed approver shows both picked and keeps them when another is picked; a task with an inactive template and group and a timer whose follow-up action is inactive show and keep them. With the old editor it fails: neither approver is shown picked.
   - **Other browser tests** on custom actions, business rules and triggers still pass (Phases 8, 29, 74, 95, 161, 246, 284, 289 and 291). Two of them failed once on a freshly started development server (pages still compiling) and passed when run again.
 
+## Phase 293 — Rules, triggers, groups and people keep their site and choices switched off since
+
+Four more pages offered active choices only, and their saves store what the form sends.
+
+- **A business rule's and a trigger's site** switched off after it was chosen showed "— All sites —", so the next save, even only to rename it, cleared it, and the rule or trigger then ran on requests from every site.
+- **A technician group's site** showed "— All sites —" the same way and was cleared by the next save.
+- **A person's site and "Reports to"** showed "— None —" when switched off, and the next save cleared them. An inactive manager is not asked for manager approvals meanwhile (as before); keeping the link means approvals reach them again once switched back on, and the person stays among their reportees.
+- **A business rule's actions** ("Set … to …" and "Run custom actions") listed active values and custom actions only. They are kept in the page as stored, but showed nothing chosen, and picking in the custom actions box dropped the old one.
+- Each page now lists its own choices, marked "(inactive)", and keeps them; new picks still come from active ones. A value or custom action since removed shows as "A removed value".
+- **Not changed:** a business rule whose stored actions no longer read opens with no actions and cannot be saved until one is added (it is not saved emptied); reading them one by one is a later phase.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** the custom actions and values a rule's actions name are found per list, one action at a time; actions that do not read are skipped.
+  - **A browser test:** a business rule, trigger and technician group for an inactive site, the rule setting an inactive status and running an inactive custom action, and a requester at that site reporting to an inactive manager each show their choices, marked, and keep them when saved. With the old pages it fails at the first: the rule's site shows "— All sites —".
+  - **Other browser tests** on these pages still pass.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -17,7 +17,7 @@ export type EditorOptions = {
 
 type Opt = { value: string; label: string };
 /** Phase 292: a choice made before and no longer offered (its record removed) stays shown and picked. */
-function gone(values: (string | null | undefined)[], among: Opt[]) {
+export function removedOptions(values: (string | null | undefined)[], among: Opt[]) {
   return values
     .filter((v): v is string => Boolean(v) && !among.some((o) => o.value === v))
     .map((v) => (
@@ -110,7 +110,7 @@ export function CustomActionEditor({ kind, initial, options }: { kind: ActionKin
                     {o.label}
                   </option>
                 ))}
-                {gone([row.value], options.fields[SETTABLE_SOURCE[row.field]] ?? [])}
+                {removedOptions([row.value], options.fields[SETTABLE_SOURCE[row.field]] ?? [])}
               </select>
               <button type="button" onClick={() => set({ set: (c.set as unknown[]).filter((_, j) => j !== i) })} className="px-2 text-slate-500 hover:bg-slate-100" aria-label="Remove field">
                 ✕
@@ -137,7 +137,7 @@ export function CustomActionEditor({ kind, initial, options }: { kind: ActionKin
                   {o.label}
                 </option>
               ))}
-              {gone([str("templateId")], options.taskTemplates)}
+              {removedOptions([str("templateId")], options.taskTemplates)}
             </select>
           </label>
           <label className="block text-sm">
@@ -153,7 +153,7 @@ export function CustomActionEditor({ kind, initial, options }: { kind: ActionKin
                   {o.label}
                 </option>
               ))}
-              {gone([str("groupId")], options.fields.group)}
+              {removedOptions([str("groupId")], options.fields.group)}
             </select>
           </label>
           <label className="block text-sm">
@@ -165,7 +165,7 @@ export function CustomActionEditor({ kind, initial, options }: { kind: ActionKin
                   {o.label}
                 </option>
               ))}
-              {gone([str("ownerId")], options.fields.technician)}
+              {removedOptions([str("ownerId")], options.fields.technician)}
             </select>
           </label>
           <label className="block text-sm">
@@ -185,7 +185,7 @@ export function CustomActionEditor({ kind, initial, options }: { kind: ActionKin
                 {o.label}
               </option>
             ))}
-            {gone([str("templateId")], options.checklistTemplates)}
+            {removedOptions([str("templateId")], options.checklistTemplates)}
           </select>
         </label>
       ) : null}
@@ -200,7 +200,7 @@ export function CustomActionEditor({ kind, initial, options }: { kind: ActionKin
                   {o.label}
                 </option>
               ))}
-              {gone(list("approverIds"), options.users)}
+              {removedOptions(list("approverIds"), options.users)}
             </select>
           </label>
           <div className="flex gap-4 text-sm">
@@ -270,7 +270,7 @@ export function CustomActionEditor({ kind, initial, options }: { kind: ActionKin
                       {o.label}
                     </option>
                   ))}
-                  {gone(list(k), options.actions)}
+                  {removedOptions(list(k), options.actions)}
                 </select>
               </label>
             ))}

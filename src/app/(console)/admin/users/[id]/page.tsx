@@ -5,6 +5,7 @@ import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form"
 import { Card, Checkbox, Field, Input, PageHeader, Select } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
 import { userFormGroup } from "@/lib/group-members";
 import { randomName } from "@/lib/privacy/anonymize";
 import { getSetting } from "@/lib/settings";
@@ -18,16 +19,16 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
   const sp = await searchParams;
   const isNew = id === "new";
   const privacy = await getSetting("privacy");
-  const [user, sites, departments, roles, groups, managers] = await Promise.all([
-    isNew
-      ? null
-      : db.user.findUnique({ where: { id }, include: { roles: true, technicianGroups: true } }),
-    db.site.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
+  const user = isNew ? null : await db.user.findUnique({ where: { id }, include: { roles: true, technicianGroups: true } });
+  // Phase 293: the person's own site and manager stay listed (marked) once switched off, so a save
+  // keeps them instead of clearing them.
+  const [sites, departments, roles, groups, managers] = await Promise.all([
+    db.site.findMany({ where: listedOrChosen({ isActive: true }, user?.siteId ? [user.siteId] : []), orderBy: { name: "asc" } }),
     db.department.findMany({ orderBy: { name: "asc" }, include: { site: true } }),
     db.role.findMany({ where: { name: { not: "Requester" } }, orderBy: { name: "asc" } }),
     // The groups to tick (Phase 279: the save keeps memberships of the others, see group-members.ts).
     db.technicianGroup.findMany({ where: userFormGroup, orderBy: { name: "asc" }, include: { site: true } }),
-    db.user.findMany({ where: { isActive: true, NOT: { id } }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.user.findMany({ where: listedOrChosen({ isActive: true, NOT: { id } }, user?.reportingToId ? [user.reportingToId] : []), orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } }),
   ]);
   if (!isNew && !user) notFound();
   const userType = user?.userType ?? (sp.type === "REQUESTER" ? "REQUESTER" : "TECHNICIAN");
@@ -112,7 +113,7 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
             <Input name="mobile" defaultValue={user?.mobile ?? undefined} />
           </Field>
           <Field label="Site" name="siteId">
-            <Select name="siteId" options={sites.map((s) => ({ value: s.id, label: s.name }))} placeholder="— None —" defaultValue={user?.siteId ?? ""} />
+            <Select name="siteId" options={sites.map((s) => ({ value: s.id, label: choiceLabel(s.name, s.isActive) }))} placeholder="— None —" defaultValue={user?.siteId ?? ""} />
           </Field>
           <Field label="Department" name="departmentId">
             <Select
@@ -125,7 +126,7 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
           <Field label="Reports to" name="reportingToId" hint="Used for manager approvals.">
             <Select
               name="reportingToId"
-              options={managers.map((m) => ({ value: m.id, label: m.name }))}
+              options={managers.map((m) => ({ value: m.id, label: choiceLabel(m.name, m.isActive) }))}
               placeholder="— None —"
               defaultValue={user?.reportingToId ?? ""}
             />

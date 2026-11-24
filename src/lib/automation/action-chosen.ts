@@ -31,6 +31,24 @@ export type ChosenInAction = {
 
 const ids = (v: unknown): string[] => (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === "string" && x.trim() !== "");
 
+/**
+ * Phase 293: what a stored business rule's actions name: the custom actions it runs and, per list,
+ * the values it sets. Read loosely, so one odd action does not hide the others. Never throws.
+ */
+export function chosenInRuleActions(actions: unknown): { actionIds: string[]; fields: Record<string, string[]> } {
+  const out: { actionIds: string[]; fields: Record<string, string[]> } = { actionIds: [], fields: {} };
+  for (const a of Array.isArray(actions) ? actions : []) {
+    if (!a || typeof a !== "object") continue;
+    const { type, field, value, actionIds } = a as { type?: unknown; field?: unknown; value?: unknown; actionIds?: unknown };
+    if (type === "custom") out.actionIds = [...new Set([...out.actionIds, ...ids(actionIds)])];
+    else if (type === "set") {
+      const source = SETTABLE_SOURCE[field as SettableField];
+      if (source && ids(value).length) out.fields[source] = [...new Set([...(out.fields[source] ?? []), ...ids(value)])];
+    }
+  }
+  return out;
+}
+
 /** What a stored action's settings name, by the list each choice comes from. Never throws on odd settings. */
 export function chosenInAction(kind: string, config: unknown): ChosenInAction {
   const c = (config && typeof config === "object" && !Array.isArray(config) ? config : {}) as Record<string, unknown>;

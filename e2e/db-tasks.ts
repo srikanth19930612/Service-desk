@@ -828,6 +828,53 @@ async function actionKept(step: string | undefined, email: string | undefined) {
   console.log(`P292 ${JSON.stringify({ approval: approval.id, task: taskAction.id, timer: timer.id, gone: gone.id, template: template.id, group: group.id, followUp: followUp.id })}`);
 }
 
+/**
+ * Phase 293: an inactive "E2E P293 site", status, custom action and manager (second address), then a
+ * business rule, a trigger and a technician group for that site, the rule setting that status and
+ * running that action, and a requester (first address) at that site reporting to that manager. "make"
+ * prints the ids after "P293 "; "read" prints what is stored; "off" removes them.
+ */
+async function siteKept(step: string | undefined, email: string | undefined, managerEmail: string | undefined) {
+  const own = (e: string | undefined) => Boolean(e?.endsWith(E2E_DOMAIN));
+  if (step === "read") {
+    const [rule, trigger, group, person] = await Promise.all([
+      db.businessRule.findFirstOrThrow({ where: { name: "E2E P293 rule" } }),
+      db.trigger.findFirstOrThrow({ where: { name: "E2E P293 trigger" } }),
+      db.technicianGroup.findFirstOrThrow({ where: { name: "E2E P293 group" } }),
+      db.user.findUniqueOrThrow({ where: { email: email! } }),
+    ]);
+    console.log(`P293 ${JSON.stringify({ rule: { siteId: rule.siteId, actions: rule.actions }, trigger: trigger.siteId, group: group.siteId, person: { siteId: person.siteId, reportingToId: person.reportingToId } })}`);
+    return;
+  }
+  await db.businessRule.deleteMany({ where: { name: "E2E P293 rule" } });
+  await db.trigger.deleteMany({ where: { name: "E2E P293 trigger" } });
+  await db.technicianGroup.deleteMany({ where: { name: "E2E P293 group" } });
+  for (const e of [email, managerEmail]) if (own(e)) await db.user.deleteMany({ where: { email: e! } });
+  await db.customAction.deleteMany({ where: { name: "E2E P293 action" } });
+  await db.status.deleteMany({ where: { name: "E2E P293 status" } });
+  await db.site.deleteMany({ where: { name: "E2E P293 site" } });
+  if (step === "off") return;
+  if (!own(email) || !own(managerEmail)) throw new Error("Only addresses of the run's own domain.");
+  const site = await db.site.create({ data: { name: "E2E P293 site", isActive: false } });
+  const status = await db.status.create({ data: { name: "E2E P293 status", statusType: "IN_PROGRESS", isActive: false, sortOrder: 9999 } });
+  const action = await db.customAction.create({ data: { name: "E2E P293 action", kind: "WEBHOOK", isActive: false, config: { url: "https://example.invalid/hook", method: "POST" } } });
+  const manager = await db.user.create({ data: { email: managerEmail!, name: "E2E P293 Manager", userType: "TECHNICIAN", isActive: false } });
+  const rule = await db.businessRule.create({
+    data: {
+      name: "E2E P293 rule",
+      isActive: false,
+      onCreate: true,
+      siteId: site.id,
+      criteria: { match: "all", conditions: [] },
+      actions: [{ type: "set", field: "statusId", value: status.id }, { type: "custom", actionIds: [action.id] }],
+    },
+  });
+  const trigger = await db.trigger.create({ data: { name: "E2E P293 trigger", isActive: false, onCreate: true, siteId: site.id, actionIds: [action.id] } });
+  const group = await db.technicianGroup.create({ data: { name: "E2E P293 group", isActive: false, siteId: site.id } });
+  const person = await db.user.create({ data: { email: email!, name: "E2E P293 Person", userType: "REQUESTER", siteId: site.id, reportingToId: manager.id } });
+  console.log(`P293 ${JSON.stringify({ site: site.id, status: status.id, action: action.id, manager: manager.id, rule: rule.id, trigger: trigger.id, group: group.id, person: person.id })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -885,7 +932,9 @@ const task = process.argv[2];
                                                       ? chosenCriteria(process.argv[3])
                                                       : task === "action-kept"
                                                         ? actionKept(process.argv[3], process.argv[4])
-                                                        : cleanup())
+                                                        : task === "site-kept"
+                                                          ? siteKept(process.argv[3], process.argv[4], process.argv[5])
+                                                          : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

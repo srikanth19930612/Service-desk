@@ -272,7 +272,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
                 </div>
               </details>
             ) : null}
-            {offersPickUp(request) && !request.archivedAt && can(user, "requests", "assign") ? <ConfirmButton action={pickUp.bind(null, request.id)} label="Pick up" variant="group" /> : null}
+            {offersPickUp(request.technicianId) && !request.archivedAt && can(user, "requests", "assign") ? <ConfirmButton action={pickUp.bind(null, request.id)} label="Pick up" variant="group" /> : null}
             {canEdit && can(user, "requests", "assign") ? (
               <details className="relative">
                 <summary className={groupItem}>Assign</summary>

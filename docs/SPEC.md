@@ -6696,6 +6696,19 @@ The reference's help says the same of problems and changes as of requests: techn
   - **A browser test:** a problem picked up by someone else after its page was drawn is refused there, and after a reload Pick up is gone; the problem list's Pick up reports it. With Phase 305's code it fails: the old page takes it at once.
   - **Other browser tests** for problems, changes and releases (their specs, Phases 174 and 302) and Phase 305's still pass on a production build.
 
+## Phase 307 — Pick up on the change and release pages
+
+The reference's change page has Pick up next to Assign, as its request and problem pages do. Here the change and release pages had only Assign; Pick up was on their lists alone.
+
+- **The change page** shows Pick up, beside Edit and Assign, while the change has no change owner, to people who may assign changes. It makes the person the change owner.
+- **The release page** does the same for the release engineer, as the release list's Pick up does.
+- **Someone else took it after the page was drawn:** refused, naming them (Phase 306's check): "Already assigned to Meera. Use Assign to give it to someone else."
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit:** the Pick up offer now takes the holder (technician, owner or engineer) of any record.
+  - **A browser test:** on a new change and a new release with nobody holding them, Pick up takes it and goes away; freed again and then taken by someone else after the page was drawn, Pick up is refused, naming them, and is gone after a reload. With Phase 306's pages it fails: there is no Pick up to press.
+  - **Other browser tests** for changes and releases (their specs, Phase 172) and Phases 305 and 306 still pass on a production build.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

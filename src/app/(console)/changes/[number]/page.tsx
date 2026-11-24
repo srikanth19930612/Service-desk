@@ -63,6 +63,7 @@ import { db } from "@/lib/db";
 import { neighbourNumbers } from "@/lib/neighbours";
 import { PROBLEM_STATUS_LABEL } from "@/lib/problems/labels";
 import { scopeFor } from "@/lib/permissions";
+import { offersPickUp } from "@/lib/requests/pick-up";
 import { projectWhereFor } from "@/lib/projects/service";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { releaseWhereFor } from "@/lib/releases/scope";
@@ -76,6 +77,7 @@ import {
   advanceAction,
   approveChangeStageAction,
   assignChangeAction,
+  pickUpChangeAction,
   cancelAction,
   copyChangeAction,
   linkChildChangesAction,
@@ -374,6 +376,8 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
               <Link href={`/changes/${number}/edit`} className={groupItem}>
                 Edit
               </Link>
+              {/* Phase 307: the reference's Pick up, while the change has no owner. */}
+              {canAssign && offersPickUp(change.ownerId) ? <ConfirmButton variant="group" action={pickUpChangeAction.bind(null, change.id)} label="Pick up" /> : null}
               {canAssign ? (
                 <details className="relative">
                   <summary className={groupItem}>Assign</summary>

@@ -243,7 +243,7 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
                   Edit
                 </Link>
               ) : null}
-              {canEdit && offersPickUp(problem) && canAssign ? <ConfirmButton variant="group" action={pickUpProblem.bind(null, problem.id)} label="Pick up" /> : null}
+              {canEdit && offersPickUp(problem.technicianId) && canAssign ? <ConfirmButton variant="group" action={pickUpProblem.bind(null, problem.id)} label="Pick up" /> : null}
               {canEdit && canAssign ? (
                 <details className="relative">
                   <summary className={groupItem}>Assign</summary>

@@ -380,6 +380,22 @@ export async function assignChangeAction(id: string, _: FormState, formData: For
   return { ok: true, message: "Assigned." };
 }
 
+/**
+ * Phase 307: Pick up on the change's page, as in the reference: the person becomes the change owner
+ * while the change has none; one someone else took since the page was drawn is refused (Phase 306).
+ */
+export async function pickUpChangeAction(id: string): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "edit");
+  if (!c || !can(user, "changes", "assign")) return { error: "You cannot pick up this change." };
+  try {
+    await updateChange(id, { ownerId: user.id }, actorOf(user), { pickUp: true });
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/changes/${c.number}`);
+}
+
 const BULK_LIMIT = 100;
 
 /** "" leaves a field as it is, "none" clears it, anything else is the new value. */

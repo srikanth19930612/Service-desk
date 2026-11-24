@@ -53,6 +53,7 @@ import { releaseWhereFor } from "@/lib/releases/scope";
 import { RELEASE_ROLES, RELEASE_STAGE_ICON, RELEASE_STAGE_KEYS, RELEASE_STAGE_LABEL, type ReleaseStageKey } from "@/lib/releases/stages";
 import { requestWhereFor, type ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
+import { offersPickUp } from "@/lib/requests/pick-up";
 import { formatDateTime, viewerTimeZone } from "@/lib/time";
 import { DateTime } from "luxon";
 import { CalendarDays, ChevronDown, Workflow } from "lucide-react";
@@ -69,7 +70,7 @@ import { toLocalInput } from "@/lib/local-time";
 import { RELEASE_REQUEST_KINDS } from "@/lib/requests/associations";
 import { projectWhereFor } from "@/lib/projects/service";
 import { recordNumber } from "@/lib/record-number";
-import { addSubReleaseAction, advanceReleaseAction, approveReleaseStageAction, assignReleaseAction, cancelReleaseAction, deleteReleaseDowntimeAction, linkChangeAction, linkReleaseMilestoneAction, linkReleaseProblemAction, linkReleaseProjectAction, linkReleaseRequestAction, removeParentReleaseAction, removeSubReleaseAction, restoreReleaseAction, saveReleaseClosure, saveReleaseDowntimeAction, saveReleaseNote, saveReleasePlan, sendBackReleaseAction, setParentReleaseAction, setReleaseStatusAction, trashReleaseAction, unlinkChangeAction, unlinkReleaseMilestoneAction, unlinkReleaseProblemAction, unlinkReleaseProjectAction, unlinkReleaseRequestAction } from "../actions";
+import { addSubReleaseAction, advanceReleaseAction, approveReleaseStageAction, assignReleaseAction, pickUpReleaseAction, cancelReleaseAction, deleteReleaseDowntimeAction, linkChangeAction, linkReleaseMilestoneAction, linkReleaseProblemAction, linkReleaseProjectAction, linkReleaseRequestAction, removeParentReleaseAction, removeSubReleaseAction, restoreReleaseAction, saveReleaseClosure, saveReleaseDowntimeAction, saveReleaseNote, saveReleasePlan, sendBackReleaseAction, setParentReleaseAction, setReleaseStatusAction, trashReleaseAction, unlinkChangeAction, unlinkReleaseMilestoneAction, unlinkReleaseProblemAction, unlinkReleaseProjectAction, unlinkReleaseRequestAction } from "../actions";
 
 /** The record's sections, listed under the stages in the left column. */
 const SECTIONS = [
@@ -304,6 +305,8 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
               <Link href={`/releases/${number}/edit`} className={groupItem}>
                 Edit
               </Link>
+              {/* Phase 307: Pick up, while the release has no engineer. */}
+              {can(user, "releases", "assign") && offersPickUp(release.engineerId) ? <ConfirmButton variant="group" action={pickUpReleaseAction.bind(null, release.id)} label="Pick up" /> : null}
               {can(user, "releases", "assign") ? (
                 <details className="relative">
                   <summary className={groupItem}>Assign</summary>

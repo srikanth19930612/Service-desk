@@ -323,6 +323,16 @@ export async function assignReleaseAction(id: string, _: FormState, formData: Fo
   return simple(id, (u) => updateRelease(id, readPatch(formData, ["managerId", "engineerId"]), actorOf(u)), "Assigned.");
 }
 
+/**
+ * Phase 307: Pick up on the release's page, as the list's: the person becomes the release engineer
+ * while the release has none; one someone else took since the page was drawn is refused (Phase 306).
+ */
+export async function pickUpReleaseAction(id: string): Promise<FormState> {
+  const user = await requireUser();
+  if (!can(user, "releases", "assign")) return { error: "You cannot pick up this release." };
+  return simple(id, (u) => updateRelease(id, { engineerId: u.id }, actorOf(u), { pickUp: true }), "Picked up.");
+}
+
 const BULK_LIMIT = 100;
 
 /** "" leaves a field as it is, "none" clears it, anything else is the new value. */

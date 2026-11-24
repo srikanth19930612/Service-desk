@@ -1070,6 +1070,20 @@ async function pickUpProblem(step: string | undefined) {
 }
 
 /**
+ * Phase 307: a change's owner or a release's engineer (by number): "free" clears it, "hold" gives it
+ * to the E2E technician, as their own Pick up would, and prints their name after "P307 ". E2E records only.
+ */
+async function pickUpRecord(kind: string | undefined, number: string | undefined, step: string | undefined) {
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL }, select: { id: true, name: true } });
+  const holder = step === "hold" ? tech.id : null;
+  const where = { number: Number(number), title: { startsWith: "E2E " } };
+  if (kind === "change") await db.change.updateMany({ where, data: { ownerId: holder } });
+  else if (kind === "release") await db.release.updateMany({ where, data: { engineerId: holder } });
+  else throw new Error("change or release");
+  console.log(`P307 ${JSON.stringify({ name: tech.name })}`);
+}
+
+/**
  * Phase 302: an inactive technician (the run's own address) with an open "E2E P302 problem", and
  * an "E2E P302 other problem" for nobody. "make" prints the ids after "P302 "; "off" removes them.
  */
@@ -1163,7 +1177,9 @@ const task = process.argv[2];
                                                                           ? pickUpHeld(process.argv[3])
                                                                           : task === "pickup-problem"
                                                                             ? pickUpProblem(process.argv[3])
-                                                                            : cleanup())
+                                                                            : task === "pickup-record"
+                                                                              ? pickUpRecord(process.argv[3], process.argv[4], process.argv[5])
+                                                                              : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

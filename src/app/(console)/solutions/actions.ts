@@ -284,7 +284,9 @@ export async function setTopicOwnerAction(id: string, _: FormState, formData: Fo
   const user = await requireUser();
   if (!can(user, "solutions", "edit")) return { error: "You cannot manage topics." };
   const ownerId = String(formData.get("ownerId") ?? "") || null;
-  if (!(await technicianOwner(ownerId))) return { fieldErrors: { ownerId: ["Choose an active technician."] } };
+  // Phase 295: the topic's own owner may stay once switched off; a new owner must be an active technician.
+  const held = (await db.solutionTopic.findUnique({ where: { id }, select: { ownerId: true } }))?.ownerId ?? null;
+  if (ownerId !== held && !(await technicianOwner(ownerId))) return { fieldErrors: { ownerId: ["Choose an active technician."] } };
   const t = await db.solutionTopic.update({ where: { id }, data: { ownerId } });
   await audit({ actorId: user.id, action: "update", entityType: "SolutionTopic", entityId: id, changes: { ownerId } });
   revalidatePath("/solutions/topics");

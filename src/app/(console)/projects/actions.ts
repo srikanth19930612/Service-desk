@@ -68,8 +68,14 @@ export async function saveProjectAction(id: string | null, _: FormState, formDat
           title: s("title") ?? "",
           description: s("description"),
           statusId: s("statusId"),
-          // Only an active type; anything else posted is dropped.
-          typeId: s("typeId") ? ((await db.projectType.findFirst({ where: { id: s("typeId")!, isActive: true }, select: { id: true } }))?.id ?? null) : null,
+          // Only an active type, or (Phase 295) the type the project already has once switched off;
+          // anything else posted is dropped.
+          typeId: s("typeId")
+            ? ((await db.projectType.findFirst({
+                where: { id: s("typeId")!, OR: [{ isActive: true }, ...(id ? [{ projects: { some: { id } } }] : [])] },
+                select: { id: true },
+              }))?.id ?? null)
+            : null,
           ownerId: s("ownerId"),
           percentComplete: s("percentComplete"),
           projectedEnd: s("projectedEnd") as never,

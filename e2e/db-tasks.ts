@@ -910,6 +910,42 @@ async function unreadableActions(step: string | undefined) {
   console.log(`P294 ${JSON.stringify({ rule: rule.id, form: form.id })}`);
 }
 
+/**
+ * Phase 295: records holding choices switched off since: an "E2E P295 dept" at an inactive site with
+ * an inactive head (the run's own address), an "E2E P295 template" (problem template) with an inactive
+ * life cycle, and an "E2E P295 project" of an inactive type. "make" prints the ids after "P295 ";
+ * "read" prints what is stored; "off" removes them.
+ */
+async function selectKept(step: string | undefined, email: string | undefined) {
+  if (step === "read") {
+    const [dept, template, project] = await Promise.all([
+      db.department.findFirstOrThrow({ where: { name: "E2E P295 dept" } }),
+      db.problemTemplate.findFirstOrThrow({ where: { name: "E2E P295 template" } }),
+      db.project.findFirstOrThrow({ where: { title: "E2E P295 project" } }),
+    ]);
+    console.log(`P295 ${JSON.stringify({ dept: { siteId: dept.siteId, headId: dept.headId }, template: template.lifeCycleId, project: project.typeId })}`);
+    return;
+  }
+  await db.project.deleteMany({ where: { title: "E2E P295 project" } });
+  await db.projectType.deleteMany({ where: { name: "E2E P295 type" } });
+  await db.problemTemplate.deleteMany({ where: { name: "E2E P295 template" } });
+  await db.problemLifeCycle.deleteMany({ where: { name: "E2E P295 cycle" } });
+  await db.department.deleteMany({ where: { name: "E2E P295 dept" } });
+  await db.site.deleteMany({ where: { name: "E2E P295 site" } });
+  if (email?.endsWith(E2E_DOMAIN)) await db.user.deleteMany({ where: { email } });
+  if (step === "off") return;
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  const site = await db.site.create({ data: { name: "E2E P295 site", isActive: false } });
+  const head = await db.user.create({ data: { email, name: "E2E P295 Head", userType: "TECHNICIAN", isActive: false } });
+  const dept = await db.department.create({ data: { name: "E2E P295 dept", siteId: site.id, headId: head.id } });
+  const cycle = await db.problemLifeCycle.create({ data: { name: "E2E P295 cycle", isActive: false } });
+  const template = await db.problemTemplate.create({ data: { name: "E2E P295 template", lifeCycleId: cycle.id, isActive: false } });
+  const type = await db.projectType.create({ data: { name: "E2E P295 type", isActive: false } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('project_number_seq')`;
+  const project = await db.project.create({ data: { number: Number(nextval), title: "E2E P295 project", typeId: type.id } });
+  console.log(`P295 ${JSON.stringify({ site: site.id, head: head.id, dept: dept.id, cycle: cycle.id, template: template.id, type: type.id, project: project.id })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -971,7 +1007,9 @@ const task = process.argv[2];
                                                           ? siteKept(process.argv[3], process.argv[4], process.argv[5])
                                                           : task === "unreadable-actions"
                                                             ? unreadableActions(process.argv[3])
-                                                            : cleanup())
+                                                            : task === "select-kept"
+                                                              ? selectKept(process.argv[3], process.argv[4])
+                                                              : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

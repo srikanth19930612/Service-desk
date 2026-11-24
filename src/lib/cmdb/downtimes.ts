@@ -105,7 +105,8 @@ export async function saveDowntime(ciId: string, downtimeId: string | null, inpu
     if ((await tx.ci.count({ where: { id: { in: ciIds }, isDeleted: false } })) !== ciIds.length) {
       throw new CmdbError("Check the highlighted fields.", { ciIds: ["Pick CIs that still exist."] });
     }
-    if (data.typeId && !(await tx.downtimeType.findFirst({ where: { id: data.typeId, isActive: true }, select: { id: true } }))) {
+    // Phase 295: the type a downtime already has may stay once switched off; a new pick must be active.
+    if (data.typeId && !(await tx.downtimeType.findFirst({ where: { id: data.typeId, OR: [{ isActive: true }, ...(downtimeId ? [{ ciDowntimes: { some: { id: downtimeId } } }] : [])] }, select: { id: true } }))) {
       throw new CmdbError("Check the highlighted fields.", { typeId: ["Choose an active downtime type."] });
     }
     let d: Full;

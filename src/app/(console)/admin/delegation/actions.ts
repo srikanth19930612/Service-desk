@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { parseForm, zCheckbox, type FormState } from "@/lib/form";
 import { fromLocalInput } from "@/lib/local-time";
 import { addRequestBackup, BackupError, endRequestBackup } from "@/lib/requests/request-backup";
-import { saveSetting } from "@/lib/settings";
+import { getSetting, saveSetting } from "@/lib/settings";
 import { zoneOf } from "@/lib/time";
 
 const DelegationSchema = z.object({
@@ -73,7 +73,11 @@ export async function saveDelegationSettings(_: FormState, formData: FormData): 
   // Phase 260: approvals go to a role only when one is chosen, and only an active one.
   if (parsed.data.approvals === "orgRole") {
     // A technician-group role has no holder for a person, so it could never cover anyone.
-    const role = parsed.data.approvalsRoleId ? await db.orgRole.findFirst({ where: { id: parsed.data.approvalsRoleId, isActive: true, level: { not: "GROUP" } }, select: { id: true } }) : null;
+    // Phase 295: the role already set may stay once switched off; a new pick must be active.
+    const held = (await getSetting("delegation")).approvalsRoleId;
+    const role = parsed.data.approvalsRoleId
+      ? await db.orgRole.findFirst({ where: { id: parsed.data.approvalsRoleId, level: { not: "GROUP" }, ...(parsed.data.approvalsRoleId === held ? {} : { isActive: true }) }, select: { id: true } })
+      : null;
     if (!role) return { fieldErrors: { approvalsRoleId: ["Choose an active organization role."] } };
   }
   await saveSetting("delegation", parsed.data);

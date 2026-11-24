@@ -6524,6 +6524,24 @@ A rule's actions are stored as one list, like its conditions (Phase 289), and an
   - **A browser test:** a form rule with an unreadable condition and action shows its readable "Hide" action, not the starting "Show", and names the other; a business rule shows its readable abort action and names the other; saving keeps the readable ones. With the old pages it fails: there is no warning.
   - **Other browser tests** on business rules and form rules still pass.
 
+## Phase 295 — Every select keeps a stored choice its list no longer offers
+
+Most forms offer only active choices (types, priorities, sites, vendors, life cycles, people...). When a record's choice was switched off after it was made, a browser showed the select's placeholder, or its first option when it has none, and posted that, so the next save, even only to rename the record, cleared it or quietly changed it. Phases 284 to 293 fixed this page by page; this phase fixes it in the select all forms share.
+
+- **The select** now lists such a value after its options as "Current choice (not in this list)", chosen, so a save keeps it until someone picks another. The label is neutral because a list can also be narrowed for other reasons (a group's technicians, what a person may pick). Pages that name their choices (Phases 284–293) still show the name and "(inactive)".
+- **Lists that follow another field** (sub category after category, item after sub category, technician after group, on the request, problem, change and release forms) keep the stored choice only while that field is unchanged; once it changes, the old choice no longer belongs and is not offered.
+- **Saves that refused a held choice** now accept the one the record already has, while a new pick must still be active: a change template's workflow, the Delegation settings' organization role, a solution topic's owner, a change's and a CI's downtime type. **A project's type**, which the save quietly dropped when switched off, is kept the same way.
+- **Examples:** a department's site and head, a problem template's life cycle (cleared, it let the template's problems make any status change), a project's type, a licence's vendor, a CI's type, a work template's task type and priority, an announcement's type.
+- **The request edit page** already saved only the fields changed on it (Phase 272), so its untouched choices were kept; it now shows them instead of a placeholder.
+- **A default is not a stored choice:** a new site's time zone starts from the server's, which may not be in the list; only a site's own stored time zone is kept that way, so a new site still starts from a listed one.
+- **Not changed:** plain selects that do not use the shared one: purchase order lines (product, cost centre, GL code), the project tasks and members panels, task layouts and roles, and the filters of lists, logs and reports (a stale filter in the address now shows as its current choice where the shared select is used).
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** the select lists a stored value it does not offer, chosen, with or without a placeholder and when controlled; it adds nothing for a listed or empty value, several choices or when told not to.
+  - **An integration test:** a CI downtime keeps its type switched off since when saved again, and a new downtime cannot pick it. With the old save it fails: the downtime's own type is refused.
+  - **A browser test:** a problem template's inactive life cycle, a department's inactive site and head and a project's inactive type show as the current choice and are kept when saved. With the old select it fails at the first: the life cycle shows "None (any status change)".
+  - **The full browser suite** on a production build: 556 passed. Besides the three development-only checks (they pass on the development server), it caught the new site's time zone (fixed above; its test passes) and once failed Phase 137's change approval test, which passed alone, after every spec before it on the same build, and on the development server.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

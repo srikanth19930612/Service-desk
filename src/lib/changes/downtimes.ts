@@ -44,7 +44,8 @@ export async function saveChangeDowntime(changeId: string, downtimeId: string | 
     const ciIds = [...new Set(wanted)];
     const own = new Set(change.ciLinks.filter((l) => !l.ci.isDeleted).map((l) => l.ciId));
     if (ciIds.some((id) => !own.has(id))) throw new ChangeError("Check the highlighted fields.", { ciIds: ["Pick CIs of this change."] });
-    if (data.typeId && !(await tx.downtimeType.findFirst({ where: { id: data.typeId, isActive: true }, select: { id: true } }))) {
+    // Phase 295: the type a downtime already has may stay once switched off; a new pick must be active.
+    if (data.typeId && !(await tx.downtimeType.findFirst({ where: { id: data.typeId, OR: [{ isActive: true }, ...(downtimeId ? [{ ciDowntimes: { some: { id: downtimeId } } }] : [])] }, select: { id: true } }))) {
       throw new ChangeError("Check the highlighted fields.", { typeId: ["Choose an active downtime type."] });
     }
     let moved = true;

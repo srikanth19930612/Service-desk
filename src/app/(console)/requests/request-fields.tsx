@@ -112,7 +112,7 @@ export function RequestFields({
     key: string,
     text: string,
     opts: { value: string; label: string }[],
-    extra?: Partial<React.ComponentProps<"select">>,
+    extra?: Partial<React.ComponentProps<"select">> & { keepUnlisted?: boolean },
     resetKey?: string,
   ) =>
     wrap(
@@ -250,7 +250,8 @@ export function RequestFields({
           onChange: (e) => setGroupId(e.target.value),
         });
       case "technicianId":
-        return select("technicianId", "Technician", technicians, undefined, groupId);
+        // Phase 295: a stored choice no longer listed is kept only while the field it depends on is unchanged.
+        return select("technicianId", "Technician", technicians, { keepUnlisted: groupId === v("groupId") }, groupId);
       case "categoryId":
         return select("categoryId", "Category", options.category, {
           value: categoryId,
@@ -268,7 +269,7 @@ export function RequestFields({
           disabled: !categoryId,
         });
       case "itemId":
-        return select("itemId", "Item", items, { disabled: !subCategoryId }, subCategoryId);
+        return select("itemId", "Item", items, { disabled: !subCategoryId, keepUnlisted: subCategoryId === v("subCategoryId") }, subCategoryId);
       case "subject":
         return (
           <>

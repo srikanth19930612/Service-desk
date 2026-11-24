@@ -946,6 +946,29 @@ async function selectKept(step: string | undefined, email: string | undefined) {
   console.log(`P295 ${JSON.stringify({ site: site.id, head: head.id, dept: dept.id, cycle: cycle.id, template: template.id, type: type.id, project: project.id })}`);
 }
 
+/**
+ * Phase 296: puts the change numbered argv[4] on a new "E2E P296 status" of its stage, then switches
+ * that status off. "make <number>" prints its id after "P296 "; "read <number>" prints the change's
+ * status; "off" removes the status (the change goes with global cleanup).
+ */
+async function stageStatusKept(step: string | undefined, number: string | undefined) {
+  if (step === "off") {
+    await db.change.updateMany({ where: { status: { name: "E2E P296 status" } }, data: { statusId: (await db.stageStatus.findFirstOrThrow({ where: { module: "CHANGE", stage: "submission", isActive: true, isSystem: false } })).id } });
+    await db.stageStatus.deleteMany({ where: { name: "E2E P296 status" } });
+    return;
+  }
+  const change = await db.change.findUniqueOrThrow({ where: { number: Number(number) } });
+  if (step === "read") {
+    console.log(`P296 ${JSON.stringify({ statusId: change.statusId })}`);
+    return;
+  }
+  await db.stageStatus.deleteMany({ where: { name: "E2E P296 status" } });
+  const status = await db.stageStatus.create({ data: { module: "CHANGE", stage: change.stage, name: "E2E P296 status", sortOrder: 9999 } });
+  await db.change.update({ where: { id: change.id }, data: { statusId: status.id } });
+  await db.stageStatus.update({ where: { id: status.id }, data: { isActive: false } });
+  console.log(`P296 ${JSON.stringify({ status: status.id })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -1009,7 +1032,9 @@ const task = process.argv[2];
                                                             ? unreadableActions(process.argv[3])
                                                             : task === "select-kept"
                                                               ? selectKept(process.argv[3], process.argv[4])
-                                                              : cleanup())
+                                                              : task === "stage-status-kept"
+                                                                ? stageStatusKept(process.argv[3], process.argv[4])
+                                                                : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

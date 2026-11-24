@@ -460,6 +460,8 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
                         {s.label}
                       </option>
                     ))}
+                        {/* Phase 296: the record's own status, when the stage's list no longer offers it. */}
+                        {!stageStatuses.some((s) => s.value === release.statusId) ? <option value={release.statusId}>{release.status.name} (current)</option> : null}
                   </select>
                 </div>
                 <div>

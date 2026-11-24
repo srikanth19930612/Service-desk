@@ -615,6 +615,9 @@ export async function setStatus(id: string, statusId: string, comment: string | 
     const current = await tx.change.findUnique({ where: { id } });
     if (!current || current.isDeleted) throw new ChangeError("That change no longer exists.");
     if (current.completedAt) throw new ChangeError("This change is closed.");
+    // Phase 296: the status the change already has is no change, even when it is switched off since
+    // or set by the system (the stage form lists it as the current one).
+    if (statusId === current.statusId) return;
     const status = await tx.stageStatus.findUnique({ where: { id: statusId } });
     if (!status || status.module !== "CHANGE" || status.stage !== current.stage || !status.isActive || status.isSystem) {
       throw new ChangeError("That status is not available in this stage.");

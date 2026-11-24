@@ -6540,7 +6540,21 @@ Most forms offer only active choices (types, priorities, sites, vendors, life cy
   - **Unit tests:** the select lists a stored value it does not offer, chosen, with or without a placeholder and when controlled; it adds nothing for a listed or empty value, several choices or when told not to.
   - **An integration test:** a CI downtime keeps its type switched off since when saved again, and a new downtime cannot pick it. With the old save it fails: the downtime's own type is refused.
   - **A browser test:** a problem template's inactive life cycle, a department's inactive site and head and a project's inactive type show as the current choice and are kept when saved. With the old select it fails at the first: the life cycle shows "None (any status change)".
+  - **Checked afterwards (Phase 296):** of the plain selects named under "Not changed", purchase order lines already listed their own cost centre and GL code, and role scopes, task layout sections and the project panels' new-entry choices are fixed lists or defaults; only the change and release status forms needed a fix.
   - **The full browser suite** on a production build: 556 passed. Besides the three development-only checks (they pass on the development server), it caught the new site's time zone (fixed above; its test passes) and once failed Phase 137's change approval test, which passed alone, after every spec before it on the same build, and on the development server.
+
+## Phase 296 — A change's and release's status form keeps their own status
+
+The stage band of a change and of a release has a "Status in <stage>" form (a status and a comment) listing the stage's active statuses that people may pick. A record on a status the list no longer offered (switched off since, or a status the system sets) showed the first listed one instead, so "Update status", to add a comment, say, moved the record to that status without anyone choosing it.
+
+- **The form** now lists the record's own status, marked "(current)", chosen.
+- **The save** takes the record's own status as no change (as before for a listed one); a status switched off since, or set by the system, can still not be picked anew.
+- **No migration and no new setting.**
+- **Tests:**
+  - **An integration test:** a change and a release on a status switched off since keep it when it is sent back, and another status switched off is refused. With the old saves the record's own status is refused.
+  - **A browser test:** a change on a status switched off since shows it as current, and "Update status" with a comment keeps it. With the old page it fails: the first status, "Requested", is shown.
+  - **Other browser tests** on the change and release stage bands still pass.
+  - **Test hardened:** Phase 42's reminder test ticked the new reminder's row while the "New reminder" panel (left open to show "Reminder set.") was still over it; with few reminders listed the panel covers the row and the tick never lands. It passed before only when other reminders pushed the row lower. The test now closes the panel first; the page is unchanged.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

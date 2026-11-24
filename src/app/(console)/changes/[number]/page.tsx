@@ -563,6 +563,8 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
                             {s.label}
                           </option>
                         ))}
+                        {/* Phase 296: the record's own status, when the stage's list no longer offers it. */}
+                        {!stageStatuses.some((s) => s.value === change.statusId) ? <option value={change.statusId}>{change.status.name} (current)</option> : null}
                       </select>
                     </>
                   ) : (

@@ -25,6 +25,9 @@ test("a request's Reminders tab sets, completes and edits a reminder", async ({ 
   await page.getByRole("combobox", { name: "Email me before" }).selectOption({ label: "15 minutes" });
   await page.getByRole("button", { name: "Remind me" }).click();
   await expect(page.getByText("Reminder set.")).toBeVisible();
+  // The New reminder panel stays open with its message; with few reminders listed it covers the new
+  // row, so close it before ticking the row.
+  await page.getByText("New reminder", { exact: true }).click();
   const row = page.getByRole("row").filter({ hasText: "E2E P42 Order the new certificate" });
   await expect(row.getByRole("cell", { name: "15 minutes" })).toBeVisible();
   await expect(row.getByRole("cell", { name: "Open", exact: true })).toBeVisible();

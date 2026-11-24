@@ -1,0 +1,57 @@
+// Phase 301: the reference's "change a technician to a requester". The person keeps their account and
+// history but is no longer a technician: their requests, problems and changes that are not closed
+// (resolved ones included) become unassigned, while closed and canceled ones stay theirs as a record;
+// they leave their technician groups, and their roles become the Requester role. As in the reference,
+// it is one bulk step: the records' histories show it, but no notices or business rules run.
+import { db } from "@/lib/db";
+import { recordHistory } from "@/lib/requests/history";
+import { recordWork } from "@/lib/work/items";
+
+export class ToRequesterError extends Error {}
+
+export type ToRequesterResult = { requests: number; problems: number; changes: number };
+
+const REASON = "Technician changed to requester";
+
+/** Changes a technician to a requester, unassigning what is still open with them. */
+export async function changeToRequester(userId: string, actor: { id: string; name: string }): Promise<ToRequesterResult> {
+  if (userId === actor.id) throw new ToRequesterError("You cannot change yourself to a requester.");
+  return db.$transaction(async (tx) => {
+    const person = await tx.user.findUnique({ where: { id: userId }, select: { id: true, name: true, userType: true, anonymizedAt: true } });
+    if (!person) throw new ToRequesterError("That person no longer exists.");
+    if (person.userType !== "TECHNICIAN") throw new ToRequesterError("They are already a requester.");
+    if (person.anonymizedAt) throw new ToRequesterError("This person was anonymized: their details can no longer be changed.");
+    const by = { id: actor.id, type: "user" as const, name: actor.name };
+
+    // Requests: closed and canceled ones stay theirs (finished work); the rest become unassigned.
+    const finished = (await tx.status.findMany({ where: { systemKey: { in: ["closed", "canceled"] } }, select: { id: true } })).map((s) => s.id);
+    const requests = await tx.request.findMany({ where: { technicianId: userId, statusId: { notIn: finished } }, select: { id: true } });
+    for (const r of requests) {
+      await tx.request.update({ where: { id: r.id }, data: { technicianId: null } });
+      await recordHistory(tx, r.id, by, "request.updated", { changes: [{ field: "technicianId", label: "Technician", from: person.name, to: null }], reason: REASON } as never);
+    }
+
+    const problems = await tx.problem.findMany({ where: { technicianId: userId, status: { notIn: ["CLOSED", "CANCELLED"] } }, select: { id: true } });
+    for (const p of problems) {
+      await tx.problem.update({ where: { id: p.id }, data: { technicianId: null } });
+      await recordWork(tx, { kind: "problem", id: p.id }, by, "problem.updated", { changes: [{ field: "technicianId", label: "Technician", from: person.name, to: null }], reason: REASON });
+    }
+
+    // A change is finished once completed (or canceled), which sets completedAt.
+    const changes = await tx.change.findMany({ where: { ownerId: userId, completedAt: null }, select: { id: true } });
+    for (const c of changes) {
+      await tx.change.update({ where: { id: c.id }, data: { ownerId: null } });
+      await recordWork(tx, { kind: "change", id: c.id }, by, "change.updated", { changes: [{ field: "ownerId", label: "Change owner", from: person.name, to: null }], reason: REASON });
+    }
+
+    // The person: a requester, with the Requester role only and no technician groups.
+    const requesterRole = await tx.role.findUnique({ where: { name: "Requester" }, select: { id: true } });
+    await tx.userRole.deleteMany({ where: { userId } });
+    if (requesterRole) await tx.userRole.create({ data: { userId, roleId: requesterRole.id } });
+    await tx.technicianGroupMember.deleteMany({ where: { userId } });
+    await tx.user.update({ where: { id: userId }, data: { userType: "REQUESTER", poApprovalLimit: null } });
+    const result = { requests: requests.length, problems: problems.length, changes: changes.length };
+    await tx.auditLog.create({ data: { actorId: actor.id, actorType: "user", action: "user.changed_to_requester", entityType: "User", entityId: userId, changes: result } });
+    return result;
+  });
+}

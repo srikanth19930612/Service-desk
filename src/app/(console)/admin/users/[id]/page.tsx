@@ -13,7 +13,7 @@ import { randomName } from "@/lib/privacy/anonymize";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { anonymizePerson } from "../../privacy/actions";
-import { resetTwoFactor, saveUser, sendInvite } from "../actions";
+import { changeToRequesterAction, resetTwoFactor, saveUser, sendInvite } from "../actions";
 
 export default async function UserEdit({ params, searchParams }: PageProps<"/admin/users/[id]">) {
   const admin = await requireAdmin("admin.users");
@@ -78,10 +78,23 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
                   confirm={`Turn off two-factor sign-in for ${user.name} and sign them out everywhere? Do this only once you are sure who asked.`}
                 />
               ) : null}
+              {/* Phase 301: the reference's change of a technician to a requester. */}
+              {user.userType === "TECHNICIAN" && user.id !== admin.id ? (
+                <ConfirmButton
+                  action={changeToRequesterAction.bind(null, user.id)}
+                  label="Change to requester"
+                  confirm={`Change ${user.name} to a requester? Their requests, problems and changes that are not closed become unassigned (closed and canceled ones stay theirs), and they leave their technician groups and roles. No one is notified.`}
+                />
+              ) : null}
             </>
           ) : null
         }
       />
+      {sp.changed === "requester" && user?.userType === "REQUESTER" ? (
+        <p role="status" className="mb-4 max-w-3xl rounded-md border border-green-200 bg-green-50 px-3 py-2 text-[0.8125rem] text-green-800">
+          Changed to a requester. Now unassigned: {Number(sp.requests ?? 0)} request(s), {Number(sp.problems ?? 0)} problem(s) and {Number(sp.changes ?? 0)} change(s).
+        </p>
+      ) : null}
       <ActionForm action={saveUser.bind(null, isNew ? null : id)} className="max-w-3xl space-y-6">
         <input type="hidden" name="userType" value={userType} />
         <div className="grid gap-4 sm:grid-cols-2">

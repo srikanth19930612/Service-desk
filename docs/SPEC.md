@@ -6609,6 +6609,25 @@ Switching a technician off leaves their open requests, tasks and approvals where
   - **A browser test:** a technician switched off with an open request and an escalation shows both, and the count's link opens the request list showing that request. With the old page it fails: there is no panel.
   - **Other browser tests** on the user pages still pass.
 
+## Phase 301 — Change a technician to a requester
+
+Phase 300 left a one-step hand-on of a technician's work to be built as the reference does it. The reference's documentation (its Cloud and on-premises admin FAQs) describes it: switching off a technician's login leaves their work where it is, while deleting a technician or changing them to a requester keeps their closed requests, problems and changes assigned to them as a record and moves those in any other status, resolved included, to unassigned. People here are not deleted (their history stays), so the change to a requester is built.
+
+- **A technician's page** in Setup > Users has "Change to requester" (not on one's own page). After a confirmation that names what happens, in one step:
+  - their **requests** not closed or canceled (open, in progress, on hold and resolved) become unassigned; closed and canceled ones stay theirs;
+  - their **problems** not closed or cancelled become unassigned;
+  - the **changes** they own that are not completed or canceled lose their owner;
+  - they **leave their technician groups**, their roles become the **Requester** role, and any purchase approval limit is cleared;
+  - each record's history says the technician was removed, with the reason "Technician changed to requester".
+- **The page** then shows how many requests, problems and changes became unassigned.
+- **As in the reference it is one bulk step:** no notices go out and business rules do not run on the records changed. Their groups stay, so they show in their groups' unassigned work.
+- **Not changed:** a change's other roles (manager, implementer and the like), releases, request tasks and approvals stay with the person (Phase 300's panel lists them). Canceled requests stay theirs, as closed ones do; the reference's documentation names only the closed status. A person already anonymized cannot be changed.
+- **No migration and no new setting.**
+- **Tests:**
+  - **An integration test:** a technician with open, resolved, closed and canceled requests, an open and a closed problem, and an open and a completed change is changed to a requester: the open and resolved requests, the open problem and the open change are unassigned, the others kept; they become a requester with the Requester role and no groups; the history records it; a second time, and on oneself, it is refused.
+  - **A browser test:** "Change to requester" on a technician with an open request leaves it unassigned and says so; the button is gone afterwards. With the old page it fails: there is no button.
+  - **Other browser tests** on the user pages still pass.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

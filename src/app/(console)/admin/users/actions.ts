@@ -12,6 +12,7 @@ import { turnOff } from "@/lib/auth/two-factor";
 import { headers } from "next/headers";
 import { db } from "@/lib/db";
 import { saveUserGroups } from "@/lib/group-members";
+import { changeToRequester, ToRequesterError, type ToRequesterResult } from "@/lib/users/to-requester";
 import { dbErrorToState, parseForm, zCheckbox, zIdList, zOptionalId, zOptionalText, zText, type FormState } from "@/lib/form";
 
 const UserSchema = z.object({
@@ -125,6 +126,23 @@ export async function saveUser(id: string | null, _: FormState, formData: FormDa
   }
   revalidatePath("/admin/users");
   redirect(`/admin/users?type=${data.userType}&saved=${savedId}`);
+}
+
+/**
+ * Phase 301: the reference's "change to requester": open requests, problems and changes become
+ * unassigned, closed ones stay theirs. The page then says how many were unassigned.
+ */
+export async function changeToRequesterAction(id: string): Promise<FormState> {
+  const admin = await requireAdmin("admin.users");
+  let result: ToRequesterResult;
+  try {
+    result = await changeToRequester(id, { id: admin.id, name: admin.name });
+  } catch (err) {
+    if (err instanceof ToRequesterError) return { error: err.message };
+    throw err;
+  }
+  revalidatePath("/admin/users");
+  redirect(`/admin/users/${id}?changed=requester&requests=${result.requests}&problems=${result.problems}&changes=${result.changes}`);
 }
 
 export async function sendInvite(id: string): Promise<FormState> {

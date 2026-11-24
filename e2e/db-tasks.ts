@@ -1013,6 +1013,30 @@ async function workWith(step: string | undefined, email: string | undefined) {
   console.log(`P300 ${JSON.stringify({ tech: tech.id, request: request.number, sla: sla.id })}`);
 }
 
+/**
+ * Phase 301: a technician (the run's own address) with an open request "E2E P301 printer". "make"
+ * prints the ids after "P301 "; "read" prints the person's type and the request's technician; "off"
+ * removes them.
+ */
+async function toRequester(step: string | undefined, email: string | undefined) {
+  if (step === "read") {
+    const person = await db.user.findUniqueOrThrow({ where: { email: email! }, select: { userType: true } });
+    const r = await db.request.findFirstOrThrow({ where: { subject: "E2E P301 printer" }, select: { technicianId: true } });
+    console.log(`P301 ${JSON.stringify({ userType: person.userType, technicianId: r.technicianId })}`);
+    return;
+  }
+  await db.request.deleteMany({ where: { subject: "E2E P301 printer" } });
+  if (email?.endsWith(E2E_DOMAIN)) await db.user.deleteMany({ where: { email } });
+  if (step === "off") return;
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  const tech = await db.user.create({ data: { email, name: "E2E P301 Tech", userType: "TECHNICIAN" } });
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+  await db.request.create({ data: { number: Number(nextval), subject: "E2E P301 printer", requesterId: requester.id, technicianId: tech.id, statusId: open.id } });
+  console.log(`P301 ${JSON.stringify({ tech: tech.id })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -1082,7 +1106,9 @@ const task = process.argv[2];
                                                                   ? windowKept(process.argv[3])
                                                                   : task === "work-with"
                                                                     ? workWith(process.argv[3], process.argv[4])
-                                                                    : cleanup())
+                                                                    : task === "to-requester"
+                                                                      ? toRequester(process.argv[3], process.argv[4])
+                                                                      : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

@@ -6350,7 +6350,7 @@ Two more forms from the Phase 277 search (among those it had not yet confirmed) 
 
 - **A release downtime's "Associated changes"** (Planning > Downtime): the form lists the release's changes the person may see that are not in the trash, and saving replaced the associations with those ticked. A change outside the person's view, or one moved to the trash, was dropped by their next save, even one that only moved the time. The save (`saveReleaseDowntime` in `src/lib/releases/downtimes.ts`) now takes what the form could show (`changesWithin`, the person's change view scope) and keeps every associated change outside it; the ones it lists follow the ticks, as before.
 - **A maintenance schedule's assets:** the form lists at most 500 assets, and the schedule's own were among them only when they fell within those 500 by tag; past them, an asset had no choice and the next save dropped it. The choices (`loadMaintenanceOptions`) now hold the first 500 the person may see and every one of the schedule's own (in the trash excepted), sorted together.
-- **Not built:** the downtime form does not say that associated changes outside the person's view exist. A trashed asset still leaves a schedule on its next save, as before (the save refuses assets that no longer exist).
+- **Not built:** the downtime form does not say that associated changes outside the person's view exist (built in Phase 313). A trashed asset still leaves a schedule on its next save, as before (the save refuses assets that no longer exist).
 - **No migration and no new setting.**
 - **Tests:**
   - **Integration tests:** a person who sees only their own change saves a downtime associated with two and both stay; unticking theirs removes only it; a change in the trash stays; someone who sees every change removes what they untick; without the limit, the change not listed is dropped (the old behaviour). A schedule's own asset whose tag sorts after 500 others is offered only when it is the schedule's.
@@ -6779,6 +6779,18 @@ Since Phase 278 the edit pages of problems, changes and releases keep the assets
   - **Unit:** the count is of the record's links its choices do not hold, once each, and zero when all are offered.
   - **A browser test** (Phase 278's set-up): a technician who sees one of a problem's two assets and one of its two CIs gets both notes on its edit page; an administrator, who sees all four, gets none. With the old page it fails: there is no note.
   - **Other browser tests** on these pages (problems, changes, releases, Phases 274 and 278) still pass on a production build.
+
+## Phase 313 — A release downtime says which associated changes it cannot list
+
+Since Phase 282 a release downtime's "Associated changes" (Planning > Downtime) lists only the release's changes the person may see that are not in the trash, and the save keeps the downtime's other associations. The form said nothing of them (Phase 282's open note), and the downtime's row named every associated change, including those the person may not see.
+
+- **A downtime's Edit form** now says, below "Associated changes", how many more are associated but not listed, such as "2 more associated changes are not listed here (outside your access, in the trash or no longer this release's) and stay associated when you save." The reasons are all three the save keeps: a change outside the person's view, one moved to the trash, and one no longer among the release's changes (taking a change off a release leaves its downtime associations). Nothing is shown when every association is listed, nor on Add downtime.
+- **The downtime's row** ("Changes: …" under its description) names only the changes the form lists, in number order, and counts the others: "Changes: CH-12, 2 more not listed".
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit:** the note's wording for one and several, none for zero; the count is of the associations the listed changes do not hold; the row's line with and without unlisted changes.
+  - **A browser test:** a person who may edit releases but sees only their own changes opens a downtime associated with their change, someone else's and one of theirs in the trash: the row names theirs and "2 more not listed", the Edit form says two more are kept, and saving a new end time keeps all three. An administrator sees both live changes named and one more kept. With Phase 312's page it fails: the row names all three and there is no note.
+  - **Other browser tests** on release and change downtimes (Phases 132 and 207, the release and change specs) still pass on a production build. Phase 282's integration tests already cover what the save keeps.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

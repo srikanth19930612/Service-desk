@@ -422,6 +422,65 @@ async function involvedSetup(email: string | undefined) {
 }
 
 /**
+ * Phase 313: a technician (the run's own address, password from E2E_TMP_PASSWORD) who may edit
+ * releases but sees only their own changes, and an "E2E P313" release with three changes — theirs,
+ * someone else's and one of theirs in the trash — all associated with its "E2E P313 Cut-over"
+ * downtime. Prints the release number after "P313 ".
+ */
+async function downtimeKept(email: string | undefined) {
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  await db.user.deleteMany({ where: { email } });
+  await db.role.deleteMany({ where: { name: "E2E P313 Planner" } });
+  const role = await db.role.create({
+    data: {
+      name: "E2E P313 Planner",
+      permissions: { create: [{ module: "releases", action: "view" }, { module: "releases", action: "edit" }, { module: "changes", action: "view", scope: "OWN" }] },
+    },
+  });
+  const tech = await db.user.create({ data: { email, name: "E2E P313 Planner", userType: "TECHNICIAN", passwordHash: await bcrypt.hash(process.env.E2E_TMP_PASSWORD!, 10), roles: { create: { roleId: role.id } } } });
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL }, select: { id: true } });
+  const workflow = await db.changeWorkflow.findUniqueOrThrow({ where: { name: "Standard change" } });
+  const changeStatus = await db.stageStatus.findUniqueOrThrow({ where: { module_systemKey: { module: "CHANGE", systemKey: "submission.default" } } });
+  const releaseStatus = await db.stageStatus.findUniqueOrThrow({ where: { module_systemKey: { module: "RELEASE", systemKey: "submission.default" } } });
+  const tag = Date.now().toString(36);
+  const change = async (name: string, by: string, isDeleted = false) => {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('change_number_seq')`;
+    return db.change.create({ data: { number: Number(nextval), title: `E2E P313 ${name} ${tag}`, workflowId: workflow.id, stage: workflow.stages[0], statusId: changeStatus.id, requesterId: by, createdById: by, isDeleted } });
+  };
+  const changes = [await change("mine", tech.id), await change("theirs", admin.id), await change("trashed", tech.id, true)];
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('release_number_seq')`;
+  const release = await db.release.create({
+    data: {
+      number: Number(nextval),
+      title: `E2E P313 release ${tag}`,
+      stage: "submission",
+      statusId: releaseStatus.id,
+      requesterId: admin.id,
+      createdById: admin.id,
+      changes: { create: changes.map((c) => ({ changeId: c.id })) },
+    },
+  });
+  await db.ciDowntime.create({
+    data: {
+      description: "E2E P313 Cut-over",
+      scheduledStart: new Date("2031-07-01T22:00:00Z"),
+      scheduledEnd: new Date("2031-07-02T00:00:00Z"),
+      releaseId: release.id,
+      createdById: admin.id,
+      changes: { create: changes.map((c) => ({ changeId: c.id })) },
+    },
+  });
+  console.log(`P313 ${JSON.stringify({ release: release.number, mine: changes[0].number, theirs: changes[1].number, trashed: changes[2].number })}`);
+}
+
+/** Phase 313: the change numbers still associated with the E2E P313 release's downtime, as JSON after "P313 ". */
+async function downtimeKeptRead(number: string | undefined) {
+  const release = await db.release.findFirstOrThrow({ where: { number: Number(number), title: { startsWith: "E2E P313 " } }, select: { id: true } });
+  const d = await db.ciDowntime.findFirstOrThrow({ where: { releaseId: release.id }, select: { changes: { select: { change: { select: { number: true } } } } } });
+  console.log(`P313 ${JSON.stringify(d.changes.map((l) => l.change.number).sort((a, b) => a - b))}`);
+}
+
+/**
  * Phase 279: "E2E P279 group" with E2E Tech and an inactive technician (`email`) as members, and an
  * inactive "E2E P279 old" group E2E Tech belongs to. Prints their ids as JSON after "P279 ".
  */
@@ -1227,7 +1286,11 @@ const task = process.argv[2];
                                                                                 ? workPurchase(process.argv[3], process.argv[4])
                                                                                 : task === "work-votes"
                                                                                   ? workVotes(process.argv[3], process.argv[4], process.argv[5])
-                                                                                  : cleanup())
+                                                                                  : task === "downtime-kept"
+                                                                                    ? downtimeKept(process.argv[3])
+                                                                                    : task === "downtime-kept-read"
+                                                                                      ? downtimeKeptRead(process.argv[3])
+                                                                                      : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

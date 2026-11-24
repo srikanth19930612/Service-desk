@@ -38,6 +38,8 @@ import { NextReview, StageScheduleBlock } from "@/components/release-stage-sched
 import { stageUpdates } from "@/lib/stage-updates";
 import { saveReleaseNextReviewAction, saveReleaseStageScheduleAction } from "../actions";
 import { releaseStageSchedules } from "@/lib/releases/service";
+import { associatedChangesLine, keptChangesNote } from "@/lib/releases/downtime-unseen";
+import { unseenLinks } from "@/lib/involved-unseen";
 import { EMPTY_SCHEDULE, hasStageSchedule } from "@/lib/releases/stage-schedule";
 import { readConversationOpen } from "@/lib/problems/conversation-open";
 import { RecordAttachments, StageFileBox } from "@/components/record-attachments";
@@ -967,6 +969,9 @@ async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { re
     : [];
   const when = (d: Date | null) => (d ? formatDateTime(d) : "—");
   const typeOpts = types.map((t) => ({ value: t.id, label: t.name }));
+  // Phase 313: a downtime's associated changes the form does not list (the save keeps them, Phase 282).
+  const listedChanges = new Set(ownChanges.map(({ change }) => change.id));
+  const unlisted = (d: (typeof own)[number]) => unseenLinks(d.changes.map((l) => l.change.id), ownChanges.map(({ change }) => ({ value: change.id })));
   const fields = (idp: string, d?: (typeof own)[number]) => (
     <>
       <Field label="Description" name="description" id={`${idp}description`}>
@@ -1008,6 +1013,11 @@ async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { re
               </option>
             ))}
           </select>
+          {d && keptChangesNote(unlisted(d)) ? (
+            <p className="mt-1 text-xs text-slate-500" data-unseen="changeIds">
+              {keptChangesNote(unlisted(d))}
+            </p>
+          ) : null}
           <FieldError name="changeIds" />
         </Field>
       </div>
@@ -1036,13 +1046,22 @@ async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { re
     <section aria-label="Downtime" className="mt-6 space-y-3 border-t border-sd-border pt-4">
       <h3 className="text-[0.9333rem] font-medium text-sd-title">Downtime</h3>
       <Table head={["Description", "Type", "Scheduled", "CIs involved", "Origin", ""]} empty="No downtime planned.">
-        {own.map((d) => (
+        {own.map((d) => {
+          // Phase 313: the row names only the changes the form lists, and counts the others.
+          const changeLine = associatedChangesLine(
+            d.changes
+              .filter((l) => listedChanges.has(l.change.id))
+              .sort((a, b) => a.change.number - b.change.number)
+              .map((l) => `${changePrefix}${l.change.number}`),
+            unlisted(d),
+          );
+          return (
           <tr key={d.id}>
             <Td>
               {d.description}
-              {d.servicesAffected || d.changes.length ? (
+              {d.servicesAffected || changeLine ? (
                 <span className="block text-xs text-sd-muted">
-                  {[d.servicesAffected ? `Services: ${d.servicesAffected}` : null, d.changes.length ? `Changes: ${d.changes.map((l) => `${changePrefix}${l.change.number}`).join(", ")}` : null].filter(Boolean).join(" · ")}
+                  {[d.servicesAffected ? `Services: ${d.servicesAffected}` : null, changeLine].filter(Boolean).join(" · ")}
                 </span>
               ) : null}
             </Td>
@@ -1066,7 +1085,8 @@ async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { re
               ) : null}
             </Td>
           </tr>
-        ))}
+          );
+        })}
         {changes.map(({ change }) => (
           <tr key={`change-${change.number}`}>
             <Td>

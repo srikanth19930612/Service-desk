@@ -6717,12 +6717,27 @@ Phase 300's panel left out the change advisory boards a person sits on and the p
 - **Named in setup** gains:
   - "Change advisory boards (member)": each CAB they sit on, linked to it;
   - "Purchase approvals": "Default approvers" when they are among the purchase default approvers (linked to the operations settings), and each purchase approval level that names them.
-- **Not built:** a separate line for CAB votes waiting on them, and a person filter on the purchase list.
+- **Not built:** a separate line for CAB votes waiting on them (built in Phase 309), and a person filter on the purchase list.
 - **No migration and no new setting.**
 - **Tests:**
   - **An integration test:** a technician named by the current step of two orders (one at its second step), but not by an order whose current step names someone else, one whose step names nobody, a decided one, their own and a trashed one, gets those two orders listed and linked; their CAB (not another) and the default approvers and a level naming them are listed; a requester gets no purchase line. With the old code it fails.
   - **A browser test:** a technician on a CAB and named by an order's current step shows both; the order's link opens it. With the old page it fails: there is no purchase line.
   - **Other browser tests** on the user pages (Phases 300–302) still pass on a production build.
+
+## Phase 309 — CAB votes and stage sign-offs in "Still with this person"
+
+A person's own approvals page counts their CAB votes and the change and release stage sign-offs they may give, but their page in Setup > Users did not, so a CAB member or change approver being switched off could still hold up a change unseen.
+
+- **Open work** gains two lines, each record listed by its number and title and linked to it:
+  - "CAB votes waiting on them": their own vote, not yet given, in the current undecided round of a change at its CAB stage (as their approvals page counts it);
+  - "Stage sign-offs waiting on them": changes and releases in a stage a role of theirs may sign off and not yet signed off, with the stage named, such as "(Submission)".
+- **Not only technicians:** like the approvals line, both lines are worked out for requesters too, so a CAB member who only uses the portal shows their votes (not covered by a test).
+- **Not changed:** votes and sign-offs delegated to them are counted on their approvals page as before; this panel lists their own.
+- **No migration and no new setting.**
+- **Tests:**
+  - **An integration test:** a technician with a vote waiting in a change at its CAB stage, a vote already given, a vote in an old round, a vote on a change past its CAB stage and a change waiting for their sign-off as its change approver gets the waiting vote and the sign-off listed and linked, the others left out; the other voter's line counts only their own vote. With the old code it fails.
+  - **A browser test:** a technician whose vote a change at its CAB stage waits for shows it, and its link opens the change. With the old page it fails: there is no votes line.
+  - **Other browser tests** on the user pages (Phases 300–302 and 308) and the change spec still pass on a production build.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

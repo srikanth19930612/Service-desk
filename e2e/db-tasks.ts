@@ -1084,6 +1084,22 @@ async function pickUpRecord(kind: string | undefined, number: string | undefined
 }
 
 /**
+ * Phase 309: "make <email> <number>" creates a technician (the run's own address) and puts the E2E
+ * change with that number at its CAB stage with a current round waiting on their vote; prints their
+ * id after "P309 ". "off <email>" removes the technician (their vote goes with them).
+ */
+async function workVotes(step: string | undefined, email: string | undefined, number: string | undefined) {
+  if (email?.endsWith(E2E_DOMAIN)) await db.user.deleteMany({ where: { email } });
+  if (step === "off") return;
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  const change = await db.change.findFirstOrThrow({ where: { number: Number(number), title: { startsWith: "E2E " } }, select: { id: true } });
+  const tech = await db.user.create({ data: { email, name: "E2E P309 Voter", userType: "TECHNICIAN" } });
+  await db.change.update({ where: { id: change.id }, data: { stage: "cab", cabStatus: "PENDING" } });
+  await db.cabRound.create({ data: { changeId: change.id, round: 1, cabName: "E2E P309 CAB", rule: "ALL", votes: { create: [{ approverId: tech.id }] } } });
+  console.log(`P309 ${JSON.stringify({ tech: tech.id })}`);
+}
+
+/**
  * Phase 308: a technician (the run's own address) on an "E2E P308 CAB" and named by the current
  * approval step of an "E2E P308 laptops" purchase order. "make" prints the ids after "P308 "; "off"
  * removes them.
@@ -1209,7 +1225,9 @@ const task = process.argv[2];
                                                                               ? pickUpRecord(process.argv[3], process.argv[4], process.argv[5])
                                                                               : task === "work-purchase"
                                                                                 ? workPurchase(process.argv[3], process.argv[4])
-                                                                                : cleanup())
+                                                                                : task === "work-votes"
+                                                                                  ? workVotes(process.argv[3], process.argv[4], process.argv[5])
+                                                                                  : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

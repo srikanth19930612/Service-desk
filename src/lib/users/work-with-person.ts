@@ -6,7 +6,9 @@
 import { chosenInAction, chosenInRuleActions } from "@/lib/automation/action-chosen";
 import { db } from "@/lib/db";
 import { OPEN_STATUSES, PENDING_STATUSES } from "@/lib/problems/list";
+import { pendingCabVoteWhere } from "@/lib/my-approvals";
 import { getSetting } from "@/lib/settings";
+import { pendingSignOffs } from "@/lib/stage-roles";
 
 /** A count of open work; `href` links the count, `items` (Phase 308) link each record instead. */
 export type WorkCount = { key: string; label: string; count: number; href?: string; items?: { name: string; href: string }[] };
@@ -36,6 +38,22 @@ export async function workWithPerson(userId: string, options: { technician: bool
   // Phase 308: purchase orders whose current approval step names them (a step naming nobody is open
   // to everyone allowed to approve purchases, so it is no one's in particular).
   const waitingOrders = options.technician ? await purchaseOrdersWaitingOn(userId) : [];
+  // Phase 309: their own CAB votes and stage sign-offs still waiting, as their approvals page lists them.
+  const itsm = await getSetting("itsm");
+  const [votes, signOffs] = await Promise.all([
+    db.cabVote.findMany({
+      where: pendingCabVoteWhere([userId]),
+      select: { round: { select: { change: { select: { id: true, number: true, title: true } } } } },
+      orderBy: { round: { change: { number: "asc" } } },
+    }),
+    pendingSignOffs(userId),
+  ]);
+  const voteItems = votes.map(({ round: { change: c } }) => ({ name: `${itsm.changePrefix}${c.number} ${c.title}`, href: `/changes/${c.number}` }));
+  const signOffItems = signOffs.map((s) =>
+    s.module === "CHANGE"
+      ? { name: `${itsm.changePrefix}${s.number} ${s.title} (${s.stageLabel})`, href: `/changes/${s.number}` }
+      : { name: `${itsm.releasePrefix}${s.number} ${s.title} (${s.stageLabel})`, href: `/releases/${s.number}` },
+  );
   const problemCount = (statuses: readonly string[]) => problems.filter((g) => statuses.includes(g.status)).reduce((n, g) => n + g._count, 0);
   const open: WorkCount[] = [
     ...(options.technician
@@ -49,6 +67,8 @@ export async function workWithPerson(userId: string, options: { technician: bool
         ]
       : []),
     { key: "approvals", label: "Approvals waiting on them", count: approvals },
+    { key: "cabVotes", label: "CAB votes waiting on them", count: voteItems.length, items: voteItems },
+    { key: "signOffs", label: "Stage sign-offs waiting on them", count: signOffItems.length, items: signOffItems },
     { key: "purchaseApprovals", label: "Purchase orders waiting on their approval", count: waitingOrders.length, items: waitingOrders },
   ].filter((w) => w.count > 0);
 

@@ -6567,6 +6567,21 @@ A freeze or maintenance window can be limited to some change types; ticking none
   - **A browser test:** a window limited to an inactive change type shows it ticked, marked, and keeps it when saved. With the old page it fails: the type is not listed.
   - **Other browser tests** on change windows still pass (Phases 142 and 268, and changes).
 
+## Phase 298 — Automation sets only values still switched on
+
+Phases 284–297 kept the choices people made on forms after those choices were switched off. That leaves what automation then does with them. Automation set request fields from what was stored when it was set up, so a request could be handed to a technician who has left, put in a group or status no longer used, or sent for an approval nobody active could decide.
+
+- **Business rules** ("Set … to …") set only values still switched on; a technician must be an active technician. The others are left out, as the rules' emails already leave out people switched off.
+- **A category's default group and technician** fill a new request only while switched on.
+- **An SLA escalation's "Reassign to"** reassigns only to an active technician; its notices already went only to people switched on.
+- **Custom actions:** a field update sets only values still switched on, and fails with "Nothing set: … switched off since." in the request's history when none is left; a task's owner or group switched off is left empty (the task is added unassigned); an approval goes to the active approvers only, and fails with "None of the approvers is active." when none is left, instead of holding the request for an approval nobody can give.
+- **People choosing on forms** are not affected (their lists offer active values, Phase 295 keeps a record's own).
+- **Not changed:** auto-assignment and leave moves already pick among active technicians; a request already assigned to someone switched off keeps them until someone reassigns it.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration tests:** values switched off, a requester as technician and approvers switched off are left out; a business rule and a category default do not assign a technician switched off (the default does once switched on); a custom action's field update, task owner and approval leave out a technician and approver switched off, fail visibly when nothing is left, and send the approval to the active approver only. With the old code the request is assigned to the technician switched off and all three actions run.
+  - **Other browser tests** on business rules, triggers, custom actions and SLAs still pass (15 specs). On a freshly started development server six of them timed out on ordinary fills and clicks; all of them pass on a production build of this phase.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

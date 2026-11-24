@@ -1,6 +1,7 @@
 // Periodic request jobs run by the worker.
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { isActiveTechnician } from "@/lib/automation/active-values";
 import { getSetting } from "@/lib/settings";
 import { recordHistory } from "./history";
 import { NOTIFY_INCLUDE, notifyRequest } from "./notify";
@@ -92,7 +93,8 @@ async function escalateBatch(candidates: Candidate[], now: Date, settings: Await
           "actor.name": "System",
         });
         await recordHistory(tx, r.id, SYSTEM_ACTOR, "sla.escalated", { kind: esc.kind, level: esc.level });
-        if (esc.reassignToId && esc.reassignToId !== full.technicianId) {
+        // Phase 298: reassigned only to an active technician (one switched off since is left out).
+        if (esc.reassignToId && esc.reassignToId !== full.technicianId && (await isActiveTechnician(tx, esc.reassignToId))) {
           await updateRequest(r.id, { technicianId: esc.reassignToId }, SYSTEM_ACTOR, { tx, reason: `SLA escalation level ${esc.level}` });
         }
         return true;

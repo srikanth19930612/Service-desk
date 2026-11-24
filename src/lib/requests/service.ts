@@ -26,6 +26,7 @@ import { baseState, effectiveConfig, evaluateFormRules, ruleFields, rulesFor, to
 import { formatRef } from "./ref";
 import { replyOutcome, type ReplyOutcome } from "./reopen";
 import { evaluateRules, type RuleOutcome, type SettableField } from "./rules";
+import { activeSettable } from "@/lib/automation/active-values";
 import { computeDueDates, matchSla, pauseClock, pickableSla, resumeClock, serviceSla, type SlaState } from "./sla";
 import { maybeSendSurvey } from "./survey";
 import { createApprovalStages, createTemplateTasks, planApprovals } from "./template-plan";
@@ -280,7 +281,9 @@ export async function runRules(
     (r) => r.executeDuring === "ANY" || (r.executeDuring === "WITHIN_HOURS" ? inHours : !inHours),
   );
   const currentSettable = Object.fromEntries(SETTABLE_KEYS.map((k) => [k, (current[k] as string | null) ?? null]));
-  return evaluateRules(eligible, subject, currentSettable);
+  const outcome = evaluateRules(eligible, subject, currentSettable);
+  // Phase 298: a rule sets only values still switched on (a technician: an active technician).
+  return { ...outcome, set: (await activeSettable(tx, outcome.set)).set };
 }
 
 /**
@@ -527,8 +530,10 @@ export async function createRequest(
       // Category defaults.
       if (f.categoryId && (!f.groupId || !f.technicianId)) {
         const cat = await tx.category.findUnique({ where: { id: String(f.categoryId) } });
-        f.groupId ??= cat?.defaultGroupId ?? null;
-        f.technicianId ??= cat?.defaultTechnicianId ?? null;
+        // Phase 298: only defaults still switched on (a technician: an active technician).
+        const defaults = (await activeSettable(tx, { groupId: cat?.defaultGroupId ?? null, technicianId: cat?.defaultTechnicianId ?? null })).set;
+        f.groupId ??= defaults.groupId ?? null;
+        f.technicianId ??= defaults.technicianId ?? null;
       }
       await checkCategoryChain(tx, f);
 

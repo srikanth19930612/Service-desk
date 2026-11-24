@@ -6594,6 +6594,21 @@ Two more places raise a request from stored values, as Phase 298 found for rules
   - **Integration tests:** a request schedule and a change schedule whose technician, priority and change type were switched off raise records without them, while a task schedule's run still fails; a duplicated request leaves out a category switched off and the original keeps it. With the old code the request goes to the technician switched off and the copy keeps the category.
   - **Other browser tests** on maintenance schedules and request duplication still pass.
 
+## Phase 300 — A person's page shows what is still with them
+
+Switching a technician off leaves their open requests, tasks and approvals where they are, and the setup that names them as it is; since Phases 298 and 299 automation silently skips them. Nothing showed what was left to hand on.
+
+- **Setup > Users, a person's page** now has a "Still with this person" panel, shown when anything is still tied to them (and, for someone switched off, also when nothing is, to say so):
+  - **Open work:** open requests assigned to them (linked to the request list's Open view filtered to them), open request tasks they own, open problems assigned, open changes they own or manage, open releases they manage or engineer, and approvals of requests, problems, changes and releases waiting on them (theirs and not delegated, or delegated to them). Requesters, who can be manager approvers, see the approvals line only.
+  - **Named in setup:** SLA escalations that notify or reassign to them, business rules that set them as technician, custom actions that name them (approvers, task owner, a field update), categories with them as default technician, maintenance schedules (as technician or a task's owner), and organization roles they hold, each linked to its page.
+- **Once they are switched off** the panel says so and that automation no longer gives them work, but what is listed stays with them until handed on.
+- **Not built:** a one-step "hand on their open requests" (the reference's behaviour when a technician is switched off or deleted was not checked; to be built to match it). CAB membership and votes, and purchase order approvals, are not listed. The counts other than open requests are not linked, as their lists have no filter by person yet.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration tests:** a technician switched off with an open and a closed request, a task, an approval, an SLA escalation, a business rule, a custom action, a category default and an organization role gets the right counts and links (the closed request and an unrelated action left out); a requester gets the approvals line only, and someone with nothing gets nothing.
+  - **A browser test:** a technician switched off with an open request and an escalation shows both, and the count's link opens the request list showing that request. With the old page it fails: there is no panel.
+  - **Other browser tests** on the user pages still pass.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

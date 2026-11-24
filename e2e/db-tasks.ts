@@ -990,6 +990,29 @@ async function windowKept(step: string | undefined) {
   console.log(`P297 ${JSON.stringify({ window: w.id, type: type.id })}`);
 }
 
+/**
+ * Phase 300: an inactive technician (the run's own address) with an open request ("E2E P300
+ * printer") and an "E2E P300 SLA" whose escalation reassigns to them. "make" prints the ids after
+ * "P300 "; "off" removes them.
+ */
+async function workWith(step: string | undefined, email: string | undefined) {
+  await db.request.deleteMany({ where: { subject: "E2E P300 printer" } });
+  await db.sla.deleteMany({ where: { name: "E2E P300 SLA" } });
+  if (email?.endsWith(E2E_DOMAIN)) await db.user.deleteMany({ where: { email } });
+  if (step === "off") return;
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  const tech = await db.user.create({ data: { email, name: "E2E P300 Leaver", userType: "TECHNICIAN" } });
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+  const request = await db.request.create({ data: { number: Number(nextval), subject: "E2E P300 printer", requesterId: requester.id, technicianId: tech.id, statusId: open.id } });
+  const sla = await db.sla.create({
+    data: { name: "E2E P300 SLA", kind: "INCIDENT", resolutionMinutes: 60, isActive: false, sortOrder: 9999, escalations: { create: [{ kind: "RESOLUTION", level: 1, offsetMinutes: 0, reassignToId: tech.id }] } },
+  });
+  await db.user.update({ where: { id: tech.id }, data: { isActive: false } });
+  console.log(`P300 ${JSON.stringify({ tech: tech.id, request: request.number, sla: sla.id })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -1057,7 +1080,9 @@ const task = process.argv[2];
                                                                 ? stageStatusKept(process.argv[3], process.argv[4])
                                                                 : task === "window-kept"
                                                                   ? windowKept(process.argv[3])
-                                                                  : cleanup())
+                                                                  : task === "work-with"
+                                                                    ? workWith(process.argv[3], process.argv[4])
+                                                                    : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

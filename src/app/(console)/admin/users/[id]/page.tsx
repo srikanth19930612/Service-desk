@@ -7,6 +7,8 @@ import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
 import { userFormGroup } from "@/lib/group-members";
+import { workWithPerson } from "@/lib/users/work-with-person";
+import { WorkWithPersonPanel } from "@/components/work-with-person";
 import { randomName } from "@/lib/privacy/anonymize";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
@@ -199,6 +201,8 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
           {isNew ? <Checkbox name="sendInvite" label="Email an invitation to set a password" defaultChecked /> : null}
         </div>
       </ActionForm>
+      {/* Phase 300: open work and setup still tied to this person. */}
+      {user ? <WorkWithPersonPanel work={await workWithPerson(user.id, { technician: user.userType === "TECHNICIAN" })} active={user.isActive} /> : null}
       {user && privacy.anonymize && user.id !== admin.id ? (
         <Card className="mt-8 max-w-3xl border-red-200 p-4">
           <h2 className="mb-1 text-sm font-semibold">Anonymize this person</h2>

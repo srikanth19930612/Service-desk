@@ -1,0 +1,82 @@
+// Phase 300: what is still with a person, for their page in Setup > Users. Switching a technician off
+// leaves their open requests, tasks and approvals where they are, and the setup that names them
+// (SLA escalations, business rules, custom actions, category defaults, maintenance schedules,
+// organization roles) as it is; since Phases 298 and 299 automation silently skips them. This lists
+// both, so an admin can hand the work on and fix the setup.
+import { chosenInAction, chosenInRuleActions } from "@/lib/automation/action-chosen";
+import { db } from "@/lib/db";
+
+export type WorkCount = { key: string; label: string; count: number; href?: string };
+export type NamedIn = { key: string; label: string; items: { name: string; href: string }[] };
+export type WorkWithPerson = { open: WorkCount[]; namedIn: NamedIn[] };
+
+/** Pending and in an active level or stage, and with this person: theirs and not delegated, or delegated to them. */
+const pendingFor = (userId: string) => ({ status: "PENDING" as const, OR: [{ approverId: userId, delegatedToId: null }, { delegatedToId: userId }] });
+
+/** Open work still assigned to or waiting on the person, and the setup that still names them. */
+export async function workWithPerson(userId: string, options: { technician: boolean }): Promise<WorkWithPerson> {
+  const pending = pendingFor(userId);
+  const [requests, tasks, problems, changes, releases, requestApprovals, problemApprovals, changeApprovals, releaseApprovals] = await Promise.all([
+    // The request list's "Open" view: an in-progress status (on hold included), not deleted or archived.
+    db.request.count({ where: { technicianId: userId, isDeleted: false, archivedAt: null, status: { statusType: "IN_PROGRESS" } } }),
+    db.requestTask.count({ where: { ownerId: userId, status: { notIn: ["COMPLETED", "CANCELED"] }, request: { isDeleted: false } } }),
+    db.problem.count({ where: { technicianId: userId, closedAt: null, isDeleted: false } }),
+    db.change.count({ where: { OR: [{ ownerId: userId }, { managerId: userId }], completedAt: null, isDeleted: false } }),
+    db.release.count({ where: { OR: [{ managerId: userId }, { engineerId: userId }], completedAt: null, isDeleted: false } }),
+    db.approval.count({ where: { ...pending, stage: { isActive: true, status: "PENDING", request: { isDeleted: false } } } }),
+    db.problemApproval.count({ where: { ...pending, level: { isActive: true, status: "PENDING", problem: { isDeleted: false } } } }),
+    db.changeApproval.count({ where: { ...pending, level: { isActive: true, status: "PENDING", change: { isDeleted: false } } } }),
+    db.releaseApproval.count({ where: { ...pending, level: { isActive: true, status: "PENDING", release: { isDeleted: false } } } }),
+  ]);
+  const approvals = requestApprovals + problemApprovals + changeApprovals + releaseApprovals;
+  const open: WorkCount[] = [
+    ...(options.technician
+      ? [
+          { key: "requests", label: "Open requests assigned", count: requests, href: `/requests?view=open&technician=${userId}` },
+          { key: "tasks", label: "Open request tasks owned", count: tasks },
+          { key: "problems", label: "Open problems assigned", count: problems },
+          { key: "changes", label: "Open changes owned or managed", count: changes },
+          { key: "releases", label: "Open releases managed or engineered", count: releases },
+        ]
+      : []),
+    { key: "approvals", label: "Approvals waiting on them", count: approvals },
+  ].filter((w) => w.count > 0);
+
+  const [escalations, rules, actions, categories, schedules, scheduleTasks, roles] = await Promise.all([
+    db.slaEscalation.findMany({ where: { OR: [{ notifyUserIds: { has: userId } }, { reassignToId: userId }] }, select: { sla: { select: { id: true, name: true } } } }),
+    // Small tables: their stored settings are read as the editors read them (Phases 292–293).
+    db.businessRule.findMany({ select: { id: true, name: true, actions: true }, orderBy: { name: "asc" } }),
+    db.customAction.findMany({ select: { id: true, name: true, kind: true, config: true }, orderBy: { name: "asc" } }),
+    db.category.findMany({ where: { defaultTechnicianId: userId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    db.maintenanceSchedule.findMany({ where: { technicianId: userId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    db.maintenanceTask.findMany({ where: { ownerId: userId }, select: { schedule: { select: { id: true, name: true } } } }),
+    db.orgRoleHolder.findMany({ where: { userId }, select: { role: { select: { id: true, name: true } } } }),
+  ]);
+  const unique = (items: { name: string; href: string }[]) => [...new Map(items.map((i) => [i.href, i])).values()].sort((a, b) => a.name.localeCompare(b.name));
+  const namedIn: NamedIn[] = [
+    { key: "slas", label: "SLA escalations", items: unique(escalations.map((e) => ({ name: e.sla.name, href: `/admin/slas/${e.sla.id}` }))) },
+    {
+      key: "rules",
+      label: "Business rules (Set technician)",
+      items: rules.filter((r) => chosenInRuleActions(r.actions).fields.technician?.includes(userId)).map((r) => ({ name: r.name, href: `/admin/business-rules/${r.id}` })),
+    },
+    {
+      key: "actions",
+      label: "Custom actions",
+      items: actions
+        .filter((a) => {
+          const c = chosenInAction(a.kind, a.config);
+          return c.userIds.includes(userId) || Boolean(c.fields.technician?.includes(userId));
+        })
+        .map((a) => ({ name: a.name, href: `/admin/custom-actions/${a.id}` })),
+    },
+    { key: "categories", label: "Categories (default technician)", items: categories.map((c) => ({ name: c.name, href: `/admin/categories/${c.id}` })) },
+    {
+      key: "maintenance",
+      label: "Maintenance schedules",
+      items: unique([...schedules, ...scheduleTasks.map((t) => t.schedule)].map((s) => ({ name: s.name, href: `/maintenance/${s.id}` }))),
+    },
+    { key: "roles", label: "Organization roles held", items: unique(roles.map((r) => ({ name: r.role.name, href: `/admin/org-roles/${r.role.id}` }))) },
+  ].filter((n) => n.items.length > 0);
+  return { open, namedIn };
+}

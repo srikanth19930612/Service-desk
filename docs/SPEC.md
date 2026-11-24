@@ -6674,13 +6674,27 @@ In the reference, technicians pick up the unassigned requests; one that already 
 - **The list's Pick up** takes the unassigned ones among those ticked and reports each one held by someone else ("#12: Already assigned to …"), as it reports other refusals.
 - **Two people picking up at once:** the request row is locked first, so one gets it and the other is told who did.
 - **Assign** still gives a request to anyone, whoever holds it.
-- **Not changed:** the problem, change and release lists' Pick up still take a problem, change or release whoever holds it.
+- **Not changed:** the problem, change and release lists' Pick up still take a problem, change or release whoever holds it (Phase 306 changes that).
 - **No migration and no new setting.**
 - **Tests:**
   - **Unit:** Pick up is offered only without a technician; the refusal names the holder.
   - **Integration:** an unassigned request is taken, and again by its own technician; one held by Ann is refused for Ben, naming Ann, and stays with her, while Assign still gives it to Ben; two pick-ups at once leave it with one of them and tell the other who. With Phase 304's service the refusal and the two-at-once tests fail.
   - **A browser test:** after someone else picks the request up, the page drawn before shows the refusal, and after a reload offers Pick up no more; the list's Pick up reports it and leaves it with them. With Phase 304's code it fails: the old page takes it at once.
   - **Other browser tests** that use Pick up (Phases 156, 157, 244, 247, 269, 271–273 and 304, and the request spec's bulk Pick up) still pass on a production build.
+
+## Phase 306 — Pick up on problems, changes and releases
+
+The reference's help says the same of problems and changes as of requests: technicians pick up the unassigned ones. Here the problem page and the problem, change and release lists took any, whoever held it.
+
+- **The problem page** offers Pick up only while the problem has no technician. A problem someone else picked up after the page was drawn is refused there, naming them: "Already assigned to Meera. Use Assign to give it to someone else."
+- **The problem, change and release lists' Pick up** take only the problems without a technician, the changes without a change owner and the releases without a release engineer (what Pick up sets on each). One held by someone else is left with them, and the list says why: "1 problem(s) updated. 1 could not be changed: Already assigned to …" (the first refusal is now named whatever the action; it used to give only the count).
+- **Two people picking up at once:** the record's row is locked first, so one gets it and the other is told who did.
+- **Assign** still gives any of them to anyone.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration:** for a problem, a change and a release each: taken while nobody holds it, and again by its holder; one held by Ann is refused for Ben, naming Ann, and stays with her, while Assign still gives it to Ben; two pick-ups at once leave it with one of them. With Phase 305's services six of the nine fail.
+  - **A browser test:** a problem picked up by someone else after its page was drawn is refused there, and after a reload Pick up is gone; the problem list's Pick up reports it. With Phase 305's code it fails: the old page takes it at once.
+  - **Other browser tests** for problems, changes and releases (their specs, Phases 174 and 302) and Phase 305's still pass on a production build.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

@@ -28,6 +28,7 @@ import {
   StatusBand,
 } from "@/components/screens";
 import { myReminders } from "@/lib/reminders";
+import { offersPickUp } from "@/lib/requests/pick-up";
 import { trackView } from "@/lib/recent";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -242,7 +243,7 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
                   Edit
                 </Link>
               ) : null}
-              {canEdit && problem.technicianId !== user.id && canAssign ? <ConfirmButton variant="group" action={pickUpProblem.bind(null, problem.id)} label="Pick up" /> : null}
+              {canEdit && offersPickUp(problem) && canAssign ? <ConfirmButton variant="group" action={pickUpProblem.bind(null, problem.id)} label="Pick up" /> : null}
               {canEdit && canAssign ? (
                 <details className="relative">
                   <summary className={groupItem}>Assign</summary>

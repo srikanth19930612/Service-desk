@@ -146,7 +146,13 @@ export async function pickUpProblem(id: string): Promise<FormState> {
   const user = await requireUser();
   const p = await guard(user, id, "edit");
   if (!p || !can(user, "problems", "assign")) return { error: "You cannot pick up this problem." };
-  await updateProblem(id, { technicianId: user.id }, actorOf(user));
+  // Phase 306: unassigned problems only; one someone else picked up since the page was drawn is refused.
+  try {
+    await updateProblem(id, { technicianId: user.id }, actorOf(user), { pickUp: true });
+  } catch (err) {
+    if (err instanceof ProblemError) return { error: err.message };
+    throw err;
+  }
   revalidatePath(`/problems/${p.number}`);
   return undefined;
 }
@@ -214,7 +220,8 @@ export async function bulkProblemAction(_: FormState, formData: FormData): Promi
       if (technicianId === undefined && groupId === undefined) return { error: "Choose a technician or a group." };
       patch = { ...(technicianId !== undefined ? { technicianId } : {}), ...(groupId !== undefined ? { groupId } : {}) };
     }
-    apply = (id) => updateProblem(id, patch, actor);
+    // Phase 306: Pick up takes the unassigned ones only.
+    apply = (id) => updateProblem(id, patch, actor, { pickUp: op === "pickup" });
   } else {
     return { error: "Choose an action." };
   }
@@ -234,7 +241,7 @@ export async function bulkProblemAction(_: FormState, formData: FormData): Promi
   revalidatePath("/problems");
   if (!done) return { error: firstError ?? "You cannot change the selected problems." };
   const skipped = ids.length - done;
-  return { ok: true, message: `${done} problem(s) updated.${skipped ? ` ${skipped} could not be changed.` : ""}` };
+  return { ok: true, message: `${done} problem(s) updated.${skipped ? ` ${skipped} could not be changed${firstError ? `: ${firstError}` : "."}` : ""}` };
 }
 
 /** Parses "INC-12", "SR-12", "#12" or "12". */

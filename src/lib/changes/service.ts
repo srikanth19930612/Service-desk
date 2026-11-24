@@ -4,6 +4,7 @@ import { actingFor, delegatesOf } from "@/lib/delegation";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { lockForPickUp, pickUpRefusal } from "@/lib/pick-up";
 import { collidingLines, collisionMessage } from "@/lib/edit-collisions";
 import { applyRecordFields } from "@/lib/record-fields";
 import { syncAssets } from "@/lib/assets/links";
@@ -429,6 +430,8 @@ export async function updateChange(
       zone?: string;
       /** Phase 278: what the edit form's involved assets and CIs could show; links outside it stay. */
       involvedWithin?: InvolvedWithin;
+      /** Phase 306: Pick up, which makes the person the change owner only while no one else is. */
+      pickUp?: boolean;
     } = {},
 ) {
   const { assetIds, ciIds, ...data } = parse(ChangeSchema.partial(), patch) as Partial<ChangeData>;
@@ -437,9 +440,12 @@ export async function updateChange(
   // Phase 274: a workflow the change type brings below is the change's doing, not the page's.
   const sentWorkflow = "workflowId" in data;
   return db.$transaction(async (tx) => {
+    if (options.pickUp) await lockForPickUp(tx, "Change", id);
     const current = await tx.change.findUnique({ where: { id } });
     if (!current || current.isDeleted) throw new ChangeError("That change no longer exists.");
     if (current.completedAt) throw new ChangeError("This change is closed and can no longer be edited.");
+    const held = options.pickUp ? await pickUpRefusal(tx, current.ownerId, actor.id) : null;
+    if (held) throw new ChangeError(held);
     // During submission a new change type brings its own workflow (unless an approver picked one).
     if (current.stage === "submission" && !data.workflowId && "changeTypeId" in data && data.changeTypeId !== current.changeTypeId) {
       const wf = await defaultWorkflowId(tx, data.changeTypeId);

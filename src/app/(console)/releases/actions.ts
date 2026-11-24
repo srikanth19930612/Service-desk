@@ -420,7 +420,8 @@ export async function bulkReleaseAction(_: FormState, formData: FormData): Promi
       if (managerId === undefined && engineerId === undefined) return { error: "Choose a release manager or a release engineer." };
       patch = { ...(managerId !== undefined ? { managerId } : {}), ...(engineerId !== undefined ? { engineerId } : {}) };
     }
-    apply = (id) => updateRelease(id, patch, actor);
+    // Phase 306: Pick up takes the releases without an engineer only.
+    apply = (id) => updateRelease(id, patch, actor, { pickUp: op === "pickup" });
   } else {
     return { error: "Choose an action." };
   }
@@ -440,7 +441,7 @@ export async function bulkReleaseAction(_: FormState, formData: FormData): Promi
   revalidatePath("/releases");
   if (!done) return { error: firstError ?? "You cannot change the selected releases." };
   const skipped = ids.length - done;
-  return { ok: true, message: `${done} release(s) updated.${skipped ? ` ${skipped} could not be changed.` : ""}` };
+  return { ok: true, message: `${done} release(s) updated.${skipped ? ` ${skipped} could not be changed${firstError ? `: ${firstError}` : "."}` : ""}` };
 }
 
 export async function trashReleaseAction(id: string): Promise<FormState> {

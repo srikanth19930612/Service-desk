@@ -1048,6 +1048,28 @@ async function pickUpHeld(number: string | undefined) {
 }
 
 /**
+ * Phase 306: "make" creates an unassigned "E2E P306 problem" and prints its number after "P306 ";
+ * "hold" gives it to the E2E technician, as their own Pick up would, and prints their name; "off"
+ * removes it.
+ */
+async function pickUpProblem(step: string | undefined) {
+  const title = "E2E P306 problem";
+  if (step === "hold") {
+    const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL }, select: { id: true, name: true } });
+    await db.problem.updateMany({ where: { title }, data: { technicianId: tech.id } });
+    console.log(`P306 ${JSON.stringify({ name: tech.name })}`);
+    return;
+  }
+  const old = await db.problem.findMany({ where: { title }, select: { id: true } });
+  await db.auditLog.deleteMany({ where: { entityId: { in: old.map((p) => p.id) } } });
+  await db.problem.deleteMany({ where: { title } });
+  if (step === "off") return;
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('problem_number_seq')`;
+  await db.problem.create({ data: { number: Number(nextval), title } });
+  console.log(`P306 ${JSON.stringify({ number: Number(nextval) })}`);
+}
+
+/**
  * Phase 302: an inactive technician (the run's own address) with an open "E2E P302 problem", and
  * an "E2E P302 other problem" for nobody. "make" prints the ids after "P302 "; "off" removes them.
  */
@@ -1139,7 +1161,9 @@ const task = process.argv[2];
                                                                         ? personList(process.argv[3], process.argv[4])
                                                                         : task === "pickup-held"
                                                                           ? pickUpHeld(process.argv[3])
-                                                                          : cleanup())
+                                                                          : task === "pickup-problem"
+                                                                            ? pickUpProblem(process.argv[3])
+                                                                            : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

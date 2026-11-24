@@ -420,7 +420,8 @@ export async function bulkChangeAction(_: FormState, formData: FormData): Promis
       if (ownerId === undefined && groupId === undefined) return { error: "Choose a change owner or a group." };
       patch = { ...(ownerId !== undefined ? { ownerId } : {}), ...(groupId !== undefined ? { groupId } : {}) };
     }
-    apply = (id) => updateChange(id, patch, actor);
+    // Phase 306: Pick up takes the changes without an owner only.
+    apply = (id) => updateChange(id, patch, actor, { pickUp: op === "pickup" });
   } else {
     return { error: "Choose an action." };
   }
@@ -440,7 +441,7 @@ export async function bulkChangeAction(_: FormState, formData: FormData): Promis
   revalidatePath("/changes");
   if (!done) return { error: firstError ?? "You cannot change the selected changes." };
   const skipped = ids.length - done;
-  return { ok: true, message: `${done} change(s) updated.${skipped ? ` ${skipped} could not be changed.` : ""}` };
+  return { ok: true, message: `${done} change(s) updated.${skipped ? ` ${skipped} could not be changed${firstError ? `: ${firstError}` : "."}` : ""}` };
 }
 
 /**

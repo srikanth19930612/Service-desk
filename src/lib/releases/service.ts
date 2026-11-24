@@ -3,6 +3,7 @@
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { lockForPickUp, pickUpRefusal } from "@/lib/pick-up";
 import { collidingLines, collisionMessage } from "@/lib/edit-collisions";
 import { applyRecordFields } from "@/lib/record-fields";
 import { syncAssets } from "@/lib/assets/links";
@@ -294,13 +295,18 @@ export async function updateRelease(
     zone?: string;
     /** Phase 278: what the edit form's involved assets and CIs could show; links outside it stay. */
     involvedWithin?: InvolvedWithin;
+    /** Phase 306: Pick up, which makes the person the release engineer only while no one else is. */
+    pickUp?: boolean;
   } = {},
 ) {
   const { assetIds, ciIds, ...data } = parse(ReleaseSchema.partial(), patch) as Partial<ReleaseData>;
   return db.$transaction(async (tx) => {
+    if (options.pickUp) await lockForPickUp(tx, "Release", id);
     const current = await tx.release.findUnique({ where: { id } });
     if (!current || current.isDeleted) throw new ReleaseError("That release no longer exists.");
     if (current.completedAt) throw new ReleaseError("This release is closed and can no longer be edited.");
+    const held = options.pickUp ? await pickUpRefusal(tx, current.engineerId, actor.id) : null;
+    if (held) throw new ReleaseError(held);
     checkDates({ ...current, ...data });
     // Someone newly given a built-in role must meet its criteria.
     await checkRoleFilters(

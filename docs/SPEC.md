@@ -6363,7 +6363,7 @@ Two more forms from the Phase 277 search dropped people who had been switched of
 - **A user group's members** (Setup > User groups): the form lists active people only, and saving replaced the members with those picked, so a member switched off since was dropped by the next save. The save (`saveUserGroupMembers` in `src/lib/group-members.ts`) now keeps members the form does not list.
 - **A purchase approval level's approvers** (Setup > Purchase approval levels): the form lists active technicians whose role may approve purchases, and saving replaced the approvers with those ticked. An approver switched off since, or whose role no longer approves purchases, was dropped. When that was the level's only approver, the level was left with nobody named, which means anyone who may approve purchases decides it: a save that only renamed the level widened who may approve. The save (`levelApproversAfterSave`) now keeps approvers the form does not list. An order needing such a level is then refused on sending (nobody can approve it), as before for a named approver who cannot. The form names the approvers it does not list: "Also named, but switched off or no longer able to approve purchases (kept when you save): …".
 - **The forms** take their lists from the same rules the saves use (`userGroupFormMember`, `levelFormApprover`).
-- **Not built:** removing an approver or member the form does not list means switching them back on first (or editing their role).
+- **Not built:** removing an approver or member the form does not list means switching them back on first (or editing their role). (Phase 310 adds a Remove box beside each.)
 - **No migration and no new setting.**
 - **Tests:**
   - **Integration tests:** a user group keeps an inactive member while taking those picked, and unpicking everyone leaves only them; a level keeps an approver switched off and one whose role no longer approves, never becomes empty because its only approver was switched off, and takes only active technicians from what was ticked.
@@ -6738,6 +6738,23 @@ A person's own approvals page counts their CAB votes and the change and release 
   - **An integration test:** a technician with a vote waiting in a change at its CAB stage, a vote already given, a vote in an old round, a vote on a change past its CAB stage and a change waiting for their sign-off as its change approver gets the waiting vote and the sign-off listed and linked, the others left out; the other voter's line counts only their own vote. With the old code it fails.
   - **A browser test:** a technician whose vote a change at its CAB stage waits for shows it, and its link opens the change. With the old page it fails: there is no votes line.
   - **Other browser tests** on the user pages (Phases 300–302 and 308) and the change spec still pass on a production build.
+
+## Phase 310 — Remove a switched-off person from a group or an approval level
+
+Phases 279 and 283 made the technician group, user group and purchase approval level forms keep the people they cannot list (switched off since, no longer technicians, or no longer able to approve purchases), so a save no longer drops them unasked. But there was no way to take them off without switching them back on first, and since Phases 308–309 a person's page points at exactly these places.
+
+- **The three forms** now name the people they keep, in a box above the list to tick, each with a Remove box:
+  - **A technician group:** "Also members, but switched off or no longer technicians (kept when you save, with their places on the lists to notify)". Removing someone also takes them off the group's lists to notify.
+  - **A user group:** "Also members, but switched off (kept when you save)". The form used to say nothing about them.
+  - **A purchase approval level:** "Also named, but switched off or no longer able to approve purchases (kept when you save)", which replaces Phase 283's sentence naming them. It adds: "With nobody named left, anyone who may approve purchases decides this level", as removing every named approver opens the level to anyone allowed to approve purchases, as leaving every box unticked does.
+- **Remove only takes off people the form keeps:** it cannot take off someone ticked in the list, nor add anyone.
+- **The CAB form** is unchanged: it already lists every member, switched off or not, to untick.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit:** a kept entry asked to be removed goes, and only it; Remove does not take off what was ticked or add a stranger; the Remove boxes are read once each.
+  - **An integration test:** a technician group and a user group lose the switched-off members ticked Remove and keep another; a level loses a kept approver ticked Remove, even its last named one (then nobody is named), and keeps them without Remove. With the old code it fails.
+  - **A browser test:** a technician group's switched-off member is named and removed with Remove, leaving the list to notify too; a level's and a user group's are removed the same way. With the old forms it fails: there is no Remove box.
+  - **Phases 279 and 283's browser tests** now look for the listed boxes by their exact names (the Remove box names the person too) and for the level's new box; they still pass on a production build, as does Phase 293's.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

@@ -21,8 +21,9 @@ test("saving an approval level or a user group keeps the people their forms do n
 
   // The level's form does not list the inactive approver, says they are still named, and keeps them.
   await page.goto(`/admin/purchase-approvals/${ids.level}`);
-  await expect(page.getByRole("checkbox", { name: "E2E P283 Gone" })).toHaveCount(0);
-  await expect(page.getByText(/Also named, but switched off or no longer able to approve purchases \(kept when you save\): E2E P283 Gone\./)).toBeVisible();
+  // Not among the boxes to tick (Phase 310 names them with a Remove box of their own).
+  await expect(page.getByRole("checkbox", { name: "E2E P283 Gone", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: /Also named, but switched off or no longer able to approve purchases \(kept when you save\)/ })).toContainText("E2E P283 Gone");
   await page.getByLabel("Level name").fill("E2E P283 level");
   await page.getByRole("button", { name: "Save" }).click();
   await page.waitForURL(/\/admin\/purchase-approvals$/, { timeout: 30_000 });

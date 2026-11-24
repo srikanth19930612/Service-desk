@@ -20,6 +20,7 @@ import { redirect } from "next/navigation";
 import * as z from "zod";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { seenOptions } from "@/lib/edit-collisions";
 import { formToObject, type FormState } from "@/lib/form";
 import { restoreArchived } from "@/lib/requests/archive";
 import { patchPermissionError } from "@/lib/requests/patch-permissions";
@@ -99,6 +100,9 @@ export async function quickUpdate(id: string, _: FormState, formData: FormData):
       acknowledged: formData.get("acknowledged") === "on",
       // The First Call Resolution box, where the form showed it.
       ...(formData.get("fcrAsked") ? { firstCallResolved: formData.get("firstCallResolved") === "on" } : {}),
+      // Phase 303: the panel posts when its page was drawn; a property it changes that someone else
+      // changed since is refused, unless the person ticks Save anyway (Assign, Close and Cancel post none).
+      ...seenOptions(formData, user),
     });
     if (schedule.value) await scheduleStatusChange(user, id, schedule.value);
   } catch (err) {

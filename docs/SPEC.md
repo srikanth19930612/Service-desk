@@ -6641,6 +6641,18 @@ Phase 300's "Still with this person" linked only its open requests count, as the
   - **A browser test:** the panel's open problems link opens the problem list narrowed to the person, saying so and leaving out another problem; "Show everyone's" shows it again. With the old page it fails: the count is not a link.
   - **Other browser tests** on the problem, change and release lists and the user pages still pass.
 
+## Phase 303 — The properties panel asks before replacing a change made meanwhile
+
+Phase 272 made the request page's properties panel send only the properties changed on it, but left one case: when someone else changed the same property after the page was drawn, the later Update replaced it without a word. The Edit page has asked in that case since Phase 273.
+
+- **The panel's Update** now carries when its page was drawn. A property it changes that someone else changed since is refused with the Edit page's box, "Changed since you opened this page", naming each such change (who, when, to what), with a link to see the request as it is now and "Save anyway, replacing those changes with the values here". What the person picked stays in the panel; ticking the box and pressing Update saves it.
+- **A different property** still saves at once, keeping the other change (Phase 272).
+- **Not changed:** Assign, Close and Cancel still save without the check (they post no mark), and neither does the request list's spot edit.
+- **No migration and no new setting.**
+- **Tests:**
+  - **A browser test:** a page drawn before another tab set the priority to High refuses its own change to Low, naming the change; Save anyway then saves Low. With the old panel it fails: Low replaces High at once. Phase 272's test (another property changed meanwhile) still passes.
+  - **Other browser tests** on the request page still pass.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

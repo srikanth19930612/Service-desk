@@ -5,6 +5,7 @@ import { ProjectLinks } from "@/components/project-links";
 import { trackView } from "@/lib/recent";
 import { ReplyAll, StickyNote } from "lucide-react";
 import Link from "next/link";
+import { seenMark } from "@/lib/edit-collisions";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { ActionGroup, BackButton, groupItem, groupPopover, MetaChip, MetaField, MetaSep, ModuleIcon, PrevNext, RecordScreen, type RecordTab } from "@/components/screens";
@@ -467,6 +468,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
             <AutoStartTimer start={autoStartTimerAction.bind(null, request.id)} />
           ) : null}
           <SidePanel
+              seen={await seenMark("Request", request.id)}
             order={layout.pane}
             properties={layout.properties}
             customDefs={customDefs}

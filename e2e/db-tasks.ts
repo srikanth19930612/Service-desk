@@ -1539,6 +1539,52 @@ async function ruleMoved() {
   console.log(`P329 ${JSON.stringify({ project: project.id, milestone: milestone.id })}`);
 }
 
+/**
+ * Phase 330: a project with a closed milestone whose actual end closing stamped with a time of day,
+ * printed after "P330 " as JSON. With "read <milestone id>": that milestone's actual end and the
+ * fields of its latest history entry.
+ */
+async function stampedMilestone(read?: string) {
+  if (read) {
+    const m = await db.projectMilestone.findUniqueOrThrow({ where: { id: read }, select: { actualEnd: true, title: true } });
+    const last = await db.auditLog.findFirst({ where: { entityType: "ProjectMilestone", entityId: read, action: "milestone.updated" }, orderBy: { createdAt: "desc" } });
+    const fields = ((last?.changes as { changes?: { field: string }[] } | null)?.changes ?? []).map((c) => c.field);
+    console.log(`P330 ${JSON.stringify({ actualEnd: m.actualEnd?.toISOString() ?? null, title: m.title, fields })}`);
+    return;
+  }
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const open = await db.projectStatus.findFirstOrThrow({ where: { isActive: true, statusType: "PENDING" }, orderBy: { sortOrder: "asc" } });
+  const closed = await db.projectStatus.findFirstOrThrow({ where: { isActive: true, statusType: "COMPLETED", NOT: { systemKey: "canceled" } }, orderBy: { sortOrder: "asc" } });
+  const role = await db.projectRole.findFirstOrThrow({ orderBy: { name: "asc" } });
+  const tag = Date.now().toString(36);
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('project_number_seq')`;
+  const day = (s: string) => new Date(`${s}T00:00:00Z`);
+  const project = await db.project.create({
+    data: {
+      number: Number(nextval),
+      title: `E2E P330 rollout ${tag}`,
+      ownerId: admin.id,
+      statusId: open.id,
+      createdById: admin.id,
+      members: { create: { userId: admin.id, roleId: role.id } },
+    },
+  });
+  const milestone = await db.projectMilestone.create({
+    data: {
+      projectId: project.id,
+      title: `E2E P330 build ${tag}`,
+      statusId: closed.id,
+      done: true,
+      startDate: day("2027-01-11"),
+      dueDate: day("2027-01-14"),
+      actualEnd: new Date("2027-01-14T15:45:00Z"),
+      sortOrder: 0,
+      createdById: admin.id,
+    },
+  });
+  console.log(`P330 ${JSON.stringify({ project: project.id, milestone: milestone.id })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -1650,7 +1696,9 @@ const task = process.argv[2];
                                                                                                             ? staleAnswers(process.argv[3], process.argv[4])
                                                                                                             : task === "rule-moved"
                                                                                                               ? ruleMoved()
-                                                                                                              : cleanup())
+                                                                                                              : task === "stamped-milestone"
+                                                                                                                ? stampedMilestone(process.argv[3] === "read" ? process.argv[4] : undefined)
+                                                                                                                : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

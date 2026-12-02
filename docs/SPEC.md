@@ -6205,7 +6205,7 @@ Three more forms send every field they show: a project milestone's edit form, a 
     - **Older "Updated" entries** have no field list and never count.
     - **The base currency:** an order whose stored currency has since become the base currency cannot be shown by the form as such. Its next save records "Currency: EUR → empty" though it stays the same currency.
     - **Day-only dates in the History:** Required by and Expected by are recorded as UTC midnight and shown as a date and time in the viewer's zone, which reads as the day before west of UTC.
-  - **Milestone dates:** dates are compared to the moment, not by day. An actual end stamped with a time of day (by closing) is saved back as that day's midnight by any later form save, and recorded as a change. This was so before.
+  - **Milestone dates:** ~~an actual end stamped with a time of day (by closing) is saved back as that day's midnight by any later form save, and recorded as a change.~~ Built in Phase 330.
   - **The portal's mark:** it is the time of the request's latest history entry, so a requester could read in the page source when the request last changed, even by a step they do not see.
   - **A per-field merge.**
 - **Known problem, not changed here:** the purchase order form offers 8 line rows. Saving an order with more lines (from replenishment or a duplicate) from its edit page drops lines 9 and after. The new "Lines" entry in the history now shows it. (Fixed in Phase 277.)
@@ -7058,6 +7058,29 @@ A milestone edit page opened before one of them compared its fields with that hi
     - **Old code:** the three recording tests fail; the one where nothing moves passes on both.
   - **A browser test:** a milestone's edit page is open while another tab moves its project's start. The milestone's History says it moved with the project's schedule, and the first tab's save is refused, naming both dates, with the typed title kept. With the old code it fails: nothing is in the history, and without that check the save goes through with no refusal.
   - **Other browser tests** still pass on a production build: Phase 276's edit forms, Phase 147's project rules and Phase 326's Change to requester.
+
+## Phase 330 — Saving a milestone keeps the time its actual end was stamped
+
+The milestone form shows each date as a day and sends back that day's midnight. Closing a milestone stamps its actual end with the time of day, and the "actual time from the tasks" rule can do the same to its actual start. Any later save of the form, even one that only renamed the milestone, put midnight back in place of that time, and the milestone's History recorded "Actual end" as changed (Phase 276 noted it as not built).
+
+- **A date sent as the same day** as the one stored now keeps the stored time. This covers Schedule start, Schedule end, Actual start, Actual end and Projected end, so the History records only what was really changed.
+- **Taken as sent, as before:**
+  - another day;
+  - a date cleared on the form;
+  - a precise time sent by code rather than the form.
+- **Order of the steps:** this happens before the edit page's check (Phase 276), before auto-schedule works out how far the tasks move, and before the completed-milestone check. None of them sees a date the person did not touch.
+- **The day compared** is the one the form draws, the UTC day. The milestone page shows its dates as days in the viewer's zone. For a close late in the day, the two can differ by one, west and east of UTC. **Not changed here.**
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** the same day sent as midnight keeps the stored time. Another day, a cleared date and a precise time are taken as sent. A date not sent is left alone.
+  - **Integration tests:**
+    - **Renaming:** a milestone with a stamped actual end and actual start is saved through the form, renamed. Both times stay, and the History entry lists only the title. Saving it again untouched records nothing.
+    - **A real close:** a milestone closed with Close keeps its actual end when its description is saved.
+    - **Typed dates:** another day is saved as that day and recorded; a cleared actual end is cleared.
+    - **The edit page's mark:** a page opened after the close saves without asking. A page opened before the close is still refused, naming Actual end.
+    - **Old code:** the renaming and real-close tests fail, with the time put back as midnight.
+  - **A browser test:** a closed milestone with an actual end at 15:45 UTC is opened for editing. The form shows that day, the milestone is renamed and saved. The actual end keeps 15:45, and the History entry lists only the title. With the old code it fails: the actual end comes back as midnight.
+  - **Phase 329's browser test** still passes on a production build.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

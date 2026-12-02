@@ -69,6 +69,27 @@ export function milestoneEvents(before: Shape | null, after: Shape) {
 
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "not set");
 
+/** The milestone dates the form shows as days. */
+const FORM_DATES = ["startDate", "dueDate", "actualStart", "actualEnd", "projectedEnd"] as const;
+const utcDay = (d: Date) => d.toISOString().slice(0, 10);
+const isUtcMidnight = (d: Date) => d.getTime() % 86_400_000 === 0;
+
+/**
+ * Phase 330: the form draws each date as its UTC day and sends back that day's midnight. A date
+ * stored with a time of day (the actual end closing stamps, an actual start from the tasks) came
+ * back as midnight on any later save, and the history recorded it as a change. A day sent equal to
+ * the stored value's day now keeps the stored moment. Another day, a cleared date, or a precise
+ * moment from code is taken as sent. Changes `fields` in place. Pure.
+ */
+export function keepStoredMoments(current: Partial<Record<(typeof FORM_DATES)[number], Date | null>>, fields: Partial<Record<(typeof FORM_DATES)[number], Date | null>>) {
+  for (const k of FORM_DATES) {
+    const sent = fields[k];
+    const had = current[k];
+    if (sent instanceof Date && had instanceof Date && isUtcMidnight(sent) && utcDay(sent) === utcDay(had)) fields[k] = had;
+  }
+  return fields;
+}
+
 function parse(input: unknown) {
   const r = MilestoneSchema.safeParse(input);
   if (!r.success) throw new ProjectError("Check the highlighted fields.", z.flattenError(r.error).fieldErrors as Record<string, string[]>);
@@ -120,6 +141,8 @@ async function write(tx: Tx, projectId: string, milestoneId: string | null, data
   const fields = Object.fromEntries(Object.entries({ ...typed, statusId: status.id }).filter(([, v]) => v !== undefined)) as Partial<Data> & { statusId: string };
   const done = status.statusType === "COMPLETED";
   if (current) {
+    // Phase 330: an untouched date keeps its time of day, before anything compares or moves by it.
+    keepStoredMoments(current, fields);
     // Phase 276: what the page sent, before the project's rules fill in actual dates and hours and
     // before anything is written (tasks moved or closed with it); any of it replacing a change made
     // after the page was drawn is refused. Compared as the history below compares it, field for field.

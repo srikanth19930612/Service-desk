@@ -1540,6 +1540,35 @@ async function ruleMoved() {
 }
 
 /**
+ * Phase 333: a draft "E2E P333 monitors <tag>" order whose stored currency is the base currency's own
+ * code, as an order raised in a currency that later became the base is. Prints "P333 {id, base}".
+ * With "read <id>": its currency and the fields of its latest "Updated" entry.
+ */
+async function baseCurrencyOrder(read?: string) {
+  if (read) {
+    const po = await db.purchaseOrder.findUniqueOrThrow({ where: { id: read }, select: { currency: true, title: true } });
+    const last = await db.auditLog.findFirst({ where: { entityType: "PurchaseOrder", entityId: read, action: "purchase.updated" }, orderBy: { createdAt: "desc" } });
+    const fields = ((last?.changes as { changes?: { field: string }[] } | null)?.changes ?? []).map((c) => c.field);
+    console.log(`P333 ${JSON.stringify({ currency: po.currency, title: po.title, fields })}`);
+    return;
+  }
+  const ops = (await db.setting.findUnique({ where: { key: "operations" } }))?.value as { currency?: string } | null;
+  const base = ops?.currency ?? "INR";
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('po_number_seq')`;
+  const po = await db.purchaseOrder.create({
+    data: {
+      number: Number(nextval),
+      title: `E2E P333 monitors ${Date.now().toString(36)}`,
+      requestedById: admin.id,
+      currency: base,
+      lines: { create: { description: "27-inch monitor", quantity: 2, unitPrice: 280 } },
+    },
+  });
+  console.log(`P333 ${JSON.stringify({ id: po.id, base, title: po.title })}`);
+}
+
+/**
  * Phase 330: a project with a closed milestone whose actual end closing stamped with a time of day,
  * printed after "P330 " as JSON. With "read <milestone id>": that milestone's actual end and the
  * fields of its latest history entry.
@@ -1698,7 +1727,9 @@ const task = process.argv[2];
                                                                                                               ? ruleMoved()
                                                                                                               : task === "stamped-milestone"
                                                                                                                 ? stampedMilestone(process.argv[3] === "read" ? process.argv[4] : undefined)
-                                                                                                                : cleanup())
+                                                                                                                : task === "base-currency-order"
+                                                                                                                  ? baseCurrencyOrder(process.argv[3] === "read" ? process.argv[4] : undefined)
+                                                                                                                  : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

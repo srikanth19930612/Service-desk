@@ -197,6 +197,10 @@ export async function savePurchase(id: string | null, input: PurchaseInput, acto
     if (current.status !== "DRAFT" && current.status !== "REJECTED") throw new PurchaseError("Only draft or rejected orders can be changed.");
     const cf = await applyRecordFields(tx, "PURCHASE", options.custom, current.customFields);
     if (cf?.errors) throw new PurchaseError("Check the highlighted fields.", cf.errors);
+    // Phase 333: the form offers the base currency as its empty choice, so an order whose code has
+    // since become the base currency posts none. It is the same currency: the order keeps its code,
+    // which records nothing and does not leave the order following a later change of the base.
+    if (data.currency === null && current.currency && current.currency === (await getSetting("operations", tx)).currency) data.currency = current.currency;
     // Phase 276: what this save changes, for the history and the check below: the fields sent (one left
     // out is not written), the dates by the day the form shows (Duplicate and older orders can carry a
     // time of day the form drops), the lines as one field, and the additional fields.

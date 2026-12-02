@@ -56,7 +56,9 @@ export function PurchaseForm({
           <Select name="ownerId" options={options.technician} placeholder="— None —" defaultValue={v("ownerId")} />
         </Field>
         <Field label="Currency" name="currency" hint="Other currencies are listed under Setup > Currencies.">
-          <Select name="currency" options={options.currency ?? []} placeholder={`${options.baseCurrency ?? "Base"} (base currency)`} defaultValue={v("currency")} />
+          {/* Phase 333: an order stored in the base currency's own code (one raised in a currency that
+              later became the base) shows the base choice, not "not in this list"; its save keeps the code. */}
+          <Select name="currency" options={options.currency ?? []} placeholder={`${options.baseCurrency ?? "Base"} (base currency)`} defaultValue={v("currency") === options.baseCurrency ? "" : v("currency")} />
           <FieldError name="currency" />
         </Field>
         <Field label="Deliver to site" name="siteId">

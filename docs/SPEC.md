@@ -6203,7 +6203,7 @@ Three more forms send every field they show: a project milestone's edit form, a 
     - **One field for the lines:** any change to any line by one person stops a stale save from another, even on a different line.
     - **Order steps** (sent, approved, rejected, ordered) change no form field and do not stop a save. A page opened before the order moved past rejected is stopped by "Only draft or rejected orders can be changed."
     - **Older "Updated" entries** have no field list and never count.
-    - **The base currency:** an order whose stored currency has since become the base currency cannot be shown by the form as such. Its next save records "Currency: EUR → empty" though it stays the same currency.
+    - **The base currency:** ~~an order whose stored currency has since become the base currency cannot be shown by the form as such. Its next save records "Currency: EUR → empty" though it stays the same currency.~~ Built in Phase 333.
     - **Day-only dates in the History:** ~~Required by and Expected by are recorded as UTC midnight and shown as a date and time in the viewer's zone, which reads as the day before west of UTC.~~ Built in Phase 332, for every record's day fields.
   - **Milestone dates:** ~~an actual end stamped with a time of day (by closing) is saved back as that day's midnight by any later form save, and recorded as a change.~~ Built in Phase 330.
   - **The portal's mark:** ~~it is the time of the request's latest history entry, so a requester could read in the page source when the request last changed, even by a step they do not see.~~ Built in Phase 331.
@@ -7142,6 +7142,32 @@ Some fields hold a day, not a moment: a date box on the form, kept as that day's
     - **Old code:** both refusals write the stored text.
   - **A browser test:** an order's edit page, opened before another tab set Required by, is refused, naming the day with no time. Saved anyway, the History lists both changes as days. The checks accept any date format the desk uses. With the old code it fails: the refusal shows "2027-01-14T00:00:00.000Z" and the History "…, 5:30 am".
   - **Other browser tests** still pass on a production build: Phases 276, 329 and 330.
+
+## Phase 333 — An order whose currency became the base currency keeps it
+
+The order form lists the base currency as its empty choice ("EUR (base currency)") and the other currencies (Setup > Currencies) after it. An order with no currency stored is in the base currency. An order raised in a listed currency keeps its code, "EUR". When EUR later became the base currency (Operations settings) and was taken off the list (the list refuses the base currency), the form had no "EUR" choice. Phase 276 noted that its next save then stored no currency and recorded "Currency: EUR → empty". Since then, a select keeps a stored value it does not list, so the form kept "EUR" but showed it as "Current choice (not in this list)". Choosing "EUR (base currency)" instead cleared the code and recorded the change. From then on the order followed the base currency: changing the base again would have changed the currency of its amounts.
+
+- **The form** shows such an order's currency as the base currency's choice, "EUR (base currency)" (`src/app/(console)/purchases/purchase-form.tsx`).
+- **A save posting the base currency's empty choice** for an order whose stored code is the base currency keeps the code (`savePurchase` in `src/lib/purchases/service.ts`). This also covers a page drawn before this change and saves made by code:
+  - the History records nothing for the currency;
+  - the edit page's check (Phase 276) sees no change to it;
+  - the order stays in EUR if the base currency moves on.
+- **As before:**
+  - an order with no currency stays in the base currency;
+  - an order in another currency moved to the empty choice changes to the base currency, and the History says so;
+  - choosing the base currency's own code, as a page or code may post it, stores it.
+- **Not built:**
+  - an order with no currency stored (raised in the base currency of its day) still follows a later change of the base currency, as its amounts are kept without a code; changing the base currency with orders on the desk is left to the person doing it;
+  - a new order made from such an order (Duplicate) or from a template holding the base currency's code is saved with no code, as the base currency.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration tests:**
+    - **Kept:** an order whose stored code is the base currency, saved with the empty choice and a new title, keeps its code; the entry lists the title alone.
+    - **Stale page:** another person's save of the notes with the empty choice records the notes alone, and a page opened before it saves its title without being refused.
+    - **As before:** an order in no currency stays so; one in another currency moved to the empty choice changes and records the currency; the base currency's code chosen is stored.
+    - **Old code:** the two "kept" tests fail: the code is cleared and the entry lists the currency.
+  - **A browser test:** an order stored in the base currency's code opens with "(base currency)" chosen, is renamed and saved. It keeps its code, and the History lists the title and no currency. With the old code it fails: the form shows "Current choice (not in this list)".
+  - **Other browser tests** on the order form still pass on a production build: Phases 276, 277, 320, 325 and 332.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

@@ -6206,7 +6206,7 @@ Three more forms send every field they show: a project milestone's edit form, a 
     - **The base currency:** an order whose stored currency has since become the base currency cannot be shown by the form as such. Its next save records "Currency: EUR → empty" though it stays the same currency.
     - **Day-only dates in the History:** Required by and Expected by are recorded as UTC midnight and shown as a date and time in the viewer's zone, which reads as the day before west of UTC.
   - **Milestone dates:** ~~an actual end stamped with a time of day (by closing) is saved back as that day's midnight by any later form save, and recorded as a change.~~ Built in Phase 330.
-  - **The portal's mark:** it is the time of the request's latest history entry, so a requester could read in the page source when the request last changed, even by a step they do not see.
+  - **The portal's mark:** ~~it is the time of the request's latest history entry, so a requester could read in the page source when the request last changed, even by a step they do not see.~~ Built in Phase 331.
   - **A per-field merge.**
 - **Known problem, not changed here:** the purchase order form offers 8 line rows. Saving an order with more lines (from replenishment or a duplicate) from its edit page drops lines 9 and after. The new "Lines" entry in the history now shows it. (Fixed in Phase 277.)
 - **No migration and no new setting.**
@@ -7081,6 +7081,31 @@ The milestone form shows each date as a day and sends back that day's midnight. 
     - **Old code:** the renaming and real-close tests fail, with the time put back as midnight.
   - **A browser test:** a closed milestone with an actual end at 15:45 UTC is opened for editing. The form shows that day, the milestone is renamed and saved. The actual end keeps 15:45, and the History entry lists only the title. With the old code it fails: the actual end comes back as midnight.
   - **Phase 329's browser test** still passes on a production build.
+
+## Phase 331 — The portal's edit page no longer shows when the request last changed
+
+The requester's edit page in the portal (Phase 276) carries a hidden mark: the time of the request's newest history entry. It lets a save ask before replacing a change made after the page was drawn. Anyone reading the page source could see when the request last changed, even by a step the requester does not see, such as a note, an assignment or an approval.
+
+- **The mark is now sealed** with the server's key, the one that already keeps the mail servers' passwords and two-factor sign-ins (SETTINGS_SECRET_KEY). The page source holds an unreadable value, sealed afresh each time the page is drawn.
+- **A save** opens the mark and checks it as before: a page opened before someone else's change to a field it sends is still refused, naming the change, until the requester ticks "Save anyway".
+- **A mark that cannot be opened** reads as no mark, so the save is not checked, as with a page that sent none:
+  - one sealed with another key, after the key was changed;
+  - one that has been altered.
+- **Without a key** set on the server, the page carries the time it was drawn instead. It is nothing the requester does not know. A change still being saved while the page is drawn is then taken as seen, which the newest entry's time would have caught.
+- **The console's edit pages** keep the plain mark: technicians see the history anyway. A plain mark is still read, so a portal page drawn before the update saves as before.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:**
+    - **Sealed:** the mark holds no time and reads back to the same time. Two marks of the same moment differ.
+    - **Unreadable:** another key, an altered mark or a mark that is not base64 reads as none.
+    - **Without a key:** the mark is the time the page is drawn.
+    - **Plain marks** are still read.
+  - **Integration tests:**
+    - **Refused:** a portal save carrying the sealed mark is still refused when a technician changed the subject after the page was drawn, and nothing is saved.
+    - **Saved:** it saves when nothing it sends changed since.
+    - **Old code:** the file does not load, since the old code has no way to seal a mark.
+  - **A browser test:** the requester's edit page holds a sealed mark, with no time in it. With the old code it fails: the mark is the newest entry's time.
+  - **Other browser tests** still pass on a production build: Phase 328's (the portal's sealed mark still refuses a stale answer) and Phase 276's.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

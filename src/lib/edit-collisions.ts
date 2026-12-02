@@ -7,6 +7,7 @@
 // (which now record their field changes) and the requester's edit form in the portal.
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { canSealSecrets, openSecret, SEALED_PREFIX, sealSecret } from "@/lib/secret-box";
 import { formatDateTime, zoneOf } from "@/lib/time";
 
 type Tx = Prisma.TransactionClient | typeof db;
@@ -36,9 +37,31 @@ export async function seenMark(entity: EditedRecord, id: string, tx: Tx = db): P
   return newest?.createdAt ?? new Date(0);
 }
 
-/** Reads a posted mark back; null when it is missing or not a time. */
-export function readSeenMark(value: unknown): Date | null {
+/** What a sealed mark holds (`seen`: the time, in milliseconds). */
+const SEALED_MARK = "seen";
+
+/**
+ * Phase 331: the portal's mark. The plain mark is the time of the request's newest history entry,
+ * so a requester could read in the page source when the request last changed, even by a step they
+ * do not see (a note, an assignment). Sealed with the server's key it tells them nothing. Without a
+ * key, the page carries the time it was drawn instead: nothing they do not know, though a change
+ * still being saved while the page is drawn is then taken as seen.
+ */
+export function portalSeenMark(seen: Date, now = new Date(), raw = process.env.SETTINGS_SECRET_KEY): string {
+  return canSealSecrets(raw) ? sealSecret(JSON.stringify({ [SEALED_MARK]: seen.getTime() }), raw) : now.toISOString();
+}
+
+/** Reads a posted mark back, plain or sealed; null when it is missing, not a time, or sealed with another key. */
+export function readSeenMark(value: unknown, raw = process.env.SETTINGS_SECRET_KEY): Date | null {
   if (typeof value !== "string" || !value) return null;
+  if (value.startsWith(SEALED_PREFIX)) {
+    try {
+      const ms = (JSON.parse(openSecret(value, raw)) as Record<string, unknown>)[SEALED_MARK];
+      return typeof ms === "number" && Number.isFinite(ms) ? new Date(ms) : null;
+    } catch {
+      return null;
+    }
+  }
   const at = new Date(value);
   return Number.isNaN(at.getTime()) ? null : at;
 }

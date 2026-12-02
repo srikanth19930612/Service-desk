@@ -78,6 +78,15 @@ export function isVisibleTo(v: Visibility, user: { siteId: string | null; depart
 
 export type Answer = { id: string; label: string; value: string };
 
+/**
+ * The history field of a question's answer. Phase 328: the portal's edit and the console's
+ * resources both write it so (the resources wrote the bare question id before), so each can tell
+ * the other changed an answer since its page was opened, and a question named like a request field
+ * ("subject") is never taken for that field.
+ */
+export const answerField = (questionId: string) => `answer.${questionId}`;
+export const isAnswerField = (field: string) => field.startsWith("answer.");
+
 /** Validates form input for the template questions (fields named q_<id>). */
 export function readAnswers(questions: Question[], form: FormData): { answers: Answer[]; errors: Record<string, string[]> } {
   const answers: Answer[] = [];

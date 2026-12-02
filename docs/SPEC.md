@@ -6196,7 +6196,7 @@ Three more forms send every field they show: a project milestone's edit form, a 
   - **Solutions:** their history records no field changes, and five saves write them: the edit (a revision or the published text), revision approval, Move and Share. Which text a page is compared with (the pending revision or the published one) is still to decide.
   - **Tasks** (request, problem, change, release and project tasks): no task save records field changes. Several task forms share one page, so one mark per page would not be reliable there.
   - **Portal answers:**
-    - **Service answers:** a stale portal page still puts back a service answer a technician changed in the request's resources, because answers are compared after the check.
+    - **Service answers:** a stale portal page still puts back a service answer a technician changed in the request's resources, because answers are compared after the check. (Built in Phase 328, with the console's Edit resources the other way.)
     - **Wording:** the refusal names people and statuses as the console does ("by Meera"), not "You" or "Service desk".
   - **Milestones:** changes the project's rules make (auto-schedule moving its dates, auto-close closing it, hours added up from tasks) are not in the milestone's history, so a stale page can put those back without a word, as for projects.
   - **Purchase orders:**
@@ -7005,6 +7005,30 @@ After Phase 326, "Change to requester" still left two kinds of work with the per
   - **Integration:** a technician engineering an open and a completed release and managing a third, with open, completed and trashed request tasks and open, in-progress and canceled tasks on a problem, a change and a release, is changed: the open release and the four open tasks are unassigned, the rest stay; the histories say so with the reason. Phases 301 and 326's tests now expect the two new counts. With the old code it fails.
   - **A browser test:** a switched-off technician with an open request task (Phase 314's set-up) is changed to a requester; the confirmation names their tasks, the page counts one task, and the task is then unassigned. With Phase 326's code it fails: the confirmation does not name them.
   - **Phases 301 and 326's browser tests** expect the longer message; they and the user-page tests (Phases 300 and 314) still pass on a production build.
+
+## Phase 328 — A service request's answers are not put back by a page opened before they changed
+
+A service request's answers (its service's questions) are changed in two places: the requester's edit form in the portal and the console's Edit resources on the request's Details tab. Each sends every answer it shows. Phase 276's note left a gap: the portal compared its answers only after its check, so a page opened before a technician changed an answer put the old one back without a word. The console's Edit resources had no check at all, so a technician's page opened before the requester's portal edit did the same the other way.
+
+- **The portal's edit form:** its answers are now compared before the check and all count, as the form sends every answer. A save that would change an answer someone changed after the page opened is refused, as for its other fields (Phase 276).
+- **Edit resources** now sends the page's mark, as the side panel does (Phase 272). A save that would change an answer someone changed since is refused in the same way: the requester in the portal, or another technician here. That includes an answer the page only sends back unchanged.
+- **The refusal** is the one the edit pages show: "This request was changed after you opened this page.", a line per answer ("Laptop model: changed to Large by Meera, …"), "See it as it is now", and "Save anyway". What the person typed stays.
+- **Not refused:**
+  - a change since to anything other than an answer (Edit resources sends only answers);
+  - giving the same answer the other person gave;
+  - an answer to a question taken off the service, which neither form sends (Phase 281 keeps it).
+- **History:** Edit resources now records each answer as the portal does (`answer.<question>`, `answerField` in `src/lib/requests/catalog.ts`). Before, it recorded the question's bare id, so the two did not match. A question whose id was a request field's name ("subject") was also taken for that field, and could refuse an edit page's save of the real field. Entries recorded before this change keep the bare id: a page opened before the update does not see an answer changed before it.
+- **Locking:** a checked Edit resources save locks the request row first, so of two Edit resources saves at once the second sees the first. A portal save takes no lock before its check (as on the other edit forms, Phases 273–276), so it and an Edit resources save at the same moment can still miss each other.
+- **Not built:** the portal refusal's wording (it names people as the console does, Phase 276), and the request page's mark, which is still taken just after the request is read (Phases 272 and 303), as before.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration tests:**
+    - **The portal:** a portal page opened before a technician's resources change is refused and saves nothing. Saving anyway puts the requester's answer back. Giving the technician's answer, or one to a question since taken off the service, saves.
+    - **Edit resources:** it is refused after the requester's portal edit and after another technician's change (also for an answer only sent back). A change since to the subject alone does not refuse it, and saving anyway works.
+    - **History:** the resources' history records `answer.subject` for a question named "subject", and a console edit opened before it still renames the request.
+    - **Old code:** five of the eight fail.
+  - **Browser tests,** one each way: the requester's portal edit, opened before a technician's Edit resources, is refused naming the change and then saved anyway; Edit resources, opened before the requester's portal edit, likewise; a second save from the same open form then goes through (it is not refused for the person's own first save). With the old code both fail: no refusal is shown.
+  - **Other browser tests** still pass on a production build: Phase 276's edit forms and portal edit, and Phase 281's resources.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

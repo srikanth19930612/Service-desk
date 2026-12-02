@@ -16,7 +16,7 @@ import type { CriteriaSubject } from "./criteria";
 import { isWithinBusinessHours } from "./business-hours";
 import { diffRequest, recordHistory } from "./history";
 import { leaveMove, movedHistory } from "./leave-delegation";
-import type { Answer } from "./catalog";
+import { answerField, isAnswerField, type Answer } from "./catalog";
 import { NOTIFY_INCLUDE, notifyRequest, type NotifiableRequest, pickedTechnicianEmails } from "./notify";
 import { plainMentions, resolveMentions } from "./mentions";
 import { applyCustomValues, CUSTOM_PREFIX, customSubject, diffCustomValues, parseValues, templateOverrides, type Audience, type CustomFieldDef, type CustomValues } from "./custom-fields";
@@ -993,21 +993,24 @@ export async function updateRequest(
     // business rule's settings) that someone changed after the edit page was drawn. Phase 276: only
     // the fields the page posted (not the form rules' fill-ins); on the portal, only the additional
     // fields it posted (the console's edit form posts them all).
+    // Answers edited on the portal: each changed one is a history entry of its own. Phase 328: they
+    // are worked out before the check, which counts them all (the form posts every answer), so a
+    // page opened before a technician changed an answer in the resources does not put it back.
+    if (options.answers) {
+      const was = new Map((Array.isArray(before.answers) ? (before.answers as Answer[]) : []).map((a) => [a.id, a]));
+      for (const a of options.answers) if (was.get(a.id)?.value !== a.value) fieldChanges.push({ field: answerField(a.id), label: a.label, from: was.get(a.id)?.value ?? null, to: a.value });
+      for (const [aid, a] of was) if (!options.answers.some((x) => x.id === aid)) fieldChanges.push({ field: answerField(aid), label: a.label, from: a.value, to: null });
+      if (fieldChanges.some((c) => isAnswerField(c.field))) data.answers = options.answers as unknown as Prisma.InputJsonValue;
+    }
     if (options.unseenSince) {
       const sent = new Set([...posted, ...Object.entries(typed).filter(([, v]) => v !== undefined).map(([k]) => k)]);
       const customSent = (field: string) =>
         customInput !== undefined && field.startsWith(CUSTOM_PREFIX) && (audience !== "portal" || field.slice(CUSTOM_PREFIX.length) in customInput);
-      const own = fieldChanges.filter((c) => sent.has(c.field) || customSent(c.field));
+      const own = fieldChanges.filter((c) => sent.has(c.field) || customSent(c.field) || (options.answers !== undefined && isAnswerField(c.field)));
       const lines = await collidingLines(tx, "Request", id, options.unseenSince, own, options.zone);
       if (lines) throw new RequestError(collisionMessage("request"), { overwrite: lines });
     }
-    // Answers edited on the portal: each changed one is a history entry of its own; new files too.
-    if (options.answers) {
-      const was = new Map((Array.isArray(before.answers) ? (before.answers as Answer[]) : []).map((a) => [a.id, a]));
-      for (const a of options.answers) if (was.get(a.id)?.value !== a.value) fieldChanges.push({ field: `answer.${a.id}`, label: a.label, from: was.get(a.id)?.value ?? null, to: a.value });
-      for (const [aid, a] of was) if (!options.answers.some((x) => x.id === aid)) fieldChanges.push({ field: `answer.${aid}`, label: a.label, from: a.value, to: null });
-      if (fieldChanges.some((c) => c.field.startsWith("answer."))) data.answers = options.answers as unknown as Prisma.InputJsonValue;
-    }
+    // New files on the portal's edit form.
     if (options.files?.length) {
       fieldChanges.push({ field: "attachments", label: "Attachments", from: null, to: options.files.map((f) => f.fileName).join(", ") });
       data.attachments = { create: options.files.map((f) => ({ ...f, uploadedById: actor.id })) };

@@ -1,7 +1,8 @@
 import { Shield } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { ActionForm, ConfirmButton, FieldError, OverwriteBox } from "@/components/action-form";
+import { SEEN_FIELD } from "@/lib/edit-collisions";
 import { DetailRow, DetailSection } from "@/components/screens";
 import { TemplatePicker } from "@/components/template-picker";
 import { Card, Field, Select, Textarea } from "@/components/ui";
@@ -44,7 +45,10 @@ export async function DetailsTab({
   canWriteSolution,
   resolutionTemplates = [],
   solutionViewer,
+  seen,
 }: {
+  /** The request's newest history entry when the page was drawn (Phase 328: the resources form sends it). */
+  seen?: Date;
   /** Who is looking: solutions shared with other groups are left out. */
   solutionViewer?: SolutionViewer;
   request: RequestDetail;
@@ -169,7 +173,10 @@ export async function DetailsTab({
           <details data-item="resources" className="rounded border border-sd-border bg-white p-3">
             <summary className="cursor-pointer text-sm font-medium text-indigo-700">Edit resources</summary>
             <ActionForm action={updateResourcesAction.bind(null, request.id)} submitLabel="Save resources" className="mt-3 space-y-3">
+              {/* Phase 328: what the page has seen, so a save does not put back an answer changed since. */}
+              {seen ? <input type="hidden" name={SEEN_FIELD} value={seen.toISOString()} /> : null}
               <QuestionFields questions={questions} values={Object.fromEntries(answers.map((a) => [a.id, a.value]))} />
+              <OverwriteBox href={`/requests/${request.number}`} />
             </ActionForm>
           </details>
         ) : null}

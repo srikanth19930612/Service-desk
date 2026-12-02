@@ -1470,6 +1470,44 @@ async function personList(step: string | undefined, email: string | undefined) {
   console.log(`P302 ${JSON.stringify({ tech: tech.id })}`);
 }
 
+/**
+ * Phase 328: a service request "E2E P328 laptop <tag>" of E2E Requester's on the "E2E P328 Laptop"
+ * service (Laptop model Small or Large, a Justification), answered Small and "E2E P328 new starter".
+ * Prints its number after "P328 "; "read <number>" prints its answers as JSON.
+ */
+async function staleAnswers(step: string | undefined, number: string | undefined) {
+  if (step === "read") {
+    const r = await db.request.findUniqueOrThrow({ where: { number: Number(number) }, select: { answers: true } });
+    console.log(`P328 ${JSON.stringify(Object.fromEntries((r.answers as { id: string; value: string }[]).map((a) => [a.id, a.value])))}`);
+    return;
+  }
+  const questions = [
+    { id: "model", label: "Laptop model", type: "SELECT", required: true, options: ["Small", "Large"] },
+    { id: "why", label: "Justification", type: "TEXT", required: false },
+  ];
+  const template =
+    (await db.requestTemplate.findFirst({ where: { name: "E2E P328 Laptop" } })) ??
+    (await db.requestTemplate.create({ data: { name: "E2E P328 Laptop", kind: "SERVICE_REQUEST", questions } }));
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+  const request = await db.request.create({
+    data: {
+      number: Number(nextval),
+      subject: `E2E P328 laptop ${Date.now().toString(36)}`,
+      kind: "SERVICE_REQUEST",
+      templateId: template.id,
+      requesterId: requester.id,
+      statusId: open.id,
+      answers: [
+        { id: "model", label: "Laptop model", value: "Small" },
+        { id: "why", label: "Justification", value: "E2E P328 new starter" },
+      ],
+    },
+  });
+  console.log(`P328 ${request.number}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -1577,7 +1615,9 @@ const task = process.argv[2];
                                                                                                         ? projectWork(process.argv[3], process.argv[4])
                                                                                                         : task === "person-projects"
                                                                                                           ? personProjects(process.argv[3], process.argv[4])
-                                                                                                          : cleanup())
+                                                                                                          : task === "stale-answers"
+                                                                                                            ? staleAnswers(process.argv[3], process.argv[4])
+                                                                                                            : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

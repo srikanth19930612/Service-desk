@@ -832,7 +832,9 @@ export async function updateResourcesAction(id: string, _: FormState, formData: 
   if (!request) return { error: "You cannot edit this request." };
   let result: { changed: number; restarted: boolean };
   try {
-    result = await updateResources(id, formData, actorOf(user));
+    // Phase 328: a page opened before someone else changed an answer it would change is refused
+    // (fieldErrors.overwrite names the change) unless the person ticks "Save anyway".
+    result = await updateResources(id, formData, actorOf(user), seenOptions(formData, user));
   } catch (err) {
     return fail(err);
   }

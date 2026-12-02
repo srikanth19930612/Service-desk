@@ -515,6 +515,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
                 canWriteSolution={can(user, "solutions", "create")}
                 solutionViewer={{ id: user.id, groupIds: user.groupIds, canApprove: can(user, "solutions", "approve") }}
                 resolutionTemplates={resolutionTemplates}
+                seen={seen}
               />
             ) : b === "problem" ? (
               <ProblemCard key={b} request={request} user={user} canEdit={canEdit} />

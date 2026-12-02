@@ -6880,8 +6880,8 @@ A problem's, change's, release's and project's notes (their Conversations or Not
 
 - **Edit** now sits under each of the person's own notes on those tabs, for people who may change the record (as Delete beside it): the note's text opens in a box, and "Save note" keeps it (`editNote` in `src/lib/work/items.ts`, shown by `src/components/work-note-edit.tsx`). The rules are those of adding a note: not empty, at most 20,000 characters. Someone else's note has no Edit and is refused.
 - **History:** "Note edited", with the text before and after (each cut at 300 characters); saving the same text records nothing. "Note deleted" now names the note's text. The Project feeds name the three note entries too (they read "Added" and "Deleted" before).
-- **A locked closed change** (the ITSM setting "lock closed changes") already refused new notes, tasks and time; its notes now can be neither edited nor deleted either (a note could still be deleted before).
-- **Not changed:** who may delete a note (its author), and requests' notes (Phase 318).
+- **A locked closed change** (the ITSM setting "lock closed changes") already refused new notes, tasks and time; its notes now can be neither edited nor deleted either. (Corrected in Phase 322: the pages already refused every note change on a completed change, whatever the setting; it was the service's own delete that did not check it.)
+- **Not changed:** who may delete a note (its author; Phase 322 adds whoever may delete the record), and requests' notes (Phase 318).
 - **No migration and no new setting.**
 - **Tests:**
   - **Integration:** the author changes their change's note (trimmed), recorded with before and after, and the same text records nothing; someone else, an empty or too long text, and another change's note are refused, the note unchanged; on a locked closed change editing and deleting are refused, and once unlocked deleting records the note's text; the history's cut. They need the new service, so with the old code they cannot run.
@@ -6916,6 +6916,20 @@ Phase 318's Edit changed a request note's text only: a note added as internal th
   - **Integration:** a note made visible is recorded and sends no mail, and an edit that leaves the box out keeps the visibility; new files attach to the note (and its request) and ticked ones go, from the disk too, each recorded; another note's file and the 50-file cap are refused with nothing changed. Phase 318's tests still pass. They need the new service, so with the old code they cannot run.
   - **A browser test:** an internal note with old.txt is made visible, old.txt removed and a new file attached in its Edit; the note then reads "visible to requester" with only the new file, and History shows all three. With Phase 320's tab it fails: there is no visibility box.
   - **Other browser tests** on requests, the portal and conversations (the request and portal specs, Phases 60, 169, 239, 240, 241, 316 and 318) still pass on a production build.
+
+## Phase 322 — Whoever may delete a record may delete its notes
+
+On problems, changes, releases and projects only a note's author could delete it, while a request's notes may be deleted by anyone who may delete the request (Phase 318, as the reference lets technicians delete notes). A wrong or sensitive note left by someone else, or by someone since gone, stayed.
+
+- **Delete** now shows beside anyone's note for a person who may delete the record and work on it (`mayDeleteAnyNote` in `src/lib/work/access.ts`): their delete scope on the problem, change or release, or their project role's delete right on a project, and the right to change the record's notes (Phase 197's). The action checks it again (`deleteNote`'s `anyNote`). Everyone else still deletes only their own notes.
+- **Edit** stays with the note's author.
+- **History:** "Note deleted" names who deleted it and the note's text (Phase 319).
+- **Corrected in passing:** Phase 319's note said a locked closed change's note could still be deleted before; the pages already refused that.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration:** someone who may edit and delete a problem may delete another's note on it, recorded with their name and the text; someone who may only edit it, or may delete but not edit it, may not, and the note stays; the author still deletes their own without the delete right. They need the new check, so with the old code they cannot run.
+  - **A browser test:** on a change, the administrator (who may delete changes) has Delete but not Edit beside E2E Tech's note, deletes it, and History shows "Note deleted" with its text. With Phase 321's code it fails: E2E Tech's note has no Delete.
+  - **Other browser tests** on problems', changes' and releases' notes (the problems, changes and releases specs, Phases 44, 197, 200 and 319) still pass on a production build.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

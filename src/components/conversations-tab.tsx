@@ -36,7 +36,10 @@ export function ConversationsTab({
   filter,
   openForm,
   notifyForm,
+  canDeleteAnyNote = false,
 }: {
+  /** Phase 322: the person may delete the record, and so anyone's note on it. */
+  canDeleteAnyNote?: boolean;
   owner: Owner;
   entries: ConversationEntry[];
   userId: string;
@@ -106,7 +109,7 @@ export function ConversationsTab({
                 </span>
                 {e.kind === "note" ? <span className="font-medium text-sd-text">{e.author ?? "Someone"}</span> : e.kind === "response" ? <span>From {e.from}</span> : <span>To {e.to.join(", ")}</span>}
                 <span>{formatDateTime(e.at)}</span>
-                {e.kind === "note" && canEdit && e.authorId === userId ? (
+                {e.kind === "note" && canEdit && (e.authorId === userId || canDeleteAnyNote) ? (
                   <span className="ml-auto">
                     <ConfirmButton action={deleteNoteAction.bind(null, owner.kind, owner.id, e.id)} label="Delete" variant="ghost" confirm="Delete this note?" />
                   </span>

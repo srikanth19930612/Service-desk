@@ -1,3 +1,4 @@
+import { mayDeleteAnyNote } from "@/lib/work/access";
 import { releaseWhereFor } from "@/lib/releases/scope";
 import { linkProjectAction, unlinkProjectAction } from "../actions";
 import { formatRef } from "@/lib/requests/ref";
@@ -432,7 +433,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       ) : tab === "resources" ? (
         <ProjectResources user={user} projectId={id} params={sp} zone={zone} />
       ) : tab === "notes" ? (
-        <NotesTab owner={owner} userId={user.id} canEdit={canWork} />
+        <NotesTab owner={owner} userId={user.id} canEdit={canWork} canDeleteAnyNote={canWork && (await mayDeleteAnyNote(user, owner))} />
       ) : tab === "time" ? (
         <div className="space-y-6">
           {/* The reference's Time Sheet: per member, the project's own time and its tasks' (both carry the project). */}

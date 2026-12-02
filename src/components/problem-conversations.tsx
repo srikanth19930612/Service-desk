@@ -17,7 +17,10 @@ export async function ProblemConversationsTab({
   canEdit,
   filter,
   open = { form: null, audience: "technicians" },
+  canDeleteAnyNote = false,
 }: {
+  /** Phase 322: the person may delete the problem, and so anyone's note on it. */
+  canDeleteAnyNote?: boolean;
   problem: { id: string; number: number; title: string };
   userId: string;
   canEdit: boolean;
@@ -32,6 +35,7 @@ export async function ProblemConversationsTab({
       entries={entries}
       userId={userId}
       canEdit={canEdit}
+      canDeleteAnyNote={canDeleteAnyNote}
       filter={filter}
       openForm={open.form}
       notifyForm={

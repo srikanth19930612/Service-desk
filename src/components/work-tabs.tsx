@@ -33,7 +33,8 @@ const TASK_STATUS: Record<string, { label: string; color: string }> = {
   CANCELED: { label: "Canceled", color: "#94a3b8" },
 };
 
-export async function NotesTab({ owner, userId, canEdit }: { owner: Owner; userId: string; canEdit: boolean }) {
+/** `canDeleteAnyNote` (Phase 322): the person may delete the record, and so anyone's note on it. */
+export async function NotesTab({ owner, userId, canEdit, canDeleteAnyNote = false }: { owner: Owner; userId: string; canEdit: boolean; canDeleteAnyNote?: boolean }) {
   const notes = await db.workNote.findMany({
     where: ownerWhere(owner),
     orderBy: { createdAt: "desc" },
@@ -60,7 +61,7 @@ export async function NotesTab({ owner, userId, canEdit }: { owner: Owner; userI
               <span>
                 <span className="font-medium text-slate-700">{n.author?.name ?? "Someone"}</span> · {formatDateTime(n.createdAt)}
               </span>
-              {canEdit && n.authorId === userId ? (
+              {canEdit && (n.authorId === userId || canDeleteAnyNote) ? (
                 <ConfirmButton action={deleteNoteAction.bind(null, owner.kind, owner.id, n.id)} label="Delete" variant="ghost" confirm="Delete this note?" />
               ) : null}
             </div>

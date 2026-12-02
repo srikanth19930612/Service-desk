@@ -106,13 +106,17 @@ export async function editNote(owner: Owner, noteId: string, body: string, actor
   });
 }
 
-export async function deleteNote(owner: Owner, noteId: string, actor: WorkActor) {
+/**
+ * Deletes a note: the author's own, or (Phase 322, `anyNote`) anyone's for a person who may delete
+ * the record (src/lib/work/access.ts, mayDeleteAnyNote).
+ */
+export async function deleteNote(owner: Owner, noteId: string, actor: WorkActor, options: { anyNote?: boolean } = {}) {
   // Phase 319: a locked closed change keeps its notes, as it refuses new ones.
   await assertWritable(owner);
   await db.$transaction(async (tx) => {
     const note = await tx.workNote.findFirst({ where: { id: noteId, ...ownerWhere(owner) } });
     if (!note) throw new WorkError("That note no longer exists.");
-    if (note.authorId !== actor.id) throw new WorkError("You can only delete your own notes.");
+    if (note.authorId !== actor.id && !options.anyNote) throw new WorkError("You can only delete your own notes.");
     await tx.workNote.delete({ where: { id: note.id } });
     // Phase 319: the history names what was deleted.
     await recordWork(tx, owner, actor, "note.deleted", { detail: workNoteExcerpt(note.body) });

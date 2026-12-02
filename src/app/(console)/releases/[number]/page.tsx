@@ -1,3 +1,4 @@
+import { mayDeleteAnyNote } from "@/lib/work/access";
 import { RecordAnnouncements } from "@/components/record-announcements";
 import { RecordReminders } from "@/components/reminders";
 import { customRoleHolders, stageRights, stageSignOff } from "@/lib/stage-roles";
@@ -629,6 +630,7 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
           record={{ id: release.id, number: release.number, title: release.title, ref }}
           userId={user.id}
           canEdit={canEdit && !release.isDeleted}
+          canDeleteAnyNote={canEdit && !release.isDeleted && (await mayDeleteAnyNote(user, owner))}
           filter={readConversationFilter(sp)}
           openForm={readConversationOpen(sp).form}
         />

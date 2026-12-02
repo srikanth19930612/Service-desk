@@ -1,3 +1,4 @@
+import { mayDeleteAnyNote } from "@/lib/work/access";
 import { ProblemApprovalsTab } from "@/components/problem-approvals";
 import { ProblemConversationsTab, readConversationFilter } from "@/components/problem-conversations";
 import { readConversationOpen } from "@/lib/problems/conversation-open";
@@ -415,7 +416,14 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
       ) : tab === "tasks" ? (
         <TasksTab owner={owner} canEdit={canEdit} technicians={options.technician} added={sp.added} />
       ) : tab === "conversations" ? (
-        <ProblemConversationsTab problem={problem} userId={user.id} canEdit={canEdit} filter={readConversationFilter(sp)} open={readConversationOpen(sp)} />
+        <ProblemConversationsTab
+          problem={problem}
+          userId={user.id}
+          canEdit={canEdit}
+          canDeleteAnyNote={canEdit && (await mayDeleteAnyNote(user, { kind: "problem", id: problem.id }))}
+          filter={readConversationFilter(sp)}
+          open={readConversationOpen(sp)}
+        />
       ) : tab === "approvals" ? (
         <ProblemApprovalsTab problem={problem} userId={user.id} canEdit={canEdit} />
       ) : tab === "time" ? (

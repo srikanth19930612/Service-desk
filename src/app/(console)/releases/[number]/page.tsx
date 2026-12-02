@@ -39,6 +39,7 @@ import { stageUpdates } from "@/lib/stage-updates";
 import { saveReleaseNextReviewAction, saveReleaseStageScheduleAction } from "../actions";
 import { releaseStageSchedules } from "@/lib/releases/service";
 import { associatedChangesLine, keptChangesNote } from "@/lib/releases/downtime-unseen";
+import { ciChoiceLabel, downtimeCiChoices } from "@/lib/cmdb/downtime-cis";
 import { unseenLinks } from "@/lib/involved-unseen";
 import { EMPTY_SCHEDULE, hasStageSchedule } from "@/lib/releases/stage-schedule";
 import { readConversationOpen } from "@/lib/problems/conversation-open";
@@ -946,7 +947,7 @@ async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { re
     db.ciDowntime.findMany({
       where: { releaseId },
       orderBy: { scheduledStart: "asc" },
-      include: { type: { select: { name: true } }, cis: { include: { ci: { select: { id: true, name: true } } } }, changes: { include: { change: { select: { id: true, number: true } } } } },
+      include: { type: { select: { name: true } }, cis: { include: { ci: { select: { id: true, name: true, isDeleted: true } } } }, changes: { include: { change: { select: { id: true, number: true } } } } },
     }),
     cScope
       ? db.releaseChangeLink.findMany({
@@ -972,7 +973,13 @@ async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { re
   // Phase 313: a downtime's associated changes the form does not list (the save keeps them, Phase 282).
   const listedChanges = new Set(ownChanges.map(({ change }) => change.id));
   const unlisted = (d: (typeof own)[number]) => unseenLinks(d.changes.map((l) => l.change.id), ownChanges.map(({ change }) => ({ value: change.id })));
-  const fields = (idp: string, d?: (typeof own)[number]) => (
+  // Phase 315: the release's CIs, then those the downtime still covers that are no longer the
+  // release's or are in the trash, marked; the save keeps them until unticked.
+  const releaseCis = cis.map(({ ci }) => ci);
+  const choicesFor = (d?: (typeof own)[number]) => downtimeCiChoices(releaseCis, d ? d.cis.map((l) => l.ci) : [], "release");
+  const fields = (idp: string, d?: (typeof own)[number]) => {
+    const ciChoices = choicesFor(d);
+    return (
     <>
       <Field label="Description" name="description" id={`${idp}description`}>
         <Input id={`${idp}description`} name="description" defaultValue={d?.description ?? ""} />
@@ -1022,18 +1029,18 @@ async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { re
         </Field>
       </div>
       <div className="sm:col-span-2">
-        <Field label="CIs involved" name="ciIds" id={`${idp}cis`} hint={cis.length ? "Among the release's CIs. Hold Ctrl (Cmd on a Mac) to pick several." : "The release has no CIs yet (Details > CIs involved)."}>
+        <Field label="CIs involved" name="ciIds" id={`${idp}cis`} hint={ciChoices.length ? "Among the release's CIs. Hold Ctrl (Cmd on a Mac) to pick several." : "The release has no CIs yet (Details > CIs involved)."}>
           <select
             id={`${idp}cis`}
             name="ciIds"
             multiple
             defaultValue={d ? d.cis.map((l) => l.ci.id) : []}
-            size={Math.min(5, Math.max(2, cis.length))}
+            size={Math.min(5, Math.max(2, ciChoices.length))}
             className="mt-1 block w-full rounded border border-sd-input bg-white px-2 py-1 text-[0.8667rem] leading-5 text-sd-text focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-200"
           >
-            {cis.map(({ ci }) => (
-              <option key={ci.id} value={ci.id}>
-                {ci.name}
+            {ciChoices.map((c) => (
+              <option key={c.id} value={c.id}>
+                {ciChoiceLabel(c)}
               </option>
             ))}
           </select>
@@ -1041,7 +1048,8 @@ async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { re
         </Field>
       </div>
     </>
-  );
+    );
+  };
   return (
     <section aria-label="Downtime" className="mt-6 space-y-3 border-t border-sd-border pt-4">
       <h3 className="text-[0.9333rem] font-medium text-sd-title">Downtime</h3>
@@ -1069,7 +1077,7 @@ async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { re
             <Td className="whitespace-nowrap">
               {when(d.scheduledStart)} → {when(d.scheduledEnd)}
             </Td>
-            <Td>{d.cis.map((l) => l.ci.name).join(", ") || "—"}</Td>
+            <Td>{choicesFor(d).filter((c) => d.cis.some((l) => l.ci.id === c.id)).map(ciChoiceLabel).join(", ") || "—"}</Td>
             <Td>Release</Td>
             <Td className="text-right">
               {canEdit ? (

@@ -6291,7 +6291,7 @@ The edit pages of problems, changes and releases offer "Assets involved" and "CI
 - **Not built:**
   - **The other four forms** named in Phase 277 (technician group members, a technician's groups, the priority matrix, service request answers). (Built in Phases 279–281.)
   - **The record's Assets and CIs tabs** still list only what the person may see, with no note that others are linked. (They did already say "N more linked … are outside your access"; the edit form says so from Phase 312.)
-  - **Downtimes:** a change's or release's downtime has its own "CIs involved" among the change's CIs, not changed here.
+  - **Downtimes:** a change's or release's downtime has its own "CIs involved" among the change's CIs, not changed here. (Built in Phase 315.)
 - **No migration and no new setting.**
 - **Tests:**
   - **Integration tests,** for problems, changes and releases alike: a person who sees only their own asset and CI saves what they were shown and the record keeps all four links, recording nothing; unticking their own unlinks only those and records what remains; a person who sees none unlinks nothing; one who sees everything unlinks what they untick; and, without the limit, the old behaviour unlinks the unseen ones. The edit page's choices hold the record's own links, sorted and once each.
@@ -6807,6 +6807,22 @@ Phase 302 left the panel's "Open request tasks owned" and "Approvals waiting on 
   - **Integration:** a technician switched off with two open tasks on one request, a completed one and one on a request in the trash gets the two listed and linked; their approvals listed are a request's, one delegated to them, a problem's, a change's and a release's, but not one they delegated away, one decided or one in a stage not yet active; 51 tasks list 50 and count 51; a requester's line lists their approval. Phase 300's test now compares the requester's line without its new items. With the old code all three fail.
   - **A browser test:** a switched-off technician's page links their task, which opens the task, and the request whose approval waits on them. With Phase 313's panel it fails: there is no task link.
   - **Other browser tests** on the user pages (Phases 300–302 and 308–311) still pass on a production build.
+
+## Phase 315 — A change or release downtime keeps the CIs its record no longer has
+
+A change's or release's own downtime (Planning > Downtime) covers some of the record's CIs. Its "CIs involved" listed only the record's CIs not in the trash, so a CI taken off the change or release since (its CIs tab or Edit page leaves its downtimes as they are), or moved to the trash, was not on the form, and the next save, even one that only moved the time, removed it from the downtime without a word. Phase 278 left this open. The CI's own downtime form (its Downtimes tab) already keeps offering the CIs a downtime covers.
+
+- **The form** (`downtimeCiChoices` in `src/lib/cmdb/downtime-cis.ts`) now offers, after the record's CIs, the downtime's other CIs, chosen and marked: "Mail relay (no longer this change's)" (or "this release's") and "Old host (in the trash)". Unticking one removes it from the downtime; once removed it cannot be picked again, as it is not the record's.
+- **The saves** (`saveChangeDowntime`, `saveReleaseDowntime`) accept the CIs the downtime already covers as well as the record's live CIs; a new pick must still be one of the record's ("Pick CIs of this change." / "… release."). A CI unticked is recorded on it as removed, as before.
+- **The downtime's row** names its CIs with the same marks ("CIs: A, B (no longer this change's)"), the record's first, then the others, each by name. Unlike Phase 313's associated changes, nothing here is outside the person's access, so every CI is named.
+- **Found on the same forms:** a release downtime whose downtime type was switched off since could not be saved at all: the form showed the type as its current choice (Phase 295) and the save refused it ("Choose an active downtime type."). It now keeps the type it already has, as a change's downtime has since Phase 295; a new downtime must still pick an active one.
+- **Not changed:** unlinking a CI from a change or release, or moving it to the trash, still leaves the record's downtimes over it (they show on the CI's Downtimes tab as before); the CI's own downtime form is unchanged.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit:** the choices are the record's CIs, then the downtime's others marked, by name and once each; a CI in the trash is marked so even when also taken off; the labels.
+  - **Integration,** for a change and a release each: a downtime over A, B and C, with B then taken off the record and C moved to the trash, keeps all three when saved with a new end, recording no removal; unticking B removes only it and records it; B cannot be picked again, and a new downtime cannot pick C. A release downtime keeps a type switched off since, while a new one cannot pick it. With the old saves all five fail.
+  - **A browser test:** a change's and a release's downtime over such CIs name them marked in the row, offer them chosen in Edit, and keep all three when the end is moved. With the old pages it fails: the row names them unmarked and the form offers only A.
+  - **Other browser tests** on change and release downtimes (Phases 132, 207 and 313) still pass on a production build. Phases 132, 136, 207, 267, 282 and 295's integration tests still pass.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

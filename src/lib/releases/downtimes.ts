@@ -50,11 +50,12 @@ export async function saveReleaseDowntime(releaseId: string, downtimeId: string 
     if (!release || release.isDeleted) throw new ReleaseError("That release no longer exists.");
     const ciIds = [...new Set(wanted)];
     const own = new Set(release.ciLinks.filter((l) => !l.ci.isDeleted).map((l) => l.ciId));
-    if (ciIds.some((id) => !own.has(id))) throw new ReleaseError("Check the highlighted fields.", { ciIds: ["Pick CIs of this release."] });
     const changeIds = [...new Set(wantedChanges)];
     const ownChanges = new Set(release.changes.filter((l) => !l.change.isDeleted).map((l) => l.changeId));
     if (changeIds.some((id) => !ownChanges.has(id))) throw new ReleaseError("Check the highlighted fields.", { changeIds: ["Pick changes of this release."] });
-    if (data.typeId && !(await tx.downtimeType.findFirst({ where: { id: data.typeId, isActive: true }, select: { id: true } }))) {
+    // Phase 315: the type a downtime already has may stay once switched off (as on a change's, Phase
+    // 295); a new pick must be active.
+    if (data.typeId && !(await tx.downtimeType.findFirst({ where: { id: data.typeId, OR: [{ isActive: true }, ...(downtimeId ? [{ ciDowntimes: { some: { id: downtimeId } } }] : [])] }, select: { id: true } }))) {
       throw new ReleaseError("Check the highlighted fields.", { typeId: ["Choose an active downtime type."] });
     }
     let moved = true;
@@ -64,6 +65,11 @@ export async function saveReleaseDowntime(releaseId: string, downtimeId: string 
       if (!current) throw new ReleaseError("That downtime no longer exists.");
       moved = current.scheduledStart.getTime() !== data.scheduledStart.getTime() || current.scheduledEnd.getTime() !== data.scheduledEnd.getTime();
       had = (await tx.ciDowntimeCi.findMany({ where: { downtimeId }, select: { ciId: true } })).map((l) => l.ciId);
+    }
+    // Phase 315: a CI the downtime already covers may stay though it is no longer the release's or is in
+    // the trash (the form offers it, marked); a new pick must be one of the release's live CIs.
+    if (ciIds.some((id) => !own.has(id) && !had.includes(id))) throw new ReleaseError("Check the highlighted fields.", { ciIds: ["Pick CIs of this release."] });
+    if (downtimeId) {
       const removed = had.filter((id) => !ciIds.includes(id));
       const added = ciIds.filter((id) => !had.includes(id));
       if (removed.length) await tx.ciDowntimeCi.deleteMany({ where: { downtimeId, ciId: { in: removed } } });

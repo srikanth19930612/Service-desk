@@ -43,7 +43,6 @@ export async function saveChangeDowntime(changeId: string, downtimeId: string | 
     if (change.completedAt) throw new ChangeError("This change is closed.");
     const ciIds = [...new Set(wanted)];
     const own = new Set(change.ciLinks.filter((l) => !l.ci.isDeleted).map((l) => l.ciId));
-    if (ciIds.some((id) => !own.has(id))) throw new ChangeError("Check the highlighted fields.", { ciIds: ["Pick CIs of this change."] });
     // Phase 295: the type a downtime already has may stay once switched off; a new pick must be active.
     if (data.typeId && !(await tx.downtimeType.findFirst({ where: { id: data.typeId, OR: [{ isActive: true }, ...(downtimeId ? [{ ciDowntimes: { some: { id: downtimeId } } }] : [])] }, select: { id: true } }))) {
       throw new ChangeError("Check the highlighted fields.", { typeId: ["Choose an active downtime type."] });
@@ -55,6 +54,11 @@ export async function saveChangeDowntime(changeId: string, downtimeId: string | 
       if (!current) throw new ChangeError("That downtime no longer exists.");
       moved = current.scheduledStart.getTime() !== data.scheduledStart.getTime() || current.scheduledEnd.getTime() !== data.scheduledEnd.getTime();
       had = (await tx.ciDowntimeCi.findMany({ where: { downtimeId }, select: { ciId: true } })).map((l) => l.ciId);
+    }
+    // Phase 315: a CI the downtime already covers may stay though it is no longer the change's or is in
+    // the trash (the form offers it, marked); a new pick must be one of the change's live CIs.
+    if (ciIds.some((id) => !own.has(id) && !had.includes(id))) throw new ChangeError("Check the highlighted fields.", { ciIds: ["Pick CIs of this change."] });
+    if (downtimeId) {
       const removed = had.filter((id) => !ciIds.includes(id));
       const added = ciIds.filter((id) => !had.includes(id));
       if (removed.length) await tx.ciDowntimeCi.deleteMany({ where: { downtimeId, ciId: { in: removed } } });

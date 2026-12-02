@@ -481,6 +481,43 @@ async function downtimeKeptRead(number: string | undefined) {
 }
 
 /**
+ * Phase 315: an "E2E P315" change and release, each with a downtime over three CIs: A (still the
+ * record's), B (not the record's: taken off it since) and C (the record's, but in the trash). Prints
+ * the change and release numbers after "P315 ".
+ */
+async function downtimeCis() {
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL }, select: { id: true } });
+  const workflow = await db.changeWorkflow.findUniqueOrThrow({ where: { name: "Standard change" } });
+  const changeStatus = await db.stageStatus.findUniqueOrThrow({ where: { module_systemKey: { module: "CHANGE", systemKey: "submission.default" } } });
+  const releaseStatus = await db.stageStatus.findUniqueOrThrow({ where: { module_systemKey: { module: "RELEASE", systemKey: "submission.default" } } });
+  const type = await db.ciType.findFirstOrThrow({ where: { name: "Application" } });
+  const tag = Date.now().toString(36);
+  const [a, b, c] = await Promise.all(["A", "B", "C"].map((x) => db.ci.create({ data: { name: `E2E P315 ${tag} ${x}`, ciTypeId: type.id } })));
+  const [{ nextval: cn }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('change_number_seq')`;
+  const change = await db.change.create({
+    data: { number: Number(cn), title: `E2E P315 change ${tag}`, workflowId: workflow.id, stage: workflow.stages[0], statusId: changeStatus.id, requesterId: admin.id, createdById: admin.id, ciLinks: { create: [{ ciId: a.id }, { ciId: c.id }] } },
+  });
+  const [{ nextval: rn }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('release_number_seq')`;
+  const release = await db.release.create({
+    data: { number: Number(rn), title: `E2E P315 release ${tag}`, stage: "submission", statusId: releaseStatus.id, requesterId: admin.id, createdById: admin.id, ciLinks: { create: [{ ciId: a.id }, { ciId: c.id }] } },
+  });
+  const window = { scheduledStart: new Date("2031-07-01T22:00:00Z"), scheduledEnd: new Date("2031-07-02T00:00:00Z"), createdById: admin.id, cis: { create: [a, b, c].map((ci) => ({ ciId: ci.id })) } };
+  await db.ciDowntime.create({ data: { description: "E2E P315 Change window", changeId: change.id, ...window } });
+  await db.ciDowntime.create({ data: { description: "E2E P315 Release window", releaseId: release.id, ...window } });
+  await db.ci.update({ where: { id: c.id }, data: { isDeleted: true } });
+  console.log(`P315 ${JSON.stringify({ change: change.number, release: release.number, tag })}`);
+}
+
+/** Phase 315: the CIs (their last letter) each E2E P315 downtime covers, as JSON after "P315 ". */
+async function downtimeCisRead(tag: string | undefined) {
+  const covered = async (description: string) => {
+    const d = await db.ciDowntime.findFirstOrThrow({ where: { description, OR: [{ change: { title: `E2E P315 change ${tag}` } }, { release: { title: `E2E P315 release ${tag}` } }] }, select: { cis: { select: { ci: { select: { name: true } } } } } });
+    return d.cis.map((l) => l.ci.name.slice(-1)).sort();
+  };
+  console.log(`P315 ${JSON.stringify({ change: await covered("E2E P315 Change window"), release: await covered("E2E P315 Release window") })}`);
+}
+
+/**
  * Phase 279: "E2E P279 group" with E2E Tech and an inactive technician (`email`) as members, and an
  * inactive "E2E P279 old" group E2E Tech belongs to. Prints their ids as JSON after "P279 ".
  */
@@ -1313,7 +1350,11 @@ const task = process.argv[2];
                                                                                       ? downtimeKeptRead(process.argv[3])
                                                                                       : task === "work-listed"
                                                                                         ? workListed(process.argv[3], process.argv[4])
-                                                                                        : cleanup())
+                                                                                        : task === "downtime-cis"
+                                                                                          ? downtimeCis()
+                                                                                          : task === "downtime-cis-read"
+                                                                                            ? downtimeCisRead(process.argv[3])
+                                                                                            : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

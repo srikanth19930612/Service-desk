@@ -7,6 +7,7 @@ import Link from "next/link";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Field, Input, Select, Table, Td } from "@/components/ui";
 import { deleteChangeDowntimeAction, saveChangeDowntimeAction } from "@/app/(console)/changes/actions";
+import { ciChoiceLabel, downtimeCiChoices } from "@/lib/cmdb/downtime-cis";
 import { db } from "@/lib/db";
 import { toLocalInput } from "@/lib/local-time";
 import { releaseWhereFor } from "@/lib/releases/scope";
@@ -19,7 +20,7 @@ export async function ChangeDowntimes({ changeId, canEdit, user, releasePrefix }
   const rScope = releaseWhereFor(user, "view");
   const [change, own, fromReleases, types, cis] = await Promise.all([
     db.change.findUnique({ where: { id: changeId }, select: { downtimeStart: true, downtimeEnd: true, downtimeType: { select: { name: true } } } }),
-    db.ciDowntime.findMany({ where: { changeId }, orderBy: { scheduledStart: "asc" }, include: { type: { select: { name: true } }, cis: { include: { ci: { select: { id: true, name: true } } } } } }),
+    db.ciDowntime.findMany({ where: { changeId }, orderBy: { scheduledStart: "asc" }, include: { type: { select: { name: true } }, cis: { include: { ci: { select: { id: true, name: true, isDeleted: true } } } } } }),
     // Releases' downtimes that name this change, among the releases the person may see.
     rScope
       ? db.ciDowntimeChange.findMany({
@@ -33,7 +34,13 @@ export async function ChangeDowntimes({ changeId, canEdit, user, releasePrefix }
   ]);
   const when = (d: Date | null | undefined) => (d ? formatDateTime(d) : "—");
   const typeOpts = types.map((t) => ({ value: t.id, label: t.name }));
-  const fields = (idp: string, d?: (typeof own)[number]) => (
+  // Phase 315: the change's CIs, then those the downtime still covers that are no longer the change's
+  // or are in the trash, marked; the save keeps them until unticked.
+  const changeCis = cis.map(({ ci }) => ci);
+  const choicesFor = (d?: (typeof own)[number]) => downtimeCiChoices(changeCis, d ? d.cis.map((l) => l.ci) : [], "change");
+  const fields = (idp: string, d?: (typeof own)[number]) => {
+    const choices = choicesFor(d);
+    return (
     <>
       <div className="sm:col-span-2">
         <Field label="Description" name="description" id={`${idp}description`}>
@@ -58,11 +65,11 @@ export async function ChangeDowntimes({ changeId, canEdit, user, releasePrefix }
         <FieldError name="scheduledEnd" />
       </Field>
       <div className="sm:col-span-2">
-        <Field label="CIs involved" name="ciIds" id={`${idp}cis`} hint={cis.length ? "Among the change's CIs. Hold Ctrl (Cmd on a Mac) to pick several." : "The change has no CIs yet (CIs and impact)."}>
-          <select id={`${idp}cis`} name="ciIds" multiple defaultValue={d ? d.cis.map((l) => l.ci.id) : []} size={Math.min(5, Math.max(2, cis.length))} className={multi}>
-            {cis.map(({ ci }) => (
-              <option key={ci.id} value={ci.id}>
-                {ci.name}
+        <Field label="CIs involved" name="ciIds" id={`${idp}cis`} hint={choices.length ? "Among the change's CIs. Hold Ctrl (Cmd on a Mac) to pick several." : "The change has no CIs yet (CIs and impact)."}>
+          <select id={`${idp}cis`} name="ciIds" multiple defaultValue={d ? d.cis.map((l) => l.ci.id) : []} size={Math.min(5, Math.max(2, choices.length))} className={multi}>
+            {choices.map((c) => (
+              <option key={c.id} value={c.id}>
+                {ciChoiceLabel(c)}
               </option>
             ))}
           </select>
@@ -70,7 +77,8 @@ export async function ChangeDowntimes({ changeId, canEdit, user, releasePrefix }
         </Field>
       </div>
     </>
-  );
+    );
+  };
   return (
     <section aria-label="Downtime schedule" className="mt-6 space-y-3 border-t border-sd-border pt-4">
       <h3 className="text-[0.9333rem] font-medium text-sd-title">Downtime schedule</h3>
@@ -94,7 +102,7 @@ export async function ChangeDowntimes({ changeId, canEdit, user, releasePrefix }
               {d.description}
               {d.servicesAffected || d.cis.length ? (
                 <span className="block text-xs text-sd-muted">
-                  {[d.servicesAffected ? `Services: ${d.servicesAffected}` : null, d.cis.length ? `CIs: ${d.cis.map((l) => l.ci.name).join(", ")}` : null].filter(Boolean).join(" · ")}
+                  {[d.servicesAffected ? `Services: ${d.servicesAffected}` : null, d.cis.length ? `CIs: ${choicesFor(d).filter((c) => d.cis.some((l) => l.ci.id === c.id)).map(ciChoiceLabel).join(", ")}` : null].filter(Boolean).join(" · ")}
                 </span>
               ) : null}
             </Td>

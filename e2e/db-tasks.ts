@@ -596,6 +596,31 @@ async function requestNotes(step: string | undefined, number: string | undefined
 }
 
 /**
+ * Phase 323: on a project E2E Tech is a member of, gives E2E Tech two open tasks ("E2E P323 fit racks",
+ * "E2E P323 label racks"), a completed one ("E2E P323 order racks") and an open milestone ("E2E P323
+ * racks"), and puts E2E Tech on the bench. "read <projectId>" prints each one's owner name.
+ */
+async function projectWork(step: string | undefined, projectId: string | undefined) {
+  const project = await db.project.findFirstOrThrow({ where: { id: projectId, title: { startsWith: "E2E " } }, select: { id: true } });
+  if (step === "read") {
+    const tasks = await db.projectTask.findMany({ where: { projectId: project.id, title: { startsWith: "E2E P323 " } }, select: { title: true, owner: { select: { name: true } } }, orderBy: { title: "asc" } });
+    const milestones = await db.projectMilestone.findMany({ where: { projectId: project.id, title: { startsWith: "E2E P323 " } }, select: { title: true, owner: { select: { name: true } } } });
+    console.log(`P323 ${JSON.stringify(Object.fromEntries([...tasks, ...milestones].map((x) => [x.title, x.owner?.name ?? null])))}`);
+    return;
+  }
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL } });
+  await db.projectTask.createMany({
+    data: [
+      { projectId: project.id, title: "E2E P323 fit racks", ownerId: tech.id },
+      { projectId: project.id, title: "E2E P323 label racks", ownerId: tech.id, status: "IN_PROGRESS" },
+      { projectId: project.id, title: "E2E P323 order racks", ownerId: tech.id, status: "COMPLETED", percent: 100 },
+    ],
+  });
+  await db.projectMilestone.create({ data: { projectId: project.id, title: "E2E P323 racks", ownerId: tech.id } });
+  await db.projectMember.update({ where: { projectId_userId: { projectId: project.id, userId: tech.id } }, data: { isActive: false } });
+}
+
+/**
  * Phase 321: a request "E2E P321 printer <tag>" with an internal note by E2E Admin carrying old.txt.
  * Prints its number after "P321 "; "read <number>" prints the note's visibility and file names.
  */
@@ -1506,7 +1531,9 @@ const task = process.argv[2];
                                                                                                     ? changeNotes(process.argv[3], process.argv[4])
                                                                                                     : task === "note-files"
                                                                                                       ? noteFiles(process.argv[3], process.argv[4])
-                                                                                                      : cleanup())
+                                                                                                      : task === "project-work"
+                                                                                                        ? projectWork(process.argv[3], process.argv[4])
+                                                                                                        : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

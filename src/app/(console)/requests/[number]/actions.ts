@@ -15,6 +15,7 @@ import { loadCalendar } from "@/lib/requests/calendar";
 import { isSpanError, worklogSpan } from "@/lib/requests/worklog-entry";
 import { readResolutionWorklog } from "@/lib/requests/resolution-extras";
 import { recordHistory } from "@/lib/requests/history";
+import { removeRequestFile } from "@/lib/requests/files";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as z from "zod";
@@ -76,6 +77,15 @@ function fail(err: unknown): FormState {
 }
 
 const refresh = (number: number) => revalidatePath(`/requests/${number}`);
+
+/** Phase 316: removes one of a request's own files (its side panel's Attachments). */
+export async function removeRequestFileAction(attachmentId: string): Promise<FormState> {
+  const user = await requireUser();
+  const r = await removeRequestFile(user, attachmentId);
+  if ("error" in r) return { error: r.error };
+  refresh(r.number);
+  return { ok: true, message: "Attachment removed." };
+}
 
 export async function quickUpdate(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const { user, request } = await guard(id, "edit");

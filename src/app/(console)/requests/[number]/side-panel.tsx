@@ -6,7 +6,7 @@ import { customProperty, isCustomProperty } from "@/lib/custom-property";
 import { formatCustomValue, parseValues, type CustomFieldDef } from "@/lib/requests/custom-fields";
 
 const PROPERTY_LABEL = Object.fromEntries(PANEL_PROPERTIES) as Record<PanelPropertyKey, string>;
-import { ActionForm, ConfirmButton, FieldError, OverwriteBox, SubmitButton } from "@/components/action-form";
+import { ActionForm, ConfirmActionButton, ConfirmButton, FieldError, OverwriteBox, SubmitButton } from "@/components/action-form";
 import { SEEN_FIELD } from "@/lib/edit-collisions";
 import { AssocRow, assocPopover, CountBox, PropertiesPanel, PropRow, PropSection } from "@/components/screens";
 import { CopyButton, RevealOnChange } from "@/components/screens-client";
@@ -16,7 +16,7 @@ import { isOverdueNow } from "@/lib/requests/queries";
 import { formatRef } from "@/lib/requests/ref";
 import type { SettingValue } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
-import { link, linkContractAction, linkReleaseAction, quickUpdate, startMyTimer, stopMyTimer, unlink, unlinkContractAction, unlinkReleaseAction } from "./actions";
+import { link, linkContractAction, linkReleaseAction, quickUpdate, removeRequestFileAction, startMyTimer, stopMyTimer, unlink, unlinkContractAction, unlinkReleaseAction } from "./actions";
 import { WorklogTimerMenu, type RunningTimer } from "./worklog-timer-menu";
 import { RequesterRequestsDialog } from "./requester-requests-dialog";
 import { LazyDetails } from "@/components/lazy-details";
@@ -440,6 +440,17 @@ export function SidePanel({
                             {a.fileName}
                           </a>{" "}
                           <span className="text-xs text-slate-400">{formatSize(a.size)}</span>
+                          {/* Phase 316: a request's own files can be removed, as a problem's can (Phase 179).
+                              Formless: with spot edit on, these rows sit inside the properties form. */}
+                          {canEdit ? (
+                            <ConfirmActionButton
+                              action={removeRequestFileAction.bind(null, a.id)}
+                              label="Remove"
+                              ariaLabel={`Remove ${a.fileName}`}
+                              confirm="Do you want to delete the attachment?"
+                              className="ml-1 h-6! px-1.5!"
+                            />
+                          ) : null}
                         </li>
                       ))}
                     </ul>

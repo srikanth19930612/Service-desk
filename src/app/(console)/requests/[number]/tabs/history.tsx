@@ -79,6 +79,7 @@ const ACTION_LABELS: Record<string, string> = {
   "status.schedule_cancelled": "Scheduled status change cancelled",
   "status.schedule_failed": "Scheduled status change not made",
   "resolution.files_added": "Files attached with the resolution",
+  "attachment.removed": "Attachment removed",
 };
 
 const labelOf = (action: string) => ACTION_LABELS[action] ?? action;

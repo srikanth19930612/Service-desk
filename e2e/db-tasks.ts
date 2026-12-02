@@ -1,7 +1,7 @@
 // Run by global setup/teardown through tsx (the Prisma client is ESM).
 // Usage: tsx e2e/db-tasks.ts setup|teardown  (setup reads passwords from env)
 import "dotenv/config";
-import { rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -515,6 +515,37 @@ async function downtimeCisRead(tag: string | undefined) {
     return d.cis.map((l) => l.ci.name.slice(-1)).sort();
   };
   console.log(`P315 ${JSON.stringify({ change: await covered("E2E P315 Change window"), release: await covered("E2E P315 Release window") })}`);
+}
+
+/**
+ * Phase 316: a request "E2E P316 printer <tag>" with two files of its own (screen.txt, log.txt) and a
+ * note with a file of its own (note.txt). Prints its number after "P316 "; "read <number>" prints the
+ * names of the files the request still has.
+ */
+async function requestFiles(step: string | undefined, number: string | undefined) {
+  if (step === "read") {
+    const r = await db.request.findUniqueOrThrow({ where: { number: Number(number) }, select: { attachments: { select: { fileName: true }, orderBy: { fileName: "asc" } } } });
+    console.log(`P316 ${JSON.stringify(r.attachments.map((a) => a.fileName))}`);
+    return;
+  }
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const tag = Date.now().toString(36);
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+  const request = await db.request.create({ data: { number: Number(nextval), subject: `E2E P316 printer ${tag}`, requesterId: requester.id, statusId: open.id } });
+  const note = await db.requestComment.create({ data: { requestId: request.id, kind: "NOTE", body: "E2E P316 see the file", authorId: admin.id } });
+  const root = path.resolve(process.env.STORAGE_DIR || "./storage");
+  const file = async (fileName: string, commentId: string | null = null) => {
+    const storageKey = `e2e/p316-${tag}-${fileName}`;
+    await mkdir(path.join(root, "e2e"), { recursive: true });
+    await writeFile(path.join(root, storageKey), `E2E P316 ${fileName}`);
+    await db.attachment.create({ data: { requestId: request.id, commentId, fileName, mimeType: "text/plain", size: 20, storageKey, uploadedById: admin.id } });
+  };
+  await file("screen.txt");
+  await file("log.txt");
+  await file("note.txt", note.id);
+  console.log(`P316 ${request.number}`);
 }
 
 /**
@@ -1354,7 +1385,9 @@ const task = process.argv[2];
                                                                                           ? downtimeCis()
                                                                                           : task === "downtime-cis-read"
                                                                                             ? downtimeCisRead(process.argv[3])
-                                                                                            : cleanup())
+                                                                                            : task === "request-files"
+                                                                                              ? requestFiles(process.argv[3], process.argv[4])
+                                                                                              : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

@@ -50,6 +50,21 @@ export function PurchaseLineRows({ lines, options }: { lines: FormLine[]; option
       return next;
     });
   };
+  // Phase 325: Move up and Move down swap what a row's boxes hold with the nearest row above or below
+  // that is not removed, so the lines are saved in the new order (the save keeps the rows' order).
+  const shown = Array.from({ length: rows }, (_, i) => i).filter((i) => !removed.has(i));
+  const neighbour = (i: number, dir: -1 | 1) => (dir < 0 ? shown.filter((j) => j < i).at(-1) : shown.find((j) => j > i));
+  const move = (i: number, dir: -1 | 1) => {
+    const j = neighbour(i, dir);
+    if (j === undefined) return;
+    const a = boxesOf(i);
+    const b = boxesOf(j);
+    for (let k = 0; k < a.length; k++) [a[k].value, b[k].value] = [b[k].value, a[k].value];
+    // The focus follows the line to its new place.
+    const label = `Move line ${j + 1} ${dir < 0 ? "up" : "down"}`;
+    const target = body.current?.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`);
+    (target && !target.disabled ? target : body.current?.querySelector<HTMLElement>(`[name="line_desc_${j}"]`))?.focus();
+  };
   // After Add line, the new row's first box takes the focus.
   useEffect(() => {
     if (!added.current) return;
@@ -71,8 +86,8 @@ export function PurchaseLineRows({ lines, options }: { lines: FormLine[]; option
               <th className="w-24 px-2 py-2">Tax %</th>
               <th className="w-36 px-2 py-2">Cost centre</th>
               <th className="w-36 px-2 py-2">GL code</th>
-              <th className="w-10 px-2 py-2">
-                <span className="sr-only">Remove</span>
+              <th className="w-20 px-2 py-2">
+                <span className="sr-only">Move or remove</span>
               </th>
             </tr>
           </thead>
@@ -149,7 +164,14 @@ export function PurchaseLineRows({ lines, options }: { lines: FormLine[]; option
                       ))}
                     </select>
                   </td>
-                  <td className="px-1 py-1 text-center">
+                  <td className="whitespace-nowrap px-1 py-1 text-center">
+                    {/* Phase 325: the lines in another order. */}
+                    <button type="button" className="rounded px-1 py-0.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30" aria-label={`Move line ${i + 1} up`} title="Move up" disabled={neighbour(i, -1) === undefined} onClick={() => move(i, -1)}>
+                      ↑
+                    </button>
+                    <button type="button" className="rounded px-1 py-0.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30" aria-label={`Move line ${i + 1} down`} title="Move down" disabled={neighbour(i, 1) === undefined} onClick={() => move(i, 1)}>
+                      ↓
+                    </button>
                     {/* Phase 320: the reference's delete beside each line. */}
                     <button type="button" className="rounded px-1.5 py-0.5 text-slate-500 hover:bg-slate-100 hover:text-red-700" aria-label={`Remove line ${i + 1}`} title="Remove this line" onClick={() => remove(i)}>
                       ✕

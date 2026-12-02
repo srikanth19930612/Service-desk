@@ -6258,7 +6258,7 @@ Saving a purchase order replaces all its lines with the rows the form sent. The 
 - **Not built:**
   - **Large orders:** each row draws the full product, cost centre and GL code lists, so a 100-line order's form is heavy. A picker that loads on demand would be lighter.
   - **Add line** before the page has loaded its script does nothing; the two empty rows are there meanwhile.
-  - **Removing a row** is done by clearing it; there is no remove button, and the rows cannot be reordered. (Remove came in Phase 320; reordering is still not built.)
+  - **Removing a row** is done by clearing it; there is no remove button, and the rows cannot be reordered. (Remove came in Phase 320, Move up and down in Phase 325.)
   - **The lines are still one field** for the Phase 276 check: a change to any line by one person stops a stale save from another.
 - **Found in the same sweep, not changed here:** a read-only search for other forms that draw only part of a list and then save the whole list from it found five that a skeptic could not refute. Each can delete stored rows when someone opens the form and saves without touching them:
   - **"Assets involved" and "CIs involved"** on problem, change and release edit forms: the pickers offer only what the editing person may see (at most 1000 each), so links someone else made outside that scope are removed on save (`src/lib/involved.ts`). (Fixed in Phase 278.)
@@ -6894,7 +6894,7 @@ The purchase order form's lines (Phase 277) had no way to remove one but to clea
 
 - **Each row** of the lines table (New and Edit) now ends with a Remove button (✕, "Remove line 3" to screen readers). It empties the row and hides it, and in its place says "Line 3 is removed and goes when you save." with **Undo**, which puts back what the row held. The focus moves to Undo, and back to Remove after Undo.
 - **The save is unchanged:** a removed row is posted empty, as a cleared row was, so its line is dropped and recorded in the history's "Lines" entry; the row stays in the form, so Phase 277's check that the page drew a row for every line still holds.
-- **Not built:** reordering the lines.
+- **Not built:** reordering the lines (built in Phase 325).
 - **No migration and no new setting.**
 - **Tests:**
   - **No unit or integration test:** the change is the form's own behaviour in the browser; the save it posts is the one Phase 277's integration tests cover.
@@ -6960,6 +6960,18 @@ A person's page in Setup > Users (Phase 300) listed their requests, problems, ch
   - **Integration:** a technician on the bench of one project, managing an open one, a closed one and one in the trash, with an open and a completed task, a task in the trashed project, and an open and a closed milestone, gets the open task, the open milestone and the open managed project listed and linked, and their membership marked on the bench; the trashed project is not named; as a requester they get no project lines. With the old code it fails.
   - **A browser test:** a switched-off technician's page links their project task and milestone and names their membership "(on the bench)"; its link opens the Members tab with Hand over work and them inactive. With Phase 323's panel it fails: there is no project task line.
   - **Other browser tests** on the user pages (Phases 300–302, 308, 309 and 314) and Phase 323's still pass on a production build.
+
+## Phase 325 — Move purchase order lines up and down
+
+Phase 320 gave the order form's lines a Remove; they still kept the order they were typed in, so a line in the wrong place meant typing the lines again.
+
+- **Each row** of the lines table (New and Edit) now has **↑** and **↓** before its Remove ("Move line 3 up" and "Move line 3 down" to screen readers). They change places with the nearest row above or below that is not removed, everything the two rows hold (product, description, part number, quantity, price, tax, cost centre and GL code), and the focus follows the line to its new place. The first row's ↑ and the last row's ↓ are switched off.
+- **The save is unchanged:** it keeps the rows' order, so the order's lines are saved in the new order; the history's "Lines" entry records the change.
+- **No migration and no new setting.**
+- **Tests:**
+  - **No unit or integration test:** the change is the form's own behaviour in the browser; Phase 277's integration tests cover the save keeping the rows' order.
+  - **A browser test:** an order made with three lines is edited: the first row's ↑ is off; line 3 moved up takes line 2's place with its quantity, the focus following it; line 1 moved down and back up is as it was; saved, the order lists items 1, 3 and 2. With Phase 324's form it fails: there is no Move.
+  - **Other browser tests** on the order form (Phases 276, 277 and 320) still pass on a production build.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

@@ -3603,7 +3603,7 @@ Seen in the reference on 14 November 2026: a project's side panel lists its atta
 - **Storage:** the same Attachment table as request and solution files, with a column for each of the four records (migration `20261214080000_phase179_record_attachments`: four nullable columns, their indexes and foreign keys; no rows change). A file belongs to one record and goes with it when the record is deleted for good. The same limits as everywhere (10 MB a file, 25 MB and 10 files an upload, programs and web pages refused), and at most 50 files on one record.
 - **Who:** only technicians. Downloading needs the record's view permission (`src/lib/record-attachments.ts`, `recordAttachmentAccess`, used by the download route); attaching and removing need the record page's own edit rights: the edit scope, and for changes and releases the stage roles too (at any stage, closed ones included). A completed project under "Restrict completed" still takes files: they are not project fields. A trashed record's files are out of reach until it is restored. A file whose owner is unclear (none, or more than one record) is nobody's to download. Remove goes by the file alone: the record comes from the file, never from the request, so the rights on one record never reach another record's files; request and solution files are not removed there.
 - **History:** "File attached" and "Attachment removed", with the file names, on each record's History tab (and in Project feeds). Removing a file deletes it from the disk too.
-- Attaching on the new and edit forms of these records came in Phase 194. Not built: cloud attachments, and removing request or solution files (request files built in Phase 316).
+- Attaching on the new and edit forms of these records came in Phase 194. Not built: cloud attachments, and removing request or solution files (request files built in Phase 316, solution files in Phase 317).
 - **Tests:** an integration test for who owns a file (one record, a request or solution, none, two), attaching on all four kinds with the uploader and the history, download rights for an editor, a viewer, someone without the module and a requester, the limits (no edit right, no file, a refused type, the 50-file cap), removing by id (a viewer refused, the row and the file gone, the history, a request's file and an unknown id refused), and a trashed project; a browser test for attaching on a project, the download (200, always a download), a refused program, the history, a requester's 404 on the same address, removing, and the same panel on a problem.
 
 ## Phase 180 — The purchase order list as the reference has it
@@ -6833,12 +6833,27 @@ Phase 179 gave problems, changes, releases and projects a Remove beside each fil
 - **Which files:** the request's own. A file attached to a reply or note stays with it (it belongs to the conversation, and is not in the panel's list), as do solution files and the files of other records and of request tasks. The file is found by its id and the request by the file, never by the page.
 - **History:** "Attachment removed" with the file's name, by the person who removed it. Removing a file already gone (in another tab) records nothing.
 - **A button without its own form:** with spot edit on, the panel's properties are one form, so a Remove form inside it was dropped by the browser and its button did nothing (the first browser run showed it). `ConfirmActionButton` (in `src/components/action-form.tsx`) asks and calls the action directly, with no form, so it works inside the panel's form or out of it.
-- **Not built:** removing a solution's files, and a conversation's files.
+- **Not built:** removing a solution's files (built in Phase 317), and a conversation's files.
 - **No migration and no new setting.**
 - **Tests:**
   - **Integration:** a technician who may edit the request removes its file: the row and the stored file are gone, and the history names the file once (again finds nothing and records nothing); someone who may only view it, a requester, a technician whose scope is their own requests, and anyone on an archived request are refused and the file stays; a note's file and an unknown id are refused. Which files are a request's own. The tests need the new service, so with the old code they cannot run.
   - **A browser test:** on a request with two files and a note's file, Remove (confirmed) takes one off, leaving the other and the note's, which has no Remove; History shows "Attachment removed" with its name. With the old side panel it fails: there is no Remove.
   - **Other browser tests** on the request's side panel and files (Phases 70, 179, 248, 272 and 303) still pass on a production build.
+
+## Phase 317 — A solution's files on its Edit form
+
+A solution took files only on its New form: its Edit form had no Attachments, so a file could be neither added later nor removed. Phase 194 gave the other records' edit forms an Attachments box; solutions were left out.
+
+- **The Edit form** (`src/app/(console)/solutions/[number]/edit`) now has Phase 194's Attachments box: the solution's files, each with a Remove box to tick, and a drop box for new ones. The New form keeps its drop box.
+- **The save** (`checkSolutionFiles` and `applySolutionFiles` in `src/lib/solutions/files.ts`): before anything is saved, the ticked files must be the solution's own ("That file is not one of this solution's."), the new ones within the usual limits (10 MB a file, 25 MB and 10 files an upload, programs and web pages refused), and the solution within the 50-file cap once the ticked ones are gone. After the solution is saved, the new files are attached and the ticked ones removed (from the disk too); a failed save leaves no new file behind.
+- **Files are not versioned:** the Versions card already says attachments are not part of versions, so a change to the files takes effect when the edit is saved, even when the text waits for approval as proposed changes.
+- **Who:** whoever may edit the solution, as for the rest of the form (editors, and the author until it is published).
+- **History:** "File attached" and "Attachment removed", with the names, on the solution's History tab.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration:** a solution's edit attaches a new file and removes a ticked one (row and stored file gone, the other kept), recording both; a ticked file of another solution, of a request or unknown is refused, and applied anyway it is left alone with nothing recorded; the 50-file cap counts the ticked files as gone; a program is refused; which files are a solution's own. They need the new service, so with the old code they cannot run.
+  - **A browser test:** a draft solution's Edit form lists its two files; ticking Remove on one and attaching another, then Save draft, leaves the kept and the new file on the article (the new one downloads), and History shows both. With the old page it fails: the form lists no files.
+  - **Other browser tests** on solutions (the knowledge base spec, Phases 19, 45, 73, 144, 169 and 248) and Phases 194 and 316 still pass on a production build.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

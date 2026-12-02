@@ -27,6 +27,8 @@ import {
   type SolutionInput,
 } from "@/lib/solutions/service";
 import { removeFiles, saveFiles, validateFiles } from "@/lib/storage";
+import { formFiles, formRemovals } from "@/lib/form-files";
+import { applySolutionFiles, checkSolutionFiles } from "@/lib/solutions/files";
 import { ForwardError, forwardSolution } from "@/lib/solutions/forward";
 import { takeRichText } from "@/lib/rich-text/sanitize";
 
@@ -78,7 +80,21 @@ export async function saveSolution(id: string | null, fromRequestId: string | nu
   let number: number;
   try {
     if (id) {
-      number = (await updateSolution(id, readInput(formData), actorOf(user), { submit, canApprove, custom: readRecordFieldInput(formData), sharedGroupIds, userGroupIds })).number;
+      // Phase 317: the Edit form's Attachments, checked before the save and applied after it (files
+      // are not part of versions, so they change even when the text waits for approval).
+      const files = formFiles(formData);
+      const removals = formRemovals(formData);
+      const fileError = await checkSolutionFiles(id, files, removals);
+      if (fileError) return { fieldErrors: { files: [fileError] } };
+      const stored = files.length ? await saveFiles(files) : [];
+      try {
+        number = (await updateSolution(id, readInput(formData), actorOf(user), { submit, canApprove, custom: readRecordFieldInput(formData), sharedGroupIds, userGroupIds })).number;
+        await applySolutionFiles(user.id, id, stored, removals);
+      } catch (err) {
+        // Nothing half-done: the files written for a failed save go again.
+        if (stored.length) await removeFiles(stored);
+        throw err;
+      }
     } else {
       const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
       const fileError = validateFiles(files);

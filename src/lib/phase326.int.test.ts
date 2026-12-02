@@ -55,7 +55,7 @@ describe("changing a technician to a requester", () => {
     await db.projectMilestone.update({ where: { id: closedMilestone.id }, data: { done: true } });
     await db.project.update({ where: { id: trashed.id }, data: { isDeleted: true, deletedAt: new Date() } });
 
-    expect(await changeToRequester(tech.id, admin)).toEqual({ requests: 0, problems: 0, changes: 0, projectTasks: 1, milestones: 1, projects: 1 });
+    expect(await changeToRequester(tech.id, admin)).toEqual({ requests: 0, problems: 0, changes: 0, releases: 0, tasks: 0, projectTasks: 1, milestones: 1, projects: 1 });
     const ownerOf = async (id: string) => (await db.projectTask.findUniqueOrThrow({ where: { id }, select: { ownerId: true } })).ownerId;
     expect(await ownerOf(t.open)).toBeNull();
     expect(await ownerOf(t.done)).toBe(tech.id);

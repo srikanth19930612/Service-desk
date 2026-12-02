@@ -1317,6 +1317,13 @@ async function workWith(step: string | undefined, email: string | undefined) {
  * after "P314 "; "off" removes them.
  */
 async function workListed(step: string | undefined, email: string | undefined) {
+  // Phase 327: who owns the task now, and what the person is.
+  if (step === "read") {
+    const task = await db.requestTask.findFirstOrThrow({ where: { title: "E2E P314 toner" }, select: { ownerId: true } });
+    const person = await db.user.findUniqueOrThrow({ where: { email: email! }, select: { userType: true } });
+    console.log(`P314 ${JSON.stringify({ userType: person.userType, taskOwner: task.ownerId })}`);
+    return;
+  }
   await db.request.deleteMany({ where: { subject: "E2E P314 printer" } });
   if (email?.endsWith(E2E_DOMAIN)) await db.user.deleteMany({ where: { email } });
   if (step === "off") return;

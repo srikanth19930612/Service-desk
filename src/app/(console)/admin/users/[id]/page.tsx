@@ -89,7 +89,7 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
                 <ConfirmButton
                   action={changeToRequesterAction.bind(null, user.id)}
                   label="Change to requester"
-                  confirm={`Change ${user.name} to a requester? Their requests, problems and changes that are not closed become unassigned (closed and canceled ones stay theirs), and so do their open project tasks and milestones; they go on the bench of the projects they do not manage, and leave their technician groups and roles. No one is notified.`}
+                  confirm={`Change ${user.name} to a requester? Their requests, problems and changes that are not closed become unassigned (closed and canceled ones stay theirs), and so do the open releases they engineer, their open tasks and their open project tasks and milestones; they go on the bench of the projects they do not manage, and leave their technician groups and roles. No one is notified.`}
                 />
               ) : null}
             </>
@@ -98,7 +98,7 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
       />
       {sp.changed === "requester" && user?.userType === "REQUESTER" ? (
         <p role="status" className="mb-4 max-w-3xl rounded-md border border-green-200 bg-green-50 px-3 py-2 text-[0.8125rem] text-green-800">
-          Changed to a requester. Now unassigned: {Number(sp.requests ?? 0)} request(s), {Number(sp.problems ?? 0)} problem(s), {Number(sp.changes ?? 0)} change(s), {Number(sp.ptasks ?? 0)} project task(s) and {Number(sp.milestones ?? 0)} milestone(s). On the bench of {Number(sp.projects ?? 0)} project(s).
+          Changed to a requester. Now unassigned: {Number(sp.requests ?? 0)} request(s), {Number(sp.problems ?? 0)} problem(s), {Number(sp.changes ?? 0)} change(s), {Number(sp.releases ?? 0)} release(s), {Number(sp.tasks ?? 0)} task(s), {Number(sp.ptasks ?? 0)} project task(s) and {Number(sp.milestones ?? 0)} milestone(s). On the bench of {Number(sp.projects ?? 0)} project(s).
         </p>
       ) : null}
       <ActionForm action={saveUser.bind(null, isNew ? null : id)} className="max-w-3xl space-y-6">

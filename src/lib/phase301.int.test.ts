@@ -71,7 +71,7 @@ describe("changing a technician to a requester", () => {
     await db.change.update({ where: { id: doneChange.id }, data: { completedAt: new Date() } });
 
     // Phase 326 adds the project counts (none here).
-    expect(await changeToRequester(tech.id, admin)).toEqual({ requests: 2, problems: 1, changes: 1, projectTasks: 0, milestones: 0, projects: 0 });
+    expect(await changeToRequester(tech.id, admin)).toEqual({ requests: 2, problems: 1, changes: 1, releases: 0, tasks: 0, projectTasks: 0, milestones: 0, projects: 0 });
 
     const techOf = async (id: string) => (await db.request.findUniqueOrThrow({ where: { id } })).technicianId;
     expect([await techOf(open), await techOf(resolved), await techOf(closed), await techOf(canceled)]).toEqual([null, null, tech.id, tech.id]);

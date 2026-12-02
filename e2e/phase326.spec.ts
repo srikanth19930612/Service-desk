@@ -21,12 +21,12 @@ test("changing a technician to a requester unassigns their project task and mile
     await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
     await page.goto(`/admin/users/${ids.tech}`);
     page.once("dialog", (d) => {
-      expect(d.message()).toContain("so do their open project tasks and milestones");
+      expect(d.message()).toContain("their open project tasks and milestones");
       void d.accept();
     });
     await page.getByRole("button", { name: "Change to requester" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Changed to a requester" })).toContainText(
-      "Now unassigned: 0 request(s), 0 problem(s), 0 change(s), 1 project task(s) and 1 milestone(s). On the bench of 0 project(s).",
+      "Now unassigned: 0 request(s), 0 problem(s), 0 change(s), 0 release(s), 0 task(s), 1 project task(s) and 1 milestone(s). On the bench of 0 project(s).",
       { timeout: 15_000 },
     );
     expect(run("read", email)).toEqual({ userType: "REQUESTER", taskOwner: null, milestoneOwner: null });

@@ -24,7 +24,7 @@ test("a technician changed to a requester leaves their open request unassigned",
       if (!new URL(page.url()).search.includes("changed=requester")) await page.getByRole("button", { name: "Change to requester" }).click();
       await page.waitForURL(/changed=requester/, { timeout: 5_000 });
     }).toPass({ timeout: 45_000 });
-    await expect(page.getByRole("status").filter({ hasText: "Changed to a requester" })).toContainText("Now unassigned: 1 request(s), 0 problem(s), 0 change(s), 0 project task(s) and 0 milestone(s). On the bench of 0 project(s).");
+    await expect(page.getByRole("status").filter({ hasText: "Changed to a requester" })).toContainText("Now unassigned: 1 request(s), 0 problem(s), 0 change(s), 0 release(s), 0 task(s), 0 project task(s) and 0 milestone(s). On the bench of 0 project(s).");
     await expect(page.getByRole("button", { name: "Change to requester" })).toHaveCount(0);
     expect(run("read", email)).toEqual({ userType: "REQUESTER", technicianId: null });
   } finally {

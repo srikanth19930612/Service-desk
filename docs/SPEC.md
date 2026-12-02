@@ -6622,7 +6622,7 @@ Phase 300 left a one-step hand-on of a technician's work to be built as the refe
   - each record's history says the technician was removed, with the reason "Technician changed to requester".
 - **The page** then shows how many requests, problems and changes became unassigned.
 - **As in the reference it is one bulk step:** no notices go out and business rules do not run on the records changed. Their groups stay, so they show in their groups' unassigned work.
-- **Not changed:** a change's other roles (manager, implementer and the like), releases, request tasks and approvals stay with the person (Phase 300's panel lists them). Canceled requests stay theirs, as closed ones do; the reference's documentation names only the closed status. A person already anonymized cannot be changed. (Phase 326 adds their open project tasks and milestones, and their project memberships.)
+- **Not changed:** a change's other roles (manager, implementer and the like), releases, request tasks and approvals stay with the person (Phase 300's panel lists them). Canceled requests stay theirs, as closed ones do; the reference's documentation names only the closed status. A person already anonymized cannot be changed. (Phase 326 adds their open project tasks and milestones, and their project memberships; Phase 327 the releases they engineer and their request, problem, change and release tasks. A release's manager, a change's other roles and approvals still stay.)
 - **No migration and no new setting.**
 - **Tests:**
   - **An integration test:** a technician with open, resolved, closed and canceled requests, an open and a closed problem, and an open and a completed change is changed to a requester: the open and resolved requests, the open problem and the open change are unassigned, the others kept; they become a requester with the Requester role and no groups; the history records it; a second time, and on oneself, it is refused.
@@ -6989,6 +6989,22 @@ Phase 301's "Change to requester" unassigns a technician's requests, problems an
   - **Integration:** a technician with an open and a completed task, an open and a closed milestone, a project they manage and a membership of a project in the trash is changed: the open task and milestone become unassigned, the finished ones and the trashed project's task stay; they are benched on the project they work on but stay active where they manage and on the trashed project; each change is in the project's history with the reason. Phase 301's test now expects the project counts too. With the old code it fails.
   - **A browser test:** a technician owning a project task and milestone is changed to a requester; the confirmation names the project work, the page counts one task and one milestone, and both are then unassigned. With Phase 325's code it fails: the page has no project counts.
   - **Phase 301's browser test** now expects the longer message; it and the user-page tests (Phases 300 and 324) still pass on a production build.
+
+## Phase 327 — Changing a technician to a requester also hands back their tasks and releases
+
+After Phase 326, "Change to requester" still left two kinds of work with the person (Phase 301's open note): the releases they engineer (who builds and deploys a release, as a change's owner does a change) and their tasks on requests, problems, changes and releases. A requester can work on neither. The rule of Phases 301 and 326 (what is not finished becomes unassigned) now covers them too.
+
+- **In the same step** (`changeToRequester`):
+  - the **releases they engineer** that are not completed lose their release engineer; completed ones keep them as a record;
+  - their **request tasks** and **problem, change and release tasks** not completed or canceled become unassigned.
+- **Left as they are:** a release's manager (as a change's manager stays, Phase 301), finished tasks and releases, records in the trash, and approvals (requesters can approve).
+- **History:** each release records "Release engineer: Name → empty", each request "Task updated" with the task and who no longer owns it, and each problem, change and release "Task updated" likewise, all with the reason "Technician changed to requester". As before, no notices go out.
+- **The page** counts them: "Now unassigned: 1 request(s), 0 problem(s), 0 change(s), 1 release(s), 3 task(s), 0 project task(s) and 0 milestone(s). On the bench of 0 project(s).", and the confirmation names them.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration:** a technician engineering an open and a completed release and managing a third, with open, completed and trashed request tasks and open, in-progress and canceled tasks on a problem, a change and a release, is changed: the open release and the four open tasks are unassigned, the rest stay; the histories say so with the reason. Phases 301 and 326's tests now expect the two new counts. With the old code it fails.
+  - **A browser test:** a switched-off technician with an open request task (Phase 314's set-up) is changed to a requester; the confirmation names their tasks, the page counts one task, and the task is then unassigned. With Phase 326's code it fails: the confirmation does not name them.
+  - **Phases 301 and 326's browser tests** expect the longer message; they and the user-page tests (Phases 300 and 314) still pass on a production build.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

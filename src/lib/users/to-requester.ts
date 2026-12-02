@@ -10,8 +10,12 @@ import { LIVE_MILESTONE, LIVE_TASK } from "@/lib/projects/trash";
 
 export class ToRequesterError extends Error {}
 
-/** Phase 326 adds their open project tasks and milestones unassigned, and the projects they were put on the bench of. */
-export type ToRequesterResult = { requests: number; problems: number; changes: number; projectTasks: number; milestones: number; projects: number };
+/**
+ * Phase 326 adds their open project tasks and milestones unassigned, and the projects they were put
+ * on the bench of; Phase 327 the releases they engineered and their request, problem, change and
+ * release tasks (`tasks`).
+ */
+export type ToRequesterResult = { requests: number; problems: number; changes: number; releases: number; tasks: number; projectTasks: number; milestones: number; projects: number };
 
 const REASON = "Technician changed to requester";
 
@@ -46,6 +50,30 @@ export async function changeToRequester(userId: string, actor: { id: string; nam
       await recordWork(tx, { kind: "change", id: c.id }, by, "change.updated", { changes: [{ field: "ownerId", label: "Change owner", from: person.name, to: null }], reason: REASON });
     }
 
+    // Phase 327: the releases they engineer (who builds and deploys a release, as the change owner a
+    // change), and their tasks on requests, problems, changes and releases, by the same rule. A
+    // release's manager stays, as a change's does.
+    const releases = await tx.release.findMany({ where: { engineerId: userId, completedAt: null, isDeleted: false }, select: { id: true } });
+    for (const r of releases) {
+      await tx.release.update({ where: { id: r.id }, data: { engineerId: null } });
+      await recordWork(tx, { kind: "release", id: r.id }, by, "release.updated", { changes: [{ field: "engineerId", label: "Release engineer", from: person.name, to: null }], reason: REASON });
+    }
+    const openTask = { ownerId: userId, status: { notIn: ["COMPLETED" as const, "CANCELED" as const] } };
+    const requestTasks = await tx.requestTask.findMany({ where: { ...openTask, request: { isDeleted: false } }, select: { id: true, title: true, requestId: true } });
+    for (const t of requestTasks) {
+      await tx.requestTask.update({ where: { id: t.id }, data: { ownerId: null } });
+      await recordHistory(tx, t.requestId, by, "task.updated", { title: `${t.title}: ${person.name} no longer owns it`, reason: REASON });
+    }
+    const workTasks = await tx.workTask.findMany({
+      where: { ...openTask, OR: [{ problem: { isDeleted: false } }, { change: { isDeleted: false } }, { release: { isDeleted: false } }] },
+      select: { id: true, title: true, problemId: true, changeId: true, releaseId: true },
+    });
+    for (const t of workTasks) {
+      await tx.workTask.update({ where: { id: t.id }, data: { ownerId: null } });
+      const owner = t.problemId ? { kind: "problem" as const, id: t.problemId } : t.changeId ? { kind: "change" as const, id: t.changeId } : { kind: "release" as const, id: t.releaseId! };
+      await recordWork(tx, owner, by, "task.updated", { detail: `${t.title}: ${person.name} no longer owns it`, reason: REASON });
+    }
+
     // Phase 326: their project work, by the same rule (what is not finished becomes unassigned).
     // Projects are worked in the console, which a requester cannot reach.
     const projectAudit = (projectId: string, action: string, detail: string) =>
@@ -75,7 +103,16 @@ export async function changeToRequester(userId: string, actor: { id: string; nam
     if (requesterRole) await tx.userRole.create({ data: { userId, roleId: requesterRole.id } });
     await tx.technicianGroupMember.deleteMany({ where: { userId } });
     await tx.user.update({ where: { id: userId }, data: { userType: "REQUESTER", poApprovalLimit: null } });
-    const result = { requests: requests.length, problems: problems.length, changes: changes.length, projectTasks: projectTasks.length, milestones: milestones.length, projects: memberships.length };
+    const result = {
+      requests: requests.length,
+      problems: problems.length,
+      changes: changes.length,
+      releases: releases.length,
+      tasks: requestTasks.length + workTasks.length,
+      projectTasks: projectTasks.length,
+      milestones: milestones.length,
+      projects: memberships.length,
+    };
     await tx.auditLog.create({ data: { actorId: actor.id, actorType: "user", action: "user.changed_to_requester", entityType: "User", entityId: userId, changes: result } });
     return result;
   });

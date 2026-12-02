@@ -1596,7 +1596,8 @@ grid of View, Edit and Approve per stage.
   request are mentioned (names typed by hand mention nobody, and never the author). They
   get the "mentioned in a note" mail (on) and not the generic note mails as well. Notes
   show their mentions marked in the console and as plain @Name in the portal and print.
-  Notes cannot be edited, so mentions are only made when a note is added.
+  Notes cannot be edited, so mentions are only made when a note is added. (Phase 318 lets a
+  note's author edit it; the edit notifies nobody new.)
 
 ## Phase 61 — Request editors
 - A request template can carry an Editor field (off, optional or required). On the portal
@@ -6854,6 +6855,24 @@ A solution took files only on its New form: its Edit form had no Attachments, so
   - **Integration:** a solution's edit attaches a new file and removes a ticked one (row and stored file gone, the other kept), recording both; a ticked file of another solution, of a request or unknown is refused, and applied anyway it is left alone with nothing recorded; the 50-file cap counts the ticked files as gone; a program is refused; which files are a solution's own. They need the new service, so with the old code they cannot run.
   - **A browser test:** a draft solution's Edit form lists its two files; ticking Remove on one and attaching another, then Save draft, leaves the kept and the new file on the article (the new one downloads), and History shows both. With the old page it fails: the form lists no files.
   - **Other browser tests** on solutions (the knowledge base spec, Phases 19, 45, 73, 144, 169 and 248) and Phases 194 and 316 still pass on a production build.
+
+## Phase 318 — Edit and delete a request's notes
+
+A request's notes could only be added: a mistake, or a note on the wrong request, stayed for good. The reference has Edit and Delete beside each note for technicians (its admin guide on adding notes, and its notes API's edit and delete operations); a note that came in by email is kept as it arrived. The reference was not opened for this phase.
+
+- **On the Conversations tab** a note now shows, under its text:
+  - **"Edit note"** for its author while they may edit the request: the note's text opens in the editor, with its formatting, and "Save note" saves it. Its visibility (internal or visible to the requester) and its files stay as they are.
+  - **"Delete note"** for its author while they may edit the request, and for anyone who may delete the request. It asks first ("Delete this note?", or "Delete this note and its files?") and takes the note's files with it, from the disk too.
+- **Not for every note:** a note that came in by email cannot be edited (it can be deleted); replies and requester messages were sent or received as mail and have neither.
+- **Mentions:** an edited note keeps mentioning the people still named in it as @[Name]; someone whose name was taken out is no longer marked. Nobody new is notified: mentions are made when a note is added.
+- **History:** "Note edited", with the text before and after (each cut at 300 characters), and "Note deleted", with its text and the names of the files that went with it. Saving the same text records nothing. The rules live in `src/lib/requests/note-edits.ts` (`noteRights`, `editNote`, `deleteNote`).
+- **Not built:** the same on problems', changes' and releases' notes, and editing a note's visibility or files.
+- **Phase 241's browser test** now folds a note by the fold's own summary: a note's "Edit note" is a summary too.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration:** the author changes their note's text (trimmed), recorded with before and after, and the same text again records nothing; another technician, the author without the right to edit the request, a requester, an empty note, a reply and a note that came by email are refused, and the note stays; a mention stays while its name is in the text and goes when taken out; the author deletes their note with its file (row and stored file gone, recorded with the file's name); someone who may only edit the request cannot delete another's note, someone who may delete the request can; the rights and the history's cut. They need the new service, so with the old code they cannot run.
+  - **A browser test:** the administrator's own note has Edit and Delete, E2E Tech's has Delete only; editing theirs shows the new text, deleting E2E Tech's removes it, and History shows both. With the old tab it fails: there is no "Edit note".
+  - **Other browser tests** on conversations, notes and the portal (the request and portal specs, Phases 60, 169, 239, 240 and 241) still pass on a production build.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

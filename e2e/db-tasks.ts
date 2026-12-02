@@ -574,6 +574,28 @@ async function solutionFiles(step: string | undefined, number: string | undefine
 }
 
 /**
+ * Phase 318: a request "E2E P318 printer <tag>" with a note by E2E Admin ("E2E P318 admin note") and
+ * one by E2E Tech ("E2E P318 tech note"). Prints its number after "P318 "; "read <number>" prints its
+ * notes' texts.
+ */
+async function requestNotes(step: string | undefined, number: string | undefined) {
+  if (step === "read") {
+    const r = await db.request.findUniqueOrThrow({ where: { number: Number(number) }, select: { comments: { where: { kind: "NOTE" }, select: { body: true }, orderBy: { createdAt: "asc" } } } });
+    console.log(`P318 ${JSON.stringify(r.comments.map((c) => c.body))}`);
+    return;
+  }
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+  const request = await db.request.create({ data: { number: Number(nextval), subject: `E2E P318 printer ${Date.now().toString(36)}`, requesterId: requester.id, statusId: open.id } });
+  await db.requestComment.create({ data: { requestId: request.id, kind: "NOTE", body: "E2E P318 admin note", authorId: admin.id, createdAt: new Date(Date.now() - 60_000) } });
+  await db.requestComment.create({ data: { requestId: request.id, kind: "NOTE", body: "E2E P318 tech note", authorId: tech.id } });
+  console.log(`P318 ${request.number}`);
+}
+
+/**
  * Phase 279: "E2E P279 group" with E2E Tech and an inactive technician (`email`) as members, and an
  * inactive "E2E P279 old" group E2E Tech belongs to. Prints their ids as JSON after "P279 ".
  */
@@ -1414,7 +1436,9 @@ const task = process.argv[2];
                                                                                               ? requestFiles(process.argv[3], process.argv[4])
                                                                                               : task === "solution-files"
                                                                                                 ? solutionFiles(process.argv[3], process.argv[4])
-                                                                                                : cleanup())
+                                                                                                : task === "request-notes"
+                                                                                                  ? requestNotes(process.argv[3], process.argv[4])
+                                                                                                  : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

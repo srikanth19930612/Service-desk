@@ -16,6 +16,7 @@ import { isSpanError, worklogSpan } from "@/lib/requests/worklog-entry";
 import { readResolutionWorklog } from "@/lib/requests/resolution-extras";
 import { recordHistory } from "@/lib/requests/history";
 import { removeRequestFile } from "@/lib/requests/files";
+import { deleteNote, editNote } from "@/lib/requests/note-edits";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as z from "zod";
@@ -85,6 +86,25 @@ export async function removeRequestFileAction(attachmentId: string): Promise<For
   if ("error" in r) return { error: r.error };
   refresh(r.number);
   return { ok: true, message: "Attachment removed." };
+}
+
+/** Phase 318: changes the text of one of the person's own notes. */
+export async function editNoteAction(commentId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const bodyHtml = takeRichText(formData, "body");
+  const r = await editNote(user, commentId, { body: String(formData.get("body") ?? ""), bodyHtml });
+  if ("error" in r) return { error: r.error, fieldErrors: r.fieldErrors };
+  refresh(r.number);
+  return { ok: true, message: "Note saved." };
+}
+
+/** Phase 318: deletes a note (its author, or someone who may delete the request). */
+export async function deleteNoteAction(commentId: string): Promise<FormState> {
+  const user = await requireUser();
+  const r = await deleteNote(user, commentId);
+  if ("error" in r) return { error: r.error };
+  refresh(r.number);
+  return { ok: true, message: "Note deleted." };
 }
 
 export async function quickUpdate(id: string, _: FormState, formData: FormData): Promise<FormState> {

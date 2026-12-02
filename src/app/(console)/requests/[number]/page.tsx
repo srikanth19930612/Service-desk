@@ -556,6 +556,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
           show={show}
           order={await conversationOrderFor(user.id)}
           viewerId={user.id}
+          canDeleteRequest={canDelete && user.userType === "TECHNICIAN"}
         />
       )}
       {request.mergedRequests.length ? (

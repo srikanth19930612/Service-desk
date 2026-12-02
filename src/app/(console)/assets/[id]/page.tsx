@@ -33,6 +33,7 @@ import { db } from "@/lib/db";
 import { purchaseWhereFor } from "@/lib/purchases/service";
 import { getSetting } from "@/lib/settings";
 import { daysAgo, formatDateTime } from "@/lib/time";
+import { dayText } from "@/lib/history-values";
 import { assignAction, emailAssetUserAction, extendLoanAction, lendAction, restoreAssetAction, returnAction, returnLoanAction, setLoanableAction, trashAssetAction } from "../actions";
 import { assetAge } from "@/lib/assets/record-actions";
 import { AssetCmdbTab, AssetRequestsTab, AssetSoftwareTab } from "./extra-tabs";
@@ -79,6 +80,7 @@ const HISTORY_LABELS: Record<string, string> = {
 
 const ACK_TEXT = { PENDING: "waiting for confirmation", ACCEPTED: "receipt confirmed", REJECTED: "says not received" } as const;
 
+// A moment's day in the viewer's zone (assigned, loaned, returned).
 const day = (d: Date | null) => (d ? formatDateTime(d).split(",")[0] : "—");
 
 export default async function AssetPage({ params, searchParams }: PageProps<"/assets/[id]">) {
@@ -262,7 +264,8 @@ export default async function AssetPage({ params, searchParams }: PageProps<"/as
           <PropRow label="Warranty ends">
             {asset.warrantyExpiry ? (
               <span className={asset.warrantyExpiry < new Date() ? "text-red-700" : ""}>
-                {day(asset.warrantyExpiry)}
+                {/* Phase 332: a day typed on the form, not a moment: shown as that day in every zone. */}
+                {dayText(asset.warrantyExpiry)}
                 {asset.warrantyExpiry < new Date() ? " (ended)" : ""}
               </span>
             ) : null}
@@ -290,7 +293,7 @@ export default async function AssetPage({ params, searchParams }: PageProps<"/as
         <ContractsTab assetId={id} scopeUser={user} prefix={operations.contractPrefix} />
       ) : tab === "financials" ? (
         <DetailSection title="Financials">
-          <DetailRow label="Purchased">{asset.purchaseDate ? day(asset.purchaseDate) : null}</DetailRow>
+          <DetailRow label="Purchased">{asset.purchaseDate ? dayText(asset.purchaseDate) : null}</DetailRow>
           <DetailRow label="Purchase cost">{money(decimal(asset.purchaseCost))}</DetailRow>
           <DetailRow label="Book value today">{value === null ? "Needs cost, purchase date and useful life" : `${money(value)} (${DEPRECIATION_LABEL[asset.depreciationMethod].toLowerCase()})`}</DetailRow>
           <DetailRow label="Added">{formatDateTime(asset.createdAt)}</DetailRow>
@@ -360,7 +363,7 @@ async function ContractsTab({ assetId, scopeUser, prefix }: { assetId: string; s
               {c.name}
             </Td>
             <Td>{c.vendor?.name ?? "—"}</Td>
-            <Td className="whitespace-nowrap">{c.endDate ? day(c.endDate) : "No end date"}</Td>
+            <Td className="whitespace-nowrap">{c.endDate ? dayText(c.endDate) : "No end date"}</Td>
             <Td>
               <Badge color={state.color}>{state.label}</Badge>
             </Td>

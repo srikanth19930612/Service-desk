@@ -20,7 +20,7 @@ import { formatEffort } from "@/lib/tasks/fields";
 import { db } from "@/lib/db";
 import type { FieldChange } from "@/lib/requests/history";
 import { formatDateTime, formatDuration } from "@/lib/time";
-import { historyDate } from "@/lib/history-values";
+import { historyDateText, isDayField } from "@/lib/history-values";
 import { OWNERS, ownerWhere, type Owner } from "@/lib/work/items";
 
 type Opt = { value: string; label: string };
@@ -350,11 +350,11 @@ export async function HistoryTab({ owner, entity, labels = {} }: { owner?: Owner
     take: 300,
     include: { actor: { select: { name: true } } },
   });
-  // Phase 276: only a whole date and time is shown as one (a title can begin like a date).
-  const show = (v: string | null) => {
+  // Phase 276: only a whole date and time is shown as one (a title can begin like a date). Phase
+  // 332: a field holding a day (an order's Required by, a contract's end) shows that day, no time.
+  const show = (v: string | null, field: string) => {
     if (v === null) return "empty";
-    const at = historyDate(v);
-    return at ? formatDateTime(at) : v;
+    return historyDateText(v, isDayField(target.type, field)) ?? v;
   };
   const all = { ...ACTION_LABELS, ...labels };
   return (
@@ -372,7 +372,7 @@ export async function HistoryTab({ owner, entity, labels = {} }: { owner?: Owner
               <ul className="mt-1 space-y-0.5">
                 {data.changes.map((c, i) => (
                   <li key={i}>
-                    <span className="text-slate-500">{c.label}:</span> <span className="line-through decoration-slate-300">{show(c.from)}</span> → <span>{show(c.to)}</span>
+                    <span className="text-slate-500">{c.label}:</span> <span className="line-through decoration-slate-300">{show(c.from, c.field)}</span> → <span>{show(c.to, c.field)}</span>
                   </li>
                 ))}
               </ul>

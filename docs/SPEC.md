@@ -6204,7 +6204,7 @@ Three more forms send every field they show: a project milestone's edit form, a 
     - **Order steps** (sent, approved, rejected, ordered) change no form field and do not stop a save. A page opened before the order moved past rejected is stopped by "Only draft or rejected orders can be changed."
     - **Older "Updated" entries** have no field list and never count.
     - **The base currency:** an order whose stored currency has since become the base currency cannot be shown by the form as such. Its next save records "Currency: EUR → empty" though it stays the same currency.
-    - **Day-only dates in the History:** Required by and Expected by are recorded as UTC midnight and shown as a date and time in the viewer's zone, which reads as the day before west of UTC.
+    - **Day-only dates in the History:** ~~Required by and Expected by are recorded as UTC midnight and shown as a date and time in the viewer's zone, which reads as the day before west of UTC.~~ Built in Phase 332, for every record's day fields.
   - **Milestone dates:** ~~an actual end stamped with a time of day (by closing) is saved back as that day's midnight by any later form save, and recorded as a change.~~ Built in Phase 330.
   - **The portal's mark:** ~~it is the time of the request's latest history entry, so a requester could read in the page source when the request last changed, even by a step they do not see.~~ Built in Phase 331.
   - **A per-field merge.**
@@ -7106,6 +7106,42 @@ The requester's edit page in the portal (Phase 276) carries a hidden mark: the t
     - **Old code:** the file does not load, since the old code has no way to seal a mark.
   - **A browser test:** the requester's edit page holds a sealed mark, with no time in it. With the old code it fails: the mark is the newest entry's time.
   - **Other browser tests** still pass on a production build: Phase 328's (the portal's sealed mark still refuses a stale answer) and Phase 276's.
+
+## Phase 332 — Day fields read as the day typed, in the History and the edit pages' refusals
+
+Some fields hold a day, not a moment: a date box on the form, kept as that day's midnight UTC. The History showed such a value as a date and time in the viewer's zone ("14 Jan 2027, 5:30 am"), which reads as the day before west of UTC (Phase 276 noted it for purchase orders). An edit page's refusal (Phases 273–276) wrote any date as the stored text: "Required by: changed to 2027-01-14T00:00:00.000Z".
+
+- **The day fields,** record by record (`DAY_FIELDS` in `src/lib/history-values.ts`):
+  - **Purchase orders:** Required by, Expected by;
+  - **Contracts:** Starts, Ends;
+  - **Assets:** Purchase date, Warranty ends;
+  - **Software licences:** Purchased, Expires;
+  - **Projects:** Starts, Ends, Projected end;
+  - **Milestones:** Schedule start, Schedule end, Actual start, Actual end, Projected end.
+- **In the History** (the record pages' History tab), such a field kept at midnight UTC shows the day alone, the same in every zone ("14 Jan 2027", in the desk's date format).
+- **Still a moment:** a day field carrying a time keeps it, shown in the viewer's zone as before. That covers a milestone's actual end stamped by Close (Phase 330) and an order's date copied with a time. Other records' dates (requests, problems, changes, releases) are moments and are shown as before.
+- **The refusal** writes a changed value as the History does: "Required by: changed to 14 Jan 2027 by Meera, …" for a day, and the date and time in the person's zone for a moment ("Due by: changed to 14 Jan 2027, 3:00 pm …").
+- **On the record pages,** the asset page's Warranty ends, Purchased (Financials) and its Contracts tab's end dates, and the licence page's Purchased / expires, now show the day kept, not the viewer's day of it. The other pages already showed these as days.
+- **What the history stores is unchanged,** so entries written before read as days too.
+- **Not built:**
+  - **Loans:** an asset loan's return date is kept as 23:59 of the day in the server's zone, not as a day, and is still shown as the viewer's day of it (the asset and the portal's My assets pages).
+  - **Tasks and solutions:** their saves record no field changes, so their History has no dates to show (Phase 276).
+  - **Additional fields of the Date type** are kept as text ("2027-01-14") and already read as typed.
+  - **The milestone form** draws its dates as UTC days (Phase 330), unchanged.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:**
+    - **The fields:** each record's day fields are named; the same name on a change, another field and no record are not.
+    - **A day:** midnight UTC in a day field reads "14 Jan 2027" in New York, Kolkata and Auckland.
+    - **A moment:** a stamped actual end keeps its time; midnight UTC in another field reads as a date and time in the zone ("13 Jan 2027, 7:00 pm" in New York).
+    - **Text:** text, text that only begins like a date and an empty value are not dates.
+    - **The refusal:** a Required by reads as the day in New York; a request's due date as its time in Kolkata.
+  - **Integration tests:**
+    - **A purchase order:** a stale save is refused, naming "Required by: changed to 14 Jan 2027", and the history keeps the value as before.
+    - **A milestone:** a stale save is refused naming the schedule start as a day and the actual end stamped by Close with its time.
+    - **Old code:** both refusals write the stored text.
+  - **A browser test:** an order's edit page, opened before another tab set Required by, is refused, naming the day with no time. Saved anyway, the History lists both changes as days. The checks accept any date format the desk uses. With the old code it fails: the refusal shows "2027-01-14T00:00:00.000Z" and the History "…, 5:30 am".
+  - **Other browser tests** still pass on a production build: Phases 276, 329 and 330.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

@@ -29,6 +29,17 @@ describe("collisionLines", () => {
     const [line] = collisionLines([{ ...unseen[0], label: "Description", to: "x".repeat(200) }], "UTC");
     expect(line).toContain(`to ${"x".repeat(79)}… by`);
   });
+
+  // Phase 332: a date reads as the History shows it, not as the text the history keeps.
+  it("writes a day as that day, and a moment with its time in the person's zone", () => {
+    const required = { field: "requiredBy", label: "Required by", by: "Meera", at, to: "2027-01-14T00:00:00.000Z" };
+    const [day] = collisionLines([required], "America/New_York", "PurchaseOrder");
+    expect(day).toMatch(/^Required by: changed to 14 Jan 2027 by Meera, /);
+    const due = { field: "dueAt", label: "Due by", by: "Meera", at, to: "2027-01-14T09:30:00.000Z" };
+    const [moment] = collisionLines([due], "Asia/Kolkata", "Request");
+    expect(moment).toMatch(/^Due by: changed to 14 Jan 2027, .*3:00.* by Meera, /);
+    expect(moment).not.toContain("T09:30");
+  });
 });
 
 describe("readSeenMark", () => {

@@ -7,6 +7,7 @@
 // (which now record their field changes) and the requester's edit form in the portal.
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { historyDateText, isDayField } from "@/lib/history-values";
 import { canSealSecrets, openSecret, SEALED_PREFIX, sealSecret } from "@/lib/secret-box";
 import { formatDateTime, zoneOf } from "@/lib/time";
 
@@ -111,9 +112,14 @@ export function collisions(saving: { field: string }[], unseen: UnseenChange[]):
   return unseen.filter((u) => fields.has(u.field));
 }
 
-/** "Technician: changed to Rahul by Meera, 19 Nov 2026, 10:42 pm." — one line per field. */
-export function collisionLines(list: UnseenChange[], timeZone?: string): string[] {
-  return list.map((u) => `${u.label}: changed ${u.to ? `to ${short(u.to)}` : "to none"} by ${u.by}, ${formatDateTime(u.at, timeZone)}.`);
+/**
+ * "Technician: changed to Rahul by Meera, 19 Nov 2026, 10:42 pm." — one line per field. Phase 332:
+ * a date changed to reads as the History shows it ("Required by: changed to 14 Jan 2027 by …"), not
+ * as the stored text; `entity` says which of the record's fields hold a day.
+ */
+export function collisionLines(list: UnseenChange[], timeZone?: string, entity?: EditedRecord): string[] {
+  const value = (u: UnseenChange) => historyDateText(u.to, isDayField(entity, u.field), timeZone) ?? short(u.to!);
+  return list.map((u) => `${u.label}: changed ${u.to ? `to ${value(u)}` : "to none"} by ${u.by}, ${formatDateTime(u.at, timeZone)}.`);
 }
 
 /** The refusal's message, naming the kind of record ("problem", "purchase order"). */
@@ -128,7 +134,7 @@ export function collisionMessage(noun: string): string {
 export async function collidingLines(tx: Tx, entity: EditedRecord, id: string, after: Date, saving: { field: string }[], timeZone?: string): Promise<string[] | null> {
   if (!saving.length) return null;
   const clash = collisions(saving, await unseenChanges(tx, entity, id, after));
-  return clash.length ? collisionLines(clash, timeZone) : null;
+  return clash.length ? collisionLines(clash, timeZone, entity) : null;
 }
 
 const short = (text: string) => (text.length > 80 ? `${text.slice(0, 79)}…` : text);

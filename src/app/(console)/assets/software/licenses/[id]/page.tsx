@@ -8,6 +8,7 @@ import { HistoryTab } from "@/components/work-tabs";
 import { maskKey, RENEWAL_LABELS } from "@/lib/assets/software";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { dayText } from "@/lib/history-values";
 import { formatDateTime } from "@/lib/time";
 import { addDowngradeAction, allocateAction, deleteLicenseAction, releaseAction, removeDowngradeAction } from "../../actions";
 
@@ -78,7 +79,8 @@ export default async function LicensePage({ params, searchParams }: PageProps<"/
         </div>
         <div>
           <div className="text-xs text-slate-500">Purchased / expires</div>
-          {day(license.purchaseDate)} / {license.expiresAt ? day(license.expiresAt) : "never"}
+          {/* Phase 332: days typed on the form, shown as those days in every zone. */}
+          {dayText(license.purchaseDate)} / {license.expiresAt ? dayText(license.expiresAt) : "never"}
         </div>
         <div>
           <div className="text-xs text-slate-500">Licence key</div>

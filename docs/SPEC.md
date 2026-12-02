@@ -6834,7 +6834,7 @@ Phase 179 gave problems, changes, releases and projects a Remove beside each fil
 - **Which files:** the request's own. A file attached to a reply or note stays with it (it belongs to the conversation, and is not in the panel's list), as do solution files and the files of other records and of request tasks. The file is found by its id and the request by the file, never by the page.
 - **History:** "Attachment removed" with the file's name, by the person who removed it. Removing a file already gone (in another tab) records nothing.
 - **A button without its own form:** with spot edit on, the panel's properties are one form, so a Remove form inside it was dropped by the browser and its button did nothing (the first browser run showed it). `ConfirmActionButton` (in `src/components/action-form.tsx`) asks and calls the action directly, with no form, so it works inside the panel's form or out of it.
-- **Not built:** removing a solution's files (built in Phase 317), and a conversation's files.
+- **Not built:** removing a solution's files (built in Phase 317), and a conversation's files (a note's came in Phase 321; replies and requester messages keep theirs).
 - **No migration and no new setting.**
 - **Tests:**
   - **Integration:** a technician who may edit the request removes its file: the row and the stored file are gone, and the history names the file once (again finds nothing and records nothing); someone who may only view it, a requester, a technician whose scope is their own requests, and anyone on an archived request are refused and the file stays; a note's file and an unknown id are refused. Which files are a request's own. The tests need the new service, so with the old code they cannot run.
@@ -6866,7 +6866,7 @@ A request's notes could only be added: a mistake, or a note on the wrong request
 - **Not for every note:** a note that came in by email cannot be edited (it can be deleted); replies and requester messages were sent or received as mail and have neither.
 - **Mentions:** an edited note keeps mentioning the people still named in it as @[Name]; someone whose name was taken out is no longer marked. Nobody new is notified: mentions are made when a note is added.
 - **History:** "Note edited", with the text before and after (each cut at 300 characters), and "Note deleted", with its text and the names of the files that went with it. Saving the same text records nothing. The rules live in `src/lib/requests/note-edits.ts` (`noteRights`, `editNote`, `deleteNote`).
-- **Not built:** the same on problems', changes' and releases' notes (their Edit came in Phase 319; they already had Delete for the author), and editing a note's visibility or files.
+- **Not built:** the same on problems', changes' and releases' notes (their Edit came in Phase 319; they already had Delete for the author), and editing a note's visibility or files (built in Phase 321).
 - **Phase 241's browser test** now folds a note by the fold's own summary: a note's "Edit note" is a summary too.
 - **No migration and no new setting.**
 - **Tests:**
@@ -6900,6 +6900,22 @@ The purchase order form's lines (Phase 277) had no way to remove one but to clea
   - **No unit or integration test:** the change is the form's own behaviour in the browser; the save it posts is the one Phase 277's integration tests cover.
   - **A browser test:** an order made with three lines is edited: Remove on line 2 hides it with its note and Undo, Undo brings back its description and quantity (focus following), and removing it again and saving leaves the order with lines 1 and 3. With the old form it fails: there is no Remove.
   - **Other browser tests** that use the order form (the operations spec, Phases 12, 24, 53, 58, 69, 82, 92, 180, 192, 195, 196, 225, 226, 266, 276 and 277) still pass on a production build.
+
+## Phase 321 — A note's visibility and files on its Edit
+
+Phase 318's Edit changed a request note's text only: a note added as internal that the requester should see (or the other way round), or a file attached to the wrong note, could only be fixed by deleting the note and writing it again.
+
+- **The note's Edit form** now also has, as its Add form does:
+  - **"Visible to the requester"**, ticked for a note the requester sees in the portal. Changing it is recorded; it sends no mail (a note's mails go when it is added).
+  - **Attachments:** the note's files, each with a Remove box, and a drop box for new ones (Phase 194's box). The usual limits apply (10 MB a file, 25 MB and 10 files an upload, programs and web pages refused), and a note keeps at most 50 files. A ticked file must be the note's own ("That file is not one of this note's."). New files belong to the note, as files added with it do; removed ones go from the disk.
+- **History:** the visibility as "Note visibility: Internal → Visible to the requester" in the "Note edited" entry, and the files as "File attached" and "Attachment removed" with their names. A refused save changes nothing and leaves no new file behind.
+- **Who:** the note's author, as Phase 318's Edit (`editNote` in `src/lib/requests/note-edits.ts`).
+- **Not built:** files and visibility on problems', changes' and releases' notes (they have neither), and removing a reply's or requester message's files.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration:** a note made visible is recorded and sends no mail, and an edit that leaves the box out keeps the visibility; new files attach to the note (and its request) and ticked ones go, from the disk too, each recorded; another note's file and the 50-file cap are refused with nothing changed. Phase 318's tests still pass. They need the new service, so with the old code they cannot run.
+  - **A browser test:** an internal note with old.txt is made visible, old.txt removed and a new file attached in its Edit; the note then reads "visible to requester" with only the new file, and History shows all three. With Phase 320's tab it fails: there is no visibility box.
+  - **Other browser tests** on requests, the portal and conversations (the request and portal specs, Phases 60, 169, 239, 240, 241, 316 and 318) still pass on a production build.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

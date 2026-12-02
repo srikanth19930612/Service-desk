@@ -596,6 +596,39 @@ async function requestNotes(step: string | undefined, number: string | undefined
 }
 
 /**
+ * Phase 321: a request "E2E P321 printer <tag>" with an internal note by E2E Admin carrying old.txt.
+ * Prints its number after "P321 "; "read <number>" prints the note's visibility and file names.
+ */
+async function noteFiles(step: string | undefined, number: string | undefined) {
+  if (step === "read") {
+    const r = await db.request.findUniqueOrThrow({ where: { number: Number(number) }, select: { comments: { where: { kind: "NOTE" }, select: { isPublic: true, attachments: { select: { fileName: true }, orderBy: { fileName: "asc" } } } } } });
+    const note = r.comments[0];
+    console.log(`P321 ${JSON.stringify({ isPublic: note.isPublic, files: note.attachments.map((a) => a.fileName) })}`);
+    return;
+  }
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const tag = Date.now().toString(36);
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+  const request = await db.request.create({ data: { number: Number(nextval), subject: `E2E P321 printer ${tag}`, requesterId: requester.id, statusId: open.id } });
+  const root = path.resolve(process.env.STORAGE_DIR || "./storage");
+  await mkdir(path.join(root, "e2e"), { recursive: true });
+  const storageKey = `e2e/p321-${tag}-old.txt`;
+  await writeFile(path.join(root, storageKey), "E2E P321 old");
+  await db.requestComment.create({
+    data: {
+      requestId: request.id,
+      kind: "NOTE",
+      body: "E2E P321 the note",
+      authorId: admin.id,
+      attachments: { create: { requestId: request.id, fileName: "old.txt", mimeType: "text/plain", size: 12, storageKey, uploadedById: admin.id } },
+    },
+  });
+  console.log(`P321 ${request.number}`);
+}
+
+/**
  * Phase 319: a change "E2E P319 change <tag>" with a note by E2E Admin ("E2E P319 admin note") and one
  * by E2E Tech ("E2E P319 tech note"). Prints its number after "P319 "; "read <number>" prints its
  * notes' texts, oldest first.
@@ -1471,7 +1504,9 @@ const task = process.argv[2];
                                                                                                   ? requestNotes(process.argv[3], process.argv[4])
                                                                                                   : task === "change-notes"
                                                                                                     ? changeNotes(process.argv[3], process.argv[4])
-                                                                                                    : cleanup())
+                                                                                                    : task === "note-files"
+                                                                                                      ? noteFiles(process.argv[3], process.argv[4])
+                                                                                                      : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

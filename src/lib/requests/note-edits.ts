@@ -12,7 +12,8 @@ import { db } from "@/lib/db";
 import { recordHistory, type FieldChange } from "@/lib/requests/history";
 import { oneRequestWhere, type ScopedUser } from "@/lib/requests/scope";
 import { htmlFor } from "@/lib/rich-text/sanitize";
-import { storagePath } from "@/lib/storage";
+import { storagePath, type StoredFile } from "@/lib/storage";
+import { fileCapProblem } from "@/lib/form-files";
 
 type NoteUser = ScopedUser & { userType: string };
 type Note = { kind: string; authorId: string | null; emailMessageId: string | null };
@@ -51,22 +52,59 @@ async function loadNote(user: NoteUser, commentId: string) {
 
 export type NoteResult = { ok: true; number: number } | { error: string; fieldErrors?: Record<string, string[]> };
 
-/** Changes a note's text (and its formatting when it matches the text). */
-export async function editNote(user: NoteUser, commentId: string, input: { body: string; bodyHtml?: string | null }): Promise<NoteResult> {
+/** The words the history uses for a note's visibility (Phase 321). */
+export const visibilityWord = (isPublic: boolean) => (isPublic ? "Visible to the requester" : "Internal");
+
+/**
+ * Changes a note's text (and its formatting when it matches the text). Phase 321: also its
+ * visibility (`isPublic`, when given) and its files: `files` already stored, to attach, and
+ * `removals`, ids of the note's own files to take off. Making a note visible sends no mail: notes'
+ * mails go when they are added. The caller removes `files` from the disk if this refuses or fails.
+ */
+export async function editNote(
+  user: NoteUser,
+  commentId: string,
+  input: { body: string; bodyHtml?: string | null; isPublic?: boolean; files?: StoredFile[]; removals?: string[] },
+): Promise<NoteResult> {
   const found = await loadNote(user, commentId);
   if (!found?.rights.edit) return { error: "You cannot edit this note." };
   const { note } = found;
   const body = input.body.trim();
   if (!body) return { error: "Check the highlighted fields.", fieldErrors: { body: ["Write the note."] } };
   if (body.length > MAX_NOTE) return { error: "Check the highlighted fields.", fieldErrors: { body: [`At most ${MAX_NOTE.toLocaleString("en")} characters.`] } };
+  const files = input.files ?? [];
+  const removals = [...new Set(input.removals ?? [])];
+  if (removals.length) {
+    const own = await db.attachment.count({ where: { id: { in: removals }, commentId: note.id } });
+    if (own !== removals.length) return { error: "Check the highlighted fields.", fieldErrors: { files: ["That file is not one of this note's."] } };
+  }
+  const capProblem = files.length ? fileCapProblem((await db.attachment.count({ where: { commentId: note.id } })) - removals.length, files.length) : null;
+  if (capProblem) return { error: "Check the highlighted fields.", fieldErrors: { files: [capProblem] } };
   const bodyHtml = htmlFor(body, input.bodyHtml);
-  if (body === note.body && bodyHtml === note.bodyHtml) return { ok: true, number: note.request.number };
+  const isPublic = input.isPublic ?? note.isPublic;
+  const textChanged = body !== note.body || bodyHtml !== note.bodyHtml;
+  if (!textChanged && isPublic === note.isPublic && !files.length && !removals.length) return { ok: true, number: note.request.number };
   const mentioned = note.mentionIds.length ? await db.user.findMany({ where: { id: { in: note.mentionIds } }, select: { id: true, name: true } }) : [];
-  const change: FieldChange = { field: "note", label: "Note", from: noteExcerpt(note.body), to: noteExcerpt(body) };
-  await db.$transaction(async (tx) => {
-    await tx.requestComment.update({ where: { id: note.id }, data: { body, bodyHtml, mentionIds: stillMentioned(body, mentioned) } });
-    await recordHistory(tx, note.requestId, { id: user.id, type: "user" }, "comment.note_edited", { changes: [change], commentId: note.id });
+  const changes: FieldChange[] = [
+    ...(textChanged && body !== note.body ? [{ field: "note", label: "Note", from: noteExcerpt(note.body), to: noteExcerpt(body) }] : []),
+    ...(isPublic !== note.isPublic ? [{ field: "noteVisibility", label: "Note visibility", from: visibilityWord(note.isPublic), to: visibilityWord(isPublic) }] : []),
+  ];
+  const actor = { id: user.id, type: "user" as const };
+  const gone = await db.$transaction(async (tx) => {
+    await tx.requestComment.update({ where: { id: note.id }, data: { body, bodyHtml, isPublic, mentionIds: stillMentioned(body, mentioned) } });
+    if (changes.length || textChanged) await recordHistory(tx, note.requestId, actor, "comment.note_edited", { changes, commentId: note.id });
+    if (files.length) {
+      await tx.attachment.createMany({ data: files.map((f) => ({ ...f, requestId: note.requestId, commentId: note.id, uploadedById: user.id })) });
+      await recordHistory(tx, note.requestId, actor, "attachment.added", { files: files.map((f) => f.fileName), commentId: note.id });
+    }
+    const rows = removals.length ? await tx.attachment.findMany({ where: { id: { in: removals }, commentId: note.id }, select: { id: true, fileName: true, storageKey: true } }) : [];
+    if (rows.length) {
+      await tx.attachment.deleteMany({ where: { id: { in: rows.map((a) => a.id) } } });
+      await recordHistory(tx, note.requestId, actor, "attachment.removed", { files: rows.map((a) => a.fileName), commentId: note.id });
+    }
+    return rows;
   });
+  await Promise.all(gone.map((a) => rm(storagePath(a.storageKey), { force: true }).catch(() => undefined)));
   return { ok: true, number: note.request.number };
 }
 

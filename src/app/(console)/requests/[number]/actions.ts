@@ -57,7 +57,7 @@ import {
 import { linkChildren, unlinkChild } from "@/lib/requests/links";
 import { requestWhereFor } from "@/lib/requests/scope";
 import { linkSolutionToRequest, sharedWith, solutionRef } from "@/lib/solutions/service";
-import { saveFiles, validateFiles } from "@/lib/storage";
+import { removeFiles, saveFiles, validateFiles } from "@/lib/storage";
 import { digitsRecordNumber, trailingRecordNumber } from "@/lib/record-number";
 import { richFromHtml, takeRichText } from "@/lib/rich-text/sanitize";
 import { escapeHtml, textToHtml } from "@/lib/rich-text/text";
@@ -92,8 +92,23 @@ export async function removeRequestFileAction(attachmentId: string): Promise<For
 export async function editNoteAction(commentId: string, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
   const bodyHtml = takeRichText(formData, "body");
-  const r = await editNote(user, commentId, { body: String(formData.get("body") ?? ""), bodyHtml });
-  if ("error" in r) return { error: r.error, fieldErrors: r.fieldErrors };
+  // Phase 321: the note's visibility and files, as on its Add form.
+  const files = formFiles(formData);
+  const fileError = validateFiles(files);
+  if (fileError) return { fieldErrors: { files: [fileError] } };
+  const stored = files.length ? await saveFiles(files) : [];
+  let r: Awaited<ReturnType<typeof editNote>>;
+  try {
+    r = await editNote(user, commentId, { body: String(formData.get("body") ?? ""), bodyHtml, isPublic: formData.get("isPublic") === "on", files: stored, removals: formRemovals(formData) });
+  } catch (err) {
+    if (stored.length) await removeFiles(stored);
+    throw err;
+  }
+  if ("error" in r) {
+    // Nothing was attached: the files written for it go again.
+    if (stored.length) await removeFiles(stored);
+    return { error: r.error, fieldErrors: r.fieldErrors };
+  }
   refresh(r.number);
   return { ok: true, message: "Note saved." };
 }

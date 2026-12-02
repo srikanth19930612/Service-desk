@@ -80,6 +80,7 @@ const ACTION_LABELS: Record<string, string> = {
   "status.schedule_failed": "Scheduled status change not made",
   "resolution.files_added": "Files attached with the resolution",
   "attachment.removed": "Attachment removed",
+  "attachment.added": "File attached",
   "comment.note_edited": "Note edited",
   "comment.note_deleted": "Note deleted",
 };

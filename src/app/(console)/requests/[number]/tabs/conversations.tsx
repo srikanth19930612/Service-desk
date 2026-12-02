@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { LazyDetails } from "@/components/lazy-details";
+import { FormAttachments, type FormFile } from "@/components/form-attachments";
 import { noteRights } from "@/lib/requests/note-edits";
 import { editorHtml } from "@/lib/rich-text/text";
 import { ConversationDay, ConversationTimeline, TimelineEntry } from "@/components/screens";
@@ -245,7 +246,7 @@ export async function ConversationsTab({
  * Phase 318: the reference's Edit and Delete beside a note, for those who may (see noteRights). Edit
  * opens the note's text in the editor; Delete asks first and takes the note's files with it.
  */
-function NoteActions({ note, rights }: { note: { id: string; body: string; bodyHtml: string | null; attachments: unknown[] }; rights: { edit: boolean; delete: boolean } }) {
+function NoteActions({ note, rights }: { note: { id: string; body: string; bodyHtml: string | null; isPublic: boolean; attachments: FormFile[] }; rights: { edit: boolean; delete: boolean } }) {
   if (!rights.edit && !rights.delete) return null;
   return (
     <div className="mt-2 flex flex-wrap items-start gap-3 text-[0.8125rem]" data-note-actions>
@@ -256,6 +257,12 @@ function NoteActions({ note, rights }: { note: { id: string; body: string; bodyH
               <RichTextEditor name="body" id={`note-${note.id}-body`} rows={4} initialHtml={editorHtml(note.body, note.bodyHtml)} />
               <FieldError name="body" />
             </Field>
+            {/* Phase 321: the note's visibility and its files, as on the Add form. */}
+            <label className="flex items-center gap-2 text-[0.8125rem] text-sd-text">
+              <input type="checkbox" name="isPublic" defaultChecked={note.isPublic} className="h-4 w-4 accent-indigo-600" />
+              Visible to the requester
+            </label>
+            <FormAttachments idPrefix={`note-${note.id}-`} existing={note.attachments} />
           </ActionForm>
         </LazyDetails>
       ) : null}

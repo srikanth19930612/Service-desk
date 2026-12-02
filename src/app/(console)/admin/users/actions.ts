@@ -142,7 +142,7 @@ export async function changeToRequesterAction(id: string): Promise<FormState> {
     throw err;
   }
   revalidatePath("/admin/users");
-  redirect(`/admin/users/${id}?changed=requester&requests=${result.requests}&problems=${result.problems}&changes=${result.changes}`);
+  redirect(`/admin/users/${id}?changed=requester&requests=${result.requests}&problems=${result.problems}&changes=${result.changes}&ptasks=${result.projectTasks}&milestones=${result.milestones}&projects=${result.projects}`);
 }
 
 export async function sendInvite(id: string): Promise<FormState> {

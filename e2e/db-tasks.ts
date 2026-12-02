@@ -602,6 +602,14 @@ async function requestNotes(step: string | undefined, number: string | undefined
  */
 async function personProjects(step: string | undefined, email: string | undefined) {
   if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  // Phase 326: who owns the task and milestone now, and whether they are still on the team.
+  if (step === "read") {
+    const person = await db.user.findUniqueOrThrow({ where: { email }, select: { id: true, userType: true } });
+    const task = await db.projectTask.findFirstOrThrow({ where: { title: "E2E P324 fit racks", project: { members: { some: { userId: person.id } } } }, select: { ownerId: true } });
+    const milestone = await db.projectMilestone.findFirstOrThrow({ where: { title: "E2E P324 racks", project: { members: { some: { userId: person.id } } } }, select: { ownerId: true } });
+    console.log(`P324 ${JSON.stringify({ userType: person.userType, taskOwner: task.ownerId, milestoneOwner: milestone.ownerId })}`);
+    return;
+  }
   await db.user.deleteMany({ where: { email } });
   if (step === "off") return;
   const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });

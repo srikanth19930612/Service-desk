@@ -6622,7 +6622,7 @@ Phase 300 left a one-step hand-on of a technician's work to be built as the refe
   - each record's history says the technician was removed, with the reason "Technician changed to requester".
 - **The page** then shows how many requests, problems and changes became unassigned.
 - **As in the reference it is one bulk step:** no notices go out and business rules do not run on the records changed. Their groups stay, so they show in their groups' unassigned work.
-- **Not changed:** a change's other roles (manager, implementer and the like), releases, request tasks and approvals stay with the person (Phase 300's panel lists them). Canceled requests stay theirs, as closed ones do; the reference's documentation names only the closed status. A person already anonymized cannot be changed.
+- **Not changed:** a change's other roles (manager, implementer and the like), releases, request tasks and approvals stay with the person (Phase 300's panel lists them). Canceled requests stay theirs, as closed ones do; the reference's documentation names only the closed status. A person already anonymized cannot be changed. (Phase 326 adds their open project tasks and milestones, and their project memberships.)
 - **No migration and no new setting.**
 - **Tests:**
   - **An integration test:** a technician with open, resolved, closed and canceled requests, an open and a closed problem, and an open and a completed change is changed to a requester: the open and resolved requests, the open problem and the open change are unassigned, the others kept; they become a requester with the Requester role and no groups; the history records it; a second time, and on oneself, it is refused.
@@ -6954,7 +6954,7 @@ A person's page in Setup > Users (Phase 300) listed their requests, problems, ch
   - "Open project milestones owned": milestones not closed, as "Racks (PRJ-3)", linked to the milestone's page;
   - "Open projects managed": projects not in a completed status, as "PRJ-3 Office move", linked to the project.
 - **Named in setup** gains "Projects (member)": each project they are a member of, marked "(on the bench)" when inactive there (Phase 185), linked to the project's Members tab, where Hand over work (Phase 323) gives their open tasks and milestones to someone else.
-- **Left out:** projects in the trash, and milestones and tasks in a project's trash. Requesters, who cannot be project members, get none of these lines (`projectWork` in `src/lib/users/work-with-person.ts`).
+- **Left out:** projects in the trash, and milestones and tasks in a project's trash. Requesters, who cannot reach projects (they are worked in the console), get none of these lines (`projectWork` in `src/lib/users/work-with-person.ts`); since Phase 326, changing a technician to a requester unassigns their open project work.
 - **No migration and no new setting.**
 - **Tests:**
   - **Integration:** a technician on the bench of one project, managing an open one, a closed one and one in the trash, with an open and a completed task, a task in the trashed project, and an open and a closed milestone, gets the open task, the open milestone and the open managed project listed and linked, and their membership marked on the bench; the trashed project is not named; as a requester they get no project lines. With the old code it fails.
@@ -6972,6 +6972,23 @@ Phase 320 gave the order form's lines a Remove; they still kept the order they w
   - **No unit or integration test:** the change is the form's own behaviour in the browser; Phase 277's integration tests cover the save keeping the rows' order.
   - **A browser test:** an order made with three lines is edited: the first row's ↑ is off; line 3 moved up takes line 2's place with its quantity, the focus following it; line 1 moved down and back up is as it was; saved, the order lists items 1, 3 and 2. With Phase 324's form it fails: there is no Move.
   - **Other browser tests** on the order form (Phases 276, 277 and 320) still pass on a production build.
+
+## Phase 326 — Changing a technician to a requester also hands back their project work
+
+Phase 301's "Change to requester" unassigns a technician's requests, problems and changes that are not finished, as the reference's documentation describes, but left their project work as it was: a requester cannot reach projects (they are worked in the console), so their open project tasks and milestones stayed with someone who could no longer work on them, and they kept their places on project teams. The reference's documentation does not mention projects; its rule (what is not finished becomes unassigned) is applied to them here.
+
+- **In the same step** (`changeToRequester` in `src/lib/users/to-requester.ts`):
+  - their **project tasks** not completed or canceled become unassigned;
+  - their **project milestones** not closed become unassigned;
+  - they go **on the bench** (inactive, Phase 185) of the projects they are a member of, except the projects they manage: the project manager stays an active member (as Phase 185 requires), as a change's manager stays with the person (Phase 301). Those projects then show on their page's "Still with this person" no more (it is for technicians), so change the manager first where needed.
+- **Left as they are:** finished tasks and milestones, and projects in the trash with their work.
+- **History:** each project records each change ("Task updated", "Milestone owner changed", "Member status changed") with the reason "Technician changed to requester". As in Phase 301 it is one bulk step: no notices go out and the projects' rules do not run.
+- **The page** says how many were unassigned and benched: "Now unassigned: 1 request(s), 0 problem(s), 0 change(s), 2 project task(s) and 1 milestone(s). On the bench of 1 project(s).", and the confirmation names the project work.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration:** a technician with an open and a completed task, an open and a closed milestone, a project they manage and a membership of a project in the trash is changed: the open task and milestone become unassigned, the finished ones and the trashed project's task stay; they are benched on the project they work on but stay active where they manage and on the trashed project; each change is in the project's history with the reason. Phase 301's test now expects the project counts too. With the old code it fails.
+  - **A browser test:** a technician owning a project task and milestone is changed to a requester; the confirmation names the project work, the page counts one task and one milestone, and both are then unassigned. With Phase 325's code it fails: the page has no project counts.
+  - **Phase 301's browser test** now expects the longer message; it and the user-page tests (Phases 300 and 324) still pass on a production build.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

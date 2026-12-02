@@ -6,10 +6,12 @@
 import { db } from "@/lib/db";
 import { recordHistory } from "@/lib/requests/history";
 import { recordWork } from "@/lib/work/items";
+import { LIVE_MILESTONE, LIVE_TASK } from "@/lib/projects/trash";
 
 export class ToRequesterError extends Error {}
 
-export type ToRequesterResult = { requests: number; problems: number; changes: number };
+/** Phase 326 adds their open project tasks and milestones unassigned, and the projects they were put on the bench of. */
+export type ToRequesterResult = { requests: number; problems: number; changes: number; projectTasks: number; milestones: number; projects: number };
 
 const REASON = "Technician changed to requester";
 
@@ -44,13 +46,36 @@ export async function changeToRequester(userId: string, actor: { id: string; nam
       await recordWork(tx, { kind: "change", id: c.id }, by, "change.updated", { changes: [{ field: "ownerId", label: "Change owner", from: person.name, to: null }], reason: REASON });
     }
 
+    // Phase 326: their project work, by the same rule (what is not finished becomes unassigned).
+    // Projects are worked in the console, which a requester cannot reach.
+    const projectAudit = (projectId: string, action: string, detail: string) =>
+      tx.auditLog.create({ data: { actorId: actor.id, actorType: "user", action, entityType: "Project", entityId: projectId, changes: { detail, reason: REASON } } });
+    const liveProject = { isDeleted: false };
+    const projectTasks = await tx.projectTask.findMany({ where: { ownerId: userId, status: { notIn: ["COMPLETED", "CANCELED"] }, ...LIVE_TASK, project: liveProject }, select: { id: true, title: true, projectId: true } });
+    for (const t of projectTasks) {
+      await tx.projectTask.update({ where: { id: t.id }, data: { ownerId: null } });
+      await projectAudit(t.projectId, "project.task_updated", `${t.title}: ${person.name} no longer owns it`);
+    }
+    const milestones = await tx.projectMilestone.findMany({ where: { ownerId: userId, done: false, ...LIVE_MILESTONE, project: liveProject }, select: { id: true, title: true, projectId: true } });
+    for (const m of milestones) {
+      await tx.projectMilestone.update({ where: { id: m.id }, data: { ownerId: null } });
+      await projectAudit(m.projectId, "project.milestone_owner", `${m.title}: ${person.name} no longer owns it`);
+    }
+    // On the bench of the projects they are a member of (Phase 185), except those they manage: the
+    // project manager stays an active member, as a change's manager stays (Phase 301).
+    const memberships = await tx.projectMember.findMany({ where: { userId, isActive: true, project: { ...liveProject, NOT: { ownerId: userId } } }, select: { projectId: true } });
+    for (const m of memberships) {
+      await tx.projectMember.update({ where: { projectId_userId: { projectId: m.projectId, userId } }, data: { isActive: false } });
+      await projectAudit(m.projectId, "project.member_status", `${person.name}: Inactive`);
+    }
+
     // The person: a requester, with the Requester role only and no technician groups.
     const requesterRole = await tx.role.findUnique({ where: { name: "Requester" }, select: { id: true } });
     await tx.userRole.deleteMany({ where: { userId } });
     if (requesterRole) await tx.userRole.create({ data: { userId, roleId: requesterRole.id } });
     await tx.technicianGroupMember.deleteMany({ where: { userId } });
     await tx.user.update({ where: { id: userId }, data: { userType: "REQUESTER", poApprovalLimit: null } });
-    const result = { requests: requests.length, problems: problems.length, changes: changes.length };
+    const result = { requests: requests.length, problems: problems.length, changes: changes.length, projectTasks: projectTasks.length, milestones: milestones.length, projects: memberships.length };
     await tx.auditLog.create({ data: { actorId: actor.id, actorType: "user", action: "user.changed_to_requester", entityType: "User", entityId: userId, changes: result } });
     return result;
   });

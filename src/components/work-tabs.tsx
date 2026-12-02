@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Prisma } from "@/generated/prisma/client";
+import { WorkNoteEdit } from "@/components/work-note-edit";
 // Notes, tasks, time spent and history tabs shared by problems, changes and releases.
 import { totalCost } from "@/lib/costs";
 import { moneyFormatter } from "@/lib/money";
@@ -64,6 +65,8 @@ export async function NotesTab({ owner, userId, canEdit }: { owner: Owner; userI
               ) : null}
             </div>
             <p className="whitespace-pre-wrap">{n.body}</p>
+            {/* Phase 319: the author edits their note, as they may delete it. */}
+            {canEdit && n.authorId === userId ? <WorkNoteEdit owner={owner} note={n} /> : null}
           </li>
         ))}
       </ul>
@@ -306,6 +309,7 @@ export async function TimeTab({ owner, userId, canEdit, types }: { owner: Owner;
 const ACTION_LABELS: Record<string, string> = {
   "note.added": "Note added",
   "note.deleted": "Note deleted",
+  "note.edited": "Note edited",
   "task.created": "Task added",
   "task.updated": "Task updated",
   "task.deleted": "Task deleted",

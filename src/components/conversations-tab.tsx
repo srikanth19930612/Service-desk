@@ -10,6 +10,7 @@ import { addNoteAction, deleteNoteAction } from "@/app/(console)/work-actions";
 import type { ConversationEntry, ConversationFilter } from "@/lib/record-conversations";
 import { formatDateTime } from "@/lib/time";
 import type { Owner } from "@/lib/work/items";
+import { WorkNoteEdit } from "@/components/work-note-edit";
 
 /**
  * The filter from the address. The form always sends `conv=1`, so a first visit (no marker)
@@ -113,6 +114,8 @@ export function ConversationsTab({
               </div>
               {e.kind !== "note" ? <p className="font-medium text-sd-text">{e.subject}</p> : null}
               <p className="whitespace-pre-wrap break-words text-sd-text">{e.body}</p>
+              {/* Phase 319: the author edits their note, as they may delete it. */}
+              {e.kind === "note" && canEdit && e.authorId === userId ? <WorkNoteEdit owner={owner} note={{ id: e.id, body: e.body }} /> : null}
             </li>
           );
         })}

@@ -596,6 +596,37 @@ async function requestNotes(step: string | undefined, number: string | undefined
 }
 
 /**
+ * Phase 319: a change "E2E P319 change <tag>" with a note by E2E Admin ("E2E P319 admin note") and one
+ * by E2E Tech ("E2E P319 tech note"). Prints its number after "P319 "; "read <number>" prints its
+ * notes' texts, oldest first.
+ */
+async function changeNotes(step: string | undefined, number: string | undefined) {
+  if (step === "read") {
+    const c = await db.change.findUniqueOrThrow({ where: { number: Number(number) }, select: { notes: { select: { body: true }, orderBy: { createdAt: "asc" } } } });
+    console.log(`P319 ${JSON.stringify(c.notes.map((n) => n.body))}`);
+    return;
+  }
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL } });
+  const workflow = await db.changeWorkflow.findUniqueOrThrow({ where: { name: "Standard change" } });
+  const status = await db.stageStatus.findUniqueOrThrow({ where: { module_systemKey: { module: "CHANGE", systemKey: "submission.default" } } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('change_number_seq')`;
+  const change = await db.change.create({
+    data: {
+      number: Number(nextval),
+      title: `E2E P319 change ${Date.now().toString(36)}`,
+      workflowId: workflow.id,
+      stage: workflow.stages[0],
+      statusId: status.id,
+      requesterId: admin.id,
+      createdById: admin.id,
+      notes: { create: [{ body: "E2E P319 admin note", authorId: admin.id, createdAt: new Date(Date.now() - 60_000) }, { body: "E2E P319 tech note", authorId: tech.id }] },
+    },
+  });
+  console.log(`P319 ${change.number}`);
+}
+
+/**
  * Phase 279: "E2E P279 group" with E2E Tech and an inactive technician (`email`) as members, and an
  * inactive "E2E P279 old" group E2E Tech belongs to. Prints their ids as JSON after "P279 ".
  */
@@ -1438,7 +1469,9 @@ const task = process.argv[2];
                                                                                                 ? solutionFiles(process.argv[3], process.argv[4])
                                                                                                 : task === "request-notes"
                                                                                                   ? requestNotes(process.argv[3], process.argv[4])
-                                                                                                  : cleanup())
+                                                                                                  : task === "change-notes"
+                                                                                                    ? changeNotes(process.argv[3], process.argv[4])
+                                                                                                    : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

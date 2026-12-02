@@ -22,6 +22,7 @@ import {
   deleteLog,
   deleteNote,
   deleteTask,
+  editNote,
   setTaskStatus,
   updateTask,
   WorkError,
@@ -51,6 +52,11 @@ const actorOf = (u: CurrentUser) => ({ id: u.id, name: u.name, type: "user" as c
 
 export async function addNoteAction(kind: OwnerKind, id: string, _: FormState, formData: FormData) {
   return run(kind, id, (o, u) => addNote(o, String(formData.get("body") ?? ""), actorOf(u)), "Note added.");
+}
+
+/** Phase 319: changes one of the person's own notes. */
+export async function editNoteAction(kind: OwnerKind, id: string, noteId: string, _: FormState, formData: FormData) {
+  return run(kind, id, (o, u) => editNote(o, noteId, String(formData.get("body") ?? ""), actorOf(u)), "Note saved.");
 }
 
 export async function deleteNoteAction(kind: OwnerKind, id: string, noteId: string) {

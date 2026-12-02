@@ -6866,13 +6866,27 @@ A request's notes could only be added: a mistake, or a note on the wrong request
 - **Not for every note:** a note that came in by email cannot be edited (it can be deleted); replies and requester messages were sent or received as mail and have neither.
 - **Mentions:** an edited note keeps mentioning the people still named in it as @[Name]; someone whose name was taken out is no longer marked. Nobody new is notified: mentions are made when a note is added.
 - **History:** "Note edited", with the text before and after (each cut at 300 characters), and "Note deleted", with its text and the names of the files that went with it. Saving the same text records nothing. The rules live in `src/lib/requests/note-edits.ts` (`noteRights`, `editNote`, `deleteNote`).
-- **Not built:** the same on problems', changes' and releases' notes, and editing a note's visibility or files.
+- **Not built:** the same on problems', changes' and releases' notes (their Edit came in Phase 319; they already had Delete for the author), and editing a note's visibility or files.
 - **Phase 241's browser test** now folds a note by the fold's own summary: a note's "Edit note" is a summary too.
 - **No migration and no new setting.**
 - **Tests:**
   - **Integration:** the author changes their note's text (trimmed), recorded with before and after, and the same text again records nothing; another technician, the author without the right to edit the request, a requester, an empty note, a reply and a note that came by email are refused, and the note stays; a mention stays while its name is in the text and goes when taken out; the author deletes their note with its file (row and stored file gone, recorded with the file's name); someone who may only edit the request cannot delete another's note, someone who may delete the request can; the rights and the history's cut. They need the new service, so with the old code they cannot run.
   - **A browser test:** the administrator's own note has Edit and Delete, E2E Tech's has Delete only; editing theirs shows the new text, deleting E2E Tech's removes it, and History shows both. With the old tab it fails: there is no "Edit note".
   - **Other browser tests** on conversations, notes and the portal (the request and portal specs, Phases 60, 169, 239, 240 and 241) still pass on a production build.
+
+## Phase 319 — Edit the notes of problems, changes, releases and projects
+
+A problem's, change's, release's and project's notes (their Conversations or Notes tab) could be added and deleted by their author, but not edited. Phase 318 gave requests' notes Edit, as the reference has it beside each note.
+
+- **Edit** now sits under each of the person's own notes on those tabs, for people who may change the record (as Delete beside it): the note's text opens in a box, and "Save note" keeps it (`editNote` in `src/lib/work/items.ts`, shown by `src/components/work-note-edit.tsx`). The rules are those of adding a note: not empty, at most 20,000 characters. Someone else's note has no Edit and is refused.
+- **History:** "Note edited", with the text before and after (each cut at 300 characters); saving the same text records nothing. "Note deleted" now names the note's text. The Project feeds name the three note entries too (they read "Added" and "Deleted" before).
+- **A locked closed change** (the ITSM setting "lock closed changes") already refused new notes, tasks and time; its notes now can be neither edited nor deleted either (a note could still be deleted before).
+- **Not changed:** who may delete a note (its author), and requests' notes (Phase 318).
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration:** the author changes their change's note (trimmed), recorded with before and after, and the same text records nothing; someone else, an empty or too long text, and another change's note are refused, the note unchanged; on a locked closed change editing and deleting are refused, and once unlocked deleting records the note's text; the history's cut. They need the new service, so with the old code they cannot run.
+  - **A browser test:** on a change's Conversations tab the administrator's own note has Edit and E2E Tech's has none; editing theirs shows the new text and History shows "Note edited". With the old tab it fails: there is no Edit. A project's Notes tab uses the same Edit (not covered by a browser test).
+  - **Other browser tests** on problems', changes' and releases' notes and conversations (the problems spec, Phases 44, 197, 200 and 318) still pass on a production build.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

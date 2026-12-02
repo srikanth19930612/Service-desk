@@ -596,6 +596,33 @@ async function requestNotes(step: string | undefined, number: string | undefined
 }
 
 /**
+ * Phase 324: a switched-off technician (the run's own address) on the bench of an "E2E P324 project
+ * <tag>" (managed by E2E Admin), owning its open task "E2E P324 fit racks" and open milestone "E2E
+ * P324 racks". Prints their ids after "P324 "; "off" removes the person.
+ */
+async function personProjects(step: string | undefined, email: string | undefined) {
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  await db.user.deleteMany({ where: { email } });
+  if (step === "off") return;
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const role = await db.projectRole.findFirstOrThrow({ orderBy: { sortOrder: "asc" } });
+  const tech = await db.user.create({ data: { email, name: "E2E P324 Leaver", userType: "TECHNICIAN" } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('project_number_seq')`;
+  const project = await db.project.create({
+    data: {
+      number: Number(nextval),
+      title: `E2E P324 project ${Date.now().toString(36)}`,
+      ownerId: admin.id,
+      members: { create: [{ userId: admin.id, roleId: role.id }, { userId: tech.id, roleId: role.id, isActive: false }] },
+    },
+  });
+  const task = await db.projectTask.create({ data: { projectId: project.id, title: "E2E P324 fit racks", ownerId: tech.id } });
+  const milestone = await db.projectMilestone.create({ data: { projectId: project.id, title: "E2E P324 racks", ownerId: tech.id } });
+  await db.user.update({ where: { id: tech.id }, data: { isActive: false } });
+  console.log(`P324 ${JSON.stringify({ tech: tech.id, project: project.id, task: task.id, milestone: milestone.id })}`);
+}
+
+/**
  * Phase 323: on a project E2E Tech is a member of, gives E2E Tech two open tasks ("E2E P323 fit racks",
  * "E2E P323 label racks"), a completed one ("E2E P323 order racks") and an open milestone ("E2E P323
  * racks"), and puts E2E Tech on the bench. "read <projectId>" prints each one's owner name.
@@ -1533,7 +1560,9 @@ const task = process.argv[2];
                                                                                                       ? noteFiles(process.argv[3], process.argv[4])
                                                                                                       : task === "project-work"
                                                                                                         ? projectWork(process.argv[3], process.argv[4])
-                                                                                                        : cleanup())
+                                                                                                        : task === "person-projects"
+                                                                                                          ? personProjects(process.argv[3], process.argv[4])
+                                                                                                          : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

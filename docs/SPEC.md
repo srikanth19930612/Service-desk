@@ -6945,6 +6945,22 @@ The reference's help says a project member made inactive is "kept in the bench" 
   - **A browser test:** E2E Tech, benched with two open tasks, a completed one and an open milestone, is handed over to E2E Admin from the Members tab, which offers only active members and Nobody; the open ones go to E2E Admin and the completed one stays. With the old tab it fails: there is no Hand over work.
   - **Other browser tests** on project members, tasks and milestones (Phases 176, 182, 185 and 186) still pass on a production build.
 
+## Phase 324 — "Still with this person" lists their project work
+
+A person's page in Setup > Users (Phase 300) listed their requests, problems, changes, releases, tasks and approvals, but nothing of projects: a technician switched off could still own project tasks and milestones, manage projects and sit on project teams without the page saying so.
+
+- **Open work** gains three lines for technicians, each record listed and linked (at most 50 a line, with "and N more", as Phase 314's):
+  - "Open project tasks owned": tasks not completed or canceled, as "Fit racks (PRJ-3)", linked to the task's page;
+  - "Open project milestones owned": milestones not closed, as "Racks (PRJ-3)", linked to the milestone's page;
+  - "Open projects managed": projects not in a completed status, as "PRJ-3 Office move", linked to the project.
+- **Named in setup** gains "Projects (member)": each project they are a member of, marked "(on the bench)" when inactive there (Phase 185), linked to the project's Members tab, where Hand over work (Phase 323) gives their open tasks and milestones to someone else.
+- **Left out:** projects in the trash, and milestones and tasks in a project's trash. Requesters, who cannot be project members, get none of these lines (`projectWork` in `src/lib/users/work-with-person.ts`).
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration:** a technician on the bench of one project, managing an open one, a closed one and one in the trash, with an open and a completed task, a task in the trashed project, and an open and a closed milestone, gets the open task, the open milestone and the open managed project listed and linked, and their membership marked on the bench; the trashed project is not named; as a requester they get no project lines. With the old code it fails.
+  - **A browser test:** a switched-off technician's page links their project task and milestone and names their membership "(on the bench)"; its link opens the Members tab with Hand over work and them inactive. With Phase 323's panel it fails: there is no project task line.
+  - **Other browser tests** on the user pages (Phases 300–302, 308, 309 and 314) and Phase 323's still pass on a production build.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

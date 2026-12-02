@@ -11,6 +11,7 @@ import { OPEN_STATUSES, PENDING_STATUSES } from "@/lib/problems/list";
 import { pendingCabVoteWhere } from "@/lib/my-approvals";
 import { getSetting } from "@/lib/settings";
 import { pendingSignOffs } from "@/lib/stage-roles";
+import { LIVE_MILESTONE, LIVE_TASK } from "@/lib/projects/trash";
 
 /** A count of open work; `href` links the count, `items` (Phase 308) link each record instead. */
 export type WorkCount = { key: string; label: string; count: number; href?: string; items?: { name: string; href: string }[] };
@@ -66,6 +67,8 @@ export async function workWithPerson(userId: string, options: { technician: bool
       : { name: `${itsm.releasePrefix}${s.number} ${s.title} (${s.stageLabel})`, href: `/releases/${s.number}` },
   );
   const problemCount = (statuses: readonly string[]) => problems.filter((g) => statuses.includes(g.status)).reduce((n, g) => n + g._count, 0);
+  // Phase 324: their project work, each linked (no project list narrows to one person's tasks).
+  const project = options.technician ? await projectWork(userId) : null;
   const open: WorkCount[] = [
     ...(options.technician
       ? [
@@ -75,6 +78,7 @@ export async function workWithPerson(userId: string, options: { technician: bool
           { key: "pendingProblems", label: "Pending problems assigned", count: problemCount(PENDING_STATUSES), href: `/problems?view=pending&person=${userId}` },
           { key: "changes", label: "Open changes owned or managed", count: changes, href: `/changes?view=open&person=${userId}` },
           { key: "releases", label: "Open releases managed or engineered", count: releases, href: `/releases?view=open&person=${userId}` },
+          ...(project ? project.open : []),
         ]
       : []),
     { key: "approvals", label: "Approvals waiting on them", count: approvals, items: approvalItems },
@@ -131,6 +135,7 @@ export async function workWithPerson(userId: string, options: { technician: bool
         ...unique(levels.map((l) => ({ name: l.name, href: `/admin/purchase-approvals/${l.id}` }))),
       ],
     },
+    ...(project ? [project.member] : []),
   ].filter((n) => n.items.length > 0);
   return { open, namedIn };
 }
@@ -171,6 +176,45 @@ async function approvalItemsFor(pending: ReturnType<typeof pendingFor>): Promise
     ...changes.map(({ level: { change: c } }) => ({ name: `${itsm.changePrefix}${c.number} ${c.title}`, href: `/changes/${c.number}?tab=stages` })),
     ...releases.map(({ level: { release: r } }) => ({ name: `${itsm.releasePrefix}${r.number} ${r.title}`, href: `/releases/${r.number}?tab=stages` })),
   ].slice(0, take);
+}
+
+/**
+ * Phase 324: a person's project work, for technicians: the open tasks they own (not completed or
+ * canceled) and open milestones they own (not closed), both outside the trash, and the open projects
+ * they manage (not in a completed status), each linked; and the projects they are a member of, marked
+ * when they are on the bench (Phase 185), linked to the Members tab where Hand over work (Phase 323)
+ * gives their work to someone else. Projects in the trash are left out.
+ */
+async function projectWork(userId: string): Promise<{ open: WorkCount[]; member: NamedIn }> {
+  const liveProject = { isDeleted: false };
+  const taskWhere: Prisma.ProjectTaskWhereInput = { ownerId: userId, status: { notIn: ["COMPLETED", "CANCELED"] }, ...LIVE_TASK, project: liveProject };
+  const milestoneWhere: Prisma.ProjectMilestoneWhereInput = { ownerId: userId, done: false, ...LIVE_MILESTONE, project: liveProject };
+  const managedWhere: Prisma.ProjectWhereInput = { ownerId: userId, ...liveProject, status: { statusType: { not: "COMPLETED" } } };
+  const take = LISTED_AT_MOST;
+  const ref = { select: { id: true, number: true, title: true } } as const;
+  const [taskCount, tasks, milestoneCount, milestones, managedCount, managed, memberships, ops] = await Promise.all([
+    db.projectTask.count({ where: taskWhere }),
+    db.projectTask.findMany({ where: taskWhere, take, orderBy: [{ project: { number: "asc" } }, { createdAt: "asc" }, { id: "asc" }], select: { id: true, title: true, project: ref } }),
+    db.projectMilestone.count({ where: milestoneWhere }),
+    db.projectMilestone.findMany({ where: milestoneWhere, take, orderBy: [{ project: { number: "asc" } }, { sortOrder: "asc" }, { id: "asc" }], select: { id: true, title: true, project: ref } }),
+    db.project.count({ where: managedWhere }),
+    db.project.findMany({ where: managedWhere, take, orderBy: { number: "asc" }, select: { id: true, number: true, title: true } }),
+    db.projectMember.findMany({ where: { userId, project: liveProject }, orderBy: { project: { number: "asc" } }, select: { isActive: true, project: ref } }),
+    getSetting("operations"),
+  ]);
+  const pref = (p: { number: number }) => `${ops.projectPrefix}${p.number}`;
+  return {
+    open: [
+      { key: "projectTasks", label: "Open project tasks owned", count: taskCount, items: tasks.map((t) => ({ name: `${t.title} (${pref(t.project)})`, href: `/tasks/project/${t.id}` })) },
+      { key: "projectMilestones", label: "Open project milestones owned", count: milestoneCount, items: milestones.map((m) => ({ name: `${m.title} (${pref(m.project)})`, href: `/projects/${m.project.id}/milestones/${m.id}` })) },
+      { key: "projects", label: "Open projects managed", count: managedCount, items: managed.map((p) => ({ name: `${pref(p)} ${p.title}`, href: `/projects/${p.id}` })) },
+    ],
+    member: {
+      key: "projectMembers",
+      label: "Projects (member)",
+      items: memberships.map((m) => ({ name: `${pref(m.project)} ${m.project.title}${m.isActive ? "" : " (on the bench)"}`, href: `/projects/${m.project.id}?tab=members` })),
+    },
+  };
 }
 
 /** Orders waiting for approval whose current step (the first one pending) names the person. */

@@ -405,13 +405,14 @@ export async function saveProject(id: string | null, input: ProjectInput, actor:
     const startDate = data.startDate === undefined ? current.startDate : data.startDate;
     const endDate = data.endDate === undefined ? current.endDate : data.endDate;
     // Auto-schedule: a new start moves the milestones and tasks by as much.
-    if (rules.autoSchedule && current.startDate && startDate) await shiftChildren(tx, id, startDate.getTime() - current.startDate.getTime());
+    // Phase 329: each milestone moved says so in its history, as the person who moved the project.
+    if (rules.autoSchedule && current.startDate && startDate) await shiftChildren(tx, id, startDate.getTime() - current.startDate.getTime(), undefined, actor);
     if (rules.strict) {
       if (!startDate || !endDate) throw new ProjectError("Strict project management needs a schedule start and end.", { startDate: ["Give the schedule start and end."] });
       const outside = await scheduleProblems(tx, id, { startDate, endDate });
       if (outside) throw new ProjectError(`${outsideCount(outside)} outside this schedule.`, { startDate: [`${outsideCount(outside)} outside this schedule.`] });
     }
-    if (closesNow && rules.autoClose) await closeChildren(tx, id, now);
+    if (closesNow && rules.autoClose) await closeChildren(tx, id, now, undefined, actor);
     const actual = actualDates(current, status, now, rules.clearActualEndOnReopen);
     if (closesNow && rules.actualTimeFromChildren) {
       const span = await childActuals(tx, id);

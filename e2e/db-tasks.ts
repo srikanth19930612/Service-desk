@@ -1508,6 +1508,37 @@ async function staleAnswers(step: string | undefined, number: string | undefined
   console.log(`P328 ${request.number}`);
 }
 
+/**
+ * Phase 329: a project "E2E P329 rollout <tag>" of E2E Admin's from 10 to 20 January 2027 with
+ * auto-schedule on, and its milestone "E2E P329 build <tag>" from 11 to 14 January. Prints the
+ * project's and the milestone's ids as JSON after "P329 ".
+ */
+async function ruleMoved() {
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const status = await db.projectStatus.findFirstOrThrow({ where: { isActive: true, statusType: "PENDING" }, orderBy: { sortOrder: "asc" } });
+  const role = await db.projectRole.findFirstOrThrow({ orderBy: { name: "asc" } });
+  const tag = Date.now().toString(36);
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('project_number_seq')`;
+  const day = (s: string) => new Date(`${s}T00:00:00Z`);
+  const project = await db.project.create({
+    data: {
+      number: Number(nextval),
+      title: `E2E P329 rollout ${tag}`,
+      ownerId: admin.id,
+      statusId: status.id,
+      startDate: day("2027-01-10"),
+      endDate: day("2027-01-20"),
+      settings: { autoSchedule: true },
+      createdById: admin.id,
+      members: { create: { userId: admin.id, roleId: role.id } },
+    },
+  });
+  const milestone = await db.projectMilestone.create({
+    data: { projectId: project.id, title: `E2E P329 build ${tag}`, statusId: status.id, startDate: day("2027-01-11"), dueDate: day("2027-01-14"), sortOrder: 0, createdById: admin.id },
+  });
+  console.log(`P329 ${JSON.stringify({ project: project.id, milestone: milestone.id })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -1617,7 +1648,9 @@ const task = process.argv[2];
                                                                                                           ? personProjects(process.argv[3], process.argv[4])
                                                                                                           : task === "stale-answers"
                                                                                                             ? staleAnswers(process.argv[3], process.argv[4])
-                                                                                                            : cleanup())
+                                                                                                            : task === "rule-moved"
+                                                                                                              ? ruleMoved()
+                                                                                                              : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

@@ -6198,7 +6198,7 @@ Three more forms send every field they show: a project milestone's edit form, a 
   - **Portal answers:**
     - **Service answers:** a stale portal page still puts back a service answer a technician changed in the request's resources, because answers are compared after the check. (Built in Phase 328, with the console's Edit resources the other way.)
     - **Wording:** the refusal names people and statuses as the console does ("by Meera"), not "You" or "Service desk".
-  - **Milestones:** changes the project's rules make (auto-schedule moving its dates, auto-close closing it, hours added up from tasks) are not in the milestone's history, so a stale page can put those back without a word, as for projects.
+  - **Milestones:** changes the project's rules make (auto-schedule moving its dates, auto-close closing it, hours added up from tasks) are not in the milestone's history, so a stale page can put those back without a word, as for projects. (Moved and closed: built in Phase 329. Added-up hours are not typed on the form while that rule is on.)
   - **Purchase orders:**
     - **One field for the lines:** any change to any line by one person stops a stale save from another, even on a different line.
     - **Order steps** (sent, approved, rejected, ordered) change no form field and do not stop a save. A page opened before the order moved past rejected is stopped by "Only draft or rejected orders can be changed."
@@ -6982,7 +6982,7 @@ Phase 301's "Change to requester" unassigns a technician's requests, problems an
   - their **project milestones** not closed become unassigned;
   - they go **on the bench** (inactive, Phase 185) of the projects they are a member of, except the projects they manage: the project manager stays an active member (as Phase 185 requires), as a change's manager stays with the person (Phase 301). Those projects then show on their page's "Still with this person" no more (it is for technicians), so change the manager first where needed.
 - **Left as they are:** finished tasks and milestones, and projects in the trash with their work.
-- **History:** each project records each change ("Task updated", "Milestone owner changed", "Member status changed") with the reason "Technician changed to requester". As in Phase 301 it is one bulk step: no notices go out and the projects' rules do not run.
+- **History:** each project records each change ("Task updated", "Milestone owner changed", "Member status changed") with the reason "Technician changed to requester" (from Phase 329 each milestone's own history records its owner change too). As in Phase 301 it is one bulk step: no notices go out and the projects' rules do not run.
 - **The page** says how many were unassigned and benched: "Now unassigned: 1 request(s), 0 problem(s), 0 change(s), 2 project task(s) and 1 milestone(s). On the bench of 1 project(s).", and the confirmation names the project work.
 - **No migration and no new setting.**
 - **Tests:**
@@ -7029,6 +7029,35 @@ A service request's answers (its service's questions) are changed in two places:
     - **Old code:** five of the eight fail.
   - **Browser tests,** one each way: the requester's portal edit, opened before a technician's Edit resources, is refused naming the change and then saved anyway; Edit resources, opened before the requester's portal edit, likewise; a second save from the same open form then goes through (it is not refused for the person's own first save). With the old code both fail: no refusal is shown.
   - **Other browser tests** still pass on a production build: Phase 276's edit forms and portal edit, and Phase 281's resources.
+
+## Phase 329 — A milestone's history records what the project's rules and Change to requester do to it
+
+Three saves change a milestone without going through its own save, so its history said nothing:
+- a project's start moved with auto-schedule on moves its milestones' dates;
+- a project closed with auto-close on closes its open milestones;
+- Change to requester (Phase 326) takes the person off the milestones they own.
+
+A milestone edit page opened before one of them compared its fields with that history (Phase 276), found nothing, and put the old dates, the open status or the old owner back without asking.
+
+- **Each milestone changed** now gets an "Updated" entry in its own History, field by field as its edit records them, by the person whose save made the change, with the reason:
+  - "Moved with the project's schedule (auto-schedule)": Schedule start and Schedule end;
+  - "Closed with the project (auto-close)": Status and, where it had none, Actual end;
+  - "Technician changed to requester": Owner.
+- **The milestone's edit page** therefore asks before replacing them, with the box of Phase 276 ("Schedule start: changed to … by Meera, …", "See it as it is now", "Save anyway").
+- **Not recorded, as before:**
+  - a milestone already closed, which auto-close leaves alone;
+  - tasks moved or completed by the same rules (task saves record no field changes yet, Phase 276);
+  - hours added up from the tasks, which the milestone form does not send while that rule is on.
+- **The labels** of a milestone's fields now live with the project's rules (`MILESTONE_FIELDS` in `src/lib/projects/rules.ts`), so its edit and the rules record the same names; the milestone save uses them as before.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration tests:**
+    - **Auto-schedule:** a project's new start moves its milestone and records both dates by the person who moved it. A milestone page opened before is refused, naming both dates; one opened after saves, and saving anyway moves it back. Without auto-schedule nothing moves and nothing is recorded.
+    - **Auto-close:** closing the project closes its open milestone and records the status and actual end. A milestone closed before is not recorded again. A page opened before is refused, naming the status.
+    - **Change to requester:** a milestone of a project the person manages loses its owner and records it. A page opened before is refused instead of giving it back.
+    - **Old code:** the three recording tests fail; the one where nothing moves passes on both.
+  - **A browser test:** a milestone's edit page is open while another tab moves its project's start. The milestone's History says it moved with the project's schedule, and the first tab's save is refused, naming both dates, with the typed title kept. With the old code it fails: nothing is in the history, and without that check the save goes through with no refusal.
+  - **Other browser tests** still pass on a production build: Phase 276's edit forms, Phase 147's project rules and Phase 326's Change to requester.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

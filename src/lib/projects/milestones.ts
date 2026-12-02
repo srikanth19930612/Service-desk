@@ -15,7 +15,7 @@ import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { diffFields } from "@/lib/requests/history";
 import { removeFiles } from "@/lib/storage";
-import { changedFields, childActuals, closeChildren, complete, endingAt, openChildren, readRules, recomputeEffort, scheduleProblem, scheduleProblems, shiftChildren } from "./rules";
+import { changedFields, childActuals, closeChildren, complete, endingAt, MILESTONE_FIELDS, openChildren, readRules, recomputeEffort, scheduleProblem, scheduleProblems, shiftChildren } from "./rules";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { bulkMessage, type MilestoneOp } from "./milestone-list";
 import { defaultProjectStatusId, ProjectError, projectAccess, projectRef, seesMilestone, type Actor } from "./service";
@@ -45,20 +45,7 @@ export const MilestoneSchema = z
   .refine((m) => !m.actualStart || !m.actualEnd || m.actualEnd >= m.actualStart, { path: ["actualEnd"], error: "The actual end is before the start." });
 export type MilestoneInput = z.input<typeof MilestoneSchema>;
 
-const TRACKED: Record<string, { label: string; ref?: string }> = {
-  title: { label: "Title" },
-  description: { label: "Description" },
-  ownerId: { label: "Owner", ref: "user" },
-  statusId: { label: "Status", ref: "projectStatus" },
-  priorityId: { label: "Priority", ref: "priority" },
-  startDate: { label: "Schedule start" },
-  dueDate: { label: "Schedule end" },
-  actualStart: { label: "Actual start" },
-  actualEnd: { label: "Actual end" },
-  estimatedHours: { label: "Estimated hours" },
-  actualHours: { label: "Actual hours" },
-  projectedEnd: { label: "Projected end" },
-};
+const TRACKED = MILESTONE_FIELDS;
 
 type StatusKind = { statusType: "PENDING" | "COMPLETED"; systemKey: string | null };
 /** A status that closes a milestone (completed, but not Canceled). Pure. */

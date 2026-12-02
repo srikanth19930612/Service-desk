@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { recordHistory } from "@/lib/requests/history";
 import { recordWork } from "@/lib/work/items";
 import { LIVE_MILESTONE, LIVE_TASK } from "@/lib/projects/trash";
+import { recordMilestoneChange } from "@/lib/projects/rules";
 
 export class ToRequesterError extends Error {}
 
@@ -84,10 +85,12 @@ export async function changeToRequester(userId: string, actor: { id: string; nam
       await tx.projectTask.update({ where: { id: t.id }, data: { ownerId: null } });
       await projectAudit(t.projectId, "project.task_updated", `${t.title}: ${person.name} no longer owns it`);
     }
-    const milestones = await tx.projectMilestone.findMany({ where: { ownerId: userId, done: false, ...LIVE_MILESTONE, project: liveProject }, select: { id: true, title: true, projectId: true } });
+    const milestones = await tx.projectMilestone.findMany({ where: { ownerId: userId, done: false, ...LIVE_MILESTONE, project: liveProject }, select: { id: true, title: true, projectId: true, ownerId: true } });
     for (const m of milestones) {
       await tx.projectMilestone.update({ where: { id: m.id }, data: { ownerId: null } });
       await projectAudit(m.projectId, "project.milestone_owner", `${m.title}: ${person.name} no longer owns it`);
+      // Phase 329: the milestone's own history too, so its edit page opened before does not give it back.
+      await recordMilestoneChange(tx, m.id, { id: actor.id }, m, { ownerId: null }, REASON);
     }
     // On the bench of the projects they are a member of (Phase 185), except those they manage: the
     // project manager stays an active member, as a change's manager stays (Phase 301).

@@ -6258,7 +6258,7 @@ Saving a purchase order replaces all its lines with the rows the form sent. The 
 - **Not built:**
   - **Large orders:** each row draws the full product, cost centre and GL code lists, so a 100-line order's form is heavy. A picker that loads on demand would be lighter.
   - **Add line** before the page has loaded its script does nothing; the two empty rows are there meanwhile.
-  - **Removing a row** is done by clearing it; there is no remove button, and the rows cannot be reordered.
+  - **Removing a row** is done by clearing it; there is no remove button, and the rows cannot be reordered. (Remove came in Phase 320; reordering is still not built.)
   - **The lines are still one field** for the Phase 276 check: a change to any line by one person stops a stale save from another.
 - **Found in the same sweep, not changed here:** a read-only search for other forms that draw only part of a list and then save the whole list from it found five that a skeptic could not refute. Each can delete stored rows when someone opens the form and saves without touching them:
   - **"Assets involved" and "CIs involved"** on problem, change and release edit forms: the pickers offer only what the editing person may see (at most 1000 each), so links someone else made outside that scope are removed on save (`src/lib/involved.ts`). (Fixed in Phase 278.)
@@ -6887,6 +6887,19 @@ A problem's, change's, release's and project's notes (their Conversations or Not
   - **Integration:** the author changes their change's note (trimmed), recorded with before and after, and the same text records nothing; someone else, an empty or too long text, and another change's note are refused, the note unchanged; on a locked closed change editing and deleting are refused, and once unlocked deleting records the note's text; the history's cut. They need the new service, so with the old code they cannot run.
   - **A browser test:** on a change's Conversations tab the administrator's own note has Edit and E2E Tech's has none; editing theirs shows the new text and History shows "Note edited". With the old tab it fails: there is no Edit. A project's Notes tab uses the same Edit (not covered by a browser test).
   - **Other browser tests** on problems', changes' and releases' notes and conversations (the problems spec, Phases 44, 197, 200 and 318) still pass on a production build.
+
+## Phase 320 — Remove a purchase order line
+
+The purchase order form's lines (Phase 277) had no way to remove one but to clear every box of its row; the reference has a delete beside each item.
+
+- **Each row** of the lines table (New and Edit) now ends with a Remove button (✕, "Remove line 3" to screen readers). It empties the row and hides it, and in its place says "Line 3 is removed and goes when you save." with **Undo**, which puts back what the row held. The focus moves to Undo, and back to Remove after Undo.
+- **The save is unchanged:** a removed row is posted empty, as a cleared row was, so its line is dropped and recorded in the history's "Lines" entry; the row stays in the form, so Phase 277's check that the page drew a row for every line still holds.
+- **Not built:** reordering the lines.
+- **No migration and no new setting.**
+- **Tests:**
+  - **No unit or integration test:** the change is the form's own behaviour in the browser; the save it posts is the one Phase 277's integration tests cover.
+  - **A browser test:** an order made with three lines is edited: Remove on line 2 hides it with its note and Undo, Undo brings back its description and quantity (focus following), and removing it again and saving leaves the order with lines 1 and 3. With the old form it fails: there is no Remove.
+  - **Other browser tests** that use the order form (the operations spec, Phases 12, 24, 53, 58, 69, 82, 92, 180, 192, 195, 196, 225, 226, 266, 276 and 277) still pass on a production build.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

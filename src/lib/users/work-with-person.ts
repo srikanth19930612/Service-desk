@@ -3,8 +3,10 @@
 // (SLA escalations, business rules, custom actions, category defaults, maintenance schedules,
 // organization roles) as it is; since Phases 298 and 299 automation silently skips them. This lists
 // both, so an admin can hand the work on and fix the setup.
+import type { Prisma } from "@/generated/prisma/client";
 import { chosenInAction, chosenInRuleActions } from "@/lib/automation/action-chosen";
 import { db } from "@/lib/db";
+import { formatRef } from "@/lib/requests/ref";
 import { OPEN_STATUSES, PENDING_STATUSES } from "@/lib/problems/list";
 import { pendingCabVoteWhere } from "@/lib/my-approvals";
 import { getSetting } from "@/lib/settings";
@@ -18,13 +20,17 @@ export type WorkWithPerson = { open: WorkCount[]; namedIn: NamedIn[] };
 /** Pending and in an active level or stage, and with this person: theirs and not delegated, or delegated to them. */
 const pendingFor = (userId: string) => ({ status: "PENDING" as const, OR: [{ approverId: userId, delegatedToId: null }, { delegatedToId: userId }] });
 
+/** Phase 314: the records a line lists at most (oldest record first); its count says how many there are. */
+export const LISTED_AT_MOST = 50;
+
 /** Open work still assigned to or waiting on the person, and the setup that still names them. */
 export async function workWithPerson(userId: string, options: { technician: boolean }): Promise<WorkWithPerson> {
   const pending = pendingFor(userId);
+  const openTasks = { ownerId: userId, status: { notIn: ["COMPLETED" as const, "CANCELED" as const] }, request: { isDeleted: false } };
   const [requests, tasks, problems, changes, releases, requestApprovals, problemApprovals, changeApprovals, releaseApprovals] = await Promise.all([
     // The request list's "Open" view: an in-progress status (on hold included), not deleted or archived.
     db.request.count({ where: { technicianId: userId, isDeleted: false, archivedAt: null, status: { statusType: "IN_PROGRESS" } } }),
-    db.requestTask.count({ where: { ownerId: userId, status: { notIn: ["COMPLETED", "CANCELED"] }, request: { isDeleted: false } } }),
+    db.requestTask.count({ where: openTasks }),
     // Phase 302: as the problem list's Open and Pending views count them, so the links match.
     db.problem.groupBy({ by: ["status"], where: { technicianId: userId, isDeleted: false, status: { in: [...OPEN_STATUSES, ...PENDING_STATUSES] } }, _count: true }),
     db.change.count({ where: { OR: [{ ownerId: userId }, { managerId: userId }], completedAt: null, isDeleted: false } }),
@@ -35,6 +41,11 @@ export async function workWithPerson(userId: string, options: { technician: bool
     db.releaseApproval.count({ where: { ...pending, level: { isActive: true, status: "PENDING", release: { isDeleted: false } } } }),
   ]);
   const approvals = requestApprovals + problemApprovals + changeApprovals + releaseApprovals;
+  // Phase 314: the tasks and approvals themselves, each linked (no list narrows to one person).
+  const [taskItems, approvalItems] = await Promise.all([
+    options.technician && tasks ? openTaskItems(userId, openTasks) : [],
+    approvals ? approvalItemsFor(pending) : [],
+  ]);
   // Phase 308: purchase orders whose current approval step names them (a step naming nobody is open
   // to everyone allowed to approve purchases, so it is no one's in particular).
   const waitingOrders = options.technician ? await purchaseOrdersWaitingOn(userId) : [];
@@ -59,14 +70,14 @@ export async function workWithPerson(userId: string, options: { technician: bool
     ...(options.technician
       ? [
           { key: "requests", label: "Open requests assigned", count: requests, href: `/requests?view=open&technician=${userId}` },
-          { key: "tasks", label: "Open request tasks owned", count: tasks },
+          { key: "tasks", label: "Open request tasks owned", count: tasks, items: taskItems },
           { key: "problems", label: "Open problems assigned", count: problemCount(OPEN_STATUSES), href: `/problems?view=open&person=${userId}` },
           { key: "pendingProblems", label: "Pending problems assigned", count: problemCount(PENDING_STATUSES), href: `/problems?view=pending&person=${userId}` },
           { key: "changes", label: "Open changes owned or managed", count: changes, href: `/changes?view=open&person=${userId}` },
           { key: "releases", label: "Open releases managed or engineered", count: releases, href: `/releases?view=open&person=${userId}` },
         ]
       : []),
-    { key: "approvals", label: "Approvals waiting on them", count: approvals },
+    { key: "approvals", label: "Approvals waiting on them", count: approvals, items: approvalItems },
     { key: "cabVotes", label: "CAB votes waiting on them", count: voteItems.length, items: voteItems },
     { key: "signOffs", label: "Stage sign-offs waiting on them", count: signOffItems.length, items: signOffItems },
     { key: "purchaseApprovals", label: "Purchase orders waiting on their approval", count: waitingOrders.length, items: waitingOrders },
@@ -122,6 +133,44 @@ export async function workWithPerson(userId: string, options: { technician: bool
     },
   ].filter((n) => n.items.length > 0);
   return { open, namedIn };
+}
+
+type Item = { name: string; href: string };
+
+/** Phase 314: their open request tasks, by request number, each named "Task (request)" and linked to its page. */
+async function openTaskItems(userId: string, where: Prisma.RequestTaskWhereInput): Promise<Item[]> {
+  const [rows, requests] = await Promise.all([
+    db.requestTask.findMany({
+      where,
+      orderBy: [{ request: { number: "asc" } }, { createdAt: "asc" }, { id: "asc" }],
+      take: LISTED_AT_MOST,
+      select: { id: true, title: true, request: { select: { number: true, kind: true } } },
+    }),
+    getSetting("requests"),
+  ]);
+  return rows.map((t) => ({ name: `${t.title} (${formatRef(t.request, requests)})`, href: `/tasks/request/${t.id}` }));
+}
+
+/**
+ * Phase 314: the requests, problems, changes and releases whose approval waits on them, each linked
+ * to where it is decided (as their approvals page links them), requests first, each kind by number.
+ */
+async function approvalItemsFor(pending: ReturnType<typeof pendingFor>): Promise<Item[]> {
+  const take = LISTED_AT_MOST;
+  const [requests, problems, changes, releases, prefixes, itsm] = await Promise.all([
+    db.approval.findMany({ where: { ...pending, stage: { isActive: true, status: "PENDING", request: { isDeleted: false } } }, take, orderBy: [{ stage: { request: { number: "asc" } } }, { id: "asc" }], select: { stage: { select: { request: { select: { number: true, kind: true, subject: true } } } } } }),
+    db.problemApproval.findMany({ where: { ...pending, level: { isActive: true, status: "PENDING", problem: { isDeleted: false } } }, take, orderBy: [{ level: { problem: { number: "asc" } } }, { id: "asc" }], select: { level: { select: { problem: { select: { number: true, title: true } } } } } }),
+    db.changeApproval.findMany({ where: { ...pending, level: { isActive: true, status: "PENDING", change: { isDeleted: false } } }, take, orderBy: [{ level: { change: { number: "asc" } } }, { id: "asc" }], select: { level: { select: { change: { select: { number: true, title: true } } } } } }),
+    db.releaseApproval.findMany({ where: { ...pending, level: { isActive: true, status: "PENDING", release: { isDeleted: false } } }, take, orderBy: [{ level: { release: { number: "asc" } } }, { id: "asc" }], select: { level: { select: { release: { select: { number: true, title: true } } } } } }),
+    getSetting("requests"),
+    getSetting("itsm"),
+  ]);
+  return [
+    ...requests.map(({ stage: { request: r } }) => ({ name: `${formatRef(r, prefixes)} ${r.subject}`, href: `/requests/${r.number}?tab=approvals` })),
+    ...problems.map(({ level: { problem: p } }) => ({ name: `${itsm.problemPrefix}${p.number} ${p.title}`, href: `/problems/${p.number}?tab=approvals` })),
+    ...changes.map(({ level: { change: c } }) => ({ name: `${itsm.changePrefix}${c.number} ${c.title}`, href: `/changes/${c.number}?tab=stages` })),
+    ...releases.map(({ level: { release: r } }) => ({ name: `${itsm.releasePrefix}${r.number} ${r.title}`, href: `/releases/${r.number}?tab=stages` })),
+  ].slice(0, take);
 }
 
 /** Orders waiting for approval whose current step (the first one pending) names the person. */

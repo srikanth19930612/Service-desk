@@ -76,6 +76,7 @@ describe("work still with a person", () => {
     expect(await workWithPerson(manager.id, { technician: false })).toEqual({ open: [], namedIn: [] });
     const r = await createRequest({ kind: "INCIDENT", subject: `${P}Laptop`, requesterId } as never, actor, { source: "console" });
     await db.approvalStage.create({ data: { requestId: r.id, stage: 1, isActive: true, approvals: { create: { approverId: manager.id } } } });
-    expect((await workWithPerson(manager.id, { technician: false })).open).toEqual([{ key: "approvals", label: "Approvals waiting on them", count: 1 }]);
+    // Phase 314 adds the approvals themselves (items).
+    expect((await workWithPerson(manager.id, { technician: false })).open).toMatchObject([{ key: "approvals", label: "Approvals waiting on them", count: 1 }]);
   });
 });

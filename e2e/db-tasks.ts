@@ -1073,6 +1073,27 @@ async function workWith(step: string | undefined, email: string | undefined) {
 }
 
 /**
+ * Phase 314: an inactive technician (the run's own address) owning an open task "E2E P314 toner" on
+ * an "E2E P314 printer" request whose active approval stage waits on them. "make" prints the ids
+ * after "P314 "; "off" removes them.
+ */
+async function workListed(step: string | undefined, email: string | undefined) {
+  await db.request.deleteMany({ where: { subject: "E2E P314 printer" } });
+  if (email?.endsWith(E2E_DOMAIN)) await db.user.deleteMany({ where: { email } });
+  if (step === "off") return;
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  const tech = await db.user.create({ data: { email, name: "E2E P314 Leaver", userType: "TECHNICIAN" } });
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+  const request = await db.request.create({ data: { number: Number(nextval), subject: "E2E P314 printer", requesterId: requester.id, statusId: open.id } });
+  const task = await db.requestTask.create({ data: { requestId: request.id, title: "E2E P314 toner", ownerId: tech.id } });
+  await db.approvalStage.create({ data: { requestId: request.id, stage: 1, isActive: true, approvals: { create: { approverId: tech.id } } } });
+  await db.user.update({ where: { id: tech.id }, data: { isActive: false } });
+  console.log(`P314 ${JSON.stringify({ tech: tech.id, request: request.number, task: task.id })}`);
+}
+
+/**
  * Phase 301: a technician (the run's own address) with an open request "E2E P301 printer". "make"
  * prints the ids after "P301 "; "read" prints the person's type and the request's technician; "off"
  * removes them.
@@ -1290,7 +1311,9 @@ const task = process.argv[2];
                                                                                     ? downtimeKept(process.argv[3])
                                                                                     : task === "downtime-kept-read"
                                                                                       ? downtimeKeptRead(process.argv[3])
-                                                                                      : cleanup())
+                                                                                      : task === "work-listed"
+                                                                                        ? workListed(process.argv[3], process.argv[4])
+                                                                                        : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

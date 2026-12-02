@@ -27,20 +27,22 @@ export function WorkWithPersonPanel({ work, active }: { work: WorkWithPerson; ac
               {work.open.map((w) => (
                 <li key={w.key} data-work={w.key}>
                   {w.items?.length ? (
-                    // Phase 308: each record linked (purchase orders have no list for one approver).
+                    // Phase 308: each record linked (purchase orders have no list for one approver); Phase 314:
+                    // tasks and approvals too, the first LISTED_AT_MOST of them.
                     <>
                       <span>
                         {w.label}: {w.count}
                       </span>
                       <span className="text-slate-600"> — </span>
                       {w.items.map((i, k) => (
-                        <span key={i.href}>
+                        <span key={`${k}-${i.href}`}>
                           {k ? ", " : null}
                           <Link href={i.href} className="text-indigo-700 hover:underline">
                             {i.name}
                           </Link>
                         </span>
                       ))}
+                      {w.count > w.items.length ? <span className="text-slate-600"> and {w.count - w.items.length} more</span> : null}
                     </>
                   ) : w.href ? (
                     <Link href={w.href} className="text-indigo-700 hover:underline">

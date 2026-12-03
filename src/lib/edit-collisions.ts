@@ -27,8 +27,18 @@ export type SeenOptions = {
 /** The hidden field carrying the page's mark. */
 export const SEEN_FIELD = "seenHistory";
 
-/** One field's latest change the page has not seen. */
-export type UnseenChange = { field: string; label: string; by: string; at: Date; to: string | null };
+/**
+ * One field's latest change the page has not seen. `by` names the person as the console does; Phase
+ * 336: `actorId`, `actorName` and `system` let the portal name them as its History does (`PortalVoice`).
+ */
+export type UnseenChange = { field: string; label: string; by: string; at: Date; to: string | null; actorId?: string | null; actorName?: string | null; system?: boolean };
+
+/**
+ * Phase 336: how the portal's refusal speaks to the requester, as the portal's History does: their own
+ * change is "you", a change by the system (or by someone no longer known) "the service desk", and a
+ * status the requester-facing name ("Waiting" for a paused one). Technicians keep their names, as there.
+ */
+export type PortalVoice = { viewerId: string; statusName: (name: string) => string };
 
 type Change = { field?: unknown; label?: unknown; to?: unknown };
 
@@ -91,16 +101,17 @@ export async function unseenChanges(tx: Tx, entity: EditedRecord, id: string, af
   const entries = await tx.auditLog.findMany({
     where: { entityType: entity, entityId: id, createdAt: { gt: after } },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    select: { createdAt: true, actorType: true, changes: true, actor: { select: { name: true } } },
+    select: { createdAt: true, actorType: true, actorId: true, changes: true, actor: { select: { name: true } } },
   });
   const latest = new Map<string, UnseenChange>();
   for (const e of entries) {
     const list = (e.changes as { changes?: unknown } | null)?.changes;
     if (!Array.isArray(list)) continue;
     const by = e.actor?.name ?? (e.actorType === "system" ? "The system" : "Someone");
+    const who = { actorId: e.actorId, actorName: e.actor?.name ?? null, system: e.actorType === "system" };
     for (const c of list as Change[]) {
       if (typeof c?.field !== "string") continue;
-      latest.set(c.field, { field: c.field, label: typeof c.label === "string" ? c.label : c.field, by, at: e.createdAt, to: c.to == null ? null : String(c.to) });
+      latest.set(c.field, { field: c.field, label: typeof c.label === "string" ? c.label : c.field, by, at: e.createdAt, to: c.to == null ? null : String(c.to), ...who });
     }
   }
   return [...latest.values()];
@@ -115,11 +126,21 @@ export function collisions(saving: { field: string }[], unseen: UnseenChange[]):
 /**
  * "Technician: changed to Rahul by Meera, 19 Nov 2026, 10:42 pm." — one line per field. Phase 332:
  * a date changed to reads as the History shows it ("Required by: changed to 14 Jan 2027 by …"), not
- * as the stored text; `entity` says which of the record's fields hold a day.
+ * as the stored text; `entity` says which of the record's fields hold a day. Phase 336: with `voice`
+ * (the portal), people and statuses are named as the portal's History names them.
  */
-export function collisionLines(list: UnseenChange[], timeZone?: string, entity?: EditedRecord): string[] {
-  const value = (u: UnseenChange) => historyDateText(u.to, isDayField(entity, u.field), timeZone) ?? short(u.to!);
-  return list.map((u) => `${u.label}: changed ${u.to ? `to ${value(u)}` : "to none"} by ${u.by}, ${formatDateTime(u.at, timeZone)}.`);
+export function collisionLines(list: UnseenChange[], timeZone?: string, entity?: EditedRecord, voice?: PortalVoice): string[] {
+  const value = (u: UnseenChange) =>
+    voice && u.field === "statusId" ? voice.statusName(u.to!) : (historyDateText(u.to, isDayField(entity, u.field), timeZone) ?? short(u.to!));
+  const by = (u: UnseenChange) => (voice ? portalBy(u, voice) : u.by);
+  return list.map((u) => `${u.label}: changed ${u.to ? `to ${value(u)}` : "to none"} by ${by(u)}, ${formatDateTime(u.at, timeZone)}.`);
+}
+
+/** Who made a change, as the portal's History says it (see `requesterHistory`), in the middle of a sentence. */
+function portalBy(u: UnseenChange, voice: PortalVoice): string {
+  if (u.system) return "the service desk";
+  if (u.actorId && u.actorId === voice.viewerId) return "you";
+  return u.actorName ?? "the service desk";
 }
 
 /** The refusal's message, naming the kind of record ("problem", "purchase order"). */
@@ -131,10 +152,18 @@ export function collisionMessage(noun: string): string {
  * The lines naming the changes made after `after` that this save (`saving`: the field changes it
  * would make from what the page sent) would replace; null when there are none.
  */
-export async function collidingLines(tx: Tx, entity: EditedRecord, id: string, after: Date, saving: { field: string }[], timeZone?: string): Promise<string[] | null> {
+export async function collidingLines(
+  tx: Tx,
+  entity: EditedRecord,
+  id: string,
+  after: Date,
+  saving: { field: string }[],
+  timeZone?: string,
+  voice?: PortalVoice,
+): Promise<string[] | null> {
   if (!saving.length) return null;
   const clash = collisions(saving, await unseenChanges(tx, entity, id, after));
-  return clash.length ? collisionLines(clash, timeZone, entity) : null;
+  return clash.length ? collisionLines(clash, timeZone, entity, voice) : null;
 }
 
 /**

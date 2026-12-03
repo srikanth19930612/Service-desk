@@ -2,8 +2,7 @@
 // only what a requester may see.
 import { announcementVisibleWhere, liveWhere, type AnnouncementReader } from "@/lib/announcements";
 import { db } from "@/lib/db";
-import { portalStatus } from "@/lib/portal";
-import { requesterHistory } from "@/lib/portal-history";
+import { requesterHistory, requesterStatusName } from "@/lib/portal-history";
 import type { PortalProperty } from "@/lib/portal-request-page";
 
 /** The request's tasks: what is being done, by whom and when. No descriptions, costs or estimates. */
@@ -36,14 +35,5 @@ export async function requesterHistoryOf(
     }),
     db.status.findMany({ select: { name: true, systemKey: true, statusType: true, stopTimer: true } }),
   ]);
-  const byName = new Map(statuses.map((s) => [s.name, s]));
-  return requesterHistory(entries, {
-    ...ctx,
-    // As on the portal ("Waiting" for a paused status), but a past change to Resolved keeps its
-    // name: the portal's "please confirm" is a prompt for now, not history.
-    statusName: (name) => {
-      const s = byName.get(name);
-      return s && s.systemKey !== "resolved" ? portalStatus(s) : name;
-    },
-  });
+  return requesterHistory(entries, { ...ctx, statusName: requesterStatusName(statuses) });
 }

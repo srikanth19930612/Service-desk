@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { requesterHistory, type HistoryEntry } from "./portal-history";
+import { requesterHistory, requesterStatusName, type HistoryEntry } from "./portal-history";
 
 const at = new Date("2026-10-30T10:00:00Z");
 const entry = (action: string, changes: unknown = {}, actor: Partial<HistoryEntry> = {}): HistoryEntry => ({
@@ -78,5 +78,20 @@ describe("a request's history for its requester", () => {
     ]);
     // What the console notes about rules and SLAs stays out.
     expect(out[0].changes).toEqual([]);
+  });
+});
+
+// Phase 336: moved here so the request's save names statuses on the portal's refusal the same way.
+describe("requesterStatusName", () => {
+  const name = requesterStatusName([
+    { name: "On hold", systemKey: "onhold", statusType: "IN_PROGRESS", stopTimer: true },
+    { name: "Resolved", systemKey: "resolved", statusType: "COMPLETED", stopTimer: false },
+    { name: "Open", systemKey: "open", statusType: "IN_PROGRESS", stopTimer: false },
+  ]);
+  it("says Waiting for a paused status and keeps the others' names, Resolved included", () => {
+    expect(name("On hold")).toBe("Waiting");
+    expect(name("Resolved")).toBe("Resolved");
+    expect(name("Open")).toBe("Open");
+    expect(name("A status since removed")).toBe("A status since removed");
   });
 });

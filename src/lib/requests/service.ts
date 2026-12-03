@@ -21,6 +21,7 @@ import { NOTIFY_INCLUDE, notifyRequest, type NotifiableRequest, pickedTechnician
 import { plainMentions, resolveMentions } from "./mentions";
 import { applyCustomValues, CUSTOM_PREFIX, customSubject, diffCustomValues, parseValues, templateOverrides, type Audience, type CustomFieldDef, type CustomValues } from "./custom-fields";
 import { collidingLines, collisionMessage } from "@/lib/edit-collisions";
+import { requesterStatusName } from "@/lib/portal-history";
 import { pickedUpMessage } from "@/lib/requests/pick-up";
 import { missingRequired, parseDefaults, parseFieldConfig, type FieldConfig } from "./form-fields";
 import { baseState, effectiveConfig, evaluateFormRules, ruleFields, rulesFor, toFormRule, type FormValues } from "./form-rules";
@@ -1007,7 +1008,12 @@ export async function updateRequest(
       const customSent = (field: string) =>
         customInput !== undefined && field.startsWith(CUSTOM_PREFIX) && (audience !== "portal" || field.slice(CUSTOM_PREFIX.length) in customInput);
       const own = fieldChanges.filter((c) => sent.has(c.field) || customSent(c.field) || (options.answers !== undefined && isAnswerField(c.field)));
-      const lines = await collidingLines(tx, "Request", id, options.unseenSince, own, options.zone);
+      // Phase 336: on the portal, people and statuses are named as the portal's History names them.
+      const voice =
+        audience === "portal" && actor.id
+          ? { viewerId: actor.id, statusName: requesterStatusName(await tx.status.findMany({ select: { name: true, systemKey: true, statusType: true, stopTimer: true } })) }
+          : undefined;
+      const lines = await collidingLines(tx, "Request", id, options.unseenSince, own, options.zone, voice);
       if (lines) throw new RequestError(collisionMessage("request"), { overwrite: lines });
     }
     // New files on the portal's edit form.

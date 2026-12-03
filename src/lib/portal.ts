@@ -128,13 +128,8 @@ export const PUBLIC_COMMENTS: Prisma.RequestCommentWhereInput = {
   OR: [{ kind: { in: ["REPLY", "REQUESTER_MESSAGE"] } }, { kind: "NOTE", isPublic: true }],
 };
 
-/** Requester-friendly status wording. */
-export function portalStatus(status: { name: string; systemKey: string | null; statusType: string; stopTimer: boolean }) {
-  if (status.systemKey === "resolved") return "Resolved: please confirm";
-  if (status.statusType === "COMPLETED") return status.name;
-  if (status.stopTimer) return "Waiting";
-  return status.name;
-}
+/** Requester-friendly status wording (kept in portal-history, which the request's save also reads). */
+export { portalStatus } from "./portal-history";
 
 /** Who a requester may involve: requesters or users, in their department, site or everywhere (Phase 254). */
 export { editorCandidatesWhere, peopleInScope } from "./portal-scope";

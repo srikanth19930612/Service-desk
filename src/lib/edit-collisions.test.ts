@@ -40,6 +40,43 @@ describe("collisionLines", () => {
     expect(moment).toMatch(/^Due by: changed to 14 Jan 2027, .*3:00.* by Meera, /);
     expect(moment).not.toContain("T09:30");
   });
+
+  // Phase 336: the portal names people and statuses as its History does.
+  describe("on the portal", () => {
+    const voice = { viewerId: "u-requester", statusName: (n: string) => (n === "On hold" ? "Waiting" : n) };
+    const by = (who: Partial<UnseenChange>) => collisionLines([{ field: "subject", label: "Subject", by: "Console name", at, to: "Printer", ...who }], "UTC", "Request", voice)[0];
+
+    it("calls the requester's own change yours", () => {
+      expect(by({ actorId: "u-requester", actorName: "Asha Requester" })).toMatch(/^Subject: changed to Printer by you, /);
+    });
+
+    it("calls the system's change, or one by someone no longer known, the service desk's", () => {
+      expect(by({ actorId: null, actorName: null, system: true })).toMatch(/ by the service desk, /);
+      expect(by({ actorId: "u-gone", actorName: null })).toMatch(/ by the service desk, /);
+    });
+
+    it("names a technician, as the History does", () => {
+      expect(by({ actorId: "u-meera", actorName: "Meera" })).toMatch(/ by Meera, /);
+    });
+
+    it("names a status as requesters see it", () => {
+      const [line] = collisionLines([{ field: "statusId", label: "Status", by: "Meera", at, to: "On hold", actorId: "u-meera", actorName: "Meera" }], "UTC", "Request", voice);
+      expect(line).toMatch(/^Status: changed to Waiting by Meera, /);
+    });
+
+    it("leaves the console's wording as it was", () => {
+      const [system, own] = collisionLines(
+        [
+          { field: "subject", label: "Subject", by: "The system", at, to: "Printer", actorId: null, actorName: null, system: true },
+          { field: "statusId", label: "Status", by: "Asha Requester", at, to: "On hold", actorId: "u-requester", actorName: "Asha Requester" },
+        ],
+        "UTC",
+        "Request",
+      );
+      expect(system).toMatch(/ by The system, /);
+      expect(own).toMatch(/^Status: changed to On hold by Asha Requester, /);
+    });
+  });
 });
 
 describe("readSeenMark", () => {

@@ -6197,7 +6197,7 @@ Three more forms send every field they show: a project milestone's edit form, a 
   - **Tasks** (request, problem, change, release and project tasks): no task save records field changes. Several task forms share one page, so one mark per page would not be reliable there.
   - **Portal answers:**
     - **Service answers:** a stale portal page still puts back a service answer a technician changed in the request's resources, because answers are compared after the check. (Built in Phase 328, with the console's Edit resources the other way.)
-    - **Wording:** the refusal names people and statuses as the console does ("by Meera"), not "You" or "Service desk".
+    - **Wording:** ~~the refusal names people and statuses as the console does ("by Meera"), not "You" or "Service desk".~~ Built in Phase 336.
   - **Milestones:** changes the project's rules make (auto-schedule moving its dates, auto-close closing it, hours added up from tasks) are not in the milestone's history, so a stale page can put those back without a word, as for projects. (Moved and closed: built in Phase 329. Added-up hours are not typed on the form while that rule is on.)
   - **Purchase orders:**
     - **One field for the lines:** any change to any line by one person stops a stale save from another, even on a different line.
@@ -7019,7 +7019,7 @@ A service request's answers (its service's questions) are changed in two places:
   - an answer to a question taken off the service, which neither form sends (Phase 281 keeps it).
 - **History:** Edit resources now records each answer as the portal does (`answer.<question>`, `answerField` in `src/lib/requests/catalog.ts`). Before, it recorded the question's bare id, so the two did not match. A question whose id was a request field's name ("subject") was also taken for that field, and could refuse an edit page's save of the real field. Entries recorded before this change keep the bare id: a page opened before the update does not see an answer changed before it.
 - **Locking:** a checked Edit resources save locks the request row first, so of two Edit resources saves at once the second sees the first. A portal save takes no lock before its check (as on the other edit forms, Phases 273–276), so it and an Edit resources save at the same moment can still miss each other.
-- **Not built:** the portal refusal's wording (it names people as the console does, Phase 276), and the request page's mark, which is still taken just after the request is read (Phases 272 and 303), as before.
+- **Not built:** ~~the portal refusal's wording (it names people as the console does, Phase 276)~~ (built in Phase 336), and the request page's mark, which is still taken just after the request is read (Phases 272 and 303), as before.
 - **No migration and no new setting.**
 - **Tests:**
   - **Integration tests:**
@@ -7227,6 +7227,27 @@ An asset is lent until a day: the Lend form's "Due back" and Extend's "New due d
     - **Older tests** of loans and their mails (Phases 35, 51 and 66) still pass.
   - **A browser test:** a technician whose own zone is Auckland lends an asset to a department until 14 January 2031. It is due at 10:59 UTC (23:59 in Auckland), the page shows "On loan until" the 14th, and Extend starts on the 15th. With the old code it fails: the loan is stored at 18:29 UTC (23:59 in the development server's zone, India).
   - **Other browser tests** on loans still pass on a production build: Phases 23, 35, 51 and 66.
+
+## Phase 336 — The portal's refusal names people and statuses as the portal does
+
+The requester's edit form in the portal is refused when it would replace a change made after it was opened (Phases 276 and 328), naming each change. It named them as the console does. The requester's own save from another tab read "by Asha" (their own name), a change made by automation "by The system", and a status that stops the clock by its console name ("On hold"). The portal's History says "You", "Service desk" and "Waiting" for the same entries. Phases 276 and 328 left this open.
+
+- **The portal's refusal** (`PortalVoice` in `src/lib/edit-collisions.ts`, passed by the request's save for portal saves) now speaks as the portal's History does:
+  - **the requester's own change** is "by you": "Subject: changed to Scanner on floor 3 by you, 3 Dec 2026, 4:10 pm.";
+  - **a change by the system** (a business rule, a workflow), or by someone no longer known, is "by the service desk";
+  - **a technician** keeps their name, as in the History;
+  - **a status** reads as requesters see it: "Waiting" for one that stops the clock, as the History shows it (`requesterStatusName` in `src/lib/portal-history.ts`, which the History tab now shares). A status appears only when the requester view lets them change it (Phase 113).
+- **The console's refusal** is unchanged: it names the requester by name and an automation "The system".
+- **No migration and no new setting.**
+- **Not built:** the request page's mark is still taken just after the request is read (Phases 272, 303 and 328). A change saved in between is then taken as seen. No test can make that moment happen on demand, so it is left as it was.
+- **Tests:**
+  - **Unit tests:** on the portal, the requester's own change is "you", a system change and one by someone no longer known "the service desk", a technician by name, and a paused status "Waiting"; the console's wording is unchanged. The requester's status names: "Waiting" for a paused status, Resolved and the others by name.
+  - **Integration tests:**
+    - **The portal's refusal:** after the requester's own save from another page ("by you"); after an automation's change to the subject ("by the service desk"); after a technician paused the request, the page sending the old status back ("Status: changed to Waiting by P336 Tech").
+    - **The console's refusal:** for the same kinds of change it names the requester, "The system" and the status's own name.
+    - **Old code:** the three portal tests fail; the console test passes.
+  - **A browser test:** the requester opens the portal edit form in one tab and saves another subject from a second tab. The first tab's save is refused "Subject: changed to … (B) by you". With the old code it fails: the refusal reads "by E2E Requester".
+  - **Other browser tests** on the edit forms' refusals still pass on a production build: Phases 273, 276, 328 and 331.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

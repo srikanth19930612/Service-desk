@@ -56,6 +56,13 @@ export function formatDateTimeFor(person: { dateTimeFormat?: string | null; time
   return formatDateTime(date, zone, isDateTimeFormat(own) ? own : currentDateTimeFormat());
 }
 
+/** Phase 335: a day as one person reads it, as formatDateTimeFor does a date and time. */
+export function formatDateFor(person: { dateTimeFormat?: string | null; timeZone?: string | null } | null | undefined, date: Date | null | undefined, timeZone?: string) {
+  const own = person?.dateTimeFormat;
+  const zone = timeZone ?? (isTimeZone(person?.timeZone) ? person!.timeZone! : viewerTimeZone());
+  return formatDate(date, zone, isDateTimeFormat(own) ? own : currentDateTimeFormat());
+}
+
 /** A format as a picker shows it: the given moment in that pattern. */
 export function dateTimeFormatExample(pattern: DateTimeFormat, date: Date, timeZone = viewerTimeZone()) {
   if (pattern === "default") return `Standard: ${new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone }).format(date)}`;

@@ -7124,7 +7124,7 @@ Some fields hold a day, not a moment: a date box on the form, kept as that day's
 - **On the record pages,** the asset page's Warranty ends, Purchased (Financials) and its Contracts tab's end dates, and the licence page's Purchased / expires, now show the day kept, not the viewer's day of it. The other pages already showed these as days.
 - **What the history stores is unchanged,** so entries written before read as days too.
 - **Not built:**
-  - **Loans:** an asset loan's return date is kept as 23:59 of the day in the server's zone, not as a day, and is still shown as the viewer's day of it (the asset and the portal's My assets pages).
+  - **Loans:** ~~an asset loan's return date is kept as 23:59 of the day in the server's zone, not as a day, and is still shown as the viewer's day of it (the asset and the portal's My assets pages).~~ Built in Phase 335: read in the lender's zone, kept a moment.
   - **Tasks and solutions:** their saves record no field changes, so their History has no dates to show (Phase 276).
   - **Additional fields of the Date type** are kept as text ("2027-01-14") and already read as typed.
   - **The milestone form** draws its dates as UTC days (Phase 330), unchanged.
@@ -7204,6 +7204,29 @@ Someone who may edit a record but not assign it gets the assignment on their edi
     - **A request:** the same for E2E Editor (edits requests, may not assign) on a request's edit form.
     - **Old code:** both fail: the saves stop on "You cannot change who this problem is assigned to." and "You do not have permission to assign requests."
   - **Other browser tests** on these edit pages still pass on a production build: Phases 273, 274, 275 and 278.
+
+## Phase 335 — A loan is due back on the day picked, in the lender's zone
+
+An asset is lent until a day: the Lend form's "Due back" and Extend's "New due date" are date boxes. The loan is due by the end of that day, 23:59. The day was read in the zone the server process runs in, not the person's. On a server running in UTC with the desk in India, a loan picked for 14 January came due at 23:59 UTC, which is 05:29 on 15 January in India. The asset page, the portal's My assets and the reminders then showed and sent the 15th, and the loan turned overdue five and a half hours late. Phase 332 noted it.
+
+- **The day picked** is now 23:59 of that day in the zone of the person picking it: their own (My account), else the desk's (`loanDueAt` in `src/lib/assets/loan-dates.ts`), as the date-and-time fields are read. The server's own zone no longer matters.
+- **The date boxes** draw their days in the viewer's zone too:
+  - Lend's default is today plus the default loan length (Asset settings), counted in that zone;
+  - Extend's default is the due day plus that length, and its earliest day is the day after the due day (the due day itself was refused).
+- **Shown** on the asset page (badge and Loans tab) and in the portal's My assets as the day in the viewer's zone, in the desk's date format. The old pages cut the date and time format at its comma, which left a time in the formats without one.
+- **The mails** (lent, extended, returned, due back, and the department ones) give the due day as each reader reads it: their own zone and format, else the desk's. They gave the UTC day as "2031-01-15".
+- **The History** ("To Meera, due 2031-01-14", "Due 2031-01-20") names the day as the lender picked it.
+- **A due day is a moment,** not a day kept apart from zones: the loan turns overdue when that day ends where it was picked. Someone in another zone reads the day it then is there; in Auckland, a loan due at the end of the 14th in India reads the 15th.
+- **Not built:** loans made before keep the moment they were stored with. One made on a server whose zone differs from its lender's still shows the day after (or before) until it is extended or returned. Reports list the due date and time as stored.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** the end of the 14th in India, Auckland, New York and UTC, each reading back as the 14th; what is no day; a moment's day in a zone; days later by the calendar.
+  - **Integration tests:**
+    - **Lent in New York** for the 14th: due at 04:59 UTC on the 15th. The borrower's mail and due notice read the 14th; a technician in Auckland told of it reads the 15th. The History says "due 2031-01-14".
+    - **Extended** to the 20th: the mail reads the 20th and the History "Due 2031-01-20".
+    - **Older tests** of loans and their mails (Phases 35, 51 and 66) still pass.
+  - **A browser test:** a technician whose own zone is Auckland lends an asset to a department until 14 January 2031. It is due at 10:59 UTC (23:59 in Auckland), the page shows "On loan until" the 14th, and Extend starts on the 15th. With the old code it fails: the loan is stored at 18:29 UTC (23:59 in the development server's zone, India).
+  - **Other browser tests** on loans still pass on a production build: Phases 23, 35, 51 and 66.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

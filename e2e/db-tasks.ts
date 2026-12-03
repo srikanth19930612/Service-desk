@@ -1640,6 +1640,29 @@ async function staleAssignment(what: string | undefined, arg: string | undefined
   console.log(`P334 ${JSON.stringify({ number: problem.number, title: problem.title })}`);
 }
 
+/**
+ * Phase 335: a technician (`email`, password from E2E_TMP_PASSWORD) whose own zone is Auckland and
+ * who may edit assets, and a loanable "E2E P335 projector" in store; prints "P335 {id, name}". With
+ * "read <asset id>": its open loan's due moment.
+ */
+async function loanDay(what: string | undefined, arg: string | undefined) {
+  if (what === "read") {
+    const loan = await db.assetLoan.findFirstOrThrow({ where: { assetId: arg, returnedAt: null }, select: { dueAt: true } });
+    console.log(`P335 ${JSON.stringify({ dueAt: loan.dueAt.toISOString() })}`);
+    return;
+  }
+  if (what !== "make" || !arg?.endsWith(E2E_DOMAIN)) throw new Error("Usage: loan-day make <address of the run's own domain> | read <asset id>");
+  await db.user.deleteMany({ where: { email: arg } });
+  await db.role.deleteMany({ where: { name: "E2E P335 Asset keeper" } });
+  const role = await db.role.create({ data: { name: "E2E P335 Asset keeper", permissions: { create: [{ module: "assets", action: "view" }, { module: "assets", action: "edit" }] } } });
+  await db.user.create({ data: { email: arg, name: "E2E P335 Keeper", userType: "TECHNICIAN", timeZone: "Pacific/Auckland", passwordHash: await bcrypt.hash(process.env.E2E_TMP_PASSWORD!, 10), roles: { create: { roleId: role.id } } } });
+  const product = await db.product.findFirstOrThrow();
+  const state = await db.assetState.findUniqueOrThrow({ where: { systemKey: "in_store" } });
+  const tag = Date.now().toString(36);
+  const asset = await db.asset.create({ data: { name: `E2E P335 projector ${tag}`, tag: `E2E-P335-${tag}`, productId: product.id, stateId: state.id, isLoanable: true } });
+  console.log(`P335 ${JSON.stringify({ id: asset.id, name: asset.name })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -1757,7 +1780,9 @@ const task = process.argv[2];
                                                                                                                   ? baseCurrencyOrder(process.argv[3] === "read" ? process.argv[4] : undefined)
                                                                                                                   : task === "stale-assignment"
                                                                                                                     ? staleAssignment(process.argv[3], process.argv[4], process.argv[5])
-                                                                                                                    : cleanup())
+                                                                                                                    : task === "loan-day"
+                                                                                                                      ? loanDay(process.argv[3], process.argv[4])
+                                                                                                                      : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

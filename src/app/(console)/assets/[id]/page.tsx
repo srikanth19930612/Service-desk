@@ -32,7 +32,8 @@ import { CONTRACT_STATE_LABEL, contractState, contractWhereFor } from "@/lib/con
 import { db } from "@/lib/db";
 import { purchaseWhereFor } from "@/lib/purchases/service";
 import { getSetting } from "@/lib/settings";
-import { daysAgo, formatDateTime } from "@/lib/time";
+import { formatDate, formatDateTime, viewerTimeZone } from "@/lib/time";
+import { dayIn, daysAfter } from "@/lib/assets/loan-dates";
 import { dayText } from "@/lib/history-values";
 import { assignAction, emailAssetUserAction, extendLoanAction, lendAction, restoreAssetAction, returnAction, returnLoanAction, setLoanableAction, trashAssetAction } from "../actions";
 import { assetAge } from "@/lib/assets/record-actions";
@@ -80,8 +81,8 @@ const HISTORY_LABELS: Record<string, string> = {
 
 const ACK_TEXT = { PENDING: "waiting for confirmation", ACCEPTED: "receipt confirmed", REJECTED: "says not received" } as const;
 
-// A moment's day in the viewer's zone (assigned, loaned, returned).
-const day = (d: Date | null) => (d ? formatDateTime(d).split(",")[0] : "—");
+// A moment's day in the viewer's zone (assigned, loaned, due back, returned), in the desk's date format.
+const day = (d: Date | null) => (d ? formatDate(d) : "—");
 
 export default async function AssetPage({ params, searchParams }: PageProps<"/assets/[id]">) {
   const money = await moneyFormatter();
@@ -406,8 +407,10 @@ async function LoansTab({ assetId, canEdit, canLend, loanDays }: { assetId: stri
     db.assetLoan.findMany({ where: { assetId }, orderBy: { loanedAt: "desc" }, include: { user: { select: { name: true } }, department: { select: { name: true } } } }),
     canEdit && canLend ? db.department.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
   ]);
-  const due = daysAgo(-loanDays).toISOString().slice(0, 10);
+  // Phase 335: the date boxes show and are read in the viewer's zone (actions.ts reads them so).
+  const zone = viewerTimeZone();
   const now = new Date();
+  const due = daysAfter(dayIn(now, zone), loanDays);
   return (
     <div className="space-y-4">
       <Table head={["Borrower", "Lent", "Due back", "Returned", "Notes", ""]} empty="Never lent.">
@@ -425,7 +428,7 @@ async function LoansTab({ assetId, canEdit, canLend, loanDays }: { assetId: stri
                     <label className="sr-only" htmlFor={`extend-${l.id}`}>
                       New due date
                     </label>
-                    <Input id={`extend-${l.id}`} name="dueAt" type="date" min={l.dueAt.toISOString().slice(0, 10)} defaultValue={new Date(l.dueAt.getTime() + loanDays * 86_400_000).toISOString().slice(0, 10)} />
+                    <Input id={`extend-${l.id}`} name="dueAt" type="date" min={daysAfter(dayIn(l.dueAt, zone), 1)} defaultValue={daysAfter(dayIn(l.dueAt, zone), loanDays)} />
                     <FieldError name="dueAt" />
                   </ActionForm>
                   <ConfirmButton action={returnLoanAction.bind(null, assetId, l.id)} label="Mark returned" variant="secondary" />

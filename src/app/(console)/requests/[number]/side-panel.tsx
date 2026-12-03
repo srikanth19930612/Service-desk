@@ -6,7 +6,8 @@ import { customProperty, isCustomProperty } from "@/lib/custom-property";
 import { formatCustomValue, parseValues, type CustomFieldDef } from "@/lib/requests/custom-fields";
 
 const PROPERTY_LABEL = Object.fromEntries(PANEL_PROPERTIES) as Record<PanelPropertyKey, string>;
-import { ActionForm, ConfirmButton, FieldError, SubmitButton } from "@/components/action-form";
+import { ActionForm, ConfirmActionButton, ConfirmButton, FieldError, OverwriteBox, SubmitButton } from "@/components/action-form";
+import { SEEN_FIELD } from "@/lib/edit-collisions";
 import { AssocRow, assocPopover, CountBox, PropertiesPanel, PropRow, PropSection } from "@/components/screens";
 import { CopyButton, RevealOnChange } from "@/components/screens-client";
 import { Card, Field, Input, Select, cx } from "@/components/ui";
@@ -15,7 +16,7 @@ import { isOverdueNow } from "@/lib/requests/queries";
 import { formatRef } from "@/lib/requests/ref";
 import type { SettingValue } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
-import { link, linkContractAction, linkReleaseAction, quickUpdate, startMyTimer, stopMyTimer, unlink, unlinkContractAction, unlinkReleaseAction } from "./actions";
+import { link, linkContractAction, linkReleaseAction, quickUpdate, removeRequestFileAction, startMyTimer, stopMyTimer, unlink, unlinkContractAction, unlinkReleaseAction } from "./actions";
 import { WorklogTimerMenu, type RunningTimer } from "./worklog-timer-menu";
 import { RequesterRequestsDialog } from "./requester-requests-dialog";
 import { LazyDetails } from "@/components/lazy-details";
@@ -91,7 +92,10 @@ export function SidePanel({
   customDefs = [],
   timer = { text: "No one is working on this request", timers: [] },
   ownedAssets = null,
+  seen = null,
 }: {
+  /** Phase 303: when the page was drawn (the request's latest change), for the panel's Update check. */
+  seen?: Date | null;
   /** Phase 236: the requester's assets this person may see; null when they may see no assets. */
   ownedAssets?: { id: string; name: string }[] | null;
   /** Phase 230: who is working on the request (worded for the viewer) and the running timers. */
@@ -436,6 +440,17 @@ export function SidePanel({
                             {a.fileName}
                           </a>{" "}
                           <span className="text-xs text-slate-400">{formatSize(a.size)}</span>
+                          {/* Phase 316: a request's own files can be removed, as a problem's can (Phase 179).
+                              Formless: with spot edit on, these rows sit inside the properties form. */}
+                          {canEdit ? (
+                            <ConfirmActionButton
+                              action={removeRequestFileAction.bind(null, a.id)}
+                              label="Remove"
+                              ariaLabel={`Remove ${a.fileName}`}
+                              confirm="Do you want to delete the attachment?"
+                              className="ml-1 h-6! px-1.5!"
+                            />
+                          ) : null}
                         </li>
                       ))}
                     </ul>
@@ -514,6 +529,8 @@ export function SidePanel({
   const propertyRows = spot ? (
     <ActionForm action={quickUpdate.bind(null, request.id)} hideSubmit className="space-y-0">
       <input type="hidden" name="spotEdit" value="1" />
+      {/* Phase 303: Update asks before replacing a property someone changed after this page was drawn. */}
+      {seen ? <input type="hidden" name={SEEN_FIELD} value={seen.toISOString()} /> : null}
       {/* The selects read as values; Update (and the reason) appear once one is changed. Phase 271: a
           select keeps the value it was first drawn with, so after a change made on this page (Pick up,
           Assign) the fields start again from the request's new values. Keyed inside the form, so its
@@ -540,6 +557,9 @@ export function SidePanel({
           </label>
           <input id="panel-reason" name="reason" maxLength={500} className="mt-1 h-[1.8667rem] w-full rounded border border-sd-input bg-white px-2 text-[0.8667rem]" />
           <FieldError name="reason" />
+        </div>
+        <div className="py-1 empty:hidden">
+          <OverwriteBox href={`/requests/${request.number}`} />
         </div>
         <span data-reveal className="block py-2">
           <SubmitButton label="Update" />

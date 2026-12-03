@@ -217,11 +217,24 @@ export function Textarea(props: ComponentProps<"textarea">) {
   return <textarea id={props.name} rows={3} {...props} className={cx(inputClass, "py-1.5", props.className)} />;
 }
 
+/** Phase 295: the label of a stored choice its list no longer offers (switched off, removed or out of scope). */
+export const UNLISTED_CHOICE_LABEL = "Current choice (not in this list)";
+
+/**
+ * A select. Phase 295: when its stored value (`defaultValue`) is not among the options (a choice
+ * switched off or removed since), a browser shows the placeholder or the first option and posts that,
+ * so a save cleared or changed it. The value is now listed as "Current choice (not in this list)" and
+ * stays chosen. `keepUnlisted={false}` leaves it out (a list that depends on another field just changed).
+ */
 export function Select({
   options,
   placeholder,
+  keepUnlisted = true,
   ...props
-}: ComponentProps<"select"> & { options: { value: string; label: string }[]; placeholder?: string }) {
+}: ComponentProps<"select"> & { options: { value: string; label: string }[]; placeholder?: string; keepUnlisted?: boolean }) {
+  // A controlled select's value, else the stored one; a controlled one drops it once a listed value is picked.
+  const held = props.value !== undefined ? props.value : props.defaultValue;
+  const unlisted = keepUnlisted && !props.multiple && typeof held === "string" && held !== "" && !options.some((o) => o.value === held) ? held : null;
   return (
     <select id={props.name} {...props} className={cx(inputClass, "h-[2.375rem]", props.className)}>
       {placeholder !== undefined ? <option value="">{placeholder}</option> : null}
@@ -230,6 +243,7 @@ export function Select({
           {o.label}
         </option>
       ))}
+      {unlisted ? <option value={unlisted}>{UNLISTED_CHOICE_LABEL}</option> : null}
     </select>
   );
 }

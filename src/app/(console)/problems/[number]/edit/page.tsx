@@ -50,7 +50,7 @@ export default async function EditProblemPage({ params }: PageProps<"/problems/[
         }
         involved={await (async () => {
           const [ciIds, assetIds] = await Promise.all([linkedCiIds("problem", problem.id), linkedAssetIds("problem", problem.id)]);
-          return { options: await involvedOptions(user, ciIds, assetIds), assetIds, ciIds };
+          return { options: await involvedOptions(user, ciIds, assetIds), assetIds, ciIds, keepsUnseen: true };
         })()}
         action={saveProblem.bind(null, problem.id, null)}
         options={options}

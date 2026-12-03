@@ -1,3 +1,4 @@
+import { mayDeleteAnyNote } from "@/lib/work/access";
 import { ProblemApprovalsTab } from "@/components/problem-approvals";
 import { ProblemConversationsTab, readConversationFilter } from "@/components/problem-conversations";
 import { readConversationOpen } from "@/lib/problems/conversation-open";
@@ -28,6 +29,7 @@ import {
   StatusBand,
 } from "@/components/screens";
 import { myReminders } from "@/lib/reminders";
+import { offersPickUp } from "@/lib/requests/pick-up";
 import { trackView } from "@/lib/recent";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -242,7 +244,7 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
                   Edit
                 </Link>
               ) : null}
-              {canEdit && problem.technicianId !== user.id && canAssign ? <ConfirmButton variant="group" action={pickUpProblem.bind(null, problem.id)} label="Pick up" /> : null}
+              {canEdit && offersPickUp(problem.technicianId) && canAssign ? <ConfirmButton variant="group" action={pickUpProblem.bind(null, problem.id)} label="Pick up" /> : null}
               {canEdit && canAssign ? (
                 <details className="relative">
                   <summary className={groupItem}>Assign</summary>
@@ -414,7 +416,14 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
       ) : tab === "tasks" ? (
         <TasksTab owner={owner} canEdit={canEdit} technicians={options.technician} added={sp.added} />
       ) : tab === "conversations" ? (
-        <ProblemConversationsTab problem={problem} userId={user.id} canEdit={canEdit} filter={readConversationFilter(sp)} open={readConversationOpen(sp)} />
+        <ProblemConversationsTab
+          problem={problem}
+          userId={user.id}
+          canEdit={canEdit}
+          canDeleteAnyNote={canEdit && (await mayDeleteAnyNote(user, { kind: "problem", id: problem.id }))}
+          filter={readConversationFilter(sp)}
+          open={readConversationOpen(sp)}
+        />
       ) : tab === "approvals" ? (
         <ProblemApprovalsTab problem={problem} userId={user.id} canEdit={canEdit} />
       ) : tab === "time" ? (

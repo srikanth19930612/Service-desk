@@ -2,7 +2,11 @@ import { ArrowDownWideNarrow, ArrowUpNarrowWide, BellRing, Mail, Reply, StickyNo
 import { requestAutoNotifications } from "@/lib/requests/auto-notifications-data";
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ActionForm, FieldError } from "@/components/action-form";
+import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { LazyDetails } from "@/components/lazy-details";
+import { FormAttachments, type FormFile } from "@/components/form-attachments";
+import { noteRights } from "@/lib/requests/note-edits";
+import { editorHtml } from "@/lib/rich-text/text";
 import { ConversationDay, ConversationTimeline, TimelineEntry } from "@/components/screens";
 import { TemplatePicker } from "@/components/template-picker";
 import { Card, Field, Input, rowIconLink } from "@/components/ui";
@@ -11,7 +15,7 @@ import { db } from "@/lib/db";
 import { formatDateTime, viewerTimeZone } from "@/lib/time";
 import { byDay } from "@/lib/requests/conversation-days";
 import { CONVERSATION_ORDERS, inConversationOrder, otherConversationOrder, type ConversationOrder } from "@/lib/requests/conversation-order";
-import { postComment, setConversationOrderAction } from "../actions";
+import { deleteNoteAction, editNoteAction, postComment, setConversationOrderAction } from "../actions";
 import type { RequestDetail } from "../detail-data";
 import { ComposerKind, ConversationFilter } from "./composer-kind";
 import { markMentionsHtml, MENTION, mentionCandidates } from "@/lib/requests/mentions";
@@ -35,9 +39,13 @@ export async function ConversationsTab({
   show = [],
   order = "oldest",
   viewerId,
+  canDeleteRequest = false,
 }: {
   request: RequestDetail;
+  /** The person may edit the request (and so reply, and edit or delete their own notes). */
   canReply: boolean;
+  /** Phase 318: the person may delete the request, and so any of its notes. */
+  canDeleteRequest?: boolean;
   notePublicByDefault: boolean;
   noteEmailTechnician?: boolean;
   timeZone?: string;
@@ -166,6 +174,7 @@ export async function ConversationsTab({
                 ))}
               </ul>
             ) : null}
+            {c.kind === "NOTE" ? <NoteActions note={c} rights={noteRights(c, viewerId, { editRequest: canReply, deleteRequest: canDeleteRequest })} /> : null}
             {footer}
           </>
         }
@@ -229,6 +238,42 @@ export async function ConversationsTab({
       <ConversationTimeline before={newest && days.length ? days : undefined} after={!newest && days.length ? days : undefined}>
         {description}
       </ConversationTimeline>
+    </div>
+  );
+}
+
+/**
+ * Phase 318: the reference's Edit and Delete beside a note, for those who may (see noteRights). Edit
+ * opens the note's text in the editor; Delete asks first and takes the note's files with it.
+ */
+function NoteActions({ note, rights }: { note: { id: string; body: string; bodyHtml: string | null; isPublic: boolean; attachments: FormFile[] }; rights: { edit: boolean; delete: boolean } }) {
+  if (!rights.edit && !rights.delete) return null;
+  return (
+    <div className="mt-2 flex flex-wrap items-start gap-3 text-[0.8125rem]" data-note-actions>
+      {rights.edit ? (
+        <LazyDetails name={`edit-note-${note.id}`} summary="Edit note" openSummary="Close" summaryClassName="text-indigo-700 hover:underline" className="w-full max-w-2xl">
+          <ActionForm action={editNoteAction.bind(null, note.id)} submitLabel="Save note" className="mt-2 space-y-2">
+            <Field label="Note" name="body" id={`note-${note.id}-body`}>
+              <RichTextEditor name="body" id={`note-${note.id}-body`} rows={4} initialHtml={editorHtml(note.body, note.bodyHtml)} />
+              <FieldError name="body" />
+            </Field>
+            {/* Phase 321: the note's visibility and its files, as on the Add form. */}
+            <label className="flex items-center gap-2 text-[0.8125rem] text-sd-text">
+              <input type="checkbox" name="isPublic" defaultChecked={note.isPublic} className="h-4 w-4 accent-indigo-600" />
+              Visible to the requester
+            </label>
+            <FormAttachments idPrefix={`note-${note.id}-`} existing={note.attachments} />
+          </ActionForm>
+        </LazyDetails>
+      ) : null}
+      {rights.delete ? (
+        <ConfirmButton
+          action={deleteNoteAction.bind(null, note.id)}
+          label="Delete note"
+          variant="ghost"
+          confirm={note.attachments.length ? "Delete this note and its files?" : "Delete this note?"}
+        />
+      ) : null}
     </div>
   );
 }

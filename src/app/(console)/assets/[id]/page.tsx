@@ -32,7 +32,9 @@ import { CONTRACT_STATE_LABEL, contractState, contractWhereFor } from "@/lib/con
 import { db } from "@/lib/db";
 import { purchaseWhereFor } from "@/lib/purchases/service";
 import { getSetting } from "@/lib/settings";
-import { daysAgo, formatDateTime } from "@/lib/time";
+import { formatDate, formatDateTime, viewerTimeZone } from "@/lib/time";
+import { dayIn, daysAfter } from "@/lib/assets/loan-dates";
+import { dayText } from "@/lib/history-values";
 import { assignAction, emailAssetUserAction, extendLoanAction, lendAction, restoreAssetAction, returnAction, returnLoanAction, setLoanableAction, trashAssetAction } from "../actions";
 import { assetAge } from "@/lib/assets/record-actions";
 import { AssetCmdbTab, AssetRequestsTab, AssetSoftwareTab } from "./extra-tabs";
@@ -79,7 +81,8 @@ const HISTORY_LABELS: Record<string, string> = {
 
 const ACK_TEXT = { PENDING: "waiting for confirmation", ACCEPTED: "receipt confirmed", REJECTED: "says not received" } as const;
 
-const day = (d: Date | null) => (d ? formatDateTime(d).split(",")[0] : "—");
+// A moment's day in the viewer's zone (assigned, loaned, due back, returned), in the desk's date format.
+const day = (d: Date | null) => (d ? formatDate(d) : "—");
 
 export default async function AssetPage({ params, searchParams }: PageProps<"/assets/[id]">) {
   const money = await moneyFormatter();
@@ -262,7 +265,8 @@ export default async function AssetPage({ params, searchParams }: PageProps<"/as
           <PropRow label="Warranty ends">
             {asset.warrantyExpiry ? (
               <span className={asset.warrantyExpiry < new Date() ? "text-red-700" : ""}>
-                {day(asset.warrantyExpiry)}
+                {/* Phase 332: a day typed on the form, not a moment: shown as that day in every zone. */}
+                {dayText(asset.warrantyExpiry)}
                 {asset.warrantyExpiry < new Date() ? " (ended)" : ""}
               </span>
             ) : null}
@@ -290,7 +294,7 @@ export default async function AssetPage({ params, searchParams }: PageProps<"/as
         <ContractsTab assetId={id} scopeUser={user} prefix={operations.contractPrefix} />
       ) : tab === "financials" ? (
         <DetailSection title="Financials">
-          <DetailRow label="Purchased">{asset.purchaseDate ? day(asset.purchaseDate) : null}</DetailRow>
+          <DetailRow label="Purchased">{asset.purchaseDate ? dayText(asset.purchaseDate) : null}</DetailRow>
           <DetailRow label="Purchase cost">{money(decimal(asset.purchaseCost))}</DetailRow>
           <DetailRow label="Book value today">{value === null ? "Needs cost, purchase date and useful life" : `${money(value)} (${DEPRECIATION_LABEL[asset.depreciationMethod].toLowerCase()})`}</DetailRow>
           <DetailRow label="Added">{formatDateTime(asset.createdAt)}</DetailRow>
@@ -360,7 +364,7 @@ async function ContractsTab({ assetId, scopeUser, prefix }: { assetId: string; s
               {c.name}
             </Td>
             <Td>{c.vendor?.name ?? "—"}</Td>
-            <Td className="whitespace-nowrap">{c.endDate ? day(c.endDate) : "No end date"}</Td>
+            <Td className="whitespace-nowrap">{c.endDate ? dayText(c.endDate) : "No end date"}</Td>
             <Td>
               <Badge color={state.color}>{state.label}</Badge>
             </Td>
@@ -403,8 +407,10 @@ async function LoansTab({ assetId, canEdit, canLend, loanDays }: { assetId: stri
     db.assetLoan.findMany({ where: { assetId }, orderBy: { loanedAt: "desc" }, include: { user: { select: { name: true } }, department: { select: { name: true } } } }),
     canEdit && canLend ? db.department.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
   ]);
-  const due = daysAgo(-loanDays).toISOString().slice(0, 10);
+  // Phase 335: the date boxes show and are read in the viewer's zone (actions.ts reads them so).
+  const zone = viewerTimeZone();
   const now = new Date();
+  const due = daysAfter(dayIn(now, zone), loanDays);
   return (
     <div className="space-y-4">
       <Table head={["Borrower", "Lent", "Due back", "Returned", "Notes", ""]} empty="Never lent.">
@@ -422,7 +428,7 @@ async function LoansTab({ assetId, canEdit, canLend, loanDays }: { assetId: stri
                     <label className="sr-only" htmlFor={`extend-${l.id}`}>
                       New due date
                     </label>
-                    <Input id={`extend-${l.id}`} name="dueAt" type="date" min={l.dueAt.toISOString().slice(0, 10)} defaultValue={new Date(l.dueAt.getTime() + loanDays * 86_400_000).toISOString().slice(0, 10)} />
+                    <Input id={`extend-${l.id}`} name="dueAt" type="date" min={daysAfter(dayIn(l.dueAt, zone), 1)} defaultValue={daysAfter(dayIn(l.dueAt, zone), loanDays)} />
                     <FieldError name="dueAt" />
                   </ActionForm>
                   <ConfirmButton action={returnLoanAction.bind(null, assetId, l.id)} label="Mark returned" variant="secondary" />

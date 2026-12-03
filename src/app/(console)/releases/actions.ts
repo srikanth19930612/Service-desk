@@ -48,7 +48,7 @@ import { deleteReleaseDowntime, saveReleaseDowntime } from "@/lib/releases/downt
 import { readRoleHolders, stageRights } from "@/lib/stage-roles";
 import { trailingRecordNumber } from "@/lib/record-number";
 import { getSetting } from "@/lib/settings";
-import { seenOptions } from "@/lib/edit-collisions";
+import { pageMark, seenOptions, skipStale } from "@/lib/edit-collisions";
 
 const actorOf = (u: CurrentUser): ReleaseActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -111,6 +111,8 @@ export async function saveRelease(id: string | null, fromChangeId: string | null
       if (!can(user, "releases", "assign")) {
         const current = await db.release.findUniqueOrThrow({ where: { id } });
         const holders = await db.releaseRoleHolder.findMany({ where: { releaseId: id }, select: { roleId: true, userId: true } });
+        // Phase 334: roles someone gave after the page was drawn are left as they are.
+        await skipStale("Release", id, pageMark(formData), patch as Record<string, unknown>, current as Record<string, unknown>, ASSIGN_KEYS);
         const customChanged = Object.entries(roles ?? {}).some(([roleId, userId]) => (holders.find((h) => h.roleId === roleId)?.userId ?? null) !== userId);
         if (customChanged || ASSIGN_KEYS.some((k) => k in patch && (patch as Record<string, unknown>)[k] !== (current as Record<string, unknown>)[k])) {
           return { error: "You cannot change who works on this release." };
@@ -323,6 +325,16 @@ export async function assignReleaseAction(id: string, _: FormState, formData: Fo
   return simple(id, (u) => updateRelease(id, readPatch(formData, ["managerId", "engineerId"]), actorOf(u)), "Assigned.");
 }
 
+/**
+ * Phase 307: Pick up on the release's page, as the list's: the person becomes the release engineer
+ * while the release has none; one someone else took since the page was drawn is refused (Phase 306).
+ */
+export async function pickUpReleaseAction(id: string): Promise<FormState> {
+  const user = await requireUser();
+  if (!can(user, "releases", "assign")) return { error: "You cannot pick up this release." };
+  return simple(id, (u) => updateRelease(id, { engineerId: u.id }, actorOf(u), { pickUp: true }), "Picked up.");
+}
+
 const BULK_LIMIT = 100;
 
 /** "" leaves a field as it is, "none" clears it, anything else is the new value. */
@@ -420,7 +432,8 @@ export async function bulkReleaseAction(_: FormState, formData: FormData): Promi
       if (managerId === undefined && engineerId === undefined) return { error: "Choose a release manager or a release engineer." };
       patch = { ...(managerId !== undefined ? { managerId } : {}), ...(engineerId !== undefined ? { engineerId } : {}) };
     }
-    apply = (id) => updateRelease(id, patch, actor);
+    // Phase 306: Pick up takes the releases without an engineer only.
+    apply = (id) => updateRelease(id, patch, actor, { pickUp: op === "pickup" });
   } else {
     return { error: "Choose an action." };
   }
@@ -440,7 +453,7 @@ export async function bulkReleaseAction(_: FormState, formData: FormData): Promi
   revalidatePath("/releases");
   if (!done) return { error: firstError ?? "You cannot change the selected releases." };
   const skipped = ids.length - done;
-  return { ok: true, message: `${done} release(s) updated.${skipped ? ` ${skipped} could not be changed.` : ""}` };
+  return { ok: true, message: `${done} release(s) updated.${skipped ? ` ${skipped} could not be changed${firstError ? `: ${firstError}` : "."}` : ""}` };
 }
 
 export async function trashReleaseAction(id: string): Promise<FormState> {

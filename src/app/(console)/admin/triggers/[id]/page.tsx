@@ -11,14 +11,16 @@ import { criteriaForEditor } from "@/lib/requests/criteria";
 import { UnreadableConditions } from "@/components/unreadable-conditions";
 import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
 import { loadRequestOptions } from "@/lib/requests/options";
-import { withChosenValues } from "@/lib/requests/criteria-chosen";
+import { withChosenValues, withListedValues } from "@/lib/requests/criteria-chosen";
 import { deleteTrigger, saveTrigger } from "../actions";
 
 export default async function TriggerEdit({ params }: PageProps<"/admin/triggers/[id]">) {
   await requireAdmin("admin.automation");
   const { id } = await params;
   const isNew = id === "new";
-  const [trigger, options] = await Promise.all([isNew ? null : db.trigger.findUnique({ where: { id } }), loadRequestOptions()]);
+  const [trigger, requestOptions] = await Promise.all([isNew ? null : db.trigger.findUnique({ where: { id } }), loadRequestOptions()]);
+  // Phase 293: the trigger's own site stays listed (marked) once switched off, so a save keeps it.
+  const options = await withListedValues(requestOptions, { site: trigger?.siteId ? [trigger.siteId] : [] });
   if (!isNew && !trigger) notFound();
   // Phase 284: the active actions, and those the trigger already runs (marked when switched off).
   const actions = await db.customAction.findMany({ where: listedOrChosen({ isActive: true }, trigger?.actionIds ?? []), orderBy: [{ kind: "asc" }, { name: "asc" }] });

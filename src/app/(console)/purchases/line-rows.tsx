@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { listToolButton } from "@/components/ui";
 import { lineRowsFor, MAX_LINES_MESSAGE, PURCHASE_MAX_LINES, ROWS_DRAWN_FIELD } from "@/lib/purchases/line-rows";
 
@@ -18,8 +18,53 @@ const cell = "block w-full rounded border border-sd-input bg-white px-2 py-1 tex
  */
 export function PurchaseLineRows({ lines, options }: { lines: FormLine[]; options: { product: Opt[]; service?: Opt[]; costCenter: Opt[]; glCode: Opt[] } }) {
   const [rows, setRows] = useState(() => lineRowsFor(lines.length));
+  // Phase 320: rows removed with Remove, with what their boxes held (for Undo). A removed row stays
+  // in the form, hidden and empty, so the save drops its line and the form still posts a row for
+  // every line (Phase 277's check).
+  const [removed, setRemoved] = useState<Map<number, string[]>>(() => new Map());
   const body = useRef<HTMLTableSectionElement>(null);
   const added = useRef(false);
+  // Where the focus goes once a row is removed (its Undo) or put back (its Remove).
+  const focusNext = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusNext.current) return;
+    body.current?.querySelector<HTMLElement>(`[aria-label="${focusNext.current}"]`)?.focus();
+    focusNext.current = null;
+  }, [removed]);
+  const boxesOf = (i: number) => [...(body.current?.querySelectorAll<HTMLInputElement | HTMLSelectElement>(`[data-line-row="${i}"] input, [data-line-row="${i}"] select`) ?? [])];
+  const remove = (i: number) => {
+    const boxes = boxesOf(i);
+    const kept = boxes.map((b) => b.value);
+    for (const b of boxes) b.value = "";
+    focusNext.current = `Undo removing line ${i + 1}`;
+    setRemoved((m) => new Map(m).set(i, kept));
+  };
+  const undo = (i: number) => {
+    const kept = removed.get(i) ?? [];
+    const boxes = boxesOf(i);
+    for (let k = 0; k < boxes.length; k++) boxes[k].value = kept[k] ?? "";
+    focusNext.current = `Remove line ${i + 1}`;
+    setRemoved((m) => {
+      const next = new Map(m);
+      next.delete(i);
+      return next;
+    });
+  };
+  // Phase 325: Move up and Move down swap what a row's boxes hold with the nearest row above or below
+  // that is not removed, so the lines are saved in the new order (the save keeps the rows' order).
+  const shown = Array.from({ length: rows }, (_, i) => i).filter((i) => !removed.has(i));
+  const neighbour = (i: number, dir: -1 | 1) => (dir < 0 ? shown.filter((j) => j < i).at(-1) : shown.find((j) => j > i));
+  const move = (i: number, dir: -1 | 1) => {
+    const j = neighbour(i, dir);
+    if (j === undefined) return;
+    const a = boxesOf(i);
+    const b = boxesOf(j);
+    for (let k = 0; k < a.length; k++) [a[k].value, b[k].value] = [b[k].value, a[k].value];
+    // The focus follows the line to its new place.
+    const label = `Move line ${j + 1} ${dir < 0 ? "up" : "down"}`;
+    const target = body.current?.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`);
+    (target && !target.disabled ? target : body.current?.querySelector<HTMLElement>(`[name="line_desc_${j}"]`))?.focus();
+  };
   // After Add line, the new row's first box takes the focus.
   useEffect(() => {
     if (!added.current) return;
@@ -41,13 +86,28 @@ export function PurchaseLineRows({ lines, options }: { lines: FormLine[]; option
               <th className="w-24 px-2 py-2">Tax %</th>
               <th className="w-36 px-2 py-2">Cost centre</th>
               <th className="w-36 px-2 py-2">GL code</th>
+              <th className="w-20 px-2 py-2">
+                <span className="sr-only">Move or remove</span>
+              </th>
             </tr>
           </thead>
           <tbody ref={body}>
             {Array.from({ length: rows }, (_, i) => {
               const l = lines[i];
+              const gone = removed.has(i);
               return (
-                <tr key={i}>
+                <Fragment key={i}>
+                {gone ? (
+                  <tr data-line-removed={i}>
+                    <td colSpan={9} className="px-2 py-1.5 text-xs text-slate-600">
+                      Line {i + 1} is removed and goes when you save.{" "}
+                      <button type="button" className="text-indigo-700 hover:underline" aria-label={`Undo removing line ${i + 1}`} onClick={() => undo(i)}>
+                        Undo
+                      </button>
+                    </td>
+                  </tr>
+                ) : null}
+                <tr data-line-row={i} hidden={gone}>
                   <td className="px-2 py-1">
                     <select name={`line_product_${i}`} aria-label={`Line ${i + 1} product`} defaultValue={l?.item ?? ""} className={cell}>
                       <option value="">— Not an asset —</option>
@@ -104,7 +164,21 @@ export function PurchaseLineRows({ lines, options }: { lines: FormLine[]; option
                       ))}
                     </select>
                   </td>
+                  <td className="whitespace-nowrap px-1 py-1 text-center">
+                    {/* Phase 325: the lines in another order. */}
+                    <button type="button" className="rounded px-1 py-0.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30" aria-label={`Move line ${i + 1} up`} title="Move up" disabled={neighbour(i, -1) === undefined} onClick={() => move(i, -1)}>
+                      ↑
+                    </button>
+                    <button type="button" className="rounded px-1 py-0.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30" aria-label={`Move line ${i + 1} down`} title="Move down" disabled={neighbour(i, 1) === undefined} onClick={() => move(i, 1)}>
+                      ↓
+                    </button>
+                    {/* Phase 320: the reference's delete beside each line. */}
+                    <button type="button" className="rounded px-1.5 py-0.5 text-slate-500 hover:bg-slate-100 hover:text-red-700" aria-label={`Remove line ${i + 1}`} title="Remove this line" onClick={() => remove(i)}>
+                      ✕
+                    </button>
+                  </td>
                 </tr>
+                </Fragment>
               );
             })}
           </tbody>

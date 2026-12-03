@@ -1,24 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { removedOptions } from "@/components/custom-action-editor";
+import { SETTABLE_SOURCE } from "@/lib/automation/action-chosen";
 import { SETTABLE_FIELDS, type RuleAction, type SettableField } from "@/lib/requests/rules";
 
 type Option = { value: string; label: string };
 
-const SOURCE: Record<SettableField, string> = {
-  groupId: "group",
-  technicianId: "technician",
-  priorityId: "priority",
-  statusId: "status",
-  categoryId: "category",
-  subCategoryId: "subCategory",
-  itemId: "item",
-  levelId: "level",
-  impactId: "impact",
-  urgencyId: "urgency",
-  requestTypeId: "requestType",
-  siteId: "site",
-};
 
 /** Edits a business rule's action list; posts JSON in a hidden input named `name`. */
 export function RuleActionsEditor({ name, initial, options }: { name: string; initial: RuleAction[]; options: Record<string, Option[]> }) {
@@ -49,11 +37,13 @@ export function RuleActionsEditor({ name, initial, options }: { name: string; in
               <span className="py-1">to</span>
               <select value={a.value} aria-label="Value" onChange={(e) => update(i, { ...a, value: e.target.value })} className="min-w-48 rounded border border-slate-300 px-2 py-1">
                 <option value="">— choose —</option>
-                {(options[SOURCE[a.field]] ?? []).map((o) => (
+                {(options[SETTABLE_SOURCE[a.field]] ?? []).map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
                   </option>
                 ))}
+                {/* Phase 293: a value set before and no longer offered (removed) stays shown and chosen. */}
+                {removedOptions([a.value], options[SETTABLE_SOURCE[a.field]] ?? [])}
               </select>
             </>
           ) : a.type === "custom" ? (
@@ -71,6 +61,7 @@ export function RuleActionsEditor({ name, initial, options }: { name: string; in
                     {o.label}
                   </option>
                 ))}
+                {removedOptions(a.actionIds, options.customAction ?? [])}
               </select>
             </label>
           ) : a.type === "abort" ? (

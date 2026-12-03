@@ -6,7 +6,7 @@ import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { keepUndrawn, saveGroupMembers } from "@/lib/group-members";
+import { keepUndrawn, removedKept, saveGroupMembers } from "@/lib/group-members";
 import { dbErrorToState, parseForm, zCheckbox, zIdList, zOptionalId, zOptionalText, zText, type FormState } from "@/lib/form";
 
 const GroupSchema = z.object({
@@ -41,7 +41,8 @@ export async function saveTechnicianGroup(id: string | null, _: FormState, formD
       const g = id ? await tx.technicianGroup.update({ where: { id }, data }) : await tx.technicianGroup.create({ data });
       // Phase 279: members the form did not list (inactive technicians) stay, and so do their places
       // in the lists to notify, which list only active technicians too.
-      const { members, unseen } = await saveGroupMembers(tx, g.id, memberIds);
+      // Phase 310: unless the person ticked Remove beside them (they then leave the notify lists too).
+      const { members, unseen } = await saveGroupMembers(tx, g.id, memberIds, removedKept(formData));
       // Only members can be picked to hear of the group's requests.
       const notify = (key: "notifyNewIds" | "notifyUpdatedIds" | "notifyUnpickedIds") =>
         keepUndrawn(before?.[key] ?? [], data[key], (userId) => !unseen.includes(userId)).filter((userId) => members.includes(userId));

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { KeptEntries } from "@/components/kept-entries";
 import { Field, Input, PageHeader, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -11,12 +12,14 @@ export default async function UserGroupEdit({ params }: PageProps<"/admin/user-g
   const { id } = await params;
   const isNew = id === "new";
   const [group, users] = await Promise.all([
-    isNew ? null : db.userGroup.findUnique({ where: { id }, include: { members: true } }),
+    isNew ? null : db.userGroup.findUnique({ where: { id }, include: { members: { include: { user: { select: { id: true, name: true, isActive: true } } } } } }),
     // The people to pick (Phase 283: the save keeps the other members, see group-members.ts).
     db.user.findMany({ where: userGroupFormMember, orderBy: { name: "asc" }, select: { id: true, name: true, email: true } }),
   ]);
   if (!isNew && !group) notFound();
   const members = group?.members.map((m) => m.userId) ?? [];
+  // Phase 310: members the list cannot show (switched off since), each with a Remove box.
+  const kept = (group?.members ?? []).filter((m) => !m.user.isActive).map((m) => ({ id: m.user.id, name: m.user.name })).sort((a, b) => a.name.localeCompare(b.name));
 
   return (
     <div>
@@ -35,6 +38,7 @@ export default async function UserGroupEdit({ params }: PageProps<"/admin/user-g
           <Textarea name="description" defaultValue={group?.description ?? undefined} />
         </Field>
         <Field label="Members" name="memberIds" hint="Hold Ctrl (or Cmd) to select several.">
+          <KeptEntries entries={kept} intro="Also members, but switched off (kept when you save)." />
           <select
             id="memberIds"
             name="memberIds"

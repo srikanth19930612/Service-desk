@@ -12,9 +12,12 @@ import { AssetNoticeBatch, departmentHead, notifyAcknowledgement } from "./notic
 import { diffFields } from "@/lib/requests/history";
 import { getSetting } from "@/lib/settings";
 import { checkAssetMove } from "./life-cycle";
+import { dayIn } from "./loan-dates";
+import { appTimeZone } from "@/lib/time";
 
 type Tx = Prisma.TransactionClient;
-export type AssetActor = { id: string | null; name: string; type: "user" | "system" };
+/** `timeZone`: the zone the person picked dates in (Phase 335: a loan's History names its due day in it; else the desk's). */
+export type AssetActor = { id: string | null; name: string; type: "user" | "system"; timeZone?: string };
 
 export class AssetError extends Error {
   constructor(
@@ -326,7 +329,7 @@ export async function lendAsset(id: string, userId: string | null, dueAt: Date, 
     const borrower = userId
       ? await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true } })
       : await tx.department.findUniqueOrThrow({ where: { id: departmentId! }, select: { name: true } });
-    await audit(tx, id, actor, "asset.lent", { detail: `To ${borrower.name}, due ${dueAt.toISOString().slice(0, 10)}` });
+    await audit(tx, id, actor, "asset.lent", { detail: `To ${borrower.name}, due ${dayIn(dueAt, actor.timeZone ?? appTimeZone())}` });
     if (userId) await notifyBorrower(tx, "asset.loan.user", asset, userId, dueAt, actor);
     else await notifyDepartmentHead(tx, "asset.loan.department", asset, departmentId!, dueAt, actor);
   });
@@ -354,7 +357,7 @@ export async function extendLoan(loanId: string, dueAt: Date, actor: AssetActor)
     if (!loan || loan.returnedAt) throw new AssetError("That loan is already closed.");
     if (dueAt <= loan.dueAt) throw new AssetError("Pick a date after the current one.", { dueAt: ["Pick a date after the current one."] });
     await tx.assetLoan.update({ where: { id: loanId }, data: { dueAt, remindedAt: null } });
-    await audit(tx, loan.assetId, actor, "asset.loan_extended", { detail: `Due ${dueAt.toISOString().slice(0, 10)}` });
+    await audit(tx, loan.assetId, actor, "asset.loan_extended", { detail: `Due ${dayIn(dueAt, actor.timeZone ?? appTimeZone())}` });
     // The reference tells people of an extension; departments have no such rule.
     if (loan.userId) await notifyBorrower(tx, "asset.loan.extended.user", loan.asset, loan.userId, dueAt, actor);
   });

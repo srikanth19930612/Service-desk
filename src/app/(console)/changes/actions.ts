@@ -42,7 +42,7 @@ import { checkFormFiles, formFiles, formRemovals, saveWithFormFiles } from "@/li
 import { readRoleHolders, stageRights } from "@/lib/stage-roles";
 import { trailingRecordNumber } from "@/lib/record-number";
 import { getSetting } from "@/lib/settings";
-import { seenOptions } from "@/lib/edit-collisions";
+import { pageMark, seenOptions, skipStale } from "@/lib/edit-collisions";
 
 const actorOf = (u: CurrentUser): ChangeActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -113,6 +113,8 @@ export async function saveChange(id: string | null, fromRequestId: string | null
       if (!c) return { error: "You cannot edit this change." };
       if (!can(user, "changes", "assign")) {
         const current = await db.change.findUniqueOrThrow({ where: { id }, select: Object.fromEntries(ROLE_KEYS.map((k) => [k, true])) as Record<string, true> });
+        // Phase 334: roles someone gave after the page was drawn are left as they are.
+        await skipStale("Change", id, pageMark(formData), patch as Record<string, unknown>, current as Record<string, unknown>, ROLE_KEYS);
         const changed = ROLE_KEYS.filter((k) => k in patch && (patch as Record<string, unknown>)[k] !== (current as Record<string, unknown>)[k]);
         const holders = await db.changeRoleHolder.findMany({ where: { changeId: id }, select: { roleId: true, userId: true } });
         const customChanged = Object.entries(roles ?? {}).some(([roleId, userId]) => (holders.find((h) => h.roleId === roleId)?.userId ?? null) !== userId);
@@ -380,6 +382,22 @@ export async function assignChangeAction(id: string, _: FormState, formData: For
   return { ok: true, message: "Assigned." };
 }
 
+/**
+ * Phase 307: Pick up on the change's page, as in the reference: the person becomes the change owner
+ * while the change has none; one someone else took since the page was drawn is refused (Phase 306).
+ */
+export async function pickUpChangeAction(id: string): Promise<FormState> {
+  const user = await requireUser();
+  const c = await guard(user, id, "edit");
+  if (!c || !can(user, "changes", "assign")) return { error: "You cannot pick up this change." };
+  try {
+    await updateChange(id, { ownerId: user.id }, actorOf(user), { pickUp: true });
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/changes/${c.number}`);
+}
+
 const BULK_LIMIT = 100;
 
 /** "" leaves a field as it is, "none" clears it, anything else is the new value. */
@@ -420,7 +438,8 @@ export async function bulkChangeAction(_: FormState, formData: FormData): Promis
       if (ownerId === undefined && groupId === undefined) return { error: "Choose a change owner or a group." };
       patch = { ...(ownerId !== undefined ? { ownerId } : {}), ...(groupId !== undefined ? { groupId } : {}) };
     }
-    apply = (id) => updateChange(id, patch, actor);
+    // Phase 306: Pick up takes the changes without an owner only.
+    apply = (id) => updateChange(id, patch, actor, { pickUp: op === "pickup" });
   } else {
     return { error: "Choose an action." };
   }
@@ -440,7 +459,7 @@ export async function bulkChangeAction(_: FormState, formData: FormData): Promis
   revalidatePath("/changes");
   if (!done) return { error: firstError ?? "You cannot change the selected changes." };
   const skipped = ids.length - done;
-  return { ok: true, message: `${done} change(s) updated.${skipped ? ` ${skipped} could not be changed.` : ""}` };
+  return { ok: true, message: `${done} change(s) updated.${skipped ? ` ${skipped} could not be changed${firstError ? `: ${firstError}` : "."}` : ""}` };
 }
 
 /**

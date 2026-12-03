@@ -20,6 +20,31 @@ async function mayWorkOnStages(user: CurrentUser, module: StageModuleKey, id: st
   return stages.slice(Math.max(0, stages.indexOf(rights.stage))).some((s) => rights.canEdit(s));
 }
 
+/**
+ * Phase 322: whether a person may delete anyone's notes on a record, as a request's notes may be
+ * deleted by whoever may delete the request (Phase 318): they may delete the record (its delete
+ * scope; for a project, the project role's delete right) and work on it (ownerPathFor's edit).
+ */
+export async function mayDeleteAnyNote(user: CurrentUser, owner: Owner): Promise<boolean> {
+  if (!(await ownerPathFor(user, owner, "edit"))) return false;
+  switch (owner.kind) {
+    case "problem": {
+      const where = oneProblemWhere(user, "delete", owner.id);
+      return Boolean(where && (await db.problem.count({ where })));
+    }
+    case "change": {
+      const where = oneChangeWhere(user, "delete", owner.id);
+      return Boolean(where && (await db.change.count({ where })));
+    }
+    case "release": {
+      const where = oneReleaseWhere(user, "delete", owner.id);
+      return Boolean(where && (await db.release.count({ where })));
+    }
+    case "project":
+      return Boolean((await projectAccess(user, owner.id))?.projects.delete);
+  }
+}
+
 /** Returns the page path of the owning record when the user may perform `action` on it. */
 export async function ownerPathFor(user: CurrentUser, owner: Owner, action: "view" | "edit" = "edit"): Promise<string | null> {
   switch (owner.kind) {

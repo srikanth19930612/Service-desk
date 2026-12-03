@@ -20,7 +20,10 @@ export async function RecordConversationsTab({
   canEdit,
   filter,
   openForm,
+  canDeleteAnyNote = false,
 }: {
+  /** Phase 322: the person may delete the change or release, and so anyone's note on it. */
+  canDeleteAnyNote?: boolean;
   kind: NotifyKind;
   record: { id: string; number: number; title: string; ref: string };
   userId: string;
@@ -41,6 +44,7 @@ export async function RecordConversationsTab({
       entries={entries}
       userId={userId}
       canEdit={canEdit}
+      canDeleteAnyNote={canDeleteAnyNote}
       filter={filter}
       openForm={openForm}
       notifyForm={

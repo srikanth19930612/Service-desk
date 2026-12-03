@@ -11,7 +11,8 @@ import { clientIp } from "@/lib/auth/throttle";
 import { turnOff } from "@/lib/auth/two-factor";
 import { headers } from "next/headers";
 import { db } from "@/lib/db";
-import { saveUserGroups } from "@/lib/group-members";
+import { removedKept, saveUserGroups } from "@/lib/group-members";
+import { changeToRequester, ToRequesterError, type ToRequesterResult } from "@/lib/users/to-requester";
 import { dbErrorToState, parseForm, zCheckbox, zIdList, zOptionalId, zOptionalText, zText, type FormState } from "@/lib/form";
 
 const UserSchema = z.object({
@@ -108,8 +109,8 @@ export async function saveUser(id: string | null, _: FormState, formData: FormDa
       await tx.userRole.deleteMany({ where: { userId: user.id } });
       await tx.userRole.createMany({ data: roles.map((roleId) => ({ userId: user.id, roleId })) });
       // A technician's groups: the active ones ticked, and (Phase 279) memberships of groups the form
-      // does not list (inactive ones) kept. A requester belongs to no group.
-      if (data.userType === "TECHNICIAN") await saveUserGroups(tx, user.id, groupIds);
+      // does not list (inactive ones) kept, unless (Phase 311) ticked Remove. A requester belongs to no group.
+      if (data.userType === "TECHNICIAN") await saveUserGroups(tx, user.id, groupIds, removedKept(formData));
       else await tx.technicianGroupMember.deleteMany({ where: { userId: user.id } });
       if (!data.isActive || !data.loginEnabled) await tx.session.deleteMany({ where: { userId: user.id } });
       if (!id && sendInvite && data.loginEnabled) await sendPasswordLink(user, "invite", tx);
@@ -125,6 +126,23 @@ export async function saveUser(id: string | null, _: FormState, formData: FormDa
   }
   revalidatePath("/admin/users");
   redirect(`/admin/users?type=${data.userType}&saved=${savedId}`);
+}
+
+/**
+ * Phase 301: the reference's "change to requester": open requests, problems and changes become
+ * unassigned, closed ones stay theirs. The page then says how many were unassigned.
+ */
+export async function changeToRequesterAction(id: string): Promise<FormState> {
+  const admin = await requireAdmin("admin.users");
+  let result: ToRequesterResult;
+  try {
+    result = await changeToRequester(id, { id: admin.id, name: admin.name });
+  } catch (err) {
+    if (err instanceof ToRequesterError) return { error: err.message };
+    throw err;
+  }
+  revalidatePath("/admin/users");
+  redirect(`/admin/users/${id}?changed=requester&requests=${result.requests}&problems=${result.problems}&changes=${result.changes}&releases=${result.releases}&tasks=${result.tasks}&ptasks=${result.projectTasks}&milestones=${result.milestones}&projects=${result.projects}`);
 }
 
 export async function sendInvite(id: string): Promise<FormState> {

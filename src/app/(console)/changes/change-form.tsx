@@ -96,7 +96,7 @@ export function ChangeForm({
         </Field>
         {involved ? (
           <div className={grid}>
-            <InvolvedFields options={involved.options} assetIds={involved.assetIds} ciIds={involved.ciIds} />
+            <InvolvedFields options={involved.options} assetIds={involved.assetIds} ciIds={involved.ciIds} keepsUnseen={involved.keepsUnseen} />
           </div>
         ) : null}
         <input type="hidden" name="retrospectivePresent" value="1" />

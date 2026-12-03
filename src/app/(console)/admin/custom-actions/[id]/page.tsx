@@ -10,7 +10,9 @@ import { db } from "@/lib/db";
 import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
 import { parseCriteria } from "@/lib/requests/criteria";
 import { loadRequestOptions } from "@/lib/requests/options";
-import { withChosenValues } from "@/lib/requests/criteria-chosen";
+import { withChosenValues, withListedValues } from "@/lib/requests/criteria-chosen";
+import { chosenInAction } from "@/lib/automation/action-chosen";
+import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
 import { formatDateTime } from "@/lib/time";
 import { deleteAction, saveAction, testWebhookAction } from "../actions";
 
@@ -24,20 +26,28 @@ export default async function CustomActionEdit({ params, searchParams }: PagePro
   const kind = (row?.kind ?? sp.kind) as ActionKind;
   if (!ACTION_KIND_LIST.includes(kind)) notFound();
 
+  // Phase 292: what the action already names stays listed (marked) once switched off, so it shows
+  // picked and a change to the same box does not drop it.
+  const chosen = chosenInAction(kind, row?.config);
+  const pick = { id: true, name: true, isActive: true } as const;
   const [fields, taskTemplates, checklistTemplates, users, others, calls] = await Promise.all([
     loadRequestOptions(),
-    db.taskTemplate.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
-    db.checklistTemplate.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
-    db.user.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
-    db.customAction.findMany({ where: { isActive: true, kind: { not: "TIMER" }, ...(row ? { id: { not: row.id } } : {}) }, orderBy: { name: "asc" }, select: { id: true, name: true, kind: true } }),
+    db.taskTemplate.findMany({ where: listedOrChosen({ isActive: true }, chosen.taskTemplateIds), orderBy: { name: "asc" }, select: pick }),
+    db.checklistTemplate.findMany({ where: listedOrChosen({ isActive: true }, chosen.checklistTemplateIds), orderBy: { name: "asc" }, select: pick }),
+    db.user.findMany({ where: listedOrChosen({ isActive: true }, chosen.userIds), orderBy: { name: "asc" }, select: pick }),
+    db.customAction.findMany({
+      where: listedOrChosen({ isActive: true, kind: { not: "TIMER" as const }, ...(row ? { id: { not: row.id } } : {}) }, chosen.actionIds),
+      orderBy: { name: "asc" },
+      select: { ...pick, kind: true },
+    }),
     row?.kind === "WEBHOOK" ? db.webhookCall.findMany({ where: { actionId: row.id }, orderBy: { createdAt: "desc" }, take: 20 }) : Promise.resolve([]),
   ]);
   const options: EditorOptions = {
-    fields,
-    taskTemplates: taskTemplates.map((t) => ({ value: t.id, label: t.name })),
-    checklistTemplates: checklistTemplates.map((t) => ({ value: t.id, label: t.name })),
-    users: users.map((u) => ({ value: u.id, label: u.name })),
-    actions: others.map((a) => ({ value: a.id, label: `${a.name} (${ACTION_KINDS[a.kind as ActionKind] ?? a.kind})` })),
+    fields: await withListedValues(fields, chosen.fields),
+    taskTemplates: taskTemplates.map((t) => ({ value: t.id, label: choiceLabel(t.name, t.isActive) })),
+    checklistTemplates: checklistTemplates.map((t) => ({ value: t.id, label: choiceLabel(t.name, t.isActive) })),
+    users: users.map((u) => ({ value: u.id, label: choiceLabel(u.name, u.isActive) })),
+    actions: others.map((a) => ({ value: a.id, label: choiceLabel(`${a.name} (${ACTION_KINDS[a.kind as ActionKind] ?? a.kind})`, a.isActive) })),
   };
   const parsed = row ? parseAction(row) : null;
   const stored = (parsed?.config ?? (row?.config as Record<string, unknown> | null) ?? null) as Record<string, unknown> | null;

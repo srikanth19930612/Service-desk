@@ -11,8 +11,8 @@ import { fromLocalInput, toLocalInput } from "@/lib/local-time";
 import { EDITABLE_DATE_ITEMS } from "@/lib/requests/form-layout";
 import { zoneOf } from "@/lib/time";
 import { readCustomInput } from "@/lib/requests/custom-fields";
-import { seenOptions } from "@/lib/edit-collisions";
-import { patchPermissionError } from "@/lib/requests/patch-permissions";
+import { pageMark, seenOptions } from "@/lib/edit-collisions";
+import { patchPermissionError, skipStaleAssignment } from "@/lib/requests/patch-permissions";
 import { linkChildren } from "@/lib/requests/links";
 import { oneRequestWhere } from "@/lib/requests/scope";
 import { createRequest, RequestError, updateRequest, type Actor, type RequestFields } from "@/lib/requests/service";
@@ -165,6 +165,8 @@ export async function updateRequestAction(id: string, _: FormState, formData: Fo
   if (formData.has("subCategoryId") && !formData.has("itemId")) patch.itemId = null;
   // The edit form shows every custom field the request can have, so send them all.
   patch.customFields = readCustomInput(formToObject(formData));
+  // Phase 334: someone who may not assign keeps a reassignment made after their page was drawn.
+  await skipStaleAssignment(user, id, patch, pageMark(formData));
   const denied = await patchPermissionError(user, id, patch as { technicianId?: string | null; groupId?: string | null; statusId?: string | null });
   if (denied) return { error: denied };
   let number: number;

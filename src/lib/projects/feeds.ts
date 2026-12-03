@@ -41,6 +41,10 @@ export const PROJECT_HISTORY_LABELS: Record<string, string> = {
   "project.purged": "Deleted for good",
   "attachment.added": "File attached",
   "attachment.removed": "Attachment removed",
+  // Phase 319: the project's notes, in its history and the feeds.
+  "note.added": "Note added",
+  "note.edited": "Note edited",
+  "note.deleted": "Note deleted",
 };
 const FEED_LABELS: Record<string, string> = {
   ...PROJECT_HISTORY_LABELS,

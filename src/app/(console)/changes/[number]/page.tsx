@@ -1,3 +1,4 @@
+import { mayDeleteAnyNote } from "@/lib/work/access";
 import { RecordAnnouncements } from "@/components/record-announcements";
 import { RecordReminders } from "@/components/reminders";
 import { customRoleHolders, stageRights, stageSignOff } from "@/lib/stage-roles";
@@ -63,6 +64,7 @@ import { db } from "@/lib/db";
 import { neighbourNumbers } from "@/lib/neighbours";
 import { PROBLEM_STATUS_LABEL } from "@/lib/problems/labels";
 import { scopeFor } from "@/lib/permissions";
+import { offersPickUp } from "@/lib/requests/pick-up";
 import { projectWhereFor } from "@/lib/projects/service";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { releaseWhereFor } from "@/lib/releases/scope";
@@ -76,6 +78,7 @@ import {
   advanceAction,
   approveChangeStageAction,
   assignChangeAction,
+  pickUpChangeAction,
   cancelAction,
   copyChangeAction,
   linkChildChangesAction,
@@ -374,6 +377,8 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
               <Link href={`/changes/${number}/edit`} className={groupItem}>
                 Edit
               </Link>
+              {/* Phase 307: the reference's Pick up, while the change has no owner. */}
+              {canAssign && offersPickUp(change.ownerId) ? <ConfirmButton variant="group" action={pickUpChangeAction.bind(null, change.id)} label="Pick up" /> : null}
               {canAssign ? (
                 <details className="relative">
                   <summary className={groupItem}>Assign</summary>
@@ -563,6 +568,8 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
                             {s.label}
                           </option>
                         ))}
+                        {/* Phase 296: the record's own status, when the stage's list no longer offers it. */}
+                        {!stageStatuses.some((s) => s.value === change.statusId) ? <option value={change.statusId}>{change.status.name} (current)</option> : null}
                       </select>
                     </>
                   ) : (
@@ -770,6 +777,7 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
           record={{ id: change.id, number: change.number, title: change.title, ref }}
           userId={user.id}
           canEdit={canEdit && !change.isDeleted}
+          canDeleteAnyNote={canEdit && !change.isDeleted && (await mayDeleteAnyNote(user, owner))}
           filter={readConversationFilter(sp)}
           openForm={readConversationOpen(sp).form}
         />

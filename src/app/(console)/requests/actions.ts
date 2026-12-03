@@ -113,7 +113,8 @@ export async function bulkAction(_: FormState, formData: FormData): Promise<Form
         continue;
       }
       try {
-        await updateRequest(r.id, patch, actor, { acknowledged: formData.get("acknowledged") === "on" });
+        // Phase 305: Pick up takes the unassigned ones; one with another technician is reported, not taken.
+        await updateRequest(r.id, patch, actor, { acknowledged: formData.get("acknowledged") === "on", pickUp: op === "pickup" });
       } catch (err) {
         if (err instanceof RequestError) failed.push(`#${r.number}: ${Object.values(err.fieldErrors ?? {}).flat()[0] ?? err.message}`);
         else throw err;

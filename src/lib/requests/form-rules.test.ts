@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { baseState, effectiveConfig, evaluateFormRules, MAX_PASSES, rulesFor, toFormRule, type FormRule } from "./form-rules";
+import { baseState, effectiveConfig, evaluateFormRules, formRuleActionsForEditor, MAX_PASSES, rulesFor, toFormRule, type FormRule } from "./form-rules";
 
 const rule = (name: string, conditions: FormRule["conditions"], actions: FormRule["actions"], extra: Partial<FormRule> = {}): FormRule => ({
   id: name,
@@ -79,5 +79,26 @@ describe("rule selection and parsing", () => {
     const r = toFormRule({ id: "x", name: "x", scope: "ALL", templateId: null, conditions: { match: "all", conditions: [] }, actions: [{ type: "hide", field: "description" }, { type: "explode", field: "x" }, { type: "set", field: "cf.bad-key", value: "1" }] });
     expect(r.actions).toEqual([{ type: "hide", field: "description" }]);
     expect(toFormRule({ id: "y", name: "y", scope: "ALL", templateId: null, conditions: "nonsense", actions: [{ type: "hide", field: "description" }] }).actions).toEqual([]);
+  });
+});
+
+// Phase 294: a form rule's stored actions read one by one for its editor, whatever its conditions.
+describe("formRuleActionsForEditor", () => {
+  it("gives the editor every action that reads and describes the rest", () => {
+    const { actions, unreadable } = formRuleActionsForEditor([
+      { type: "show", field: "description" },
+      { type: "explode", field: "description" },
+      { type: "set", field: "cf.os" },
+      { type: "require", field: "Not A Field!" },
+      { type: "set", field: "priorityId", value: "p1" },
+    ]);
+    expect(actions).toEqual([{ type: "show", field: "description" }, { type: "set", field: "priorityId", value: "p1" }]);
+    expect(unreadable).toEqual(["explode description", "set cf.os", "require Not A Field!"]);
+  });
+
+  it("reads the actions even when the rule's conditions do not (toFormRule gives none then)", () => {
+    const row = { id: "r", name: "r", scope: "ALL" as const, templateId: null, conditions: { match: "all", conditions: [{ field: "subject", operator: "gt", value: "abc" }] }, actions: [{ type: "hide", field: "description" }] };
+    expect(toFormRule(row).actions).toEqual([]);
+    expect(formRuleActionsForEditor(row.actions).actions).toEqual([{ type: "hide", field: "description" }]);
   });
 });

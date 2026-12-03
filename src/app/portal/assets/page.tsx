@@ -5,10 +5,10 @@ import { Field, Input, Table, Td } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { incidentTemplate, loadPortalProfile, visibleTemplates } from "@/lib/portal";
-import { formatDateTime } from "@/lib/time";
+import { formatDate } from "@/lib/time";
 import { acknowledgeAsset } from "./actions";
 
-const day = (d: Date | null | undefined) => (d ? formatDateTime(d).split(",")[0] : "—");
+const day = (d: Date | null | undefined) => (d ? formatDate(d) : "—");
 
 const RECEIPT: Record<string, string> = {
   ACCEPTED: "You confirmed you have it.",

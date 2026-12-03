@@ -2,6 +2,7 @@
 // Pure (no database, no React) so the browser and the request service run the same code:
 // the browser while people type, the server again on submit.
 import * as z from "zod";
+import { describeStored } from "@/lib/describe-stored";
 import { evaluateCriteria, parseCriteria, type Criteria, type CriteriaSubject } from "./criteria";
 import { TEMPLATE_FIELDS, type FieldConfig } from "./form-fields";
 
@@ -38,6 +39,23 @@ export type FormRule = {
   conditions: Criteria | null;
   actions: FormRuleAction[];
 };
+
+/**
+ * Phase 294: a form rule's stored actions read one by one for its editor, whatever its conditions.
+ * The editor used to take them from toFormRule, which gives none when the conditions do not read, so
+ * a save replaced them with the editor's starting "Show" action; actions that do not read were
+ * dropped without a word. The editor now gets those that read, and the others in words for a warning.
+ */
+export function formRuleActionsForEditor(json: unknown): { actions: FormRuleAction[]; unreadable: string[] } {
+  const actions: FormRuleAction[] = [];
+  const unreadable: string[] = [];
+  for (const a of (Array.isArray(json) ? json : []).slice(0, 30)) {
+    const parsed = FormRuleActionSchema.safeParse(a);
+    if (parsed.success) actions.push(parsed.data);
+    else unreadable.push(describeStored(a, ["type", "field", "value"]));
+  }
+  return { actions, unreadable };
+}
 
 /** Parses a stored rule defensively: malformed conditions never match, bad actions are dropped. */
 export function toFormRule(row: { id: string; name: string; scope: FormRule["scope"]; templateId: string | null; conditions: unknown; actions: unknown }): FormRule {

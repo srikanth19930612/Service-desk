@@ -1596,7 +1596,8 @@ grid of View, Edit and Approve per stage.
   request are mentioned (names typed by hand mention nobody, and never the author). They
   get the "mentioned in a note" mail (on) and not the generic note mails as well. Notes
   show their mentions marked in the console and as plain @Name in the portal and print.
-  Notes cannot be edited, so mentions are only made when a note is added.
+  Notes cannot be edited, so mentions are only made when a note is added. (Phase 318 lets a
+  note's author edit it; the edit notifies nobody new.)
 
 ## Phase 61 — Request editors
 - A request template can carry an Editor field (off, optional or required). On the portal
@@ -3603,7 +3604,7 @@ Seen in the reference on 14 November 2026: a project's side panel lists its atta
 - **Storage:** the same Attachment table as request and solution files, with a column for each of the four records (migration `20261214080000_phase179_record_attachments`: four nullable columns, their indexes and foreign keys; no rows change). A file belongs to one record and goes with it when the record is deleted for good. The same limits as everywhere (10 MB a file, 25 MB and 10 files an upload, programs and web pages refused), and at most 50 files on one record.
 - **Who:** only technicians. Downloading needs the record's view permission (`src/lib/record-attachments.ts`, `recordAttachmentAccess`, used by the download route); attaching and removing need the record page's own edit rights: the edit scope, and for changes and releases the stage roles too (at any stage, closed ones included). A completed project under "Restrict completed" still takes files: they are not project fields. A trashed record's files are out of reach until it is restored. A file whose owner is unclear (none, or more than one record) is nobody's to download. Remove goes by the file alone: the record comes from the file, never from the request, so the rights on one record never reach another record's files; request and solution files are not removed there.
 - **History:** "File attached" and "Attachment removed", with the file names, on each record's History tab (and in Project feeds). Removing a file deletes it from the disk too.
-- Attaching on the new and edit forms of these records came in Phase 194. Not built: cloud attachments, and removing request or solution files.
+- Attaching on the new and edit forms of these records came in Phase 194. Not built: cloud attachments, and removing request or solution files (request files built in Phase 316, solution files in Phase 317).
 - **Tests:** an integration test for who owns a file (one record, a request or solution, none, two), attaching on all four kinds with the uploader and the history, download rights for an editor, a viewer, someone without the module and a requester, the limits (no edit right, no file, a refused type, the 50-file cap), removing by id (a viewer refused, the row and the file gone, the history, a request's file and an unknown id refused), and a trashed project; a browser test for attaching on a project, the download (200, always a download), a refused program, the history, a requester's 404 on the same address, removing, and the same panel on a problem.
 
 ## Phase 180 — The purchase order list as the reference has it
@@ -3617,7 +3618,7 @@ Seen in the reference on 14 November 2026: its purchase order list's views, List
 - **Search** over the name, the PO number and the vendor. **Table settings:** sort by PO #, Name, Created date, Required by, Expected date, Ordered date, Closed date or Updated date, either way (empty dates last); 10, 25, 50, 75 or 100 to a page.
 - **Custom views,** the Phase 173 builder with the order's columns: Name, Status (the order's own list), Vendor, Requested by, Owner and Approved by (by name), Cost center, GL code, Site, Required by, Expected, Ordered, Closed, Created and Updated dates, and the order's additional fields. Saved views are kept to the purchase list.
 - The status labels moved to `src/lib/purchases/labels.ts` (pure), still exported from the purchase service as before.
-- Delete and Trashed Purchase Orders came in Phase 192, the list's export in Phase 195, sorting on the total cost (and on status, vendor, owner and requester) in Phase 196. Not built: filtering on the total cost, and the reference's item-level cost center and GL code (built in Phase 266).
+- Delete and Trashed Purchase Orders came in Phase 192, the list's export in Phase 195, sorting on the total cost (and on status, vendor, owner and requester) in Phase 196. Not built: filtering on the total cost (custom view conditions on it came in Phase 226), and the reference's item-level cost center and GL code (built in Phase 266).
 - **Tests:** unit tests for the views (every older key, Draft for the reference's Open, the overdue and next-days windows), paid in full against the order's total (a payment matching an invoice short of the total is not), the two billing views never both, the sort columns, the default columns and the catalogue; an integration test on real orders for every status view, overdue and the next 7 and 30 days, the billing views with real invoices and payments, conditions on status, vendor, owner and requester by name, an empty date and an additional field, a saved view kept to its list, and the List view columns per person; a browser test for the views, the List view with the column chooser and the total with tax, sorting by name, the Template view, and a custom view on status.
 
 ## Phase 181 — Attachments on each milestone and each project task
@@ -3676,7 +3677,7 @@ Seen in the reference on 14 November 2026: a project's Members tab listing Name,
 - **User status** (migration `20261214100000_phase185_project_member_status`: one column, every existing member active): an inactive member stays on the project with their role but is on the bench. Their project role gives them nothing (the project is not theirs to see or work on through it, and "My projects" leaves it out), they are not offered as the owner of a new task or milestone, and they cannot be made one (the task board, the Tasks and Milestones tabs' Assign owner, the milestone form). A task or milestone they own keeps them (shown "(inactive)" on its form) until someone else takes it over. Status change notices go to active members only. The project manager stays active, and a member who becomes the manager is made active (`setMemberStatus`, `src/lib/projects/service.ts`). The history records each change.
 - **The Members tab** (`src/app/(console)/projects/[id]/members-tab.tsx`): Name (the manager marked), Role, Email and User status, and on the selected members **Delete** (asks first), **Assign project role** and **Assign user status**, for people who may manage the members (`src/lib/projects/members.ts`). Only the project's members are taken; the manager is never removed or made inactive, and the message says why ("1 member(s) removed. 1 could not be removed: The project manager stays a member ..."). The form that adds a member or changes one's role stays below.
 - Removing a member whose account has been switched off is now allowed (it was refused as "Choose an active person"); adding one, or changing a role, still needs an active account.
-- Not built: the reference's Member Hierarchy Diagram, and unassigning an inactive member's open tasks automatically.
+- Not built: the reference's Member Hierarchy Diagram, and unassigning an inactive member's open tasks automatically. (Phase 323 hands them over in one step, when someone chooses to.)
 - **Tests:** unit tests for the bulk actions and their messages and the owners offered (active first, then those on the bench, marked); an integration test for the bench (no access through the role, back when active, the history), the manager kept active, a new owner refused while an existing owner is kept, the manager made active again, and the bulk actions (rights, a role given only to members, the status never the manager's, removing members including one whose account is off, never the manager); a browser test for the columns, setting a member inactive and the owner list without them, active again, another role, and Delete with the manager kept.
 
 ## Phase 186 — A project template's members, settings and task dependencies
@@ -3795,7 +3796,7 @@ Seen in the reference while checking this phase (nothing was saved there): its p
 - **New sort columns** in Table settings (`PURCHASE_SORTS`, `src/lib/purchases/list.ts`): **Status**, in the order's life (draft, approval pending, approved, rejected, ordered, partly received, received, closed, cancelled), by the database; **Vendor**, **Requested by** and **Owner** by name; **Total cost** by amount; and **Cost center** and **GL code**, the order's own, standing in for the reference's item-level ones. The dates, PO # and Name stay as they were.
 - **Worked out per order** (`src/lib/purchases/sort.ts`, pure, and `computedSortIds` in `src/lib/purchases/list-query.ts`): the names and the total are sorted in code, since the database cannot put an order without a vendor or owner last both ways and the total is not stored (it is worked out from the lines, discount, taxes, shipping and adjustment, as the order's page does). Names go alphabetically, case and accents aside, numbers in order; orders without one come last whichever way; ties go by PO number, newest first, so a row keeps its place between pages. Such a sort reads only what it needs and looks through the newest 5,000 orders of the view, as the billing views do; the page then reads its rows by id.
 - **Everywhere the list goes:** both layouts, paging and the Data Export of the current view or of ticked rows (Phase 195) follow the chosen sort; All data stays newest first, as the reference's choice says nothing of the view. Sorted by one of these columns, the view (on the list and in its export) holds at most the 5,000 orders the sort looks through, not the export's 10,000.
-- Not built: the reference's Template sort (an order does not record the template it was made from), its item-level cost center and GL code (built in Phase 266), and filtering on the total cost.
+- Not built: the reference's Template sort (an order does not record the template it was made from), its item-level cost center and GL code (built in Phase 266), and filtering on the total cost (custom view conditions on it came in Phase 226).
 - **Tests:** unit tests for which sorts are worked out per order and that each is a column, the reference's column names, an order's value (a trimmed name, nothing, its total), the order by name (case aside, numbers in order, ties newest first, no vendor last both ways) and by total, and the Phase 180 test now expecting the total and status sorts; an integration test on real orders for status in the order's life both ways, vendor (a tie newest first, none last both ways), owner, requester and cost center by name, total cost both ways, the view and search kept, an unknown column meaning the view's order, and the export of the view and of ticked rows in the sort with All data newest first; a browser test for the columns offered, total cost both ways from Table settings with the address kept, the Template view in the sort, paging, and the export following the sort.
 
 ## Phase 197 — Record pages' header buttons and Actions as the reference has them
@@ -6124,7 +6125,7 @@ Their edit pages send every field they show, as the request's does, so the same 
   - **Not counted:** the workflow a change type brings on its own during submission.
 - **On the page:** each edit page puts the mark and the box (the same `OverwriteBox` as the request's) with its additional fields. The box therefore sits there, not by Save. Typed values stay, and files chosen for upload are kept too, as any refused save keeps them.
 - **Not built:**
-  - **A stale page without the right to assign:** it is stopped by "You cannot change who …" before the check runs (requests, problems and changes), and Save anyway does not help it. Reloading does.
+  - **A stale page without the right to assign:** ~~it is stopped by "You cannot change who …" before the check runs (requests, problems and changes), and Save anyway does not help it. Reloading does.~~ Built in Phase 334, releases too.
   - **The other modules' edit pages:** assets, CMDB, contracts, purchases, projects and the others (assets, CMDB, contracts and projects were built in Phase 275).
   - **The requester's portal edit form**, and a per-field merge.
 - **No migration and no new setting.**
@@ -6153,7 +6154,7 @@ These edit pages also send every field they show. Their history records field ch
   - **The message:** "This asset (CI, contract, project) was changed after you opened this page."
 - **On the page:** each edit page takes its mark before reading the record and puts the mark and the box with its additional fields, as in Phase 274. Only an edit is checked; adding a record is not.
 - **Not built:**
-  - **A stale page that may not hand the project to someone else:** it is stopped by "Only the project manager can hand the project to someone else." before the check runs, as in Phase 274.
+  - **A stale page that may not hand the project to someone else:** ~~it is stopped by "Only the project manager can hand the project to someone else." before the check runs, as in Phase 274.~~ Built in Phase 334.
   - **The remaining edit forms:** purchase orders, solutions, milestones and tasks (purchase orders and milestones were built in Phase 276).
   - **The requester's portal edit form** (built in Phase 276), and a per-field merge.
 - **No migration and no new setting.**
@@ -6195,17 +6196,17 @@ Three more forms send every field they show: a project milestone's edit form, a 
   - **Solutions:** their history records no field changes, and five saves write them: the edit (a revision or the published text), revision approval, Move and Share. Which text a page is compared with (the pending revision or the published one) is still to decide.
   - **Tasks** (request, problem, change, release and project tasks): no task save records field changes. Several task forms share one page, so one mark per page would not be reliable there.
   - **Portal answers:**
-    - **Service answers:** a stale portal page still puts back a service answer a technician changed in the request's resources, because answers are compared after the check.
-    - **Wording:** the refusal names people and statuses as the console does ("by Meera"), not "You" or "Service desk".
-  - **Milestones:** changes the project's rules make (auto-schedule moving its dates, auto-close closing it, hours added up from tasks) are not in the milestone's history, so a stale page can put those back without a word, as for projects.
+    - **Service answers:** a stale portal page still puts back a service answer a technician changed in the request's resources, because answers are compared after the check. (Built in Phase 328, with the console's Edit resources the other way.)
+    - **Wording:** ~~the refusal names people and statuses as the console does ("by Meera"), not "You" or "Service desk".~~ Built in Phase 336.
+  - **Milestones:** changes the project's rules make (auto-schedule moving its dates, auto-close closing it, hours added up from tasks) are not in the milestone's history, so a stale page can put those back without a word, as for projects. (Moved and closed: built in Phase 329. Added-up hours are not typed on the form while that rule is on.)
   - **Purchase orders:**
     - **One field for the lines:** any change to any line by one person stops a stale save from another, even on a different line.
     - **Order steps** (sent, approved, rejected, ordered) change no form field and do not stop a save. A page opened before the order moved past rejected is stopped by "Only draft or rejected orders can be changed."
     - **Older "Updated" entries** have no field list and never count.
-    - **The base currency:** an order whose stored currency has since become the base currency cannot be shown by the form as such. Its next save records "Currency: EUR → empty" though it stays the same currency.
-    - **Day-only dates in the History:** Required by and Expected by are recorded as UTC midnight and shown as a date and time in the viewer's zone, which reads as the day before west of UTC.
-  - **Milestone dates:** dates are compared to the moment, not by day. An actual end stamped with a time of day (by closing) is saved back as that day's midnight by any later form save, and recorded as a change. This was so before.
-  - **The portal's mark:** it is the time of the request's latest history entry, so a requester could read in the page source when the request last changed, even by a step they do not see.
+    - **The base currency:** ~~an order whose stored currency has since become the base currency cannot be shown by the form as such. Its next save records "Currency: EUR → empty" though it stays the same currency.~~ Built in Phase 333.
+    - **Day-only dates in the History:** ~~Required by and Expected by are recorded as UTC midnight and shown as a date and time in the viewer's zone, which reads as the day before west of UTC.~~ Built in Phase 332, for every record's day fields.
+  - **Milestone dates:** ~~an actual end stamped with a time of day (by closing) is saved back as that day's midnight by any later form save, and recorded as a change.~~ Built in Phase 330.
+  - **The portal's mark:** ~~it is the time of the request's latest history entry, so a requester could read in the page source when the request last changed, even by a step they do not see.~~ Built in Phase 331.
   - **A per-field merge.**
 - **Known problem, not changed here:** the purchase order form offers 8 line rows. Saving an order with more lines (from replenishment or a duplicate) from its edit page drops lines 9 and after. The new "Lines" entry in the history now shows it. (Fixed in Phase 277.)
 - **No migration and no new setting.**
@@ -6257,7 +6258,7 @@ Saving a purchase order replaces all its lines with the rows the form sent. The 
 - **Not built:**
   - **Large orders:** each row draws the full product, cost centre and GL code lists, so a 100-line order's form is heavy. A picker that loads on demand would be lighter.
   - **Add line** before the page has loaded its script does nothing; the two empty rows are there meanwhile.
-  - **Removing a row** is done by clearing it; there is no remove button, and the rows cannot be reordered.
+  - **Removing a row** is done by clearing it; there is no remove button, and the rows cannot be reordered. (Remove came in Phase 320, Move up and down in Phase 325.)
   - **The lines are still one field** for the Phase 276 check: a change to any line by one person stops a stale save from another.
 - **Found in the same sweep, not changed here:** a read-only search for other forms that draw only part of a list and then save the whole list from it found five that a skeptic could not refute. Each can delete stored rows when someone opens the form and saves without touching them:
   - **"Assets involved" and "CIs involved"** on problem, change and release edit forms: the pickers offer only what the editing person may see (at most 1000 each), so links someone else made outside that scope are removed on save (`src/lib/involved.ts`). (Fixed in Phase 278.)
@@ -6289,9 +6290,9 @@ The edit pages of problems, changes and releases offer "Assets involved" and "CI
 - **The choices** (`involvedOptions`): besides the first thousand of each, the edit page always offers every asset and CI the record already links that the person may see, sorted in with the rest. Copying a release does the same for the copied links.
 - **Unchanged:** new records only add links; the record pages' Assets and CIs tabs link and unlink one at a time; an end-of-life CI stays only if it was linked already.
 - **Not built:**
-  - **The other four forms** named in Phase 277 (technician group members, a technician's groups, the priority matrix, service request answers).
-  - **The record's Assets and CIs tabs** still list only what the person may see, with no note that others are linked.
-  - **Downtimes:** a change's or release's downtime has its own "CIs involved" among the change's CIs, not changed here.
+  - **The other four forms** named in Phase 277 (technician group members, a technician's groups, the priority matrix, service request answers). (Built in Phases 279–281.)
+  - **The record's Assets and CIs tabs** still list only what the person may see, with no note that others are linked. (They did already say "N more linked … are outside your access"; the edit form says so from Phase 312.)
+  - **Downtimes:** a change's or release's downtime has its own "CIs involved" among the change's CIs, not changed here. (Built in Phase 315.)
 - **No migration and no new setting.**
 - **Tests:**
   - **Integration tests,** for problems, changes and releases alike: a person who sees only their own asset and CI saves what they were shown and the record keeps all four links, recording nothing; unticking their own unlinks only those and records what remains; a person who sees none unlinks nothing; one who sees everything unlinks what they untick; and, without the limit, the old behaviour unlinks the unseen ones. The edit page's choices hold the record's own links, sorted and once each.
@@ -6307,7 +6308,7 @@ A technician group's form (Setup > Technician groups) lists only active technici
   - **A technician's form** (`saveUserGroups`) replaces only the active groups; memberships of inactive groups stay. Saving a person as a requester still removes every membership, as before.
   - **The forms** take their lists from the same rules the saves use (`groupFormMember`, `userFormGroup`), so they cannot drift apart.
 - **Not built:**
-  - **The forms do not say** that unlisted members or groups exist; they show again when the person or group is switched back on.
+  - **The forms do not say** that unlisted members or groups exist; they show again when the person or group is switched back on. (The group's form names them, with Remove, from Phase 310; the technician's form from Phase 311.)
   - **The other two forms** named in Phase 277 (the priority matrix, service request answers).
 - **No migration and no new setting.**
 - **Tests:**
@@ -6350,7 +6351,7 @@ Two more forms from the Phase 277 search (among those it had not yet confirmed) 
 
 - **A release downtime's "Associated changes"** (Planning > Downtime): the form lists the release's changes the person may see that are not in the trash, and saving replaced the associations with those ticked. A change outside the person's view, or one moved to the trash, was dropped by their next save, even one that only moved the time. The save (`saveReleaseDowntime` in `src/lib/releases/downtimes.ts`) now takes what the form could show (`changesWithin`, the person's change view scope) and keeps every associated change outside it; the ones it lists follow the ticks, as before.
 - **A maintenance schedule's assets:** the form lists at most 500 assets, and the schedule's own were among them only when they fell within those 500 by tag; past them, an asset had no choice and the next save dropped it. The choices (`loadMaintenanceOptions`) now hold the first 500 the person may see and every one of the schedule's own (in the trash excepted), sorted together.
-- **Not built:** the downtime form does not say that associated changes outside the person's view exist. A trashed asset still leaves a schedule on its next save, as before (the save refuses assets that no longer exist).
+- **Not built:** the downtime form does not say that associated changes outside the person's view exist (built in Phase 313). A trashed asset still leaves a schedule on its next save, as before (the save refuses assets that no longer exist).
 - **No migration and no new setting.**
 - **Tests:**
   - **Integration tests:** a person who sees only their own change saves a downtime associated with two and both stay; unticking theirs removes only it; a change in the trash stays; someone who sees every change removes what they untick; without the limit, the change not listed is dropped (the old behaviour). A schedule's own asset whose tag sorts after 500 others is offered only when it is the schedule's.
@@ -6363,7 +6364,7 @@ Two more forms from the Phase 277 search dropped people who had been switched of
 - **A user group's members** (Setup > User groups): the form lists active people only, and saving replaced the members with those picked, so a member switched off since was dropped by the next save. The save (`saveUserGroupMembers` in `src/lib/group-members.ts`) now keeps members the form does not list.
 - **A purchase approval level's approvers** (Setup > Purchase approval levels): the form lists active technicians whose role may approve purchases, and saving replaced the approvers with those ticked. An approver switched off since, or whose role no longer approves purchases, was dropped. When that was the level's only approver, the level was left with nobody named, which means anyone who may approve purchases decides it: a save that only renamed the level widened who may approve. The save (`levelApproversAfterSave`) now keeps approvers the form does not list. An order needing such a level is then refused on sending (nobody can approve it), as before for a named approver who cannot. The form names the approvers it does not list: "Also named, but switched off or no longer able to approve purchases (kept when you save): …".
 - **The forms** take their lists from the same rules the saves use (`userGroupFormMember`, `levelFormApprover`).
-- **Not built:** removing an approver or member the form does not list means switching them back on first (or editing their role).
+- **Not built:** removing an approver or member the form does not list means switching them back on first (or editing their role). (Phase 310 adds a Remove box beside each.)
 - **No migration and no new setting.**
 - **Tests:**
   - **Integration tests:** a user group keeps an inactive member while taking those picked, and unpicking everyone leaves only them; a level keeps an approver switched off and one whose role no longer approves, never becomes empty because its only approver was switched off, and takes only active technicians from what was ticked.
@@ -6479,6 +6480,774 @@ The condition editor offered active values only (statuses, priorities, categorie
   - **Integration tests:** the values a condition names that its list does not offer are found per list (text and additional fields left alone); they are added, marked, at the end, and lists nobody needs are passed through.
   - **A browser test:** a trigger whose condition picks an inactive category and a value since removed shows both picked; picking one more category keeps both, and the save stores all three. With the old editor it fails: neither is shown picked.
   - **Other browser tests** on the pages above still pass.
+
+## Phase 292 — A custom action shows and keeps choices switched off since
+
+A custom action's settings editor offered active choices only. The settings are kept in the page as they were stored, so an untouched save kept a choice switched off since, but the page showed nothing picked for it, and picking anything in the same box dropped it without a word.
+
+- **Choices kept:** an approval's approvers, a task's template, group and owner, a checklist's template, a timer's "when the timer ends" and "when the timer is aborted" actions, and the values a field update sets. Each is now listed, marked "(inactive)", and shown picked; new picks still come from active ones.
+- **Choices removed since** (the record deleted) are listed as "A removed value", picked, so they can be seen and unpicked.
+- **Not changed:** what a custom action does with a choice switched off (it still uses what is stored). The business rule page's own site and actions are a later phase.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** the choices a stored action names are found per kind (task, checklist, approval, timer, field update grouped by the list each value comes from); odd settings name nothing; every settable field has a list.
+  - **An integration test:** an action's own group and status switched off since are added to the editor's lists, marked; listed values are not repeated and removed ones are left to the editor.
+  - **A browser test:** an approval with an inactive and a removed approver shows both picked and keeps them when another is picked; a task with an inactive template and group and a timer whose follow-up action is inactive show and keep them. With the old editor it fails: neither approver is shown picked.
+  - **Other browser tests** on custom actions, business rules and triggers still pass (Phases 8, 29, 74, 95, 161, 246, 284, 289 and 291). Two of them failed once on a freshly started development server (pages still compiling) and passed when run again.
+
+## Phase 293 — Rules, triggers, groups and people keep their site and choices switched off since
+
+Four more pages offered active choices only, and their saves store what the form sends.
+
+- **A business rule's and a trigger's site** switched off after it was chosen showed "— All sites —", so the next save, even only to rename it, cleared it, and the rule or trigger then ran on requests from every site.
+- **A technician group's site** showed "— All sites —" the same way and was cleared by the next save.
+- **A person's site and "Reports to"** showed "— None —" when switched off, and the next save cleared them. An inactive manager is not asked for manager approvals meanwhile (as before); keeping the link means approvals reach them again once switched back on, and the person stays among their reportees.
+- **A business rule's actions** ("Set … to …" and "Run custom actions") listed active values and custom actions only. They are kept in the page as stored, but showed nothing chosen, and picking in the custom actions box dropped the old one.
+- Each page now lists its own choices, marked "(inactive)", and keeps them; new picks still come from active ones. A value or custom action since removed shows as "A removed value".
+- **Not changed:** a business rule whose stored actions no longer read opens with no actions and cannot be saved until one is added (it is not saved emptied); reading them one by one is a later phase.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** the custom actions and values a rule's actions name are found per list, one action at a time; actions that do not read are skipped.
+  - **A browser test:** a business rule, trigger and technician group for an inactive site, the rule setting an inactive status and running an inactive custom action, and a requester at that site reporting to an inactive manager each show their choices, marked, and keep them when saved. With the old pages it fails at the first: the rule's site shows "— All sites —".
+  - **Other browser tests** on these pages still pass.
+
+## Phase 294 — Rule editors keep the actions that read
+
+A rule's actions are stored as one list, like its conditions (Phase 289), and an action can stop reading when the rules for actions change (a field taken out, a value left empty).
+
+- **Business rules** read their actions all or nothing. A rule with one action that no longer reads did not run (still the case) and its editor opened with no actions. A save then needed an action added, and replaced all the stored ones with it. The editor now reads the actions one by one: it shows those that read, and a warning above it lists the others in words ("set removedField x") and says the rule does not run until it is saved again.
+- **Form rules** gave the editor no actions at all when the rule's conditions did not all read, so it showed its starting "Show" action instead, and a save (even only to rename the rule) replaced the rule's actions with that one. Actions that did not read were also dropped without a word. The editor now reads the actions one by one whatever the conditions, warns about those that do not read ("left out when the rule runs"), and no longer adds its starting action to a rule that has stored actions.
+- **Saving keeps only the actions shown**, as the warning says.
+- **Not changed:** when a rule runs: a business rule with an unreadable action is skipped, and a form rule applies the actions that read.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** a business rule's and a form rule's actions are read one by one; those that do not read are described; a form rule's actions are read even when its conditions are not; the description of a stored item.
+  - **A browser test:** a form rule with an unreadable condition and action shows its readable "Hide" action, not the starting "Show", and names the other; a business rule shows its readable abort action and names the other; saving keeps the readable ones. With the old pages it fails: there is no warning.
+  - **Other browser tests** on business rules and form rules still pass.
+
+## Phase 295 — Every select keeps a stored choice its list no longer offers
+
+Most forms offer only active choices (types, priorities, sites, vendors, life cycles, people...). When a record's choice was switched off after it was made, a browser showed the select's placeholder, or its first option when it has none, and posted that, so the next save, even only to rename the record, cleared it or quietly changed it. Phases 284 to 293 fixed this page by page; this phase fixes it in the select all forms share.
+
+- **The select** now lists such a value after its options as "Current choice (not in this list)", chosen, so a save keeps it until someone picks another. The label is neutral because a list can also be narrowed for other reasons (a group's technicians, what a person may pick). Pages that name their choices (Phases 284–293) still show the name and "(inactive)".
+- **Lists that follow another field** (sub category after category, item after sub category, technician after group, on the request, problem, change and release forms) keep the stored choice only while that field is unchanged; once it changes, the old choice no longer belongs and is not offered.
+- **Saves that refused a held choice** now accept the one the record already has, while a new pick must still be active: a change template's workflow, the Delegation settings' organization role, a solution topic's owner, a change's and a CI's downtime type. **A project's type**, which the save quietly dropped when switched off, is kept the same way.
+- **Examples:** a department's site and head, a problem template's life cycle (cleared, it let the template's problems make any status change), a project's type, a licence's vendor, a CI's type, a work template's task type and priority, an announcement's type.
+- **The request edit page** already saved only the fields changed on it (Phase 272), so its untouched choices were kept; it now shows them instead of a placeholder.
+- **A default is not a stored choice:** a new site's time zone starts from the server's, which may not be in the list; only a site's own stored time zone is kept that way, so a new site still starts from a listed one.
+- **Not changed:** plain selects that do not use the shared one: purchase order lines (product, cost centre, GL code), the project tasks and members panels, task layouts and roles, and the filters of lists, logs and reports (a stale filter in the address now shows as its current choice where the shared select is used).
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** the select lists a stored value it does not offer, chosen, with or without a placeholder and when controlled; it adds nothing for a listed or empty value, several choices or when told not to.
+  - **An integration test:** a CI downtime keeps its type switched off since when saved again, and a new downtime cannot pick it. With the old save it fails: the downtime's own type is refused.
+  - **A browser test:** a problem template's inactive life cycle, a department's inactive site and head and a project's inactive type show as the current choice and are kept when saved. With the old select it fails at the first: the life cycle shows "None (any status change)".
+  - **Checked afterwards (Phase 296):** of the plain selects named under "Not changed", purchase order lines already listed their own cost centre and GL code, and role scopes, task layout sections and the project panels' new-entry choices are fixed lists or defaults; only the change and release status forms needed a fix.
+  - **The full browser suite** on a production build: 556 passed. Besides the three development-only checks (they pass on the development server), it caught the new site's time zone (fixed above; its test passes) and once failed Phase 137's change approval test, which passed alone, after every spec before it on the same build, and on the development server.
+
+## Phase 296 — A change's and release's status form keeps their own status
+
+The stage band of a change and of a release has a "Status in <stage>" form (a status and a comment) listing the stage's active statuses that people may pick. A record on a status the list no longer offered (switched off since, or a status the system sets) showed the first listed one instead, so "Update status", to add a comment, say, moved the record to that status without anyone choosing it.
+
+- **The form** now lists the record's own status, marked "(current)", chosen.
+- **The save** takes the record's own status as no change (as before for a listed one); a status switched off since, or set by the system, can still not be picked anew.
+- **No migration and no new setting.**
+- **Tests:**
+  - **An integration test:** a change and a release on a status switched off since keep it when it is sent back, and another status switched off is refused. With the old saves the record's own status is refused.
+  - **A browser test:** a change on a status switched off since shows it as current, and "Update status" with a comment keeps it. With the old page it fails: the first status, "Requested", is shown.
+  - **Other browser tests** on the change and release stage bands still pass.
+  - **Test hardened:** Phase 42's reminder test ticked the new reminder's row while the "New reminder" panel (left open to show "Reminder set.") was still over it; with few reminders listed the panel covers the row and the tick never lands. It passed before only when other reminders pushed the row lower. The test now closes the panel first; the page is unchanged.
+
+## Phase 297 — A change window keeps its change types switched off since
+
+A freeze or maintenance window can be limited to some change types; ticking none means it applies to every change. The page listed active change types only, so a window limited to a type switched off since showed nothing ticked, and its next save (even only to move its dates) stored no types: the window then froze or opened every change.
+
+- **The page** now lists the window's own change types, marked "(inactive)", ticked; new ones still come from the active types. The save already stored what was ticked.
+- **Checked in the same sweep, no change needed:** every other page with several choices either already keeps the ones it holds (Phases 278–294), lists every choice whether switched off or not (life cycle and response template groups, solution groups, contract sites, a CAB's own members, product types), or only adds new entries (report schedules, task templates, mentions). Single choices from lists capped at a number of people (change and release owners, topic owners) are covered by Phase 295's select.
+- **No migration and no new setting.**
+- **Tests:**
+  - **A browser test:** a window limited to an inactive change type shows it ticked, marked, and keeps it when saved. With the old page it fails: the type is not listed.
+  - **Other browser tests** on change windows still pass (Phases 142 and 268, and changes).
+
+## Phase 298 — Automation sets only values still switched on
+
+Phases 284–297 kept the choices people made on forms after those choices were switched off. That leaves what automation then does with them. Automation set request fields from what was stored when it was set up, so a request could be handed to a technician who has left, put in a group or status no longer used, or sent for an approval nobody active could decide.
+
+- **Business rules** ("Set … to …") set only values still switched on; a technician must be an active technician. The others are left out, as the rules' emails already leave out people switched off.
+- **A category's default group and technician** fill a new request only while switched on.
+- **An SLA escalation's "Reassign to"** reassigns only to an active technician; its notices already went only to people switched on.
+- **Custom actions:** a field update sets only values still switched on, and fails with "Nothing set: … switched off since." in the request's history when none is left; a task's owner or group switched off is left empty (the task is added unassigned); an approval goes to the active approvers only, and fails with "None of the approvers is active." when none is left, instead of holding the request for an approval nobody can give.
+- **People choosing on forms** are not affected (their lists offer active values, Phase 295 keeps a record's own).
+- **Not changed:** auto-assignment and leave moves already pick among active technicians; a request already assigned to someone switched off keeps them until someone reassigns it.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration tests:** values switched off, a requester as technician and approvers switched off are left out; a business rule and a category default do not assign a technician switched off (the default does once switched on); a custom action's field update, task owner and approval leave out a technician and approver switched off, fail visibly when nothing is left, and send the approval to the active approver only. With the old code the request is assigned to the technician switched off and all three actions run.
+  - **Other browser tests** on business rules, triggers, custom actions and SLAs still pass (15 specs). On a freshly started development server six of them timed out on ordinary fills and clicks; all of them pass on a production build of this phase.
+
+## Phase 299 — Scheduled and duplicated requests start only with values still switched on
+
+Two more places raise a request from stored values, as Phase 298 found for rules and custom actions.
+
+- **Maintenance schedules** raised their request or change with the technician, group, priority, change type and request fields saved on the schedule, so a weekly schedule kept assigning to someone who had left, or raising changes of a type no longer used. The request or change now gets only values still switched on; a technician switched off is left out, so the record goes to the group or to auto-assign. A **task** schedule still fails its run for an owner switched off, so the schedule shows "Failed" until it is given an active owner (Phase 152), since a task needs an owner.
+- **Duplicating a request** copied its group, site, priority, impact, urgency, level, request type and category as they were; the copy now starts only with those still switched on (its rules and defaults fill in the rest). The technician was never copied.
+- **Checked, no change needed:** a contract's renewal request already skips an owner switched off; commands in a request raised by email already name only active technicians and categories.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration tests:** a request schedule and a change schedule whose technician, priority and change type were switched off raise records without them, while a task schedule's run still fails; a duplicated request leaves out a category switched off and the original keeps it. With the old code the request goes to the technician switched off and the copy keeps the category.
+  - **Other browser tests** on maintenance schedules and request duplication still pass.
+
+## Phase 300 — A person's page shows what is still with them
+
+Switching a technician off leaves their open requests, tasks and approvals where they are, and the setup that names them as it is; since Phases 298 and 299 automation silently skips them. Nothing showed what was left to hand on.
+
+- **Setup > Users, a person's page** now has a "Still with this person" panel, shown when anything is still tied to them (and, for someone switched off, also when nothing is, to say so):
+  - **Open work:** open requests assigned to them (linked to the request list's Open view filtered to them), open request tasks they own, open problems assigned, open changes they own or manage, open releases they manage or engineer, and approvals of requests, problems, changes and releases waiting on them (theirs and not delegated, or delegated to them). Requesters, who can be manager approvers, see the approvals line only.
+  - **Named in setup:** SLA escalations that notify or reassign to them, business rules that set them as technician, custom actions that name them (approvers, task owner, a field update), categories with them as default technician, maintenance schedules (as technician or a task's owner), and organization roles they hold, each linked to its page.
+- **Once they are switched off** the panel says so and that automation no longer gives them work, but what is listed stays with them until handed on.
+- **Not built:** a one-step "hand on their open requests" (the reference's behaviour when a technician is switched off or deleted was not checked; to be built to match it). CAB membership and votes, and purchase order approvals, are not listed (CAB membership and purchase approvals came in Phase 308). The counts other than open requests are not linked, as their lists have no filter by person yet (Phase 302 links the problem, change and release counts; Phase 314 lists the tasks and approvals).
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration tests:** a technician switched off with an open and a closed request, a task, an approval, an SLA escalation, a business rule, a custom action, a category default and an organization role gets the right counts and links (the closed request and an unrelated action left out); a requester gets the approvals line only, and someone with nothing gets nothing.
+  - **A browser test:** a technician switched off with an open request and an escalation shows both, and the count's link opens the request list showing that request. With the old page it fails: there is no panel.
+  - **Other browser tests** on the user pages still pass.
+
+## Phase 301 — Change a technician to a requester
+
+Phase 300 left a one-step hand-on of a technician's work to be built as the reference does it. The reference's documentation (its Cloud and on-premises admin FAQs) describes it: switching off a technician's login leaves their work where it is, while deleting a technician or changing them to a requester keeps their closed requests, problems and changes assigned to them as a record and moves those in any other status, resolved included, to unassigned. People here are not deleted (their history stays), so the change to a requester is built.
+
+- **A technician's page** in Setup > Users has "Change to requester" (not on one's own page). After a confirmation that names what happens, in one step:
+  - their **requests** not closed or canceled (open, in progress, on hold and resolved) become unassigned; closed and canceled ones stay theirs;
+  - their **problems** not closed or cancelled become unassigned;
+  - the **changes** they own that are not completed or canceled lose their owner;
+  - they **leave their technician groups**, their roles become the **Requester** role, and any purchase approval limit is cleared;
+  - each record's history says the technician was removed, with the reason "Technician changed to requester".
+- **The page** then shows how many requests, problems and changes became unassigned.
+- **As in the reference it is one bulk step:** no notices go out and business rules do not run on the records changed. Their groups stay, so they show in their groups' unassigned work.
+- **Not changed:** a change's other roles (manager, implementer and the like), releases, request tasks and approvals stay with the person (Phase 300's panel lists them). Canceled requests stay theirs, as closed ones do; the reference's documentation names only the closed status. A person already anonymized cannot be changed. (Phase 326 adds their open project tasks and milestones, and their project memberships; Phase 327 the releases they engineer and their request, problem, change and release tasks. A release's manager, a change's other roles and approvals still stay.)
+- **No migration and no new setting.**
+- **Tests:**
+  - **An integration test:** a technician with open, resolved, closed and canceled requests, an open and a closed problem, and an open and a completed change is changed to a requester: the open and resolved requests, the open problem and the open change are unassigned, the others kept; they become a requester with the Requester role and no groups; the history records it; a second time, and on oneself, it is refused.
+  - **A browser test:** "Change to requester" on a technician with an open request leaves it unassigned and says so; the button is gone afterwards. With the old page it fails: there is no button.
+  - **Other browser tests** on the user pages still pass.
+
+## Phase 302 — Problem, change and release lists for one person
+
+Phase 300's "Still with this person" linked only its open requests count, as the other lists had no filter by person.
+
+- **The problem, change and release lists** take `?person=<id>` alongside any view: problems assigned to them (technician), changes they own or manage, releases they manage or engineer. A line above the list says whose records are shown, with "Show everyone's" to go back. Paging, sorting, layout and page size keep the filter; picking another view starts afresh.
+- **"Still with this person"** now links its problem, change and release counts to those lists. Problems are counted as the list's views count them: "Open problems assigned" (Open, In progress) and "Pending problems assigned" (Pending), each linked to its view, so a count is always what its link shows (Phase 300 counted every problem not closed, resolved ones included).
+- **Not built:** a person filter on the request tasks list and the approvals lists (their counts stay unlinked). (Phase 314 lists each task and approval on the panel instead, linked.)
+- **No migration and no new setting.**
+- **Tests:**
+  - **An integration test:** for a technician with open, in-progress, pending and resolved problems, an open and a completed change and a release they engineer, the panel's counts and links are right, and each list's own view query with the person filter finds the same number.
+  - **A browser test:** the panel's open problems link opens the problem list narrowed to the person, saying so and leaving out another problem; "Show everyone's" shows it again. With the old page it fails: the count is not a link.
+  - **Other browser tests** on the problem, change and release lists and the user pages still pass.
+
+## Phase 303 — The properties panel asks before replacing a change made meanwhile
+
+Phase 272 made the request page's properties panel send only the properties changed on it, but left one case: when someone else changed the same property after the page was drawn, the later Update replaced it without a word. The Edit page has asked in that case since Phase 273.
+
+- **The panel's Update** now carries when its page was drawn. A property it changes that someone else changed since is refused with the Edit page's box, "Changed since you opened this page", naming each such change (who, when, to what), with a link to see the request as it is now and "Save anyway, replacing those changes with the values here". What the person picked stays in the panel; ticking the box and pressing Update saves it.
+- **A different property** still saves at once, keeping the other change (Phase 272).
+- **Not changed:** Assign, Close and Cancel still save without the check (they post no mark; Phase 304 adds it), and neither does the request list's spot edit.
+- **No migration and no new setting.**
+- **Tests:**
+  - **A browser test:** a page drawn before another tab set the priority to High refuses its own change to Low, naming the change; Save anyway then saves Low. With the old panel it fails: Low replaces High at once. Phase 272's test (another property changed meanwhile) still passes.
+  - **Other browser tests** on the request page still pass.
+
+## Phase 304 — Assign, Close and Cancel ask too
+
+Phase 303 left the request page's Assign, Close and Cancel saving without the check: a page drawn before someone else picked the request up could assign someone else over them, and a page drawn before a status change could close or cancel over it, without a word.
+
+- **Assign, Close and Cancel** now carry when their page was drawn, as the properties panel does. A change they would make to a field someone else changed since (Assign's group or technician, Close's status and closure code, Cancel's status) is refused in their own popover with the same box, "Changed since you opened this page", naming each change, with the link to see the request as it is now and "Save anyway". Ticking it and pressing the button again saves.
+- **Only what the save would change counts:** Assign still sends only the group or technician changed in it (Phase 272), so changing the group alone keeps a technician picked up meanwhile without asking.
+- **Not changed:** the request list's spot edit and Pick up still save without the check.
+- **No migration and no new setting.**
+- **Tests:**
+  - **A browser test:** a page drawn before another tab picked the request up refuses its Assign to someone else, naming the pick-up, then Save anyway assigns them; after another tab sets In Progress, its Cancel is refused naming the status, then Save anyway cancels. With Phase 303's page it fails: Assign replaces the pick-up at once.
+  - **Other browser tests** on the request page (Phases 269, 272, 273 and 303, the request and portal specs) still pass on a production build.
+
+## Phase 305 — Pick up takes unassigned requests only
+
+In the reference, technicians pick up the unassigned requests; one that already has a technician is given to someone else with Assign. Here Pick up was offered on any request not already the person's own, and taken without a word, so a page or list drawn before someone else picked a request up could take it from them.
+
+- **The request page** offers Pick up only while the request has no technician.
+- **Pick up is refused** for a request someone else holds by then (on a page drawn earlier, or in the list): "Already assigned to Meera. Use Assign to give it to someone else." The request stays with them. A request already the person's own is taken again without complaint.
+- **The list's Pick up** takes the unassigned ones among those ticked and reports each one held by someone else ("#12: Already assigned to …"), as it reports other refusals.
+- **Two people picking up at once:** the request row is locked first, so one gets it and the other is told who did.
+- **Assign** still gives a request to anyone, whoever holds it.
+- **Not changed:** the problem, change and release lists' Pick up still take a problem, change or release whoever holds it (Phase 306 changes that).
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit:** Pick up is offered only without a technician; the refusal names the holder.
+  - **Integration:** an unassigned request is taken, and again by its own technician; one held by Ann is refused for Ben, naming Ann, and stays with her, while Assign still gives it to Ben; two pick-ups at once leave it with one of them and tell the other who. With Phase 304's service the refusal and the two-at-once tests fail.
+  - **A browser test:** after someone else picks the request up, the page drawn before shows the refusal, and after a reload offers Pick up no more; the list's Pick up reports it and leaves it with them. With Phase 304's code it fails: the old page takes it at once.
+  - **Other browser tests** that use Pick up (Phases 156, 157, 244, 247, 269, 271–273 and 304, and the request spec's bulk Pick up) still pass on a production build.
+
+## Phase 306 — Pick up on problems, changes and releases
+
+The reference's help says the same of problems and changes as of requests: technicians pick up the unassigned ones. Here the problem page and the problem, change and release lists took any, whoever held it.
+
+- **The problem page** offers Pick up only while the problem has no technician. A problem someone else picked up after the page was drawn is refused there, naming them: "Already assigned to Meera. Use Assign to give it to someone else."
+- **The problem, change and release lists' Pick up** take only the problems without a technician, the changes without a change owner and the releases without a release engineer (what Pick up sets on each). One held by someone else is left with them, and the list says why: "1 problem(s) updated. 1 could not be changed: Already assigned to …" (the first refusal is now named whatever the action; it used to give only the count).
+- **Two people picking up at once:** the record's row is locked first, so one gets it and the other is told who did.
+- **Assign** still gives any of them to anyone.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration:** for a problem, a change and a release each: taken while nobody holds it, and again by its holder; one held by Ann is refused for Ben, naming Ann, and stays with her, while Assign still gives it to Ben; two pick-ups at once leave it with one of them. With Phase 305's services six of the nine fail.
+  - **A browser test:** a problem picked up by someone else after its page was drawn is refused there, and after a reload Pick up is gone; the problem list's Pick up reports it. With Phase 305's code it fails: the old page takes it at once.
+  - **Other browser tests** for problems, changes and releases (their specs, Phases 174 and 302) and Phase 305's still pass on a production build.
+
+## Phase 307 — Pick up on the change and release pages
+
+The reference's change page has Pick up next to Assign, as its request and problem pages do. Here the change and release pages had only Assign; Pick up was on their lists alone.
+
+- **The change page** shows Pick up, beside Edit and Assign, while the change has no change owner, to people who may assign changes. It makes the person the change owner.
+- **The release page** does the same for the release engineer, as the release list's Pick up does.
+- **Someone else took it after the page was drawn:** refused, naming them (Phase 306's check): "Already assigned to Meera. Use Assign to give it to someone else."
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit:** the Pick up offer now takes the holder (technician, owner or engineer) of any record.
+  - **A browser test:** on a new change and a new release with nobody holding them, Pick up takes it and goes away; freed again and then taken by someone else after the page was drawn, Pick up is refused, naming them, and is gone after a reload. With Phase 306's pages it fails: there is no Pick up to press.
+  - **Other browser tests** for changes and releases (their specs, Phase 172) and Phases 305 and 306 still pass on a production build.
+
+## Phase 308 — Purchase approvals and CABs in "Still with this person"
+
+Phase 300's panel left out the change advisory boards a person sits on and the purchase orders waiting on their approval, so a technician being switched off or handed over could still hold up a purchase without the page saying so.
+
+- **Open work** gains "Purchase orders waiting on their approval": orders waiting for approval whose current step (the first one still pending) names them, each listed by its number and title and linked to the order (the purchase list has no filter by approver). A step that names nobody is open to everyone allowed to approve purchases, so it is no one's in particular and is not counted; nor are orders that are decided, trashed or their own. Requesters, who cannot approve purchases, do not get the line.
+- **Named in setup** gains:
+  - "Change advisory boards (member)": each CAB they sit on, linked to it;
+  - "Purchase approvals": "Default approvers" when they are among the purchase default approvers (linked to the operations settings), and each purchase approval level that names them.
+- **Not built:** a separate line for CAB votes waiting on them (built in Phase 309), and a person filter on the purchase list.
+- **No migration and no new setting.**
+- **Tests:**
+  - **An integration test:** a technician named by the current step of two orders (one at its second step), but not by an order whose current step names someone else, one whose step names nobody, a decided one, their own and a trashed one, gets those two orders listed and linked; their CAB (not another) and the default approvers and a level naming them are listed; a requester gets no purchase line. With the old code it fails.
+  - **A browser test:** a technician on a CAB and named by an order's current step shows both; the order's link opens it. With the old page it fails: there is no purchase line.
+  - **Other browser tests** on the user pages (Phases 300–302) still pass on a production build.
+
+## Phase 309 — CAB votes and stage sign-offs in "Still with this person"
+
+A person's own approvals page counts their CAB votes and the change and release stage sign-offs they may give, but their page in Setup > Users did not, so a CAB member or change approver being switched off could still hold up a change unseen.
+
+- **Open work** gains two lines, each record listed by its number and title and linked to it:
+  - "CAB votes waiting on them": their own vote, not yet given, in the current undecided round of a change at its CAB stage (as their approvals page counts it);
+  - "Stage sign-offs waiting on them": changes and releases in a stage a role of theirs may sign off and not yet signed off, with the stage named, such as "(Submission)".
+- **Not only technicians:** like the approvals line, both lines are worked out for requesters too, so a CAB member who only uses the portal shows their votes (not covered by a test).
+- **Not changed:** votes and sign-offs delegated to them are counted on their approvals page as before; this panel lists their own.
+- **No migration and no new setting.**
+- **Tests:**
+  - **An integration test:** a technician with a vote waiting in a change at its CAB stage, a vote already given, a vote in an old round, a vote on a change past its CAB stage and a change waiting for their sign-off as its change approver gets the waiting vote and the sign-off listed and linked, the others left out; the other voter's line counts only their own vote. With the old code it fails.
+  - **A browser test:** a technician whose vote a change at its CAB stage waits for shows it, and its link opens the change. With the old page it fails: there is no votes line.
+  - **Other browser tests** on the user pages (Phases 300–302 and 308) and the change spec still pass on a production build.
+
+## Phase 310 — Remove a switched-off person from a group or an approval level
+
+Phases 279 and 283 made the technician group, user group and purchase approval level forms keep the people they cannot list (switched off since, no longer technicians, or no longer able to approve purchases), so a save no longer drops them unasked. But there was no way to take them off without switching them back on first, and since Phases 308–309 a person's page points at exactly these places.
+
+- **The three forms** now name the people they keep, in a box above the list to tick, each with a Remove box:
+  - **A technician group:** "Also members, but switched off or no longer technicians (kept when you save, with their places on the lists to notify)". Removing someone also takes them off the group's lists to notify.
+  - **A user group:** "Also members, but switched off (kept when you save)". The form used to say nothing about them.
+  - **A purchase approval level:** "Also named, but switched off or no longer able to approve purchases (kept when you save)", which replaces Phase 283's sentence naming them. It adds: "With nobody named left, anyone who may approve purchases decides this level", as removing every named approver opens the level to anyone allowed to approve purchases, as leaving every box unticked does.
+- **Remove only takes off people the form keeps:** it cannot take off someone ticked in the list, nor add anyone.
+- **The CAB form** is unchanged: it already lists every member, switched off or not, to untick.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit:** a kept entry asked to be removed goes, and only it; Remove does not take off what was ticked or add a stranger; the Remove boxes are read once each.
+  - **An integration test:** a technician group and a user group lose the switched-off members ticked Remove and keep another; a level loses a kept approver ticked Remove, even its last named one (then nobody is named), and keeps them without Remove. With the old code it fails.
+  - **A browser test:** a technician group's switched-off member is named and removed with Remove, leaving the list to notify too; a level's and a user group's are removed the same way. With the old forms it fails: there is no Remove box.
+  - **Phases 279 and 283's browser tests** now look for the listed boxes by their exact names (the Remove box names the person too) and for the level's new box; they still pass on a production build, as does Phase 293's.
+
+## Phase 311 — Remove a technician from a switched-off group on their own form
+
+Phase 279 made a technician's form in Setup > Users keep their memberships of switched-off groups, which it does not list to tick, but it said nothing of them (Phase 279's open note), and they could only be ended from the group's own form once the group was switched back on.
+
+- **A technician's form** now names those groups above the boxes, "Also in groups that are switched off (kept when you save)", each with a Remove box (the box Phase 310 added to the group forms). Ticking Remove and saving takes the person out of that group only.
+- **Remove only takes out of groups the form keeps:** a group ticked in the list stays, and Remove never adds the person to a group.
+- **No migration and no new setting.**
+- **Tests:**
+  - **An integration test:** a technician in an active group and two switched-off ones leaves the one ticked Remove and keeps the others; Remove beside a ticked group, or a group they are not in, changes nothing; without Remove a switched-off group stays. With the old code it fails.
+  - **A browser test:** E2E Tech's form names the switched-off group with a Remove box; ticking it and saving takes them out of it and leaves them in the active group. With the old form it fails: the group is not named.
+  - **Phase 279's browser test** looks for the listed group boxes by names starting with the group's (the Remove box names it too); it and the user-page tests (Phases 283, 293, 300, 301 and 310) still pass on a production build.
+
+## Phase 312 — The edit form says which links it cannot show
+
+Since Phase 278 the edit pages of problems, changes and releases keep the assets and CIs linked outside the editor's access: "Assets involved" and "CIs involved" do not offer them, and the save leaves them linked. The record's Assets and CIs tabs already said "N more linked … are outside your access", but the edit form said nothing, so an editor could think the record held only what was listed.
+
+- **The two pickers on those edit pages** now say, below each, how many more of the record's links are outside the person's access, such as "1 more linked asset is outside your access: it is not listed here and stays linked when you save." Nothing is shown when every link is offered.
+- **New records** (and a release copied from another) show no note: they only link what was picked, as before.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit:** the count is of the record's links its choices do not hold, once each, and zero when all are offered.
+  - **A browser test** (Phase 278's set-up): a technician who sees one of a problem's two assets and one of its two CIs gets both notes on its edit page; an administrator, who sees all four, gets none. With the old page it fails: there is no note.
+  - **Other browser tests** on these pages (problems, changes, releases, Phases 274 and 278) still pass on a production build.
+
+## Phase 313 — A release downtime says which associated changes it cannot list
+
+Since Phase 282 a release downtime's "Associated changes" (Planning > Downtime) lists only the release's changes the person may see that are not in the trash, and the save keeps the downtime's other associations. The form said nothing of them (Phase 282's open note), and the downtime's row named every associated change, including those the person may not see.
+
+- **A downtime's Edit form** now says, below "Associated changes", how many more are associated but not listed, such as "2 more associated changes are not listed here (outside your access, in the trash or no longer this release's) and stay associated when you save." The reasons are all three the save keeps: a change outside the person's view, one moved to the trash, and one no longer among the release's changes (taking a change off a release leaves its downtime associations). Nothing is shown when every association is listed, nor on Add downtime.
+- **The downtime's row** ("Changes: …" under its description) names only the changes the form lists, in number order, and counts the others: "Changes: CH-12, 2 more not listed".
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit:** the note's wording for one and several, none for zero; the count is of the associations the listed changes do not hold; the row's line with and without unlisted changes.
+  - **A browser test:** a person who may edit releases but sees only their own changes opens a downtime associated with their change, someone else's and one of theirs in the trash: the row names theirs and "2 more not listed", the Edit form says two more are kept, and saving a new end time keeps all three. An administrator sees both live changes named and one more kept. With Phase 312's page it fails: the row names all three and there is no note.
+  - **Other browser tests** on release and change downtimes (Phases 132 and 207, the release and change specs) still pass on a production build. Phase 282's integration tests already cover what the save keeps.
+
+## Phase 314 — "Still with this person" lists the tasks and approvals themselves
+
+Phase 302 left the panel's "Open request tasks owned" and "Approvals waiting on them" as counts alone: no list narrows to one person's request tasks or approvals (Activities shows a time window of every kind of task, and a person's approvals page shows only their own), so an admin had to find them some other way.
+
+- **Both lines now list their records,** each linked, as Phase 308 did for purchase orders:
+  - **Tasks:** each open request task they own, as "Check toner (INC-12)", linked to the task's page; by request number, then oldest task first.
+  - **Approvals:** each request, problem, change and release whose approval waits on them (theirs and not delegated, or delegated to them), as "INC-12 Printer", linked to where it is decided (a request's or problem's Approvals tab, a change's or release's Stages tab, as their approvals page links them); requests first, then problems, changes and releases, each by number. A requester, who can be a manager approver, gets this line too.
+- **At most 50** are listed on a line; its count still says how many there are, and "and N more" follows the list when there are more.
+- **Not changed:** the counts themselves, the requests, problems, changes and releases lines (linked to their lists since Phases 300 and 302), and Phase 308's purchase line.
+- Corrected in passing: Phases 192 and 196 still named filtering on the total cost as not built; Phase 226 added custom view conditions on it.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration:** a technician switched off with two open tasks on one request, a completed one and one on a request in the trash gets the two listed and linked; their approvals listed are a request's, one delegated to them, a problem's, a change's and a release's, but not one they delegated away, one decided or one in a stage not yet active; 51 tasks list 50 and count 51; a requester's line lists their approval. Phase 300's test now compares the requester's line without its new items. With the old code all three fail.
+  - **A browser test:** a switched-off technician's page links their task, which opens the task, and the request whose approval waits on them. With Phase 313's panel it fails: there is no task link.
+  - **Other browser tests** on the user pages (Phases 300–302 and 308–311) still pass on a production build.
+
+## Phase 315 — A change or release downtime keeps the CIs its record no longer has
+
+A change's or release's own downtime (Planning > Downtime) covers some of the record's CIs. Its "CIs involved" listed only the record's CIs not in the trash, so a CI taken off the change or release since (its CIs tab or Edit page leaves its downtimes as they are), or moved to the trash, was not on the form, and the next save, even one that only moved the time, removed it from the downtime without a word. Phase 278 left this open. The CI's own downtime form (its Downtimes tab) already keeps offering the CIs a downtime covers.
+
+- **The form** (`downtimeCiChoices` in `src/lib/cmdb/downtime-cis.ts`) now offers, after the record's CIs, the downtime's other CIs, chosen and marked: "Mail relay (no longer this change's)" (or "this release's") and "Old host (in the trash)". Unticking one removes it from the downtime; once removed it cannot be picked again, as it is not the record's.
+- **The saves** (`saveChangeDowntime`, `saveReleaseDowntime`) accept the CIs the downtime already covers as well as the record's live CIs; a new pick must still be one of the record's ("Pick CIs of this change." / "… release."). A CI unticked is recorded on it as removed, as before.
+- **The downtime's row** names its CIs with the same marks ("CIs: A, B (no longer this change's)"), the record's first, then the others, each by name. Unlike Phase 313's associated changes, nothing here is outside the person's access, so every CI is named.
+- **Found on the same forms:** a release downtime whose downtime type was switched off since could not be saved at all: the form showed the type as its current choice (Phase 295) and the save refused it ("Choose an active downtime type."). It now keeps the type it already has, as a change's downtime has since Phase 295; a new downtime must still pick an active one.
+- **Not changed:** unlinking a CI from a change or release, or moving it to the trash, still leaves the record's downtimes over it (they show on the CI's Downtimes tab as before); the CI's own downtime form is unchanged.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit:** the choices are the record's CIs, then the downtime's others marked, by name and once each; a CI in the trash is marked so even when also taken off; the labels.
+  - **Integration,** for a change and a release each: a downtime over A, B and C, with B then taken off the record and C moved to the trash, keeps all three when saved with a new end, recording no removal; unticking B removes only it and records it; B cannot be picked again, and a new downtime cannot pick C. A release downtime keeps a type switched off since, while a new one cannot pick it. With the old saves all five fail.
+  - **A browser test:** a change's and a release's downtime over such CIs name them marked in the row, offer them chosen in Edit, and keep all three when the end is moved. With the old pages it fails: the row names them unmarked and the form offers only A.
+  - **Other browser tests** on change and release downtimes (Phases 132, 207 and 313) still pass on a production build. Phases 132, 136, 207, 267, 282 and 295's integration tests still pass.
+
+## Phase 316 — Remove a request's files
+
+Phase 179 gave problems, changes, releases and projects a Remove beside each file, as the reference's records have, but left request files out: a file attached to a request (on its New form, with its resolution, or by email) could be downloaded but never taken off.
+
+- **The request's side panel**, Attachments (the paperclip list), now has Remove beside each of the request's own files for people who may edit the request. It asks "Do you want to delete the attachment?", as Phase 179's Remove does, and the file goes from the list and from the disk.
+- **Who:** technicians whose request edit scope reaches the request (`removeRequestFile` in `src/lib/requests/files.ts`). Someone who may only view it, a requester, and anyone on an archived or trashed request get "You cannot remove this file."
+- **Which files:** the request's own. A file attached to a reply or note stays with it (it belongs to the conversation, and is not in the panel's list), as do solution files and the files of other records and of request tasks. The file is found by its id and the request by the file, never by the page.
+- **History:** "Attachment removed" with the file's name, by the person who removed it. Removing a file already gone (in another tab) records nothing.
+- **A button without its own form:** with spot edit on, the panel's properties are one form, so a Remove form inside it was dropped by the browser and its button did nothing (the first browser run showed it). `ConfirmActionButton` (in `src/components/action-form.tsx`) asks and calls the action directly, with no form, so it works inside the panel's form or out of it.
+- **Not built:** removing a solution's files (built in Phase 317), and a conversation's files (a note's came in Phase 321; replies and requester messages keep theirs).
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration:** a technician who may edit the request removes its file: the row and the stored file are gone, and the history names the file once (again finds nothing and records nothing); someone who may only view it, a requester, a technician whose scope is their own requests, and anyone on an archived request are refused and the file stays; a note's file and an unknown id are refused. Which files are a request's own. The tests need the new service, so with the old code they cannot run.
+  - **A browser test:** on a request with two files and a note's file, Remove (confirmed) takes one off, leaving the other and the note's, which has no Remove; History shows "Attachment removed" with its name. With the old side panel it fails: there is no Remove.
+  - **Other browser tests** on the request's side panel and files (Phases 70, 179, 248, 272 and 303) still pass on a production build.
+
+## Phase 317 — A solution's files on its Edit form
+
+A solution took files only on its New form: its Edit form had no Attachments, so a file could be neither added later nor removed. Phase 194 gave the other records' edit forms an Attachments box; solutions were left out.
+
+- **The Edit form** (`src/app/(console)/solutions/[number]/edit`) now has Phase 194's Attachments box: the solution's files, each with a Remove box to tick, and a drop box for new ones. The New form keeps its drop box.
+- **The save** (`checkSolutionFiles` and `applySolutionFiles` in `src/lib/solutions/files.ts`): before anything is saved, the ticked files must be the solution's own ("That file is not one of this solution's."), the new ones within the usual limits (10 MB a file, 25 MB and 10 files an upload, programs and web pages refused), and the solution within the 50-file cap once the ticked ones are gone. After the solution is saved, the new files are attached and the ticked ones removed (from the disk too); a failed save leaves no new file behind.
+- **Files are not versioned:** the Versions card already says attachments are not part of versions, so a change to the files takes effect when the edit is saved, even when the text waits for approval as proposed changes.
+- **Who:** whoever may edit the solution, as for the rest of the form (editors, and the author until it is published).
+- **History:** "File attached" and "Attachment removed", with the names, on the solution's History tab.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration:** a solution's edit attaches a new file and removes a ticked one (row and stored file gone, the other kept), recording both; a ticked file of another solution, of a request or unknown is refused, and applied anyway it is left alone with nothing recorded; the 50-file cap counts the ticked files as gone; a program is refused; which files are a solution's own. They need the new service, so with the old code they cannot run.
+  - **A browser test:** a draft solution's Edit form lists its two files; ticking Remove on one and attaching another, then Save draft, leaves the kept and the new file on the article (the new one downloads), and History shows both. With the old page it fails: the form lists no files.
+  - **Other browser tests** on solutions (the knowledge base spec, Phases 19, 45, 73, 144, 169 and 248) and Phases 194 and 316 still pass on a production build.
+
+## Phase 318 — Edit and delete a request's notes
+
+A request's notes could only be added: a mistake, or a note on the wrong request, stayed for good. The reference has Edit and Delete beside each note for technicians (its admin guide on adding notes, and its notes API's edit and delete operations); a note that came in by email is kept as it arrived. The reference was not opened for this phase.
+
+- **On the Conversations tab** a note now shows, under its text:
+  - **"Edit note"** for its author while they may edit the request: the note's text opens in the editor, with its formatting, and "Save note" saves it. Its visibility (internal or visible to the requester) and its files stay as they are.
+  - **"Delete note"** for its author while they may edit the request, and for anyone who may delete the request. It asks first ("Delete this note?", or "Delete this note and its files?") and takes the note's files with it, from the disk too.
+- **Not for every note:** a note that came in by email cannot be edited (it can be deleted); replies and requester messages were sent or received as mail and have neither.
+- **Mentions:** an edited note keeps mentioning the people still named in it as @[Name]; someone whose name was taken out is no longer marked. Nobody new is notified: mentions are made when a note is added.
+- **History:** "Note edited", with the text before and after (each cut at 300 characters), and "Note deleted", with its text and the names of the files that went with it. Saving the same text records nothing. The rules live in `src/lib/requests/note-edits.ts` (`noteRights`, `editNote`, `deleteNote`).
+- **Not built:** the same on problems', changes' and releases' notes (their Edit came in Phase 319; they already had Delete for the author), and editing a note's visibility or files (built in Phase 321).
+- **Phase 241's browser test** now folds a note by the fold's own summary: a note's "Edit note" is a summary too.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration:** the author changes their note's text (trimmed), recorded with before and after, and the same text again records nothing; another technician, the author without the right to edit the request, a requester, an empty note, a reply and a note that came by email are refused, and the note stays; a mention stays while its name is in the text and goes when taken out; the author deletes their note with its file (row and stored file gone, recorded with the file's name); someone who may only edit the request cannot delete another's note, someone who may delete the request can; the rights and the history's cut. They need the new service, so with the old code they cannot run.
+  - **A browser test:** the administrator's own note has Edit and Delete, E2E Tech's has Delete only; editing theirs shows the new text, deleting E2E Tech's removes it, and History shows both. With the old tab it fails: there is no "Edit note".
+  - **Other browser tests** on conversations, notes and the portal (the request and portal specs, Phases 60, 169, 239, 240 and 241) still pass on a production build.
+
+## Phase 319 — Edit the notes of problems, changes, releases and projects
+
+A problem's, change's, release's and project's notes (their Conversations or Notes tab) could be added and deleted by their author, but not edited. Phase 318 gave requests' notes Edit, as the reference has it beside each note.
+
+- **Edit** now sits under each of the person's own notes on those tabs, for people who may change the record (as Delete beside it): the note's text opens in a box, and "Save note" keeps it (`editNote` in `src/lib/work/items.ts`, shown by `src/components/work-note-edit.tsx`). The rules are those of adding a note: not empty, at most 20,000 characters. Someone else's note has no Edit and is refused.
+- **History:** "Note edited", with the text before and after (each cut at 300 characters); saving the same text records nothing. "Note deleted" now names the note's text. The Project feeds name the three note entries too (they read "Added" and "Deleted" before).
+- **A locked closed change** (the ITSM setting "lock closed changes") already refused new notes, tasks and time; its notes now can be neither edited nor deleted either. (Corrected in Phase 322: the pages already refused every note change on a completed change, whatever the setting; it was the service's own delete that did not check it.)
+- **Not changed:** who may delete a note (its author; Phase 322 adds whoever may delete the record), and requests' notes (Phase 318).
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration:** the author changes their change's note (trimmed), recorded with before and after, and the same text records nothing; someone else, an empty or too long text, and another change's note are refused, the note unchanged; on a locked closed change editing and deleting are refused, and once unlocked deleting records the note's text; the history's cut. They need the new service, so with the old code they cannot run.
+  - **A browser test:** on a change's Conversations tab the administrator's own note has Edit and E2E Tech's has none; editing theirs shows the new text and History shows "Note edited". With the old tab it fails: there is no Edit. A project's Notes tab uses the same Edit (not covered by a browser test).
+  - **Other browser tests** on problems', changes' and releases' notes and conversations (the problems spec, Phases 44, 197, 200 and 318) still pass on a production build.
+
+## Phase 320 — Remove a purchase order line
+
+The purchase order form's lines (Phase 277) had no way to remove one but to clear every box of its row; the reference has a delete beside each item.
+
+- **Each row** of the lines table (New and Edit) now ends with a Remove button (✕, "Remove line 3" to screen readers). It empties the row and hides it, and in its place says "Line 3 is removed and goes when you save." with **Undo**, which puts back what the row held. The focus moves to Undo, and back to Remove after Undo.
+- **The save is unchanged:** a removed row is posted empty, as a cleared row was, so its line is dropped and recorded in the history's "Lines" entry; the row stays in the form, so Phase 277's check that the page drew a row for every line still holds.
+- **Not built:** reordering the lines (built in Phase 325).
+- **No migration and no new setting.**
+- **Tests:**
+  - **No unit or integration test:** the change is the form's own behaviour in the browser; the save it posts is the one Phase 277's integration tests cover.
+  - **A browser test:** an order made with three lines is edited: Remove on line 2 hides it with its note and Undo, Undo brings back its description and quantity (focus following), and removing it again and saving leaves the order with lines 1 and 3. With the old form it fails: there is no Remove.
+  - **Other browser tests** that use the order form (the operations spec, Phases 12, 24, 53, 58, 69, 82, 92, 180, 192, 195, 196, 225, 226, 266, 276 and 277) still pass on a production build.
+
+## Phase 321 — A note's visibility and files on its Edit
+
+Phase 318's Edit changed a request note's text only: a note added as internal that the requester should see (or the other way round), or a file attached to the wrong note, could only be fixed by deleting the note and writing it again.
+
+- **The note's Edit form** now also has, as its Add form does:
+  - **"Visible to the requester"**, ticked for a note the requester sees in the portal. Changing it is recorded; it sends no mail (a note's mails go when it is added).
+  - **Attachments:** the note's files, each with a Remove box, and a drop box for new ones (Phase 194's box). The usual limits apply (10 MB a file, 25 MB and 10 files an upload, programs and web pages refused), and a note keeps at most 50 files. A ticked file must be the note's own ("That file is not one of this note's."). New files belong to the note, as files added with it do; removed ones go from the disk.
+- **History:** the visibility as "Note visibility: Internal → Visible to the requester" in the "Note edited" entry, and the files as "File attached" and "Attachment removed" with their names. A refused save changes nothing and leaves no new file behind.
+- **Who:** the note's author, as Phase 318's Edit (`editNote` in `src/lib/requests/note-edits.ts`).
+- **Not built:** files and visibility on problems', changes' and releases' notes (they have neither), and removing a reply's or requester message's files.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration:** a note made visible is recorded and sends no mail, and an edit that leaves the box out keeps the visibility; new files attach to the note (and its request) and ticked ones go, from the disk too, each recorded; another note's file and the 50-file cap are refused with nothing changed. Phase 318's tests still pass. They need the new service, so with the old code they cannot run.
+  - **A browser test:** an internal note with old.txt is made visible, old.txt removed and a new file attached in its Edit; the note then reads "visible to requester" with only the new file, and History shows all three. With Phase 320's tab it fails: there is no visibility box.
+  - **Other browser tests** on requests, the portal and conversations (the request and portal specs, Phases 60, 169, 239, 240, 241, 316 and 318) still pass on a production build.
+
+## Phase 322 — Whoever may delete a record may delete its notes
+
+On problems, changes, releases and projects only a note's author could delete it, while a request's notes may be deleted by anyone who may delete the request (Phase 318, as the reference lets technicians delete notes). A wrong or sensitive note left by someone else, or by someone since gone, stayed.
+
+- **Delete** now shows beside anyone's note for a person who may delete the record and work on it (`mayDeleteAnyNote` in `src/lib/work/access.ts`): their delete scope on the problem, change or release, or their project role's delete right on a project, and the right to change the record's notes (Phase 197's). The action checks it again (`deleteNote`'s `anyNote`). Everyone else still deletes only their own notes.
+- **Edit** stays with the note's author.
+- **History:** "Note deleted" names who deleted it and the note's text (Phase 319).
+- **Corrected in passing:** Phase 319's note said a locked closed change's note could still be deleted before; the pages already refused that.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration:** someone who may edit and delete a problem may delete another's note on it, recorded with their name and the text; someone who may only edit it, or may delete but not edit it, may not, and the note stays; the author still deletes their own without the delete right. They need the new check, so with the old code they cannot run.
+  - **A browser test:** on a change, the administrator (who may delete changes) has Delete but not Edit beside E2E Tech's note, deletes it, and History shows "Note deleted" with its text. With Phase 321's code it fails: E2E Tech's note has no Delete.
+  - **Other browser tests** on problems', changes' and releases' notes (the problems, changes and releases specs, Phases 44, 197, 200 and 319) still pass on a production build.
+
+## Phase 323 — Hand over a project member's work
+
+The reference's help says a project member made inactive is "kept in the bench" and that their milestones and tasks can be given to other members. Here (Phase 185) their tasks and milestones kept them as owner, and each had to be given away separately from the Tasks and Milestones tabs.
+
+- **The Members tab** has **Hand over work** beside Assign project role and Assign user status, for people who may manage the members: on the selected members, "Give their open tasks and milestones to" one of the project's active members, or **Nobody (unassigned)** (`handOverWork` in `src/lib/projects/members.ts`).
+- **What goes:** their tasks not completed or canceled, and their milestones not closed, of the project and not in its trash. Finished work keeps its owner. A selected member who is also the new owner keeps their own work. Active and benched members alike can be selected.
+- **How:** each task and milestone goes through the Tasks and Milestones tabs' own Assign owner, so the person's task and milestone rights, the project's rules, the owners' notices and each item's history apply as there. The message is theirs ("2 task(s) …", "1 milestone(s) …"); with nothing open it says "The selected members have no open tasks or milestones."
+- **Refused:** a new owner who is not an active member ("Choose an active member of the project, or Nobody."), someone who may not manage the members, and no selection.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration:** a benched member's open and in-progress tasks and open milestone go to an active member while their completed and canceled tasks and closed milestone stay, and a second go finds nothing; Nobody leaves them unassigned and other members' work as it is; a benched or outside new owner, a watcher, no new owner and no selection are refused; the new owner selected too keeps their own work. With the old code they cannot run.
+  - **A browser test:** E2E Tech, benched with two open tasks, a completed one and an open milestone, is handed over to E2E Admin from the Members tab, which offers only active members and Nobody; the open ones go to E2E Admin and the completed one stays. With the old tab it fails: there is no Hand over work.
+  - **Other browser tests** on project members, tasks and milestones (Phases 176, 182, 185 and 186) still pass on a production build.
+
+## Phase 324 — "Still with this person" lists their project work
+
+A person's page in Setup > Users (Phase 300) listed their requests, problems, changes, releases, tasks and approvals, but nothing of projects: a technician switched off could still own project tasks and milestones, manage projects and sit on project teams without the page saying so.
+
+- **Open work** gains three lines for technicians, each record listed and linked (at most 50 a line, with "and N more", as Phase 314's):
+  - "Open project tasks owned": tasks not completed or canceled, as "Fit racks (PRJ-3)", linked to the task's page;
+  - "Open project milestones owned": milestones not closed, as "Racks (PRJ-3)", linked to the milestone's page;
+  - "Open projects managed": projects not in a completed status, as "PRJ-3 Office move", linked to the project.
+- **Named in setup** gains "Projects (member)": each project they are a member of, marked "(on the bench)" when inactive there (Phase 185), linked to the project's Members tab, where Hand over work (Phase 323) gives their open tasks and milestones to someone else.
+- **Left out:** projects in the trash, and milestones and tasks in a project's trash. Requesters, who cannot reach projects (they are worked in the console), get none of these lines (`projectWork` in `src/lib/users/work-with-person.ts`); since Phase 326, changing a technician to a requester unassigns their open project work.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration:** a technician on the bench of one project, managing an open one, a closed one and one in the trash, with an open and a completed task, a task in the trashed project, and an open and a closed milestone, gets the open task, the open milestone and the open managed project listed and linked, and their membership marked on the bench; the trashed project is not named; as a requester they get no project lines. With the old code it fails.
+  - **A browser test:** a switched-off technician's page links their project task and milestone and names their membership "(on the bench)"; its link opens the Members tab with Hand over work and them inactive. With Phase 323's panel it fails: there is no project task line.
+  - **Other browser tests** on the user pages (Phases 300–302, 308, 309 and 314) and Phase 323's still pass on a production build.
+
+## Phase 325 — Move purchase order lines up and down
+
+Phase 320 gave the order form's lines a Remove; they still kept the order they were typed in, so a line in the wrong place meant typing the lines again.
+
+- **Each row** of the lines table (New and Edit) now has **↑** and **↓** before its Remove ("Move line 3 up" and "Move line 3 down" to screen readers). They change places with the nearest row above or below that is not removed, everything the two rows hold (product, description, part number, quantity, price, tax, cost centre and GL code), and the focus follows the line to its new place. The first row's ↑ and the last row's ↓ are switched off.
+- **The save is unchanged:** it keeps the rows' order, so the order's lines are saved in the new order; the history's "Lines" entry records the change.
+- **No migration and no new setting.**
+- **Tests:**
+  - **No unit or integration test:** the change is the form's own behaviour in the browser; Phase 277's integration tests cover the save keeping the rows' order.
+  - **A browser test:** an order made with three lines is edited: the first row's ↑ is off; line 3 moved up takes line 2's place with its quantity, the focus following it; line 1 moved down and back up is as it was; saved, the order lists items 1, 3 and 2. With Phase 324's form it fails: there is no Move.
+  - **Other browser tests** on the order form (Phases 276, 277 and 320) still pass on a production build.
+
+## Phase 326 — Changing a technician to a requester also hands back their project work
+
+Phase 301's "Change to requester" unassigns a technician's requests, problems and changes that are not finished, as the reference's documentation describes, but left their project work as it was: a requester cannot reach projects (they are worked in the console), so their open project tasks and milestones stayed with someone who could no longer work on them, and they kept their places on project teams. The reference's documentation does not mention projects; its rule (what is not finished becomes unassigned) is applied to them here.
+
+- **In the same step** (`changeToRequester` in `src/lib/users/to-requester.ts`):
+  - their **project tasks** not completed or canceled become unassigned;
+  - their **project milestones** not closed become unassigned;
+  - they go **on the bench** (inactive, Phase 185) of the projects they are a member of, except the projects they manage: the project manager stays an active member (as Phase 185 requires), as a change's manager stays with the person (Phase 301). Those projects then show on their page's "Still with this person" no more (it is for technicians), so change the manager first where needed.
+- **Left as they are:** finished tasks and milestones, and projects in the trash with their work.
+- **History:** each project records each change ("Task updated", "Milestone owner changed", "Member status changed") with the reason "Technician changed to requester" (from Phase 329 each milestone's own history records its owner change too). As in Phase 301 it is one bulk step: no notices go out and the projects' rules do not run.
+- **The page** says how many were unassigned and benched: "Now unassigned: 1 request(s), 0 problem(s), 0 change(s), 2 project task(s) and 1 milestone(s). On the bench of 1 project(s).", and the confirmation names the project work.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration:** a technician with an open and a completed task, an open and a closed milestone, a project they manage and a membership of a project in the trash is changed: the open task and milestone become unassigned, the finished ones and the trashed project's task stay; they are benched on the project they work on but stay active where they manage and on the trashed project; each change is in the project's history with the reason. Phase 301's test now expects the project counts too. With the old code it fails.
+  - **A browser test:** a technician owning a project task and milestone is changed to a requester; the confirmation names the project work, the page counts one task and one milestone, and both are then unassigned. With Phase 325's code it fails: the page has no project counts.
+  - **Phase 301's browser test** now expects the longer message; it and the user-page tests (Phases 300 and 324) still pass on a production build.
+
+## Phase 327 — Changing a technician to a requester also hands back their tasks and releases
+
+After Phase 326, "Change to requester" still left two kinds of work with the person (Phase 301's open note): the releases they engineer (who builds and deploys a release, as a change's owner does a change) and their tasks on requests, problems, changes and releases. A requester can work on neither. The rule of Phases 301 and 326 (what is not finished becomes unassigned) now covers them too.
+
+- **In the same step** (`changeToRequester`):
+  - the **releases they engineer** that are not completed lose their release engineer; completed ones keep them as a record;
+  - their **request tasks** and **problem, change and release tasks** not completed or canceled become unassigned.
+- **Left as they are:** a release's manager (as a change's manager stays, Phase 301), finished tasks and releases, records in the trash, and approvals (requesters can approve).
+- **History:** each release records "Release engineer: Name → empty", each request "Task updated" with the task and who no longer owns it, and each problem, change and release "Task updated" likewise, all with the reason "Technician changed to requester". As before, no notices go out.
+- **The page** counts them: "Now unassigned: 1 request(s), 0 problem(s), 0 change(s), 1 release(s), 3 task(s), 0 project task(s) and 0 milestone(s). On the bench of 0 project(s).", and the confirmation names them.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration:** a technician engineering an open and a completed release and managing a third, with open, completed and trashed request tasks and open, in-progress and canceled tasks on a problem, a change and a release, is changed: the open release and the four open tasks are unassigned, the rest stay; the histories say so with the reason. Phases 301 and 326's tests now expect the two new counts. With the old code it fails.
+  - **A browser test:** a switched-off technician with an open request task (Phase 314's set-up) is changed to a requester; the confirmation names their tasks, the page counts one task, and the task is then unassigned. With Phase 326's code it fails: the confirmation does not name them.
+  - **Phases 301 and 326's browser tests** expect the longer message; they and the user-page tests (Phases 300 and 314) still pass on a production build.
+
+## Phase 328 — A service request's answers are not put back by a page opened before they changed
+
+A service request's answers (its service's questions) are changed in two places: the requester's edit form in the portal and the console's Edit resources on the request's Details tab. Each sends every answer it shows. Phase 276's note left a gap: the portal compared its answers only after its check, so a page opened before a technician changed an answer put the old one back without a word. The console's Edit resources had no check at all, so a technician's page opened before the requester's portal edit did the same the other way.
+
+- **The portal's edit form:** its answers are now compared before the check and all count, as the form sends every answer. A save that would change an answer someone changed after the page opened is refused, as for its other fields (Phase 276).
+- **Edit resources** now sends the page's mark, as the side panel does (Phase 272). A save that would change an answer someone changed since is refused in the same way: the requester in the portal, or another technician here. That includes an answer the page only sends back unchanged.
+- **The refusal** is the one the edit pages show: "This request was changed after you opened this page.", a line per answer ("Laptop model: changed to Large by Meera, …"), "See it as it is now", and "Save anyway". What the person typed stays.
+- **Not refused:**
+  - a change since to anything other than an answer (Edit resources sends only answers);
+  - giving the same answer the other person gave;
+  - an answer to a question taken off the service, which neither form sends (Phase 281 keeps it).
+- **History:** Edit resources now records each answer as the portal does (`answer.<question>`, `answerField` in `src/lib/requests/catalog.ts`). Before, it recorded the question's bare id, so the two did not match. A question whose id was a request field's name ("subject") was also taken for that field, and could refuse an edit page's save of the real field. Entries recorded before this change keep the bare id: a page opened before the update does not see an answer changed before it.
+- **Locking:** a checked Edit resources save locks the request row first, so of two Edit resources saves at once the second sees the first. A portal save takes no lock before its check (as on the other edit forms, Phases 273–276), so it and an Edit resources save at the same moment can still miss each other.
+- **Not built:** ~~the portal refusal's wording (it names people as the console does, Phase 276)~~ (built in Phase 336), and the request page's mark, which is still taken just after the request is read (Phases 272 and 303), as before.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration tests:**
+    - **The portal:** a portal page opened before a technician's resources change is refused and saves nothing. Saving anyway puts the requester's answer back. Giving the technician's answer, or one to a question since taken off the service, saves.
+    - **Edit resources:** it is refused after the requester's portal edit and after another technician's change (also for an answer only sent back). A change since to the subject alone does not refuse it, and saving anyway works.
+    - **History:** the resources' history records `answer.subject` for a question named "subject", and a console edit opened before it still renames the request.
+    - **Old code:** five of the eight fail.
+  - **Browser tests,** one each way: the requester's portal edit, opened before a technician's Edit resources, is refused naming the change and then saved anyway; Edit resources, opened before the requester's portal edit, likewise; a second save from the same open form then goes through (it is not refused for the person's own first save). With the old code both fail: no refusal is shown.
+  - **Other browser tests** still pass on a production build: Phase 276's edit forms and portal edit, and Phase 281's resources.
+
+## Phase 329 — A milestone's history records what the project's rules and Change to requester do to it
+
+Three saves change a milestone without going through its own save, so its history said nothing:
+- a project's start moved with auto-schedule on moves its milestones' dates;
+- a project closed with auto-close on closes its open milestones;
+- Change to requester (Phase 326) takes the person off the milestones they own.
+
+A milestone edit page opened before one of them compared its fields with that history (Phase 276), found nothing, and put the old dates, the open status or the old owner back without asking.
+
+- **Each milestone changed** now gets an "Updated" entry in its own History, field by field as its edit records them, by the person whose save made the change, with the reason:
+  - "Moved with the project's schedule (auto-schedule)": Schedule start and Schedule end;
+  - "Closed with the project (auto-close)": Status and, where it had none, Actual end;
+  - "Technician changed to requester": Owner.
+- **The milestone's edit page** therefore asks before replacing them, with the box of Phase 276 ("Schedule start: changed to … by Meera, …", "See it as it is now", "Save anyway").
+- **Not recorded, as before:**
+  - a milestone already closed, which auto-close leaves alone;
+  - tasks moved or completed by the same rules (task saves record no field changes yet, Phase 276);
+  - hours added up from the tasks, which the milestone form does not send while that rule is on.
+- **The labels** of a milestone's fields now live with the project's rules (`MILESTONE_FIELDS` in `src/lib/projects/rules.ts`), so its edit and the rules record the same names; the milestone save uses them as before.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration tests:**
+    - **Auto-schedule:** a project's new start moves its milestone and records both dates by the person who moved it. A milestone page opened before is refused, naming both dates; one opened after saves, and saving anyway moves it back. Without auto-schedule nothing moves and nothing is recorded.
+    - **Auto-close:** closing the project closes its open milestone and records the status and actual end. A milestone closed before is not recorded again. A page opened before is refused, naming the status.
+    - **Change to requester:** a milestone of a project the person manages loses its owner and records it. A page opened before is refused instead of giving it back.
+    - **Old code:** the three recording tests fail; the one where nothing moves passes on both.
+  - **A browser test:** a milestone's edit page is open while another tab moves its project's start. The milestone's History says it moved with the project's schedule, and the first tab's save is refused, naming both dates, with the typed title kept. With the old code it fails: nothing is in the history, and without that check the save goes through with no refusal.
+  - **Other browser tests** still pass on a production build: Phase 276's edit forms, Phase 147's project rules and Phase 326's Change to requester.
+
+## Phase 330 — Saving a milestone keeps the time its actual end was stamped
+
+The milestone form shows each date as a day and sends back that day's midnight. Closing a milestone stamps its actual end with the time of day, and the "actual time from the tasks" rule can do the same to its actual start. Any later save of the form, even one that only renamed the milestone, put midnight back in place of that time, and the milestone's History recorded "Actual end" as changed (Phase 276 noted it as not built).
+
+- **A date sent as the same day** as the one stored now keeps the stored time. This covers Schedule start, Schedule end, Actual start, Actual end and Projected end, so the History records only what was really changed.
+- **Taken as sent, as before:**
+  - another day;
+  - a date cleared on the form;
+  - a precise time sent by code rather than the form.
+- **Order of the steps:** this happens before the edit page's check (Phase 276), before auto-schedule works out how far the tasks move, and before the completed-milestone check. None of them sees a date the person did not touch.
+- **The day compared** is the one the form draws, the UTC day. The milestone page shows its dates as days in the viewer's zone. For a close late in the day, the two can differ by one, west and east of UTC. **Not changed here.**
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** the same day sent as midnight keeps the stored time. Another day, a cleared date and a precise time are taken as sent. A date not sent is left alone.
+  - **Integration tests:**
+    - **Renaming:** a milestone with a stamped actual end and actual start is saved through the form, renamed. Both times stay, and the History entry lists only the title. Saving it again untouched records nothing.
+    - **A real close:** a milestone closed with Close keeps its actual end when its description is saved.
+    - **Typed dates:** another day is saved as that day and recorded; a cleared actual end is cleared.
+    - **The edit page's mark:** a page opened after the close saves without asking. A page opened before the close is still refused, naming Actual end.
+    - **Old code:** the renaming and real-close tests fail, with the time put back as midnight.
+  - **A browser test:** a closed milestone with an actual end at 15:45 UTC is opened for editing. The form shows that day, the milestone is renamed and saved. The actual end keeps 15:45, and the History entry lists only the title. With the old code it fails: the actual end comes back as midnight.
+  - **Phase 329's browser test** still passes on a production build.
+
+## Phase 331 — The portal's edit page no longer shows when the request last changed
+
+The requester's edit page in the portal (Phase 276) carries a hidden mark: the time of the request's newest history entry. It lets a save ask before replacing a change made after the page was drawn. Anyone reading the page source could see when the request last changed, even by a step the requester does not see, such as a note, an assignment or an approval.
+
+- **The mark is now sealed** with the server's key, the one that already keeps the mail servers' passwords and two-factor sign-ins (SETTINGS_SECRET_KEY). The page source holds an unreadable value, sealed afresh each time the page is drawn.
+- **A save** opens the mark and checks it as before: a page opened before someone else's change to a field it sends is still refused, naming the change, until the requester ticks "Save anyway".
+- **A mark that cannot be opened** reads as no mark, so the save is not checked, as with a page that sent none:
+  - one sealed with another key, after the key was changed;
+  - one that has been altered.
+- **Without a key** set on the server, the page carries the time it was drawn instead. It is nothing the requester does not know. A change still being saved while the page is drawn is then taken as seen, which the newest entry's time would have caught.
+- **The console's edit pages** keep the plain mark: technicians see the history anyway. A plain mark is still read, so a portal page drawn before the update saves as before.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:**
+    - **Sealed:** the mark holds no time and reads back to the same time. Two marks of the same moment differ.
+    - **Unreadable:** another key, an altered mark or a mark that is not base64 reads as none.
+    - **Without a key:** the mark is the time the page is drawn.
+    - **Plain marks** are still read.
+  - **Integration tests:**
+    - **Refused:** a portal save carrying the sealed mark is still refused when a technician changed the subject after the page was drawn, and nothing is saved.
+    - **Saved:** it saves when nothing it sends changed since.
+    - **Old code:** the file does not load, since the old code has no way to seal a mark.
+  - **A browser test:** the requester's edit page holds a sealed mark, with no time in it. With the old code it fails: the mark is the newest entry's time.
+  - **Other browser tests** still pass on a production build: Phase 328's (the portal's sealed mark still refuses a stale answer) and Phase 276's.
+
+## Phase 332 — Day fields read as the day typed, in the History and the edit pages' refusals
+
+Some fields hold a day, not a moment: a date box on the form, kept as that day's midnight UTC. The History showed such a value as a date and time in the viewer's zone ("14 Jan 2027, 5:30 am"), which reads as the day before west of UTC (Phase 276 noted it for purchase orders). An edit page's refusal (Phases 273–276) wrote any date as the stored text: "Required by: changed to 2027-01-14T00:00:00.000Z".
+
+- **The day fields,** record by record (`DAY_FIELDS` in `src/lib/history-values.ts`):
+  - **Purchase orders:** Required by, Expected by;
+  - **Contracts:** Starts, Ends;
+  - **Assets:** Purchase date, Warranty ends;
+  - **Software licences:** Purchased, Expires;
+  - **Projects:** Starts, Ends, Projected end;
+  - **Milestones:** Schedule start, Schedule end, Actual start, Actual end, Projected end.
+- **In the History** (the record pages' History tab), such a field kept at midnight UTC shows the day alone, the same in every zone ("14 Jan 2027", in the desk's date format).
+- **Still a moment:** a day field carrying a time keeps it, shown in the viewer's zone as before. That covers a milestone's actual end stamped by Close (Phase 330) and an order's date copied with a time. Other records' dates (requests, problems, changes, releases) are moments and are shown as before.
+- **The refusal** writes a changed value as the History does: "Required by: changed to 14 Jan 2027 by Meera, …" for a day, and the date and time in the person's zone for a moment ("Due by: changed to 14 Jan 2027, 3:00 pm …").
+- **On the record pages,** the asset page's Warranty ends, Purchased (Financials) and its Contracts tab's end dates, and the licence page's Purchased / expires, now show the day kept, not the viewer's day of it. The other pages already showed these as days.
+- **What the history stores is unchanged,** so entries written before read as days too.
+- **Not built:**
+  - **Loans:** ~~an asset loan's return date is kept as 23:59 of the day in the server's zone, not as a day, and is still shown as the viewer's day of it (the asset and the portal's My assets pages).~~ Built in Phase 335: read in the lender's zone, kept a moment.
+  - **Tasks and solutions:** their saves record no field changes, so their History has no dates to show (Phase 276).
+  - **Additional fields of the Date type** are kept as text ("2027-01-14") and already read as typed.
+  - **The milestone form** draws its dates as UTC days (Phase 330), unchanged.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:**
+    - **The fields:** each record's day fields are named; the same name on a change, another field and no record are not.
+    - **A day:** midnight UTC in a day field reads "14 Jan 2027" in New York, Kolkata and Auckland.
+    - **A moment:** a stamped actual end keeps its time; midnight UTC in another field reads as a date and time in the zone ("13 Jan 2027, 7:00 pm" in New York).
+    - **Text:** text, text that only begins like a date and an empty value are not dates.
+    - **The refusal:** a Required by reads as the day in New York; a request's due date as its time in Kolkata.
+  - **Integration tests:**
+    - **A purchase order:** a stale save is refused, naming "Required by: changed to 14 Jan 2027", and the history keeps the value as before.
+    - **A milestone:** a stale save is refused naming the schedule start as a day and the actual end stamped by Close with its time.
+    - **Old code:** both refusals write the stored text.
+  - **A browser test:** an order's edit page, opened before another tab set Required by, is refused, naming the day with no time. Saved anyway, the History lists both changes as days. The checks accept any date format the desk uses. With the old code it fails: the refusal shows "2027-01-14T00:00:00.000Z" and the History "…, 5:30 am".
+  - **Other browser tests** still pass on a production build: Phases 276, 329 and 330.
+
+## Phase 333 — An order whose currency became the base currency keeps it
+
+The order form lists the base currency as its empty choice ("EUR (base currency)") and the other currencies (Setup > Currencies) after it. An order with no currency stored is in the base currency. An order raised in a listed currency keeps its code, "EUR". When EUR later became the base currency (Operations settings) and was taken off the list (the list refuses the base currency), the form had no "EUR" choice. Phase 276 noted that its next save then stored no currency and recorded "Currency: EUR → empty". Since then, a select keeps a stored value it does not list, so the form kept "EUR" but showed it as "Current choice (not in this list)". Choosing "EUR (base currency)" instead cleared the code and recorded the change. From then on the order followed the base currency: changing the base again would have changed the currency of its amounts.
+
+- **The form** shows such an order's currency as the base currency's choice, "EUR (base currency)" (`src/app/(console)/purchases/purchase-form.tsx`).
+- **A save posting the base currency's empty choice** for an order whose stored code is the base currency keeps the code (`savePurchase` in `src/lib/purchases/service.ts`). This also covers a page drawn before this change and saves made by code:
+  - the History records nothing for the currency;
+  - the edit page's check (Phase 276) sees no change to it;
+  - the order stays in EUR if the base currency moves on.
+- **As before:**
+  - an order with no currency stays in the base currency;
+  - an order in another currency moved to the empty choice changes to the base currency, and the History says so;
+  - choosing the base currency's own code, as a page or code may post it, stores it.
+- **Not built:**
+  - an order with no currency stored (raised in the base currency of its day) still follows a later change of the base currency, as its amounts are kept without a code; changing the base currency with orders on the desk is left to the person doing it;
+  - a new order made from such an order (Duplicate) or from a template holding the base currency's code is saved with no code, as the base currency.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Integration tests:**
+    - **Kept:** an order whose stored code is the base currency, saved with the empty choice and a new title, keeps its code; the entry lists the title alone.
+    - **Stale page:** another person's save of the notes with the empty choice records the notes alone, and a page opened before it saves its title without being refused.
+    - **As before:** an order in no currency stays so; one in another currency moved to the empty choice changes and records the currency; the base currency's code chosen is stored.
+    - **Old code:** the two "kept" tests fail: the code is cleared and the entry lists the currency.
+  - **A browser test:** an order stored in the base currency's code opens with "(base currency)" chosen, is renamed and saved. It keeps its code, and the History lists the title and no currency. With the old code it fails: the form shows "Current choice (not in this list)".
+  - **Other browser tests** on the order form still pass on a production build: Phases 276, 277, 320, 325 and 332.
+
+## Phase 334 — A stale edit page of someone who may not assign no longer stops on the assignment
+
+Someone who may edit a record but not assign it gets the assignment on their edit page as it was: hidden fields on problems and releases, the role fields left as they are on changes, the technician and group on a request's form, the project manager on a project's. When someone assigns the record after that page was drawn, the page sends the old assignment back. The save then stopped on "You cannot change who this problem is assigned to." ("… who works on this change / release", "You do not have permission to assign requests.", "Only the project manager can hand the project to someone else."), though the person had changed nothing of it. Save anyway did not help, as Phases 274 and 275 noted; reloading did.
+
+- **The rule** (`skipStale` in `src/lib/edit-collisions.ts`): among the assignment fields, one the page sent different from the record now, and changed in the record's history after the page's mark, is the page's old value. It is taken out of the save, so the record keeps the new assignment and the rest of the page is saved.
+  - **The mark** is read even when Save anyway is ticked (`pageMark`): saving anyway replaces others' changes with the page's values, it gives no rights the person lacks.
+  - **Still refused:** an assignment field the page sent different from the record when nobody changed it since the mark. That is a choice the person may not make.
+  - **No mark** (a form without one): nothing is taken out, as before.
+- **Where:**
+  - **Problems:** the technician and group (`saveProblem`). The check now looks only at the fields the page sent.
+  - **Changes:** the built-in roles and the group (`saveChange`).
+  - **Releases:** the built-in roles and the group (`saveRelease`).
+  - **Requests:** the technician and group on the edit form (`skipStaleAssignment` in `src/lib/requests/patch-permissions.ts`), for someone the request's scope does not let assign. The form lets them pick a technician too. A pick of theirs on a field reassigned since is dropped the same way, without a message: they could not make it anyway.
+  - **Projects:** the project manager, for someone who may not manage the members.
+- **As before:**
+  - people who may assign are not affected;
+  - the stale-page check of Phases 273–275 runs on what is left;
+  - closing rights ("You cannot close problems.") are unaffected: a stale page sends the old status, which is no closing.
+- **Not built:**
+  - **Custom change and release roles:** their fields are not on the page of someone who may not assign, so they send nothing and are never stopped. Unchanged.
+  - **The Assign popover and the request's side panel** send only what was changed (Phase 272); they are not edit pages.
+- **No migration and no new setting.**
+- **Tests:**
+  - **A unit test:** the page's mark is read from a form whose person ticked Save anyway.
+  - **Integration tests:**
+    - **Run for a problem, a change, a release and a project:**
+      - **Reassigned since:** the field is taken out, and the rest saves with the page's mark, keeping the new assignment.
+      - **Kept:** an assignment nobody made since (the person's own choice), a field sent as it is now, and a page with no mark.
+    - **A request:** the technician given since is taken out for someone who may not assign, and the save keeps it. Nothing is taken out for someone who may assign, nor a technician nobody gave since.
+    - **Old code:** the helpers do not exist.
+  - **Browser tests:**
+    - **A problem:** a technician who may edit problems but not assign them has the edit page open; an administrator assigns E2E Tech. Their new title is saved and E2E Tech stays.
+    - **A request:** the same for E2E Editor (edits requests, may not assign) on a request's edit form.
+    - **Old code:** both fail: the saves stop on "You cannot change who this problem is assigned to." and "You do not have permission to assign requests."
+  - **Other browser tests** on these edit pages still pass on a production build: Phases 273, 274, 275 and 278.
+
+## Phase 335 — A loan is due back on the day picked, in the lender's zone
+
+An asset is lent until a day: the Lend form's "Due back" and Extend's "New due date" are date boxes. The loan is due by the end of that day, 23:59. The day was read in the zone the server process runs in, not the person's. On a server running in UTC with the desk in India, a loan picked for 14 January came due at 23:59 UTC, which is 05:29 on 15 January in India. The asset page, the portal's My assets and the reminders then showed and sent the 15th, and the loan turned overdue five and a half hours late. Phase 332 noted it.
+
+- **The day picked** is now 23:59 of that day in the zone of the person picking it: their own (My account), else the desk's (`loanDueAt` in `src/lib/assets/loan-dates.ts`), as the date-and-time fields are read. The server's own zone no longer matters.
+- **The date boxes** draw their days in the viewer's zone too:
+  - Lend's default is today plus the default loan length (Asset settings), counted in that zone;
+  - Extend's default is the due day plus that length, and its earliest day is the day after the due day (the due day itself was refused).
+- **Shown** on the asset page (badge and Loans tab) and in the portal's My assets as the day in the viewer's zone, in the desk's date format. The old pages cut the date and time format at its comma, which left a time in the formats without one.
+- **The mails** (lent, extended, returned, due back, and the department ones) give the due day as each reader reads it: their own zone and format, else the desk's. They gave the UTC day as "2031-01-15".
+- **The History** ("To Meera, due 2031-01-14", "Due 2031-01-20") names the day as the lender picked it.
+- **A due day is a moment,** not a day kept apart from zones: the loan turns overdue when that day ends where it was picked. Someone in another zone reads the day it then is there; in Auckland, a loan due at the end of the 14th in India reads the 15th.
+- **Not built:** loans made before keep the moment they were stored with. One made on a server whose zone differs from its lender's still shows the day after (or before) until it is extended or returned. Reports list the due date and time as stored.
+- **No migration and no new setting.**
+- **Tests:**
+  - **Unit tests:** the end of the 14th in India, Auckland, New York and UTC, each reading back as the 14th; what is no day; a moment's day in a zone; days later by the calendar.
+  - **Integration tests:**
+    - **Lent in New York** for the 14th: due at 04:59 UTC on the 15th. The borrower's mail and due notice read the 14th; a technician in Auckland told of it reads the 15th. The History says "due 2031-01-14".
+    - **Extended** to the 20th: the mail reads the 20th and the History "Due 2031-01-20".
+    - **Older tests** of loans and their mails (Phases 35, 51 and 66) still pass.
+  - **A browser test:** a technician whose own zone is Auckland lends an asset to a department until 14 January 2031. It is due at 10:59 UTC (23:59 in Auckland), the page shows "On loan until" the 14th, and Extend starts on the 15th. With the old code it fails: the loan is stored at 18:29 UTC (23:59 in the development server's zone, India).
+  - **Other browser tests** on loans still pass on a production build: Phases 23, 35, 51 and 66.
+
+## Phase 336 — The portal's refusal names people and statuses as the portal does
+
+The requester's edit form in the portal is refused when it would replace a change made after it was opened (Phases 276 and 328), naming each change. It named them as the console does. The requester's own save from another tab read "by Asha" (their own name), a change made by automation "by The system", and a status that stops the clock by its console name ("On hold"). The portal's History says "You", "Service desk" and "Waiting" for the same entries. Phases 276 and 328 left this open.
+
+- **The portal's refusal** (`PortalVoice` in `src/lib/edit-collisions.ts`, passed by the request's save for portal saves) now speaks as the portal's History does:
+  - **the requester's own change** is "by you": "Subject: changed to Scanner on floor 3 by you, 3 Dec 2026, 4:10 pm.";
+  - **a change by the system** (a business rule, a workflow), or by someone no longer known, is "by the service desk";
+  - **a technician** keeps their name, as in the History;
+  - **a status** reads as requesters see it: "Waiting" for one that stops the clock, as the History shows it (`requesterStatusName` in `src/lib/portal-history.ts`, which the History tab now shares). A status appears only when the requester view lets them change it (Phase 113).
+- **The console's refusal** is unchanged: it names the requester by name and an automation "The system".
+- **No migration and no new setting.**
+- **Not built:** the request page's mark is still taken just after the request is read (Phases 272, 303 and 328). A change saved in between is then taken as seen. No test can make that moment happen on demand, so it is left as it was.
+- **Tests:**
+  - **Unit tests:** on the portal, the requester's own change is "you", a system change and one by someone no longer known "the service desk", a technician by name, and a paused status "Waiting"; the console's wording is unchanged. The requester's status names: "Waiting" for a paused status, Resolved and the others by name.
+  - **Integration tests:**
+    - **The portal's refusal:** after the requester's own save from another page ("by you"); after an automation's change to the subject ("by the service desk"); after a technician paused the request, the page sending the old status back ("Status: changed to Waiting by P336 Tech").
+    - **The console's refusal:** for the same kinds of change it names the requester, "The system" and the status's own name.
+    - **Old code:** the three portal tests fail; the console test passes.
+  - **A browser test:** the requester opens the portal edit form in one tab and saves another subject from a second tab. The first tab's save is refused "Subject: changed to … (B) by you". With the old code it fails: the refusal reads "by E2E Requester".
+  - **Other browser tests** on the edit forms' refusals still pass on a production build: Phases 273, 276, 328 and 331.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

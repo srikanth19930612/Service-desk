@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PersonFilterNote } from "@/components/person-filter-note";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import type { Prisma } from "@/generated/prisma/client";
@@ -15,7 +16,7 @@ import { SelectAll } from "@/components/select-all";
 import { TableSettings } from "@/components/table-settings";
 import { Badge, cx, Table, Td } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
-import { CHANGE_SORTS, CHANGE_VIEWS, changeViewOrder, changeViewWhere, isChangeView, type ChangeView } from "@/lib/changes/list";
+import { CHANGE_SORTS, CHANGE_VIEWS, changeViewOrder, changePersonWhere, changeViewWhere, isChangeView, type ChangeView } from "@/lib/changes/list";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { customViewState } from "@/lib/custom-view-page";
 import { CHANGE_STAGE_ICON, CHANGE_STAGE_LABEL, CHANGE_STAGES, type ChangeStageKey } from "@/lib/changes/stages";
@@ -83,6 +84,9 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
   const view: ChangeView = custom ? "all" : isChangeView(sp.view) ? sp.view : "open";
   const viewKeep: Record<string, string> = custom ? cvs.keep : { view };
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
+  // Phase 302: ?person= narrows the list to one person's records (Setup > Users' "Still with this person").
+  const person = typeof sp.person === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(sp.person) ? sp.person : null;
+  const personName = person ? ((await db.user.findUnique({ where: { id: person }, select: { name: true } }))?.name ?? null) : null;
   const page = pageNumber(sp.page);
   // Cards (the reference's Template view) unless the List view's table or the board is asked for.
   const board = sp.layout === "board" && view !== "trash";
@@ -110,7 +114,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
   const viewWhere = custom
     ? (cvs.where as Prisma.ChangeWhereInput)
     : changeViewWhere(view, { userId: user.id, now, maintenanceIds: view === "maintenance" ? await maintenanceChangeIds() : [] });
-  const where: Prisma.ChangeWhereInput = { AND: [base, viewWhere, search] };
+  const where: Prisma.ChangeWhereInput = { AND: [base, viewWhere, search, ...(person ? [changePersonWhere(person)] : [])] };
   // Phase 208: pick lists, people, stage, approval, maintenance and the stages' own dates are sorted
   // per change (changeSortIds); every other column by the database.
   const computed = own && isChangeComputedSort(own) ? own : null;
@@ -158,7 +162,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
     maintenance: shown.has("maintenance") && rows.length ? new Set(await maintenanceChangeIds()) : new Set(),
     fields: fieldDefs,
   };
-  const keep = { ...viewKeep, ...(q ? { q } : {}), ...(board ? { layout: "board" } : table ? { layout: "table" } : {}), ...(size !== 25 ? { size: String(size) } : {}), ...(sort ? { sort, dir } : {}) };
+  const keep = { ...viewKeep, ...(q ? { q } : {}), ...(board ? { layout: "board" } : table ? { layout: "table" } : {}), ...(size !== 25 ? { size: String(size) } : {}), ...(sort ? { sort, dir } : {}), ...(person ? { person } : {}) };
   const qs = (patch: Record<string, string | number | null>) => {
     const p = new URLSearchParams(keep);
     for (const [k, v] of Object.entries(patch)) {
@@ -186,6 +190,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
 
   return (
     <ListScreen
+        above={person ? <PersonFilterNote name={personName} what="the changes owned or managed by" clearHref={qs({ person: null, page: null })} /> : undefined}
       selector={
         <div className="flex items-center gap-1">
           <ViewSelector

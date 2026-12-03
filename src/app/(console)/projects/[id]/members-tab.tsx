@@ -8,6 +8,7 @@ import { SelectAll } from "@/components/select-all";
 import { Badge, Card, cx, Field, listToolButton, Select, Table, Td } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
 import { MEMBER_STATUSES, memberStatusLabel } from "@/lib/projects/member-list";
+import { NOBODY } from "@/lib/projects/task-list";
 import { memberAction, removeMemberAction } from "../actions";
 import { bulkMemberAction } from "../member-actions";
 
@@ -32,6 +33,8 @@ export function MembersTab({
   roleOpts: { value: string; label: string }[];
   defaultRole: string | null;
 }) {
+  // Phase 323: who can take over work (active members only own tasks and milestones).
+  const active = members.filter((m) => m.isActive);
   return (
     <div className="space-y-3">
       {managesPeople ? (
@@ -81,6 +84,30 @@ export function MembersTab({
                 Set
               </button>
               <p className="text-[0.75rem] text-sd-muted">Inactive members are on the bench: their project role gives them nothing and they are not offered as owners. Their tasks and milestones can go to others.</p>
+            </div>
+          </details>
+          {/* Phase 323: the bench's "their milestones and tasks can be given to other members", in one step. */}
+          <details className="relative">
+            <summary className={cx(listToolButton, "cursor-pointer list-none")}>
+              Hand over work
+              <ChevronDown className="h-3 w-3" aria-hidden />
+            </summary>
+            <div className="absolute left-0 top-full z-30 mt-1 w-72 space-y-2 rounded-md border border-sd-border bg-white p-3 shadow-lg">
+              <label htmlFor="member-new-owner" className="block text-[0.8rem] text-sd-muted">
+                Give their open tasks and milestones to
+              </label>
+              <select id="member-new-owner" form={FORM} name="newOwner" defaultValue={active[0]?.userId ?? NOBODY} className={menuSelect}>
+                {active.map((m) => (
+                  <option key={m.userId} value={m.userId}>
+                    {m.user.name}
+                  </option>
+                ))}
+                <option value={NOBODY}>Nobody (unassigned)</option>
+              </select>
+              <button type="submit" form={FORM} name="op" value="handover" aria-label="Hand over the selected members' open tasks and milestones" className={listToolButton}>
+                Hand over
+              </button>
+              <p className="text-[0.75rem] text-sd-muted">Tasks not completed or canceled, and milestones not closed. Each goes as Assign owner on the Tasks and Milestones tabs.</p>
             </div>
           </details>
         </div>

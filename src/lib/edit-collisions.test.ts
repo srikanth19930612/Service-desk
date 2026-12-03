@@ -1,6 +1,6 @@
 // Phase 273: which changes made after an edit page was drawn a save would replace, and how they read.
 import { describe, expect, it } from "vitest";
-import { collisionLines, collisionMessage, collisions, postedSeenMark, readSeenMark, type UnseenChange } from "./edit-collisions";
+import { collisionLines, collisionMessage, collisions, pageMark, postedSeenMark, readSeenMark, type UnseenChange } from "./edit-collisions";
 
 const at = new Date("2032-03-10T10:42:00Z");
 const unseen: UnseenChange[] = [
@@ -29,6 +29,54 @@ describe("collisionLines", () => {
     const [line] = collisionLines([{ ...unseen[0], label: "Description", to: "x".repeat(200) }], "UTC");
     expect(line).toContain(`to ${"x".repeat(79)}… by`);
   });
+
+  // Phase 332: a date reads as the History shows it, not as the text the history keeps.
+  it("writes a day as that day, and a moment with its time in the person's zone", () => {
+    const required = { field: "requiredBy", label: "Required by", by: "Meera", at, to: "2027-01-14T00:00:00.000Z" };
+    const [day] = collisionLines([required], "America/New_York", "PurchaseOrder");
+    expect(day).toMatch(/^Required by: changed to 14 Jan 2027 by Meera, /);
+    const due = { field: "dueAt", label: "Due by", by: "Meera", at, to: "2027-01-14T09:30:00.000Z" };
+    const [moment] = collisionLines([due], "Asia/Kolkata", "Request");
+    expect(moment).toMatch(/^Due by: changed to 14 Jan 2027, .*3:00.* by Meera, /);
+    expect(moment).not.toContain("T09:30");
+  });
+
+  // Phase 336: the portal names people and statuses as its History does.
+  describe("on the portal", () => {
+    const voice = { viewerId: "u-requester", statusName: (n: string) => (n === "On hold" ? "Waiting" : n) };
+    const by = (who: Partial<UnseenChange>) => collisionLines([{ field: "subject", label: "Subject", by: "Console name", at, to: "Printer", ...who }], "UTC", "Request", voice)[0];
+
+    it("calls the requester's own change yours", () => {
+      expect(by({ actorId: "u-requester", actorName: "Asha Requester" })).toMatch(/^Subject: changed to Printer by you, /);
+    });
+
+    it("calls the system's change, or one by someone no longer known, the service desk's", () => {
+      expect(by({ actorId: null, actorName: null, system: true })).toMatch(/ by the service desk, /);
+      expect(by({ actorId: "u-gone", actorName: null })).toMatch(/ by the service desk, /);
+    });
+
+    it("names a technician, as the History does", () => {
+      expect(by({ actorId: "u-meera", actorName: "Meera" })).toMatch(/ by Meera, /);
+    });
+
+    it("names a status as requesters see it", () => {
+      const [line] = collisionLines([{ field: "statusId", label: "Status", by: "Meera", at, to: "On hold", actorId: "u-meera", actorName: "Meera" }], "UTC", "Request", voice);
+      expect(line).toMatch(/^Status: changed to Waiting by Meera, /);
+    });
+
+    it("leaves the console's wording as it was", () => {
+      const [system, own] = collisionLines(
+        [
+          { field: "subject", label: "Subject", by: "The system", at, to: "Printer", actorId: null, actorName: null, system: true },
+          { field: "statusId", label: "Status", by: "Asha Requester", at, to: "On hold", actorId: "u-requester", actorName: "Asha Requester" },
+        ],
+        "UTC",
+        "Request",
+      );
+      expect(system).toMatch(/ by The system, /);
+      expect(own).toMatch(/^Status: changed to On hold by Asha Requester, /);
+    });
+  });
 });
 
 describe("readSeenMark", () => {
@@ -49,6 +97,9 @@ describe("readSeenMark", () => {
     };
     expect(postedSeenMark(form(false))?.getTime()).toBe(at.getTime());
     expect(postedSeenMark(form(true))).toBeNull();
+    // Phase 334: the page's own mark is still read, to tell its old assignment from a choice.
+    expect(pageMark(form(true))?.getTime()).toBe(at.getTime());
+    expect(pageMark(new FormData())).toBeNull();
   });
 });
 

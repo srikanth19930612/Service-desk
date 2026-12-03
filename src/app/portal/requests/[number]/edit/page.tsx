@@ -4,7 +4,7 @@
 import { notFound, redirect } from "next/navigation";
 import { RequestFields } from "@/app/(console)/requests/request-fields";
 import { ActionForm, FormMessages, OverwriteBox, SubmitButton } from "@/components/action-form";
-import { seenMark, SEEN_FIELD } from "@/lib/edit-collisions";
+import { portalSeenMark, seenMark, SEEN_FIELD } from "@/lib/edit-collisions";
 import { FormRulesRunner } from "@/components/form-rules-runner";
 import { FormFooter, FormScreen } from "@/components/screens";
 import { ButtonLink } from "@/components/ui";
@@ -92,7 +92,8 @@ export default async function PortalEditRequestPage({ params }: PageProps<"/port
         <FormRulesRunner rules={formRules.rules} base={formRules.base} />
         {/* Phase 276: so a save does not put back changes made after this page was drawn. The box's
             link is the portal's own request page: a requester cannot open the console. */}
-        <input type="hidden" name={SEEN_FIELD} value={seen.toISOString()} />
+        {/* Phase 331: sealed, so the page source does not tell the requester when the request last changed. */}
+        <input type="hidden" name={SEEN_FIELD} value={portalSeenMark(seen)} />
         <OverwriteBox href={back} />
         <FormMessages />
         <FormFooter>

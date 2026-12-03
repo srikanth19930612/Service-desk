@@ -48,7 +48,22 @@ export function unlistedChoices(options: Record<string, Option[] | undefined>, c
 
 /** The options with the values the conditions already name added at the end of their lists, marked. */
 export async function withChosenValues<O extends Record<string, Option[]>>(options: O, ...criteria: (Criteria | null | undefined)[]): Promise<O> {
-  const missing = unlistedChoices(options, criteria);
+  return withListedValues(options, unlistedChoices(options, criteria));
+}
+
+/**
+ * The options with the given values (per list: "group", "status"...) added at the end of their lists,
+ * marked when switched off. Values already listed, lists that cannot be read back and values nobody
+ * can read (removed) are left as they are (Phase 292: a custom action's and a rule's own choices).
+ */
+export async function withListedValues<O extends Record<string, Option[]>>(options: O, chosen: Record<string, readonly string[]>): Promise<O> {
+  const missing: Record<string, string[]> = {};
+  for (const [source, values] of Object.entries(chosen)) {
+    if (!(source in READERS)) continue;
+    const listed = new Set((options[source] ?? []).map((o) => o.value));
+    const want = [...new Set(values)].filter((v) => v && !listed.has(v));
+    if (want.length) missing[source] = want;
+  }
   const sources = Object.keys(missing);
   if (!sources.length) return options;
   const found = await Promise.all(sources.map((s) => READERS[s](missing[s])));

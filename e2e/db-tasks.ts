@@ -1,7 +1,7 @@
 // Run by global setup/teardown through tsx (the Prisma client is ESM).
 // Usage: tsx e2e/db-tasks.ts setup|teardown  (setup reads passwords from env)
 import "dotenv/config";
-import { rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -422,6 +422,304 @@ async function involvedSetup(email: string | undefined) {
 }
 
 /**
+ * Phase 313: a technician (the run's own address, password from E2E_TMP_PASSWORD) who may edit
+ * releases but sees only their own changes, and an "E2E P313" release with three changes — theirs,
+ * someone else's and one of theirs in the trash — all associated with its "E2E P313 Cut-over"
+ * downtime. Prints the release number after "P313 ".
+ */
+async function downtimeKept(email: string | undefined) {
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  await db.user.deleteMany({ where: { email } });
+  await db.role.deleteMany({ where: { name: "E2E P313 Planner" } });
+  const role = await db.role.create({
+    data: {
+      name: "E2E P313 Planner",
+      permissions: { create: [{ module: "releases", action: "view" }, { module: "releases", action: "edit" }, { module: "changes", action: "view", scope: "OWN" }] },
+    },
+  });
+  const tech = await db.user.create({ data: { email, name: "E2E P313 Planner", userType: "TECHNICIAN", passwordHash: await bcrypt.hash(process.env.E2E_TMP_PASSWORD!, 10), roles: { create: { roleId: role.id } } } });
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL }, select: { id: true } });
+  const workflow = await db.changeWorkflow.findUniqueOrThrow({ where: { name: "Standard change" } });
+  const changeStatus = await db.stageStatus.findUniqueOrThrow({ where: { module_systemKey: { module: "CHANGE", systemKey: "submission.default" } } });
+  const releaseStatus = await db.stageStatus.findUniqueOrThrow({ where: { module_systemKey: { module: "RELEASE", systemKey: "submission.default" } } });
+  const tag = Date.now().toString(36);
+  const change = async (name: string, by: string, isDeleted = false) => {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('change_number_seq')`;
+    return db.change.create({ data: { number: Number(nextval), title: `E2E P313 ${name} ${tag}`, workflowId: workflow.id, stage: workflow.stages[0], statusId: changeStatus.id, requesterId: by, createdById: by, isDeleted } });
+  };
+  const changes = [await change("mine", tech.id), await change("theirs", admin.id), await change("trashed", tech.id, true)];
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('release_number_seq')`;
+  const release = await db.release.create({
+    data: {
+      number: Number(nextval),
+      title: `E2E P313 release ${tag}`,
+      stage: "submission",
+      statusId: releaseStatus.id,
+      requesterId: admin.id,
+      createdById: admin.id,
+      changes: { create: changes.map((c) => ({ changeId: c.id })) },
+    },
+  });
+  await db.ciDowntime.create({
+    data: {
+      description: "E2E P313 Cut-over",
+      scheduledStart: new Date("2031-07-01T22:00:00Z"),
+      scheduledEnd: new Date("2031-07-02T00:00:00Z"),
+      releaseId: release.id,
+      createdById: admin.id,
+      changes: { create: changes.map((c) => ({ changeId: c.id })) },
+    },
+  });
+  console.log(`P313 ${JSON.stringify({ release: release.number, mine: changes[0].number, theirs: changes[1].number, trashed: changes[2].number })}`);
+}
+
+/** Phase 313: the change numbers still associated with the E2E P313 release's downtime, as JSON after "P313 ". */
+async function downtimeKeptRead(number: string | undefined) {
+  const release = await db.release.findFirstOrThrow({ where: { number: Number(number), title: { startsWith: "E2E P313 " } }, select: { id: true } });
+  const d = await db.ciDowntime.findFirstOrThrow({ where: { releaseId: release.id }, select: { changes: { select: { change: { select: { number: true } } } } } });
+  console.log(`P313 ${JSON.stringify(d.changes.map((l) => l.change.number).sort((a, b) => a - b))}`);
+}
+
+/**
+ * Phase 315: an "E2E P315" change and release, each with a downtime over three CIs: A (still the
+ * record's), B (not the record's: taken off it since) and C (the record's, but in the trash). Prints
+ * the change and release numbers after "P315 ".
+ */
+async function downtimeCis() {
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL }, select: { id: true } });
+  const workflow = await db.changeWorkflow.findUniqueOrThrow({ where: { name: "Standard change" } });
+  const changeStatus = await db.stageStatus.findUniqueOrThrow({ where: { module_systemKey: { module: "CHANGE", systemKey: "submission.default" } } });
+  const releaseStatus = await db.stageStatus.findUniqueOrThrow({ where: { module_systemKey: { module: "RELEASE", systemKey: "submission.default" } } });
+  const type = await db.ciType.findFirstOrThrow({ where: { name: "Application" } });
+  const tag = Date.now().toString(36);
+  const [a, b, c] = await Promise.all(["A", "B", "C"].map((x) => db.ci.create({ data: { name: `E2E P315 ${tag} ${x}`, ciTypeId: type.id } })));
+  const [{ nextval: cn }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('change_number_seq')`;
+  const change = await db.change.create({
+    data: { number: Number(cn), title: `E2E P315 change ${tag}`, workflowId: workflow.id, stage: workflow.stages[0], statusId: changeStatus.id, requesterId: admin.id, createdById: admin.id, ciLinks: { create: [{ ciId: a.id }, { ciId: c.id }] } },
+  });
+  const [{ nextval: rn }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('release_number_seq')`;
+  const release = await db.release.create({
+    data: { number: Number(rn), title: `E2E P315 release ${tag}`, stage: "submission", statusId: releaseStatus.id, requesterId: admin.id, createdById: admin.id, ciLinks: { create: [{ ciId: a.id }, { ciId: c.id }] } },
+  });
+  const window = { scheduledStart: new Date("2031-07-01T22:00:00Z"), scheduledEnd: new Date("2031-07-02T00:00:00Z"), createdById: admin.id, cis: { create: [a, b, c].map((ci) => ({ ciId: ci.id })) } };
+  await db.ciDowntime.create({ data: { description: "E2E P315 Change window", changeId: change.id, ...window } });
+  await db.ciDowntime.create({ data: { description: "E2E P315 Release window", releaseId: release.id, ...window } });
+  await db.ci.update({ where: { id: c.id }, data: { isDeleted: true } });
+  console.log(`P315 ${JSON.stringify({ change: change.number, release: release.number, tag })}`);
+}
+
+/** Phase 315: the CIs (their last letter) each E2E P315 downtime covers, as JSON after "P315 ". */
+async function downtimeCisRead(tag: string | undefined) {
+  const covered = async (description: string) => {
+    const d = await db.ciDowntime.findFirstOrThrow({ where: { description, OR: [{ change: { title: `E2E P315 change ${tag}` } }, { release: { title: `E2E P315 release ${tag}` } }] }, select: { cis: { select: { ci: { select: { name: true } } } } } });
+    return d.cis.map((l) => l.ci.name.slice(-1)).sort();
+  };
+  console.log(`P315 ${JSON.stringify({ change: await covered("E2E P315 Change window"), release: await covered("E2E P315 Release window") })}`);
+}
+
+/**
+ * Phase 316: a request "E2E P316 printer <tag>" with two files of its own (screen.txt, log.txt) and a
+ * note with a file of its own (note.txt). Prints its number after "P316 "; "read <number>" prints the
+ * names of the files the request still has.
+ */
+async function requestFiles(step: string | undefined, number: string | undefined) {
+  if (step === "read") {
+    const r = await db.request.findUniqueOrThrow({ where: { number: Number(number) }, select: { attachments: { select: { fileName: true }, orderBy: { fileName: "asc" } } } });
+    console.log(`P316 ${JSON.stringify(r.attachments.map((a) => a.fileName))}`);
+    return;
+  }
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const tag = Date.now().toString(36);
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+  const request = await db.request.create({ data: { number: Number(nextval), subject: `E2E P316 printer ${tag}`, requesterId: requester.id, statusId: open.id } });
+  const note = await db.requestComment.create({ data: { requestId: request.id, kind: "NOTE", body: "E2E P316 see the file", authorId: admin.id } });
+  const root = path.resolve(process.env.STORAGE_DIR || "./storage");
+  const file = async (fileName: string, commentId: string | null = null) => {
+    const storageKey = `e2e/p316-${tag}-${fileName}`;
+    await mkdir(path.join(root, "e2e"), { recursive: true });
+    await writeFile(path.join(root, storageKey), `E2E P316 ${fileName}`);
+    await db.attachment.create({ data: { requestId: request.id, commentId, fileName, mimeType: "text/plain", size: 20, storageKey, uploadedById: admin.id } });
+  };
+  await file("screen.txt");
+  await file("log.txt");
+  await file("note.txt", note.id);
+  console.log(`P316 ${request.number}`);
+}
+
+/**
+ * Phase 317: a draft solution "E2E P317 printer <tag>" by E2E Admin with two files (guide.txt,
+ * old.txt). Prints its number after "P317 "; "read <number>" prints its files' names.
+ */
+async function solutionFiles(step: string | undefined, number: string | undefined) {
+  if (step === "read") {
+    const s = await db.solution.findUniqueOrThrow({ where: { number: Number(number) }, select: { attachments: { select: { fileName: true }, orderBy: { fileName: "asc" } } } });
+    console.log(`P317 ${JSON.stringify(s.attachments.map((a) => a.fileName))}`);
+    return;
+  }
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const tag = Date.now().toString(36);
+  const root = path.resolve(process.env.STORAGE_DIR || "./storage");
+  await mkdir(path.join(root, "e2e"), { recursive: true });
+  const files = [];
+  for (const fileName of ["guide.txt", "old.txt"]) {
+    const storageKey = `e2e/p317-${tag}-${fileName}`;
+    await writeFile(path.join(root, storageKey), `E2E P317 ${fileName}`);
+    files.push({ fileName, mimeType: "text/plain", size: 20, storageKey, uploadedById: admin.id });
+  }
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('solution_number_seq')`;
+  const s = await db.solution.create({ data: { number: Number(nextval), title: `E2E P317 printer ${tag}`, content: "E2E P317 restart the spooler.", authorId: admin.id, attachments: { create: files } } });
+  console.log(`P317 ${s.number}`);
+}
+
+/**
+ * Phase 318: a request "E2E P318 printer <tag>" with a note by E2E Admin ("E2E P318 admin note") and
+ * one by E2E Tech ("E2E P318 tech note"). Prints its number after "P318 "; "read <number>" prints its
+ * notes' texts.
+ */
+async function requestNotes(step: string | undefined, number: string | undefined) {
+  if (step === "read") {
+    const r = await db.request.findUniqueOrThrow({ where: { number: Number(number) }, select: { comments: { where: { kind: "NOTE" }, select: { body: true }, orderBy: { createdAt: "asc" } } } });
+    console.log(`P318 ${JSON.stringify(r.comments.map((c) => c.body))}`);
+    return;
+  }
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+  const request = await db.request.create({ data: { number: Number(nextval), subject: `E2E P318 printer ${Date.now().toString(36)}`, requesterId: requester.id, statusId: open.id } });
+  await db.requestComment.create({ data: { requestId: request.id, kind: "NOTE", body: "E2E P318 admin note", authorId: admin.id, createdAt: new Date(Date.now() - 60_000) } });
+  await db.requestComment.create({ data: { requestId: request.id, kind: "NOTE", body: "E2E P318 tech note", authorId: tech.id } });
+  console.log(`P318 ${request.number}`);
+}
+
+/**
+ * Phase 324: a switched-off technician (the run's own address) on the bench of an "E2E P324 project
+ * <tag>" (managed by E2E Admin), owning its open task "E2E P324 fit racks" and open milestone "E2E
+ * P324 racks". Prints their ids after "P324 "; "off" removes the person.
+ */
+async function personProjects(step: string | undefined, email: string | undefined) {
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  // Phase 326: who owns the task and milestone now, and whether they are still on the team.
+  if (step === "read") {
+    const person = await db.user.findUniqueOrThrow({ where: { email }, select: { id: true, userType: true } });
+    const task = await db.projectTask.findFirstOrThrow({ where: { title: "E2E P324 fit racks", project: { members: { some: { userId: person.id } } } }, select: { ownerId: true } });
+    const milestone = await db.projectMilestone.findFirstOrThrow({ where: { title: "E2E P324 racks", project: { members: { some: { userId: person.id } } } }, select: { ownerId: true } });
+    console.log(`P324 ${JSON.stringify({ userType: person.userType, taskOwner: task.ownerId, milestoneOwner: milestone.ownerId })}`);
+    return;
+  }
+  await db.user.deleteMany({ where: { email } });
+  if (step === "off") return;
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const role = await db.projectRole.findFirstOrThrow({ orderBy: { sortOrder: "asc" } });
+  const tech = await db.user.create({ data: { email, name: "E2E P324 Leaver", userType: "TECHNICIAN" } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('project_number_seq')`;
+  const project = await db.project.create({
+    data: {
+      number: Number(nextval),
+      title: `E2E P324 project ${Date.now().toString(36)}`,
+      ownerId: admin.id,
+      members: { create: [{ userId: admin.id, roleId: role.id }, { userId: tech.id, roleId: role.id, isActive: false }] },
+    },
+  });
+  const task = await db.projectTask.create({ data: { projectId: project.id, title: "E2E P324 fit racks", ownerId: tech.id } });
+  const milestone = await db.projectMilestone.create({ data: { projectId: project.id, title: "E2E P324 racks", ownerId: tech.id } });
+  await db.user.update({ where: { id: tech.id }, data: { isActive: false } });
+  console.log(`P324 ${JSON.stringify({ tech: tech.id, project: project.id, task: task.id, milestone: milestone.id })}`);
+}
+
+/**
+ * Phase 323: on a project E2E Tech is a member of, gives E2E Tech two open tasks ("E2E P323 fit racks",
+ * "E2E P323 label racks"), a completed one ("E2E P323 order racks") and an open milestone ("E2E P323
+ * racks"), and puts E2E Tech on the bench. "read <projectId>" prints each one's owner name.
+ */
+async function projectWork(step: string | undefined, projectId: string | undefined) {
+  const project = await db.project.findFirstOrThrow({ where: { id: projectId, title: { startsWith: "E2E " } }, select: { id: true } });
+  if (step === "read") {
+    const tasks = await db.projectTask.findMany({ where: { projectId: project.id, title: { startsWith: "E2E P323 " } }, select: { title: true, owner: { select: { name: true } } }, orderBy: { title: "asc" } });
+    const milestones = await db.projectMilestone.findMany({ where: { projectId: project.id, title: { startsWith: "E2E P323 " } }, select: { title: true, owner: { select: { name: true } } } });
+    console.log(`P323 ${JSON.stringify(Object.fromEntries([...tasks, ...milestones].map((x) => [x.title, x.owner?.name ?? null])))}`);
+    return;
+  }
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL } });
+  await db.projectTask.createMany({
+    data: [
+      { projectId: project.id, title: "E2E P323 fit racks", ownerId: tech.id },
+      { projectId: project.id, title: "E2E P323 label racks", ownerId: tech.id, status: "IN_PROGRESS" },
+      { projectId: project.id, title: "E2E P323 order racks", ownerId: tech.id, status: "COMPLETED", percent: 100 },
+    ],
+  });
+  await db.projectMilestone.create({ data: { projectId: project.id, title: "E2E P323 racks", ownerId: tech.id } });
+  await db.projectMember.update({ where: { projectId_userId: { projectId: project.id, userId: tech.id } }, data: { isActive: false } });
+}
+
+/**
+ * Phase 321: a request "E2E P321 printer <tag>" with an internal note by E2E Admin carrying old.txt.
+ * Prints its number after "P321 "; "read <number>" prints the note's visibility and file names.
+ */
+async function noteFiles(step: string | undefined, number: string | undefined) {
+  if (step === "read") {
+    const r = await db.request.findUniqueOrThrow({ where: { number: Number(number) }, select: { comments: { where: { kind: "NOTE" }, select: { isPublic: true, attachments: { select: { fileName: true }, orderBy: { fileName: "asc" } } } } } });
+    const note = r.comments[0];
+    console.log(`P321 ${JSON.stringify({ isPublic: note.isPublic, files: note.attachments.map((a) => a.fileName) })}`);
+    return;
+  }
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const tag = Date.now().toString(36);
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+  const request = await db.request.create({ data: { number: Number(nextval), subject: `E2E P321 printer ${tag}`, requesterId: requester.id, statusId: open.id } });
+  const root = path.resolve(process.env.STORAGE_DIR || "./storage");
+  await mkdir(path.join(root, "e2e"), { recursive: true });
+  const storageKey = `e2e/p321-${tag}-old.txt`;
+  await writeFile(path.join(root, storageKey), "E2E P321 old");
+  await db.requestComment.create({
+    data: {
+      requestId: request.id,
+      kind: "NOTE",
+      body: "E2E P321 the note",
+      authorId: admin.id,
+      attachments: { create: { requestId: request.id, fileName: "old.txt", mimeType: "text/plain", size: 12, storageKey, uploadedById: admin.id } },
+    },
+  });
+  console.log(`P321 ${request.number}`);
+}
+
+/**
+ * Phase 319: a change "E2E P319 change <tag>" with a note by E2E Admin ("E2E P319 admin note") and one
+ * by E2E Tech ("E2E P319 tech note"). Prints its number after "P319 "; "read <number>" prints its
+ * notes' texts, oldest first.
+ */
+async function changeNotes(step: string | undefined, number: string | undefined) {
+  if (step === "read") {
+    const c = await db.change.findUniqueOrThrow({ where: { number: Number(number) }, select: { notes: { select: { body: true }, orderBy: { createdAt: "asc" } } } });
+    console.log(`P319 ${JSON.stringify(c.notes.map((n) => n.body))}`);
+    return;
+  }
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL } });
+  const workflow = await db.changeWorkflow.findUniqueOrThrow({ where: { name: "Standard change" } });
+  const status = await db.stageStatus.findUniqueOrThrow({ where: { module_systemKey: { module: "CHANGE", systemKey: "submission.default" } } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('change_number_seq')`;
+  const change = await db.change.create({
+    data: {
+      number: Number(nextval),
+      title: `E2E P319 change ${Date.now().toString(36)}`,
+      workflowId: workflow.id,
+      stage: workflow.stages[0],
+      statusId: status.id,
+      requesterId: admin.id,
+      createdById: admin.id,
+      notes: { create: [{ body: "E2E P319 admin note", authorId: admin.id, createdAt: new Date(Date.now() - 60_000) }, { body: "E2E P319 tech note", authorId: tech.id }] },
+    },
+  });
+  console.log(`P319 ${change.number}`);
+}
+
+/**
  * Phase 279: "E2E P279 group" with E2E Tech and an inactive technician (`email`) as members, and an
  * inactive "E2E P279 old" group E2E Tech belongs to. Prints their ids as JSON after "P279 ".
  */
@@ -797,6 +1095,574 @@ async function chosenCriteria(step: string | undefined) {
   console.log(`P291 ${JSON.stringify({ trigger: t.id, category: category.id })}`);
 }
 
+/**
+ * Phase 292: inactive "E2E P292 ..." custom actions that name choices switched off since: an approval
+ * with an inactive approver (the run's own address) and one since removed, a task with an inactive
+ * template and group, and a timer whose "ends" action is inactive. "make" prints the ids after
+ * "P292 "; "read" prints the stored settings; "off" removes them.
+ */
+async function actionKept(step: string | undefined, email: string | undefined) {
+  const names = ["E2E P292 timer", "E2E P292 approval", "E2E P292 task", "E2E P292 follow-up"];
+  if (step === "read") {
+    const rows = await db.customAction.findMany({ where: { name: { in: names } }, select: { name: true, config: true } });
+    console.log(`P292 ${JSON.stringify(Object.fromEntries(rows.map((r) => [r.name.replace("E2E P292 ", ""), r.config])))}`);
+    return;
+  }
+  await db.customAction.deleteMany({ where: { name: { in: names } } });
+  await db.taskTemplate.deleteMany({ where: { name: "E2E P292 template" } });
+  await db.technicianGroup.deleteMany({ where: { name: "E2E P292 group" } });
+  if (email?.endsWith(E2E_DOMAIN)) await db.user.deleteMany({ where: { email } });
+  if (step === "off") return;
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  const gone = await db.user.create({ data: { email, name: "E2E P292 Gone", userType: "TECHNICIAN", isActive: false } });
+  const template = await db.taskTemplate.create({ data: { name: "E2E P292 template", title: "E2E P292 task", isActive: false } });
+  const group = await db.technicianGroup.create({ data: { name: "E2E P292 group", isActive: false } });
+  const followUp = await db.customAction.create({ data: { name: "E2E P292 follow-up", kind: "WEBHOOK", isActive: false, config: { url: "https://example.invalid/hook", method: "POST" } } });
+  const approval = await db.customAction.create({ data: { name: "E2E P292 approval", kind: "APPROVAL", isActive: false, config: { approverIds: [gone.id, "removed-p292"], rule: "everyone" } } });
+  const taskAction = await db.customAction.create({ data: { name: "E2E P292 task", kind: "TASK", isActive: false, config: { templateId: template.id, title: "", groupId: group.id, ownerId: null, dueInHours: null } } });
+  const timer = await db.customAction.create({
+    data: { name: "E2E P292 timer", kind: "TIMER", isActive: false, config: { days: 0, hours: 1, minutes: 0, operationalHours: false, pauseAtStop: false, abortWhen: null, onAbort: [], onEnd: [followUp.id], clearOnClose: true } },
+  });
+  console.log(`P292 ${JSON.stringify({ approval: approval.id, task: taskAction.id, timer: timer.id, gone: gone.id, template: template.id, group: group.id, followUp: followUp.id })}`);
+}
+
+/**
+ * Phase 293: an inactive "E2E P293 site", status, custom action and manager (second address), then a
+ * business rule, a trigger and a technician group for that site, the rule setting that status and
+ * running that action, and a requester (first address) at that site reporting to that manager. "make"
+ * prints the ids after "P293 "; "read" prints what is stored; "off" removes them.
+ */
+async function siteKept(step: string | undefined, email: string | undefined, managerEmail: string | undefined) {
+  const own = (e: string | undefined) => Boolean(e?.endsWith(E2E_DOMAIN));
+  if (step === "read") {
+    const [rule, trigger, group, person] = await Promise.all([
+      db.businessRule.findFirstOrThrow({ where: { name: "E2E P293 rule" } }),
+      db.trigger.findFirstOrThrow({ where: { name: "E2E P293 trigger" } }),
+      db.technicianGroup.findFirstOrThrow({ where: { name: "E2E P293 group" } }),
+      db.user.findUniqueOrThrow({ where: { email: email! } }),
+    ]);
+    console.log(`P293 ${JSON.stringify({ rule: { siteId: rule.siteId, actions: rule.actions }, trigger: trigger.siteId, group: group.siteId, person: { siteId: person.siteId, reportingToId: person.reportingToId } })}`);
+    return;
+  }
+  await db.businessRule.deleteMany({ where: { name: "E2E P293 rule" } });
+  await db.trigger.deleteMany({ where: { name: "E2E P293 trigger" } });
+  await db.technicianGroup.deleteMany({ where: { name: "E2E P293 group" } });
+  for (const e of [email, managerEmail]) if (own(e)) await db.user.deleteMany({ where: { email: e! } });
+  await db.customAction.deleteMany({ where: { name: "E2E P293 action" } });
+  await db.status.deleteMany({ where: { name: "E2E P293 status" } });
+  await db.site.deleteMany({ where: { name: "E2E P293 site" } });
+  if (step === "off") return;
+  if (!own(email) || !own(managerEmail)) throw new Error("Only addresses of the run's own domain.");
+  const site = await db.site.create({ data: { name: "E2E P293 site", isActive: false } });
+  const status = await db.status.create({ data: { name: "E2E P293 status", statusType: "IN_PROGRESS", isActive: false, sortOrder: 9999 } });
+  const action = await db.customAction.create({ data: { name: "E2E P293 action", kind: "WEBHOOK", isActive: false, config: { url: "https://example.invalid/hook", method: "POST" } } });
+  const manager = await db.user.create({ data: { email: managerEmail!, name: "E2E P293 Manager", userType: "TECHNICIAN", isActive: false } });
+  const rule = await db.businessRule.create({
+    data: {
+      name: "E2E P293 rule",
+      isActive: false,
+      onCreate: true,
+      siteId: site.id,
+      criteria: { match: "all", conditions: [] },
+      actions: [{ type: "set", field: "statusId", value: status.id }, { type: "custom", actionIds: [action.id] }],
+    },
+  });
+  const trigger = await db.trigger.create({ data: { name: "E2E P293 trigger", isActive: false, onCreate: true, siteId: site.id, actionIds: [action.id] } });
+  const group = await db.technicianGroup.create({ data: { name: "E2E P293 group", isActive: false, siteId: site.id } });
+  const person = await db.user.create({ data: { email: email!, name: "E2E P293 Person", userType: "REQUESTER", siteId: site.id, reportingToId: manager.id } });
+  console.log(`P293 ${JSON.stringify({ site: site.id, status: status.id, action: action.id, manager: manager.id, rule: rule.id, trigger: trigger.id, group: group.id, person: person.id })}`);
+}
+
+/**
+ * Phase 294: an inactive "E2E P294 rule" (business rule) with one action that reads and one that no
+ * longer does, and an inactive "E2E P294 form rule" whose conditions include one that no longer reads
+ * and whose actions are one that reads and one that does not. "make" prints the ids after "P294 ";
+ * "read" prints the stored actions; "off" removes them.
+ */
+async function unreadableActions(step: string | undefined) {
+  if (step === "read") {
+    const [rule, form] = await Promise.all([db.businessRule.findFirstOrThrow({ where: { name: "E2E P294 rule" } }), db.formRule.findFirstOrThrow({ where: { name: "E2E P294 form rule" } })]);
+    console.log(`P294 ${JSON.stringify({ rule: rule.actions, form: form.actions })}`);
+    return;
+  }
+  await db.businessRule.deleteMany({ where: { name: "E2E P294 rule" } });
+  await db.formRule.deleteMany({ where: { name: "E2E P294 form rule" } });
+  if (step === "off") return;
+  const rule = await db.businessRule.create({
+    data: {
+      name: "E2E P294 rule",
+      isActive: false,
+      onCreate: true,
+      criteria: { match: "all", conditions: [] },
+      actions: [{ type: "abort", message: "E2E P294 refused" }, { type: "set", field: "removedField", value: "x" }],
+    },
+  });
+  const form = await db.formRule.create({
+    data: {
+      name: "E2E P294 form rule",
+      isActive: false,
+      conditions: { match: "all", conditions: [{ field: "subject", operator: "contains", value: "printer" }, { field: "subject", operator: "gt", value: "abc" }] },
+      actions: [{ type: "hide", field: "description" }, { type: "explode", field: "description" }],
+    },
+  });
+  console.log(`P294 ${JSON.stringify({ rule: rule.id, form: form.id })}`);
+}
+
+/**
+ * Phase 295: records holding choices switched off since: an "E2E P295 dept" at an inactive site with
+ * an inactive head (the run's own address), an "E2E P295 template" (problem template) with an inactive
+ * life cycle, and an "E2E P295 project" of an inactive type. "make" prints the ids after "P295 ";
+ * "read" prints what is stored; "off" removes them.
+ */
+async function selectKept(step: string | undefined, email: string | undefined) {
+  if (step === "read") {
+    const [dept, template, project] = await Promise.all([
+      db.department.findFirstOrThrow({ where: { name: "E2E P295 dept" } }),
+      db.problemTemplate.findFirstOrThrow({ where: { name: "E2E P295 template" } }),
+      db.project.findFirstOrThrow({ where: { title: "E2E P295 project" } }),
+    ]);
+    console.log(`P295 ${JSON.stringify({ dept: { siteId: dept.siteId, headId: dept.headId }, template: template.lifeCycleId, project: project.typeId })}`);
+    return;
+  }
+  await db.project.deleteMany({ where: { title: "E2E P295 project" } });
+  await db.projectType.deleteMany({ where: { name: "E2E P295 type" } });
+  await db.problemTemplate.deleteMany({ where: { name: "E2E P295 template" } });
+  await db.problemLifeCycle.deleteMany({ where: { name: "E2E P295 cycle" } });
+  await db.department.deleteMany({ where: { name: "E2E P295 dept" } });
+  await db.site.deleteMany({ where: { name: "E2E P295 site" } });
+  if (email?.endsWith(E2E_DOMAIN)) await db.user.deleteMany({ where: { email } });
+  if (step === "off") return;
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  const site = await db.site.create({ data: { name: "E2E P295 site", isActive: false } });
+  const head = await db.user.create({ data: { email, name: "E2E P295 Head", userType: "TECHNICIAN", isActive: false } });
+  const dept = await db.department.create({ data: { name: "E2E P295 dept", siteId: site.id, headId: head.id } });
+  const cycle = await db.problemLifeCycle.create({ data: { name: "E2E P295 cycle", isActive: false } });
+  const template = await db.problemTemplate.create({ data: { name: "E2E P295 template", lifeCycleId: cycle.id, isActive: false } });
+  const type = await db.projectType.create({ data: { name: "E2E P295 type", isActive: false } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('project_number_seq')`;
+  const project = await db.project.create({ data: { number: Number(nextval), title: "E2E P295 project", typeId: type.id } });
+  console.log(`P295 ${JSON.stringify({ site: site.id, head: head.id, dept: dept.id, cycle: cycle.id, template: template.id, type: type.id, project: project.id })}`);
+}
+
+/**
+ * Phase 296: puts the change numbered argv[4] on a new "E2E P296 status" of its stage, then switches
+ * that status off. "make <number>" prints its id after "P296 "; "read <number>" prints the change's
+ * status; "off" removes the status (the change goes with global cleanup).
+ */
+async function stageStatusKept(step: string | undefined, number: string | undefined) {
+  if (step === "off") {
+    await db.change.updateMany({ where: { status: { name: "E2E P296 status" } }, data: { statusId: (await db.stageStatus.findFirstOrThrow({ where: { module: "CHANGE", stage: "submission", isActive: true, isSystem: false } })).id } });
+    await db.stageStatus.deleteMany({ where: { name: "E2E P296 status" } });
+    return;
+  }
+  const change = await db.change.findUniqueOrThrow({ where: { number: Number(number) } });
+  if (step === "read") {
+    console.log(`P296 ${JSON.stringify({ statusId: change.statusId })}`);
+    return;
+  }
+  await db.stageStatus.deleteMany({ where: { name: "E2E P296 status" } });
+  const status = await db.stageStatus.create({ data: { module: "CHANGE", stage: change.stage, name: "E2E P296 status", sortOrder: 9999 } });
+  await db.change.update({ where: { id: change.id }, data: { statusId: status.id } });
+  await db.stageStatus.update({ where: { id: status.id }, data: { isActive: false } });
+  console.log(`P296 ${JSON.stringify({ status: status.id })}`);
+}
+
+/**
+ * Phase 297: an inactive "E2E P297 window" (freeze) for one change type, "E2E P297 type", switched
+ * off since. "make" prints the ids after "P297 "; "read" prints the window's change types; "off"
+ * removes them.
+ */
+async function windowKept(step: string | undefined) {
+  if (step === "read") {
+    const w = await db.changeWindow.findFirstOrThrow({ where: { name: "E2E P297 window" } });
+    console.log(`P297 ${JSON.stringify({ changeTypeIds: w.changeTypeIds })}`);
+    return;
+  }
+  await db.changeWindow.deleteMany({ where: { name: "E2E P297 window" } });
+  await db.changeType.deleteMany({ where: { name: "E2E P297 type" } });
+  if (step === "off") return;
+  const type = await db.changeType.create({ data: { name: "E2E P297 type", isActive: false, sortOrder: 9999 } });
+  const w = await db.changeWindow.create({
+    data: { name: "E2E P297 window", kind: "FREEZE", startsAt: new Date("2031-09-01T18:00:00Z"), durationMinutes: 120, timeZone: "UTC", changeTypeIds: [type.id], isActive: false },
+  });
+  console.log(`P297 ${JSON.stringify({ window: w.id, type: type.id })}`);
+}
+
+/**
+ * Phase 300: an inactive technician (the run's own address) with an open request ("E2E P300
+ * printer") and an "E2E P300 SLA" whose escalation reassigns to them. "make" prints the ids after
+ * "P300 "; "off" removes them.
+ */
+async function workWith(step: string | undefined, email: string | undefined) {
+  await db.request.deleteMany({ where: { subject: "E2E P300 printer" } });
+  await db.sla.deleteMany({ where: { name: "E2E P300 SLA" } });
+  if (email?.endsWith(E2E_DOMAIN)) await db.user.deleteMany({ where: { email } });
+  if (step === "off") return;
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  const tech = await db.user.create({ data: { email, name: "E2E P300 Leaver", userType: "TECHNICIAN" } });
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+  const request = await db.request.create({ data: { number: Number(nextval), subject: "E2E P300 printer", requesterId: requester.id, technicianId: tech.id, statusId: open.id } });
+  const sla = await db.sla.create({
+    data: { name: "E2E P300 SLA", kind: "INCIDENT", resolutionMinutes: 60, isActive: false, sortOrder: 9999, escalations: { create: [{ kind: "RESOLUTION", level: 1, offsetMinutes: 0, reassignToId: tech.id }] } },
+  });
+  await db.user.update({ where: { id: tech.id }, data: { isActive: false } });
+  console.log(`P300 ${JSON.stringify({ tech: tech.id, request: request.number, sla: sla.id })}`);
+}
+
+/**
+ * Phase 314: an inactive technician (the run's own address) owning an open task "E2E P314 toner" on
+ * an "E2E P314 printer" request whose active approval stage waits on them. "make" prints the ids
+ * after "P314 "; "off" removes them.
+ */
+async function workListed(step: string | undefined, email: string | undefined) {
+  // Phase 327: who owns the task now, and what the person is.
+  if (step === "read") {
+    const task = await db.requestTask.findFirstOrThrow({ where: { title: "E2E P314 toner" }, select: { ownerId: true } });
+    const person = await db.user.findUniqueOrThrow({ where: { email: email! }, select: { userType: true } });
+    console.log(`P314 ${JSON.stringify({ userType: person.userType, taskOwner: task.ownerId })}`);
+    return;
+  }
+  await db.request.deleteMany({ where: { subject: "E2E P314 printer" } });
+  if (email?.endsWith(E2E_DOMAIN)) await db.user.deleteMany({ where: { email } });
+  if (step === "off") return;
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  const tech = await db.user.create({ data: { email, name: "E2E P314 Leaver", userType: "TECHNICIAN" } });
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+  const request = await db.request.create({ data: { number: Number(nextval), subject: "E2E P314 printer", requesterId: requester.id, statusId: open.id } });
+  const task = await db.requestTask.create({ data: { requestId: request.id, title: "E2E P314 toner", ownerId: tech.id } });
+  await db.approvalStage.create({ data: { requestId: request.id, stage: 1, isActive: true, approvals: { create: { approverId: tech.id } } } });
+  await db.user.update({ where: { id: tech.id }, data: { isActive: false } });
+  console.log(`P314 ${JSON.stringify({ tech: tech.id, request: request.number, task: task.id })}`);
+}
+
+/**
+ * Phase 301: a technician (the run's own address) with an open request "E2E P301 printer". "make"
+ * prints the ids after "P301 "; "read" prints the person's type and the request's technician; "off"
+ * removes them.
+ */
+async function toRequester(step: string | undefined, email: string | undefined) {
+  if (step === "read") {
+    const person = await db.user.findUniqueOrThrow({ where: { email: email! }, select: { userType: true } });
+    const r = await db.request.findFirstOrThrow({ where: { subject: "E2E P301 printer" }, select: { technicianId: true } });
+    console.log(`P301 ${JSON.stringify({ userType: person.userType, technicianId: r.technicianId })}`);
+    return;
+  }
+  await db.request.deleteMany({ where: { subject: "E2E P301 printer" } });
+  if (email?.endsWith(E2E_DOMAIN)) await db.user.deleteMany({ where: { email } });
+  if (step === "off") return;
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  const tech = await db.user.create({ data: { email, name: "E2E P301 Tech", userType: "TECHNICIAN" } });
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+  await db.request.create({ data: { number: Number(nextval), subject: "E2E P301 printer", requesterId: requester.id, technicianId: tech.id, statusId: open.id } });
+  console.log(`P301 ${JSON.stringify({ tech: tech.id })}`);
+}
+
+/**
+ * Phase 305: someone else picks the request (by number) up meanwhile: its technician becomes the
+ * E2E technician, as their own Pick up would. Prints their name after "P305 ".
+ */
+async function pickUpHeld(number: string | undefined) {
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL }, select: { id: true, name: true } });
+  await db.request.update({ where: { number: Number(number) }, data: { technicianId: tech.id } });
+  console.log(`P305 ${JSON.stringify({ name: tech.name })}`);
+}
+
+/**
+ * Phase 306: "make" creates an unassigned "E2E P306 problem" and prints its number after "P306 ";
+ * "hold" gives it to the E2E technician, as their own Pick up would, and prints their name; "off"
+ * removes it.
+ */
+async function pickUpProblem(step: string | undefined) {
+  const title = "E2E P306 problem";
+  if (step === "hold") {
+    const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL }, select: { id: true, name: true } });
+    await db.problem.updateMany({ where: { title }, data: { technicianId: tech.id } });
+    console.log(`P306 ${JSON.stringify({ name: tech.name })}`);
+    return;
+  }
+  const old = await db.problem.findMany({ where: { title }, select: { id: true } });
+  await db.auditLog.deleteMany({ where: { entityId: { in: old.map((p) => p.id) } } });
+  await db.problem.deleteMany({ where: { title } });
+  if (step === "off") return;
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('problem_number_seq')`;
+  await db.problem.create({ data: { number: Number(nextval), title } });
+  console.log(`P306 ${JSON.stringify({ number: Number(nextval) })}`);
+}
+
+/**
+ * Phase 307: a change's owner or a release's engineer (by number): "free" clears it, "hold" gives it
+ * to the E2E technician, as their own Pick up would, and prints their name after "P307 ". E2E records only.
+ */
+async function pickUpRecord(kind: string | undefined, number: string | undefined, step: string | undefined) {
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL }, select: { id: true, name: true } });
+  const holder = step === "hold" ? tech.id : null;
+  const where = { number: Number(number), title: { startsWith: "E2E " } };
+  if (kind === "change") await db.change.updateMany({ where, data: { ownerId: holder } });
+  else if (kind === "release") await db.release.updateMany({ where, data: { engineerId: holder } });
+  else throw new Error("change or release");
+  console.log(`P307 ${JSON.stringify({ name: tech.name })}`);
+}
+
+/**
+ * Phase 309: "make <email> <number>" creates a technician (the run's own address) and puts the E2E
+ * change with that number at its CAB stage with a current round waiting on their vote; prints their
+ * id after "P309 ". "off <email>" removes the technician (their vote goes with them).
+ */
+async function workVotes(step: string | undefined, email: string | undefined, number: string | undefined) {
+  if (email?.endsWith(E2E_DOMAIN)) await db.user.deleteMany({ where: { email } });
+  if (step === "off") return;
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  const change = await db.change.findFirstOrThrow({ where: { number: Number(number), title: { startsWith: "E2E " } }, select: { id: true } });
+  const tech = await db.user.create({ data: { email, name: "E2E P309 Voter", userType: "TECHNICIAN" } });
+  await db.change.update({ where: { id: change.id }, data: { stage: "cab", cabStatus: "PENDING" } });
+  await db.cabRound.create({ data: { changeId: change.id, round: 1, cabName: "E2E P309 CAB", rule: "ALL", votes: { create: [{ approverId: tech.id }] } } });
+  console.log(`P309 ${JSON.stringify({ tech: tech.id })}`);
+}
+
+/**
+ * Phase 308: a technician (the run's own address) on an "E2E P308 CAB" and named by the current
+ * approval step of an "E2E P308 laptops" purchase order. "make" prints the ids after "P308 "; "off"
+ * removes them.
+ */
+async function workPurchase(step: string | undefined, email: string | undefined) {
+  await db.purchaseOrder.deleteMany({ where: { title: "E2E P308 laptops" } });
+  await db.cab.deleteMany({ where: { name: "E2E P308 CAB" } });
+  if (email?.endsWith(E2E_DOMAIN)) await db.user.deleteMany({ where: { email } });
+  if (step === "off") return;
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  const tech = await db.user.create({ data: { email, name: "E2E P308 Approver", userType: "TECHNICIAN" } });
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const last = await db.purchaseOrder.aggregate({ _max: { number: true } });
+  const po = await db.purchaseOrder.create({
+    data: {
+      number: (last._max.number ?? 0) + 1,
+      title: "E2E P308 laptops",
+      requestedById: admin.id,
+      status: "PENDING_APPROVAL",
+      lines: { create: { description: "Laptop", quantity: 2, unitPrice: 800 } },
+      approvals: { create: [{ levelName: "Default approvers", sortOrder: 0, approverIds: [tech.id] }] },
+    },
+  });
+  const cab = await db.cab.create({ data: { name: "E2E P308 CAB", members: { create: [{ userId: tech.id }] } } });
+  console.log(`P308 ${JSON.stringify({ tech: tech.id, po: po.id, cab: cab.id })}`);
+}
+
+/**
+ * Phase 302: an inactive technician (the run's own address) with an open "E2E P302 problem", and
+ * an "E2E P302 other problem" for nobody. "make" prints the ids after "P302 "; "off" removes them.
+ */
+async function personList(step: string | undefined, email: string | undefined) {
+  await db.problem.deleteMany({ where: { title: { in: ["E2E P302 problem", "E2E P302 other problem"] } } });
+  if (email?.endsWith(E2E_DOMAIN)) await db.user.deleteMany({ where: { email } });
+  if (step === "off") return;
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  const tech = await db.user.create({ data: { email, name: "E2E P302 Leaver", userType: "TECHNICIAN", isActive: false } });
+  for (const [title, technicianId] of [["E2E P302 problem", tech.id], ["E2E P302 other problem", null]] as const) {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('problem_number_seq')`;
+    await db.problem.create({ data: { number: Number(nextval), title, technicianId } });
+  }
+  console.log(`P302 ${JSON.stringify({ tech: tech.id })}`);
+}
+
+/**
+ * Phase 328: a service request "E2E P328 laptop <tag>" of E2E Requester's on the "E2E P328 Laptop"
+ * service (Laptop model Small or Large, a Justification), answered Small and "E2E P328 new starter".
+ * Prints its number after "P328 "; "read <number>" prints its answers as JSON.
+ */
+async function staleAnswers(step: string | undefined, number: string | undefined) {
+  if (step === "read") {
+    const r = await db.request.findUniqueOrThrow({ where: { number: Number(number) }, select: { answers: true } });
+    console.log(`P328 ${JSON.stringify(Object.fromEntries((r.answers as { id: string; value: string }[]).map((a) => [a.id, a.value])))}`);
+    return;
+  }
+  const questions = [
+    { id: "model", label: "Laptop model", type: "SELECT", required: true, options: ["Small", "Large"] },
+    { id: "why", label: "Justification", type: "TEXT", required: false },
+  ];
+  const template =
+    (await db.requestTemplate.findFirst({ where: { name: "E2E P328 Laptop" } })) ??
+    (await db.requestTemplate.create({ data: { name: "E2E P328 Laptop", kind: "SERVICE_REQUEST", questions } }));
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+  const request = await db.request.create({
+    data: {
+      number: Number(nextval),
+      subject: `E2E P328 laptop ${Date.now().toString(36)}`,
+      kind: "SERVICE_REQUEST",
+      templateId: template.id,
+      requesterId: requester.id,
+      statusId: open.id,
+      answers: [
+        { id: "model", label: "Laptop model", value: "Small" },
+        { id: "why", label: "Justification", value: "E2E P328 new starter" },
+      ],
+    },
+  });
+  console.log(`P328 ${request.number}`);
+}
+
+/**
+ * Phase 329: a project "E2E P329 rollout <tag>" of E2E Admin's from 10 to 20 January 2027 with
+ * auto-schedule on, and its milestone "E2E P329 build <tag>" from 11 to 14 January. Prints the
+ * project's and the milestone's ids as JSON after "P329 ".
+ */
+async function ruleMoved() {
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const status = await db.projectStatus.findFirstOrThrow({ where: { isActive: true, statusType: "PENDING" }, orderBy: { sortOrder: "asc" } });
+  const role = await db.projectRole.findFirstOrThrow({ orderBy: { name: "asc" } });
+  const tag = Date.now().toString(36);
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('project_number_seq')`;
+  const day = (s: string) => new Date(`${s}T00:00:00Z`);
+  const project = await db.project.create({
+    data: {
+      number: Number(nextval),
+      title: `E2E P329 rollout ${tag}`,
+      ownerId: admin.id,
+      statusId: status.id,
+      startDate: day("2027-01-10"),
+      endDate: day("2027-01-20"),
+      settings: { autoSchedule: true },
+      createdById: admin.id,
+      members: { create: { userId: admin.id, roleId: role.id } },
+    },
+  });
+  const milestone = await db.projectMilestone.create({
+    data: { projectId: project.id, title: `E2E P329 build ${tag}`, statusId: status.id, startDate: day("2027-01-11"), dueDate: day("2027-01-14"), sortOrder: 0, createdById: admin.id },
+  });
+  console.log(`P329 ${JSON.stringify({ project: project.id, milestone: milestone.id })}`);
+}
+
+/**
+ * Phase 333: a draft "E2E P333 monitors <tag>" order whose stored currency is the base currency's own
+ * code, as an order raised in a currency that later became the base is. Prints "P333 {id, base}".
+ * With "read <id>": its currency and the fields of its latest "Updated" entry.
+ */
+async function baseCurrencyOrder(read?: string) {
+  if (read) {
+    const po = await db.purchaseOrder.findUniqueOrThrow({ where: { id: read }, select: { currency: true, title: true } });
+    const last = await db.auditLog.findFirst({ where: { entityType: "PurchaseOrder", entityId: read, action: "purchase.updated" }, orderBy: { createdAt: "desc" } });
+    const fields = ((last?.changes as { changes?: { field: string }[] } | null)?.changes ?? []).map((c) => c.field);
+    console.log(`P333 ${JSON.stringify({ currency: po.currency, title: po.title, fields })}`);
+    return;
+  }
+  const ops = (await db.setting.findUnique({ where: { key: "operations" } }))?.value as { currency?: string } | null;
+  const base = ops?.currency ?? "INR";
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('po_number_seq')`;
+  const po = await db.purchaseOrder.create({
+    data: {
+      number: Number(nextval),
+      title: `E2E P333 monitors ${Date.now().toString(36)}`,
+      requestedById: admin.id,
+      currency: base,
+      lines: { create: { description: "27-inch monitor", quantity: 2, unitPrice: 280 } },
+    },
+  });
+  console.log(`P333 ${JSON.stringify({ id: po.id, base, title: po.title })}`);
+}
+
+/**
+ * Phase 330: a project with a closed milestone whose actual end closing stamped with a time of day,
+ * printed after "P330 " as JSON. With "read <milestone id>": that milestone's actual end and the
+ * fields of its latest history entry.
+ */
+async function stampedMilestone(read?: string) {
+  if (read) {
+    const m = await db.projectMilestone.findUniqueOrThrow({ where: { id: read }, select: { actualEnd: true, title: true } });
+    const last = await db.auditLog.findFirst({ where: { entityType: "ProjectMilestone", entityId: read, action: "milestone.updated" }, orderBy: { createdAt: "desc" } });
+    const fields = ((last?.changes as { changes?: { field: string }[] } | null)?.changes ?? []).map((c) => c.field);
+    console.log(`P330 ${JSON.stringify({ actualEnd: m.actualEnd?.toISOString() ?? null, title: m.title, fields })}`);
+    return;
+  }
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const open = await db.projectStatus.findFirstOrThrow({ where: { isActive: true, statusType: "PENDING" }, orderBy: { sortOrder: "asc" } });
+  const closed = await db.projectStatus.findFirstOrThrow({ where: { isActive: true, statusType: "COMPLETED", NOT: { systemKey: "canceled" } }, orderBy: { sortOrder: "asc" } });
+  const role = await db.projectRole.findFirstOrThrow({ orderBy: { name: "asc" } });
+  const tag = Date.now().toString(36);
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('project_number_seq')`;
+  const day = (s: string) => new Date(`${s}T00:00:00Z`);
+  const project = await db.project.create({
+    data: {
+      number: Number(nextval),
+      title: `E2E P330 rollout ${tag}`,
+      ownerId: admin.id,
+      statusId: open.id,
+      createdById: admin.id,
+      members: { create: { userId: admin.id, roleId: role.id } },
+    },
+  });
+  const milestone = await db.projectMilestone.create({
+    data: {
+      projectId: project.id,
+      title: `E2E P330 build ${tag}`,
+      statusId: closed.id,
+      done: true,
+      startDate: day("2027-01-11"),
+      dueDate: day("2027-01-14"),
+      actualEnd: new Date("2027-01-14T15:45:00Z"),
+      sortOrder: 0,
+      createdById: admin.id,
+    },
+  });
+  console.log(`P330 ${JSON.stringify({ project: project.id, milestone: milestone.id })}`);
+}
+
+/**
+ * Phase 334: a technician (`email`, password from E2E_TMP_PASSWORD) who may edit problems but not
+ * assign them, and an unassigned "E2E P334 problem"; prints "P334 {number, title}". With
+ * "read problem <number>" or "read request <number>": its title (subject) and technician's name.
+ */
+async function staleAssignment(what: string | undefined, arg: string | undefined, number?: string) {
+  if (what === "read") {
+    const where = { number: Number(number) };
+    const tech = { select: { name: true } };
+    const r =
+      arg === "problem"
+        ? await db.problem.findUniqueOrThrow({ where, select: { title: true, technician: tech } })
+        : await db.request.findUniqueOrThrow({ where, select: { subject: true, technician: tech } }).then((q) => ({ title: q.subject, technician: q.technician }));
+    console.log(`P334 ${JSON.stringify({ title: r.title, technician: r.technician?.name ?? null })}`);
+    return;
+  }
+  if (what !== "make" || !arg?.endsWith(E2E_DOMAIN)) throw new Error("Usage: stale-assignment make <address of the run's own domain> | read problem|request <number>");
+  await db.user.deleteMany({ where: { email: arg } });
+  await db.role.deleteMany({ where: { name: "E2E P334 Problem editor" } });
+  const role = await db.role.create({ data: { name: "E2E P334 Problem editor", permissions: { create: [{ module: "problems", action: "view" }, { module: "problems", action: "edit" }] } } });
+  await db.user.create({ data: { email: arg, name: "E2E P334 Tech", userType: "TECHNICIAN", passwordHash: await bcrypt.hash(process.env.E2E_TMP_PASSWORD!, 10), roles: { create: { roleId: role.id } } } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('problem_number_seq')`;
+  const problem = await db.problem.create({ data: { number: Number(nextval), title: `E2E P334 problem ${Date.now().toString(36)}` } });
+  console.log(`P334 ${JSON.stringify({ number: problem.number, title: problem.title })}`);
+}
+
+/**
+ * Phase 335: a technician (`email`, password from E2E_TMP_PASSWORD) whose own zone is Auckland and
+ * who may edit assets, and a loanable "E2E P335 projector" in store; prints "P335 {id, name}". With
+ * "read <asset id>": its open loan's due moment.
+ */
+async function loanDay(what: string | undefined, arg: string | undefined) {
+  if (what === "read") {
+    const loan = await db.assetLoan.findFirstOrThrow({ where: { assetId: arg, returnedAt: null }, select: { dueAt: true } });
+    console.log(`P335 ${JSON.stringify({ dueAt: loan.dueAt.toISOString() })}`);
+    return;
+  }
+  if (what !== "make" || !arg?.endsWith(E2E_DOMAIN)) throw new Error("Usage: loan-day make <address of the run's own domain> | read <asset id>");
+  await db.user.deleteMany({ where: { email: arg } });
+  await db.role.deleteMany({ where: { name: "E2E P335 Asset keeper" } });
+  const role = await db.role.create({ data: { name: "E2E P335 Asset keeper", permissions: { create: [{ module: "assets", action: "view" }, { module: "assets", action: "edit" }] } } });
+  await db.user.create({ data: { email: arg, name: "E2E P335 Keeper", userType: "TECHNICIAN", timeZone: "Pacific/Auckland", passwordHash: await bcrypt.hash(process.env.E2E_TMP_PASSWORD!, 10), roles: { create: { roleId: role.id } } } });
+  const product = await db.product.findFirstOrThrow();
+  const state = await db.assetState.findUniqueOrThrow({ where: { systemKey: "in_store" } });
+  const tag = Date.now().toString(36);
+  const asset = await db.asset.create({ data: { name: `E2E P335 projector ${tag}`, tag: `E2E-P335-${tag}`, productId: product.id, stateId: state.id, isLoanable: true } });
+  console.log(`P335 ${JSON.stringify({ id: asset.id, name: asset.name })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -852,7 +1718,71 @@ const task = process.argv[2];
                                                     ? slaKept(process.argv[3], process.argv[4])
                                                     : task === "chosen-criteria"
                                                       ? chosenCriteria(process.argv[3])
-                                                      : cleanup())
+                                                      : task === "action-kept"
+                                                        ? actionKept(process.argv[3], process.argv[4])
+                                                        : task === "site-kept"
+                                                          ? siteKept(process.argv[3], process.argv[4], process.argv[5])
+                                                          : task === "unreadable-actions"
+                                                            ? unreadableActions(process.argv[3])
+                                                            : task === "select-kept"
+                                                              ? selectKept(process.argv[3], process.argv[4])
+                                                              : task === "stage-status-kept"
+                                                                ? stageStatusKept(process.argv[3], process.argv[4])
+                                                                : task === "window-kept"
+                                                                  ? windowKept(process.argv[3])
+                                                                  : task === "work-with"
+                                                                    ? workWith(process.argv[3], process.argv[4])
+                                                                    : task === "to-requester"
+                                                                      ? toRequester(process.argv[3], process.argv[4])
+                                                                      : task === "person-list"
+                                                                        ? personList(process.argv[3], process.argv[4])
+                                                                        : task === "pickup-held"
+                                                                          ? pickUpHeld(process.argv[3])
+                                                                          : task === "pickup-problem"
+                                                                            ? pickUpProblem(process.argv[3])
+                                                                            : task === "pickup-record"
+                                                                              ? pickUpRecord(process.argv[3], process.argv[4], process.argv[5])
+                                                                              : task === "work-purchase"
+                                                                                ? workPurchase(process.argv[3], process.argv[4])
+                                                                                : task === "work-votes"
+                                                                                  ? workVotes(process.argv[3], process.argv[4], process.argv[5])
+                                                                                  : task === "downtime-kept"
+                                                                                    ? downtimeKept(process.argv[3])
+                                                                                    : task === "downtime-kept-read"
+                                                                                      ? downtimeKeptRead(process.argv[3])
+                                                                                      : task === "work-listed"
+                                                                                        ? workListed(process.argv[3], process.argv[4])
+                                                                                        : task === "downtime-cis"
+                                                                                          ? downtimeCis()
+                                                                                          : task === "downtime-cis-read"
+                                                                                            ? downtimeCisRead(process.argv[3])
+                                                                                            : task === "request-files"
+                                                                                              ? requestFiles(process.argv[3], process.argv[4])
+                                                                                              : task === "solution-files"
+                                                                                                ? solutionFiles(process.argv[3], process.argv[4])
+                                                                                                : task === "request-notes"
+                                                                                                  ? requestNotes(process.argv[3], process.argv[4])
+                                                                                                  : task === "change-notes"
+                                                                                                    ? changeNotes(process.argv[3], process.argv[4])
+                                                                                                    : task === "note-files"
+                                                                                                      ? noteFiles(process.argv[3], process.argv[4])
+                                                                                                      : task === "project-work"
+                                                                                                        ? projectWork(process.argv[3], process.argv[4])
+                                                                                                        : task === "person-projects"
+                                                                                                          ? personProjects(process.argv[3], process.argv[4])
+                                                                                                          : task === "stale-answers"
+                                                                                                            ? staleAnswers(process.argv[3], process.argv[4])
+                                                                                                            : task === "rule-moved"
+                                                                                                              ? ruleMoved()
+                                                                                                              : task === "stamped-milestone"
+                                                                                                                ? stampedMilestone(process.argv[3] === "read" ? process.argv[4] : undefined)
+                                                                                                                : task === "base-currency-order"
+                                                                                                                  ? baseCurrencyOrder(process.argv[3] === "read" ? process.argv[4] : undefined)
+                                                                                                                  : task === "stale-assignment"
+                                                                                                                    ? staleAssignment(process.argv[3], process.argv[4], process.argv[5])
+                                                                                                                    : task === "loan-day"
+                                                                                                                      ? loanDay(process.argv[3], process.argv[4])
+                                                                                                                      : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

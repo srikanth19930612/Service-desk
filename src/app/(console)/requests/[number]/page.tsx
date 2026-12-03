@@ -5,8 +5,10 @@ import { ProjectLinks } from "@/components/project-links";
 import { trackView } from "@/lib/recent";
 import { ReplyAll, StickyNote } from "lucide-react";
 import Link from "next/link";
+import { seenMark, SEEN_FIELD } from "@/lib/edit-collisions";
+import { offersPickUp } from "@/lib/requests/pick-up";
 import { notFound } from "next/navigation";
-import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { ActionForm, ConfirmButton, FieldError, OverwriteBox } from "@/components/action-form";
 import { ActionGroup, BackButton, groupItem, groupPopover, MetaChip, MetaField, MetaSep, ModuleIcon, PrevNext, RecordScreen, type RecordTab } from "@/components/screens";
 import { TrackChanges } from "@/components/screens-client";
 import { Badge, Card, cx, Field, Select, Textarea } from "@/components/ui";
@@ -154,6 +156,11 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   const closedId = allOptions.status.find((s) => s.systemKey === "closed")?.value ?? "";
   const canceledId = allOptions.status.find((s) => s.systemKey === "canceled")?.value ?? "";
   const completable = request.status.statusType !== "COMPLETED" && Boolean(closedId) && Boolean(canceledId);
+  // Phase 303/304: the panel, Close, Cancel and Assign post when the page was drawn, so a change they
+  // would make to a field someone else changed since is refused until the person saves anyway.
+  const seen = await seenMark("Request", request.id);
+  const seenField = <input type="hidden" name={SEEN_FIELD} value={seen.toISOString()} />;
+  const overwriteBox = <OverwriteBox href={`/requests/${request.number}`} />;
   // Waiting for the request editor: technicians may hand the update to someone else.
   const editorWaiting = Boolean(request.editorWaitingSince) && request.status.statusType !== "COMPLETED";
   const editorChoices =
@@ -243,6 +250,8 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
                     <AcknowledgeBox show={closureRules.request.confirmAcknowledgement} id="close-ack" />
                     <FieldError name="statusId" />
                     <FieldError name="closureCodeId" />
+                    {seenField}
+                    {overwriteBox}
                   </ActionForm>
                 </div>
               </details>
@@ -257,11 +266,13 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
                       <Textarea id="cancel-reason" name="reason" rows={2} />
                     </Field>
                     <FieldError name="statusId" />
+                    {seenField}
+                    {overwriteBox}
                   </ActionForm>
                 </div>
               </details>
             ) : null}
-            {request.technicianId !== user.id && !request.archivedAt && can(user, "requests", "assign") ? <ConfirmButton action={pickUp.bind(null, request.id)} label="Pick up" variant="group" /> : null}
+            {offersPickUp(request.technicianId) && !request.archivedAt && can(user, "requests", "assign") ? <ConfirmButton action={pickUp.bind(null, request.id)} label="Pick up" variant="group" /> : null}
             {canEdit && can(user, "requests", "assign") ? (
               <details className="relative">
                 <summary className={groupItem}>Assign</summary>
@@ -278,6 +289,8 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
                       </Field>
                       <FieldError name="technicianId" />
                     </TrackChanges>
+                    {seenField}
+                    {overwriteBox}
                   </ActionForm>
                 </div>
               </details>
@@ -467,6 +480,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
             <AutoStartTimer start={autoStartTimerAction.bind(null, request.id)} />
           ) : null}
           <SidePanel
+              seen={seen}
             order={layout.pane}
             properties={layout.properties}
             customDefs={customDefs}
@@ -501,6 +515,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
                 canWriteSolution={can(user, "solutions", "create")}
                 solutionViewer={{ id: user.id, groupIds: user.groupIds, canApprove: can(user, "solutions", "approve") }}
                 resolutionTemplates={resolutionTemplates}
+                seen={seen}
               />
             ) : b === "problem" ? (
               <ProblemCard key={b} request={request} user={user} canEdit={canEdit} />
@@ -542,6 +557,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
           show={show}
           order={await conversationOrderFor(user.id)}
           viewerId={user.id}
+          canDeleteRequest={canDelete && user.userType === "TECHNICIAN"}
         />
       )}
       {request.mergedRequests.length ? (

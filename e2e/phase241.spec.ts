@@ -77,15 +77,16 @@ test("a request's conversation shows its days and folds its messages", async ({ 
   await expect(page.getByRole("list", { name: "Today" })).not.toContainText(`${subject} opening words`);
 
   // Every message starts open; its header folds it and opens it again.
+  // Phase 318: a note may hold its own "Edit note" summary, so the fold's is its direct child.
   const note = page.locator("[data-fold]").filter({ hasText: today });
   await expect(note).toHaveAttribute("open", "");
   await expect(page.getByText(today)).toBeVisible();
-  await note.locator("summary").click();
+  await note.locator(":scope > summary").click();
   await expect(page.getByText(today)).toBeHidden();
-  await expect(note.locator("summary")).toBeVisible();
+  await expect(note.locator(":scope > summary")).toBeVisible();
   await expect(note.getByRole("link", { name: "Reply to this message" })).toBeHidden();
   await expect(page.getByText(yesterday)).toBeVisible();
-  await note.locator("summary").click();
+  await note.locator(":scope > summary").click();
   await expect(page.getByText(today)).toBeVisible();
   // The description folds the same way.
   const description = page.locator("[data-fold]").filter({ hasText: `${subject} opening words` });

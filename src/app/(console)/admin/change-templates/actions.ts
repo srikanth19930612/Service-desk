@@ -36,7 +36,9 @@ export async function saveChangeTemplate(id: string | null, _: FormState, formDa
   const data = parsed.data;
 
   const workflow = data.workflowId ? await db.changeWorkflow.findUnique({ where: { id: data.workflowId } }) : null;
-  if (data.workflowId && !workflow?.isActive) return { fieldErrors: { workflowId: ["Choose an active workflow."] } };
+  // Phase 295: the workflow the template already has may stay once switched off; a new pick must be active.
+  const held = id ? (await db.changeTemplate.findUnique({ where: { id }, select: { workflowId: true } }))?.workflowId : null;
+  if (data.workflowId && !workflow?.isActive && !(workflow && data.workflowId === held)) return { fieldErrors: { workflowId: ["Choose an active workflow."] } };
   // The control behind standard changes: skipping CAB evaluation needs an explicit pre-approval.
   const wfError = templateWorkflowError(data.preApproved, workflow?.stages ?? null);
   if (wfError) return { fieldErrors: { [data.preApproved && !workflow ? "workflowId" : "preApproved"]: [wfError] } };

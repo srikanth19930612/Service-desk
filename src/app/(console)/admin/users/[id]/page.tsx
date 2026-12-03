@@ -2,15 +2,19 @@ import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { KeptEntries } from "@/components/kept-entries";
 import { Card, Checkbox, Field, Input, PageHeader, Select } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
 import { userFormGroup } from "@/lib/group-members";
+import { workWithPerson } from "@/lib/users/work-with-person";
+import { WorkWithPersonPanel } from "@/components/work-with-person";
 import { randomName } from "@/lib/privacy/anonymize";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { anonymizePerson } from "../../privacy/actions";
-import { resetTwoFactor, saveUser, sendInvite } from "../actions";
+import { changeToRequesterAction, resetTwoFactor, saveUser, sendInvite } from "../actions";
 
 export default async function UserEdit({ params, searchParams }: PageProps<"/admin/users/[id]">) {
   const admin = await requireAdmin("admin.users");
@@ -18,21 +22,26 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
   const sp = await searchParams;
   const isNew = id === "new";
   const privacy = await getSetting("privacy");
-  const [user, sites, departments, roles, groups, managers] = await Promise.all([
-    isNew
-      ? null
-      : db.user.findUnique({ where: { id }, include: { roles: true, technicianGroups: true } }),
-    db.site.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
+  const user = isNew ? null : await db.user.findUnique({ where: { id }, include: { roles: true, technicianGroups: { include: { group: { select: { id: true, name: true, isActive: true } } } } } });
+  // Phase 293: the person's own site and manager stay listed (marked) once switched off, so a save
+  // keeps them instead of clearing them.
+  const [sites, departments, roles, groups, managers] = await Promise.all([
+    db.site.findMany({ where: listedOrChosen({ isActive: true }, user?.siteId ? [user.siteId] : []), orderBy: { name: "asc" } }),
     db.department.findMany({ orderBy: { name: "asc" }, include: { site: true } }),
     db.role.findMany({ where: { name: { not: "Requester" } }, orderBy: { name: "asc" } }),
     // The groups to tick (Phase 279: the save keeps memberships of the others, see group-members.ts).
     db.technicianGroup.findMany({ where: userFormGroup, orderBy: { name: "asc" }, include: { site: true } }),
-    db.user.findMany({ where: { isActive: true, NOT: { id } }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.user.findMany({ where: listedOrChosen({ isActive: true, NOT: { id } }, user?.reportingToId ? [user.reportingToId] : []), orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } }),
   ]);
   if (!isNew && !user) notFound();
   const userType = user?.userType ?? (sp.type === "REQUESTER" ? "REQUESTER" : "TECHNICIAN");
   const roleIds = new Set(user?.roles.map((r) => r.roleId));
   const groupIds = new Set(user?.technicianGroups.map((g) => g.groupId));
+  // Phase 311: memberships of switched-off groups, which the boxes cannot show, each with a Remove box.
+  const keptGroups = (user?.technicianGroups ?? [])
+    .filter((m) => !m.group.isActive)
+    .map((m) => ({ id: m.group.id, name: m.group.name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
   // Opened from the console's Requesters tab: back there, not to Setup.
   const back = sp.from === "requesters" && userType === "REQUESTER" ? "/requesters" : `/admin/users?type=${userType}`;
 
@@ -75,10 +84,23 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
                   confirm={`Turn off two-factor sign-in for ${user.name} and sign them out everywhere? Do this only once you are sure who asked.`}
                 />
               ) : null}
+              {/* Phase 301: the reference's change of a technician to a requester. */}
+              {user.userType === "TECHNICIAN" && user.id !== admin.id ? (
+                <ConfirmButton
+                  action={changeToRequesterAction.bind(null, user.id)}
+                  label="Change to requester"
+                  confirm={`Change ${user.name} to a requester? Their requests, problems and changes that are not closed become unassigned (closed and canceled ones stay theirs), and so do the open releases they engineer, their open tasks and their open project tasks and milestones; they go on the bench of the projects they do not manage, and leave their technician groups and roles. No one is notified.`}
+                />
+              ) : null}
             </>
           ) : null
         }
       />
+      {sp.changed === "requester" && user?.userType === "REQUESTER" ? (
+        <p role="status" className="mb-4 max-w-3xl rounded-md border border-green-200 bg-green-50 px-3 py-2 text-[0.8125rem] text-green-800">
+          Changed to a requester. Now unassigned: {Number(sp.requests ?? 0)} request(s), {Number(sp.problems ?? 0)} problem(s), {Number(sp.changes ?? 0)} change(s), {Number(sp.releases ?? 0)} release(s), {Number(sp.tasks ?? 0)} task(s), {Number(sp.ptasks ?? 0)} project task(s) and {Number(sp.milestones ?? 0)} milestone(s). On the bench of {Number(sp.projects ?? 0)} project(s).
+        </p>
+      ) : null}
       <ActionForm action={saveUser.bind(null, isNew ? null : id)} className="max-w-3xl space-y-6">
         <input type="hidden" name="userType" value={userType} />
         <div className="grid gap-4 sm:grid-cols-2">
@@ -112,7 +134,7 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
             <Input name="mobile" defaultValue={user?.mobile ?? undefined} />
           </Field>
           <Field label="Site" name="siteId">
-            <Select name="siteId" options={sites.map((s) => ({ value: s.id, label: s.name }))} placeholder="— None —" defaultValue={user?.siteId ?? ""} />
+            <Select name="siteId" options={sites.map((s) => ({ value: s.id, label: choiceLabel(s.name, s.isActive) }))} placeholder="— None —" defaultValue={user?.siteId ?? ""} />
           </Field>
           <Field label="Department" name="departmentId">
             <Select
@@ -125,7 +147,7 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
           <Field label="Reports to" name="reportingToId" hint="Used for manager approvals.">
             <Select
               name="reportingToId"
-              options={managers.map((m) => ({ value: m.id, label: m.name }))}
+              options={managers.map((m) => ({ value: m.id, label: choiceLabel(m.name, m.isActive) }))}
               placeholder="— None —"
               defaultValue={user?.reportingToId ?? ""}
             />
@@ -146,6 +168,7 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
             </fieldset>
             <fieldset className="rounded-lg border border-slate-200 p-4">
               <legend className="px-1 text-sm font-medium">Technician groups</legend>
+              <KeptEntries entries={keptGroups} intro="Also in groups that are switched off (kept when you save)." />
               <div className="space-y-2">
                 {groups.map((g) => (
                   <Checkbox
@@ -198,6 +221,8 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
           {isNew ? <Checkbox name="sendInvite" label="Email an invitation to set a password" defaultChecked /> : null}
         </div>
       </ActionForm>
+      {/* Phase 300: open work and setup still tied to this person. */}
+      {user ? <WorkWithPersonPanel work={await workWithPerson(user.id, { technician: user.userType === "TECHNICIAN" })} active={user.isActive} /> : null}
       {user && privacy.anonymize && user.id !== admin.id ? (
         <Card className="mt-8 max-w-3xl border-red-200 p-4">
           <h2 className="mb-1 text-sm font-semibold">Anonymize this person</h2>

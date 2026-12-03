@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluateRules } from "./rules";
+import { evaluateRules, ruleActionsForEditor } from "./rules";
 
 const rule = (over: Partial<Parameters<typeof evaluateRules>[0][number]> = {}) => ({
   name: "Printers to hardware",
@@ -62,5 +62,24 @@ describe("evaluateRules", () => {
   it("collects custom actions with the rule that asked for them", () => {
     const out = evaluateRules([rule({ actions: [{ type: "custom", actionIds: ["a1", "a2"] }] })], { subject: "printer" }, {});
     expect(out.custom).toEqual([{ rule: "Printers to hardware", actionIds: ["a1", "a2"] }]);
+  });
+});
+
+// Phase 294: a rule's stored actions read one by one for its editor.
+describe("ruleActionsForEditor", () => {
+  it("gives the editor every action that reads and describes the rest", () => {
+    const { actions, unreadable } = ruleActionsForEditor([
+      { type: "set", field: "statusId", value: "s1" },
+      { type: "set", field: "removedField", value: "x" },
+      { type: "custom", actionIds: [] },
+      "junk",
+      { type: "abort", message: "No." },
+    ]);
+    expect(actions).toEqual([{ type: "set", field: "statusId", value: "s1" }, { type: "abort", message: "No." }]);
+    expect(unreadable).toEqual(["set removedField x", "custom", "junk"]);
+  });
+
+  it("reads nothing stored as no actions", () => {
+    for (const odd of [null, undefined, {}, "x"]) expect(ruleActionsForEditor(odd)).toEqual({ actions: [], unreadable: [] });
   });
 });

@@ -1,8 +1,10 @@
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { KeptEntries } from "@/components/kept-entries";
 import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
 import { groupFormMember } from "@/lib/group-members";
 import { deleteTechnicianGroup, saveTechnicianGroup } from "../actions";
 
@@ -16,14 +18,20 @@ export default async function TechnicianGroupEdit({ params }: PageProps<"/admin/
   await requireAdmin("admin.users");
   const { id } = await params;
   const isNew = id === "new";
-  const [group, sites, technicians] = await Promise.all([
-    isNew ? null : db.technicianGroup.findUnique({ where: { id }, include: { members: true } }),
-    db.site.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
+  const group = isNew ? null : await db.technicianGroup.findUnique({ where: { id }, include: { members: { include: { user: { select: { id: true, name: true, isActive: true, userType: true } } } } } });
+  // Phase 293: the group's own site stays listed (marked) once switched off, so a save keeps it.
+  const [sites, technicians] = await Promise.all([
+    db.site.findMany({ where: listedOrChosen({ isActive: true }, group?.siteId ? [group.siteId] : []), orderBy: { name: "asc" } }),
     // The technicians to tick (Phase 279: the save keeps the other members, see group-members.ts).
     db.user.findMany({ where: groupFormMember, orderBy: { name: "asc" } }),
   ]);
   if (!isNew && !group) notFound();
   const members = new Set(group?.members.map((m) => m.userId));
+  // Phase 310: members the boxes cannot show (switched off, or no longer technicians), each with a Remove box.
+  const kept = (group?.members ?? [])
+    .filter((m) => !(m.user.isActive && m.user.userType === "TECHNICIAN"))
+    .map((m) => ({ id: m.user.id, name: m.user.name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
   const wait = group?.unpickedAfterMinutes ?? 60;
 
   return (
@@ -49,10 +57,14 @@ export default async function TechnicianGroupEdit({ params }: PageProps<"/admin/
           <FieldError name="email" />
         </Field>
         <Field label="Site" name="siteId">
-          <Select name="siteId" options={sites.map((s) => ({ value: s.id, label: s.name }))} placeholder="— All sites —" defaultValue={group?.siteId ?? ""} />
+          <Select name="siteId" options={sites.map((s) => ({ value: s.id, label: choiceLabel(s.name, s.isActive) }))} placeholder="— All sites —" defaultValue={group?.siteId ?? ""} />
         </Field>
         <fieldset className="rounded-lg border border-slate-200 p-4">
           <legend className="px-1 text-sm font-medium">Members</legend>
+          <KeptEntries
+            entries={kept}
+            intro="Also members, but switched off or no longer technicians (kept when you save, with their places on the lists to notify)."
+          />
           <div className="grid gap-2 sm:grid-cols-2">
             {technicians.map((t) => (
               <Checkbox key={t.id} name="memberIds" value={t.id} label={t.name} defaultChecked={members.has(t.id)} />

@@ -3,6 +3,7 @@ import { FormFooter } from "@/components/screens";
 import { Button, ButtonLink, Checkbox, Field, Input, Select, Textarea } from "@/components/ui";
 import type { TopicNode } from "@/lib/solutions/topics";
 import { FileDrop } from "@/components/file-drop";
+import { FormAttachments, type FormFile } from "@/components/form-attachments";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { editorHtml } from "@/lib/rich-text/text";
 
@@ -36,7 +37,10 @@ export function SolutionForm({
   additional,
   groups = [],
   userGroups = [],
+  existingFiles,
 }: {
+  /** Phase 317: on the Edit form, the solution's files (with Remove) instead of the New form's drop box. */
+  existingFiles?: FormFile[];
   /** Technician groups the article can be shared with. */
   groups?: { value: string; label: string }[];
   /** User groups a public article can be limited to in the portal. */
@@ -129,7 +133,13 @@ export function SolutionForm({
           </fieldset>
         </div>
       ) : null}
-      {showFiles ? (
+      {existingFiles ? (
+        // Phase 317: the Edit form's Attachments: the solution's files, each with Remove, and new ones.
+        <div className="field">
+          <span className="field-label" aria-hidden />
+          <FormAttachments existing={existingFiles} className="field-control min-w-0" />
+        </div>
+      ) : showFiles ? (
         <Field label="Attachments" name="files">
           <FileDrop id="files" />
           <FieldError name="files" />

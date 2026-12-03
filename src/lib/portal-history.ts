@@ -55,6 +55,30 @@ const FIELD_PROPERTY: Record<string, PortalProperty> = {
 /** Shown whatever the layout: requesters see and may edit these. */
 const ALWAYS = new Set(["subject", "description"]);
 
+/** What a status's requester wording depends on. */
+export type StatusWording = { name: string; systemKey: string | null; statusType: string; stopTimer: boolean };
+
+/** Requester-friendly status wording. */
+export function portalStatus(status: StatusWording) {
+  if (status.systemKey === "resolved") return "Resolved: please confirm";
+  if (status.statusType === "COMPLETED") return status.name;
+  if (status.stopTimer) return "Waiting";
+  return status.name;
+}
+
+/**
+ * A recorded status name as the History shows it to requesters: as on the portal ("Waiting" for a
+ * paused status), but a past change to Resolved keeps its name, as the portal's "please confirm" is a
+ * prompt for now, not history. Phase 336: the portal edit form's refusal names statuses the same way.
+ */
+export function requesterStatusName(statuses: StatusWording[]): (name: string) => string {
+  const byName = new Map(statuses.map((s) => [s.name, s]));
+  return (name) => {
+    const s = byName.get(name);
+    return s && s.systemKey !== "resolved" ? portalStatus(s) : name;
+  };
+}
+
 export type HistoryEntry = {
   id: string;
   action: string;

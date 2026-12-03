@@ -39,7 +39,7 @@ export default async function SiteEdit({ params }: PageProps<"/admin/sites/[id]"
           <Textarea name="description" defaultValue={site?.description ?? undefined} />
         </Field>
         <Field label="Time zone" name="timeZone">
-          <Select name="timeZone" options={timeZones} defaultValue={site?.timeZone ?? appTimeZone()} />
+          <Select name="timeZone" options={timeZones} defaultValue={site?.timeZone ?? appTimeZone()} keepUnlisted={Boolean(site?.timeZone)} />
           <FieldError name="timeZone" />
         </Field>
         <Field label="Region" name="regionId">

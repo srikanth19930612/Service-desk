@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
 import { canEditSolution, latestSentBack, solutionRef } from "@/lib/solutions/service";
 import { loadTopicTree } from "@/lib/solutions/topics";
+import { solutionFiles } from "@/lib/solutions/files";
 import { saveSolution } from "../../actions";
 import { SolutionForm } from "../../solution-form";
 import { recordNumber } from "@/lib/record-number";
@@ -62,6 +63,7 @@ export default async function EditSolutionPage({ params }: PageProps<"/solutions
         topics={topics}
         values={values}
         showFiles={false}
+        existingFiles={await solutionFiles(solution.id)}
         published={published}
         additional={<RecordFieldInputs defs={await recordFieldDefs("SOLUTION")} values={solution.customFields} />}
         submitLabel={direct ? "Save and publish" : published ? "Propose changes for approval" : "Save and submit for approval"}

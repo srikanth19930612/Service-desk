@@ -5,6 +5,8 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
 const PREFIX = "v1:";
+/** How every sealed value starts. */
+export const SEALED_PREFIX = PREFIX;
 
 export class SecretKeyError extends Error {}
 

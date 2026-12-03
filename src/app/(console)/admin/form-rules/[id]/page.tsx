@@ -10,7 +10,7 @@ import { criteriaForEditor } from "@/lib/requests/criteria";
 import { UnreadableConditions } from "@/components/unreadable-conditions";
 import { parseOptions } from "@/lib/requests/custom-fields";
 import { TEMPLATE_FIELDS } from "@/lib/requests/form-fields";
-import { toFormRule } from "@/lib/requests/form-rules";
+import { formRuleActionsForEditor } from "@/lib/requests/form-rules";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { withChosenValues } from "@/lib/requests/criteria-chosen";
 import { deleteFormRule, saveFormRule } from "../actions";
@@ -48,7 +48,8 @@ export default async function FormRuleEdit({ params, searchParams }: PageProps<"
             : undefined,
     })),
   ];
-  const parsed = rule ? toFormRule(rule) : null;
+  // Phase 294: the stored actions one by one, whatever the conditions (toFormRule gives none when they do not read).
+  const stored = formRuleActionsForEditor(rule?.actions);
 
   return (
     <div>
@@ -90,7 +91,8 @@ export default async function FormRuleEdit({ params, searchParams }: PageProps<"
         </div>
         <div>
           <h2 className="mb-2 text-sm font-semibold">Then</h2>
-          <FormRuleActionsEditor name="actions" initial={parsed?.actions ?? []} targets={targets} />
+          <UnreadableConditions items={stored.unreadable} noun="action" effect="and they are left out when the rule runs" />
+          <FormRuleActionsEditor name="actions" initial={stored.actions} targets={targets} startEmpty={!isNew} />
           <FieldError name="actions" />
           <p className="mt-2 text-xs text-slate-500">
             Fill-ins only fill empty fields, so they never overwrite a choice. A hidden field is never mandatory. In the portal, rules show, hide or require the description and
@@ -126,7 +128,8 @@ async function ModuleRuleEdit({ id, rule, module: mod, options }: { id: string; 
       choices: f.type === "SELECT" ? parseOptions(f.options).map((o) => ({ value: o.key, label: o.label })) : f.type === "CHECKBOX" ? [{ value: "true", label: "Ticked" }] : undefined,
     })),
   ];
-  const parsed = rule ? toFormRule(rule) : null;
+  // Phase 294: the stored actions one by one, whatever the conditions (toFormRule gives none when they do not read).
+  const stored = formRuleActionsForEditor(rule?.actions);
   return (
     <div>
       <PageHeader
@@ -165,7 +168,8 @@ async function ModuleRuleEdit({ id, rule, module: mod, options }: { id: string; 
         </div>
         <div>
           <h2 className="mb-2 text-sm font-semibold">Then</h2>
-          <FormRuleActionsEditor name="actions" initial={parsed?.actions ?? []} targets={targets} />
+          <UnreadableConditions items={stored.unreadable} noun="action" effect="and they are left out when the rule runs" />
+          <FormRuleActionsEditor name="actions" initial={stored.actions} targets={targets} startEmpty={!isNew} />
           <FieldError name="actions" />
           <p className="mt-2 text-xs text-slate-500">Fill-ins only fill empty fields. A hidden field is never mandatory.</p>
         </div>

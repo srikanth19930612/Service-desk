@@ -10,11 +10,14 @@ import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { NOTIFICATION_EVENTS, pickedFor } from "@/lib/requests/notification-events";
 import { getSetting } from "@/lib/settings";
+import type { MailPerson } from "@/lib/mail/personal";
+import { formatDateFor } from "@/lib/time";
 
 type Tx = Prisma.TransactionClient | typeof db;
 type Asset = { id: string; tag: string; name: string };
 const DAY = 86_400_000;
-const day = (d: Date) => d.toISOString().slice(0, 10);
+// Phase 335: the due day as each reader reads it (their own zone and format, else the desk's).
+const due = (d: Date) => (person: MailPerson | null) => formatDateFor(person, d);
 
 /** The borrower hears of a loan, its return or its extension (not of their own action). */
 export async function notifyBorrower(tx: Tx, event: "asset.loan.user" | "asset.loan.returned.user" | "asset.loan.extended.user", asset: Asset, borrowerId: string, dueAt: Date, actor: { id: string | null; name: string }) {
@@ -24,7 +27,7 @@ export async function notifyBorrower(tx: Tx, event: "asset.loan.user" | "asset.l
   await notifyEvent(
     tx,
     event,
-    { "asset.list": `${asset.tag} ${asset.name}`, "loan.due": day(dueAt), "user.name": u.name, "actor.name": actor.name },
+    (person) => ({ "asset.list": `${asset.tag} ${asset.name}`, "loan.due": due(dueAt)(person), "user.name": u.name, "actor.name": actor.name }),
     [u.email],
     { entityType: "Asset", entityId: asset.id, link: { label: "Open", url: u.userType === "TECHNICIAN" ? `${appUrl()}/assets/${asset.id}` : `${appUrl()}/portal/assets` } },
   );
@@ -63,7 +66,8 @@ export async function sendLoanDueNotices(now = new Date()) {
     if (claim.count !== 1) continue;
     // The borrower gets their own copy (a portal link unless they are a technician); the
     // picked technicians share one with the console link.
-    const values = { "asset.list": `${l.asset.tag} ${l.asset.name}`, "loan.due": day(l.dueAt), "user.name": l.user.name };
+    const user = l.user;
+    const values = (person: MailPerson | null) => ({ "asset.list": `${l.asset.tag} ${l.asset.name}`, "loan.due": due(l.dueAt)(person), "user.name": user.name });
     const consoleLink = { label: "Open the asset", url: `${appUrl()}/assets/${l.asset.id}` };
     if (l.user.isActive) {
       const link = l.user.userType === "TECHNICIAN" ? consoleLink : { label: "Your assets", url: `${appUrl()}/portal/assets` };
@@ -84,7 +88,7 @@ export async function notifyDepartmentHead(tx: Tx, event: "asset.loan.department
   await notifyEvent(
     tx,
     event,
-    { "asset.list": `${asset.tag} ${asset.name}`, "loan.due": day(dueAt), "department.name": dept.name, "user.name": head.name, "actor.name": actor.name },
+    (person) => ({ "asset.list": `${asset.tag} ${asset.name}`, "loan.due": due(dueAt)(person), "department.name": dept.name, "user.name": head.name, "actor.name": actor.name }),
     [head.email],
     // A department's loans are in nobody's portal: only a technician gets a link.
     { entityType: "Asset", entityId: asset.id, ...(head.userType === "TECHNICIAN" ? { link: { label: "Open", url: `${appUrl()}/assets/${asset.id}` } } : {}) },
@@ -114,7 +118,8 @@ export async function sendDepartmentLoanDueNotices(now = new Date()) {
     const claim = await db.assetLoan.updateMany({ where: { id: l.id, remindedAt: l.remindedAt }, data: { remindedAt: now } });
     if (claim.count !== 1) continue;
     const head = l.department.head?.isActive ? l.department.head : null;
-    const values = { "asset.list": `${l.asset.tag} ${l.asset.name}`, "loan.due": day(l.dueAt), "department.name": l.department.name, "user.name": head?.name ?? l.department.name };
+    const dept = l.department;
+    const values = (person: MailPerson | null) => ({ "asset.list": `${l.asset.tag} ${l.asset.name}`, "loan.due": due(l.dueAt)(person), "department.name": dept.name, "user.name": head?.name ?? dept.name });
     const consoleLink = { label: "Open the asset", url: `${appUrl()}/assets/${l.asset.id}` };
     // Technicians share the console link; a requester head gets the mail without one.
     const techs = [...new Set([...(head?.userType === "TECHNICIAN" ? [head.email] : []), ...picked.map((p) => p.email)])];

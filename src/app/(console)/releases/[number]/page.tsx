@@ -1,3 +1,4 @@
+import { mayDeleteAnyNote } from "@/lib/work/access";
 import { RecordAnnouncements } from "@/components/record-announcements";
 import { RecordReminders } from "@/components/reminders";
 import { customRoleHolders, stageRights, stageSignOff } from "@/lib/stage-roles";
@@ -38,6 +39,9 @@ import { NextReview, StageScheduleBlock } from "@/components/release-stage-sched
 import { stageUpdates } from "@/lib/stage-updates";
 import { saveReleaseNextReviewAction, saveReleaseStageScheduleAction } from "../actions";
 import { releaseStageSchedules } from "@/lib/releases/service";
+import { associatedChangesLine, keptChangesNote } from "@/lib/releases/downtime-unseen";
+import { ciChoiceLabel, downtimeCiChoices } from "@/lib/cmdb/downtime-cis";
+import { unseenLinks } from "@/lib/involved-unseen";
 import { EMPTY_SCHEDULE, hasStageSchedule } from "@/lib/releases/stage-schedule";
 import { readConversationOpen } from "@/lib/problems/conversation-open";
 import { RecordAttachments, StageFileBox } from "@/components/record-attachments";
@@ -53,6 +57,7 @@ import { releaseWhereFor } from "@/lib/releases/scope";
 import { RELEASE_ROLES, RELEASE_STAGE_ICON, RELEASE_STAGE_KEYS, RELEASE_STAGE_LABEL, type ReleaseStageKey } from "@/lib/releases/stages";
 import { requestWhereFor, type ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
+import { offersPickUp } from "@/lib/requests/pick-up";
 import { formatDateTime, viewerTimeZone } from "@/lib/time";
 import { DateTime } from "luxon";
 import { CalendarDays, ChevronDown, Workflow } from "lucide-react";
@@ -69,7 +74,7 @@ import { toLocalInput } from "@/lib/local-time";
 import { RELEASE_REQUEST_KINDS } from "@/lib/requests/associations";
 import { projectWhereFor } from "@/lib/projects/service";
 import { recordNumber } from "@/lib/record-number";
-import { addSubReleaseAction, advanceReleaseAction, approveReleaseStageAction, assignReleaseAction, cancelReleaseAction, deleteReleaseDowntimeAction, linkChangeAction, linkReleaseMilestoneAction, linkReleaseProblemAction, linkReleaseProjectAction, linkReleaseRequestAction, removeParentReleaseAction, removeSubReleaseAction, restoreReleaseAction, saveReleaseClosure, saveReleaseDowntimeAction, saveReleaseNote, saveReleasePlan, sendBackReleaseAction, setParentReleaseAction, setReleaseStatusAction, trashReleaseAction, unlinkChangeAction, unlinkReleaseMilestoneAction, unlinkReleaseProblemAction, unlinkReleaseProjectAction, unlinkReleaseRequestAction } from "../actions";
+import { addSubReleaseAction, advanceReleaseAction, approveReleaseStageAction, assignReleaseAction, pickUpReleaseAction, cancelReleaseAction, deleteReleaseDowntimeAction, linkChangeAction, linkReleaseMilestoneAction, linkReleaseProblemAction, linkReleaseProjectAction, linkReleaseRequestAction, removeParentReleaseAction, removeSubReleaseAction, restoreReleaseAction, saveReleaseClosure, saveReleaseDowntimeAction, saveReleaseNote, saveReleasePlan, sendBackReleaseAction, setParentReleaseAction, setReleaseStatusAction, trashReleaseAction, unlinkChangeAction, unlinkReleaseMilestoneAction, unlinkReleaseProblemAction, unlinkReleaseProjectAction, unlinkReleaseRequestAction } from "../actions";
 
 /** The record's sections, listed under the stages in the left column. */
 const SECTIONS = [
@@ -304,6 +309,8 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
               <Link href={`/releases/${number}/edit`} className={groupItem}>
                 Edit
               </Link>
+              {/* Phase 307: Pick up, while the release has no engineer. */}
+              {can(user, "releases", "assign") && offersPickUp(release.engineerId) ? <ConfirmButton variant="group" action={pickUpReleaseAction.bind(null, release.id)} label="Pick up" /> : null}
               {can(user, "releases", "assign") ? (
                 <details className="relative">
                   <summary className={groupItem}>Assign</summary>
@@ -460,6 +467,8 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
                         {s.label}
                       </option>
                     ))}
+                        {/* Phase 296: the record's own status, when the stage's list no longer offers it. */}
+                        {!stageStatuses.some((s) => s.value === release.statusId) ? <option value={release.statusId}>{release.status.name} (current)</option> : null}
                   </select>
                 </div>
                 <div>
@@ -621,6 +630,7 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
           record={{ id: release.id, number: release.number, title: release.title, ref }}
           userId={user.id}
           canEdit={canEdit && !release.isDeleted}
+          canDeleteAnyNote={canEdit && !release.isDeleted && (await mayDeleteAnyNote(user, owner))}
           filter={readConversationFilter(sp)}
           openForm={readConversationOpen(sp).form}
         />
@@ -939,7 +949,7 @@ async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { re
     db.ciDowntime.findMany({
       where: { releaseId },
       orderBy: { scheduledStart: "asc" },
-      include: { type: { select: { name: true } }, cis: { include: { ci: { select: { id: true, name: true } } } }, changes: { include: { change: { select: { id: true, number: true } } } } },
+      include: { type: { select: { name: true } }, cis: { include: { ci: { select: { id: true, name: true, isDeleted: true } } } }, changes: { include: { change: { select: { id: true, number: true } } } } },
     }),
     cScope
       ? db.releaseChangeLink.findMany({
@@ -962,7 +972,16 @@ async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { re
     : [];
   const when = (d: Date | null) => (d ? formatDateTime(d) : "—");
   const typeOpts = types.map((t) => ({ value: t.id, label: t.name }));
-  const fields = (idp: string, d?: (typeof own)[number]) => (
+  // Phase 313: a downtime's associated changes the form does not list (the save keeps them, Phase 282).
+  const listedChanges = new Set(ownChanges.map(({ change }) => change.id));
+  const unlisted = (d: (typeof own)[number]) => unseenLinks(d.changes.map((l) => l.change.id), ownChanges.map(({ change }) => ({ value: change.id })));
+  // Phase 315: the release's CIs, then those the downtime still covers that are no longer the
+  // release's or are in the trash, marked; the save keeps them until unticked.
+  const releaseCis = cis.map(({ ci }) => ci);
+  const choicesFor = (d?: (typeof own)[number]) => downtimeCiChoices(releaseCis, d ? d.cis.map((l) => l.ci) : [], "release");
+  const fields = (idp: string, d?: (typeof own)[number]) => {
+    const ciChoices = choicesFor(d);
+    return (
     <>
       <Field label="Description" name="description" id={`${idp}description`}>
         <Input id={`${idp}description`} name="description" defaultValue={d?.description ?? ""} />
@@ -1003,22 +1022,27 @@ async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { re
               </option>
             ))}
           </select>
+          {d && keptChangesNote(unlisted(d)) ? (
+            <p className="mt-1 text-xs text-slate-500" data-unseen="changeIds">
+              {keptChangesNote(unlisted(d))}
+            </p>
+          ) : null}
           <FieldError name="changeIds" />
         </Field>
       </div>
       <div className="sm:col-span-2">
-        <Field label="CIs involved" name="ciIds" id={`${idp}cis`} hint={cis.length ? "Among the release's CIs. Hold Ctrl (Cmd on a Mac) to pick several." : "The release has no CIs yet (Details > CIs involved)."}>
+        <Field label="CIs involved" name="ciIds" id={`${idp}cis`} hint={ciChoices.length ? "Among the release's CIs. Hold Ctrl (Cmd on a Mac) to pick several." : "The release has no CIs yet (Details > CIs involved)."}>
           <select
             id={`${idp}cis`}
             name="ciIds"
             multiple
             defaultValue={d ? d.cis.map((l) => l.ci.id) : []}
-            size={Math.min(5, Math.max(2, cis.length))}
+            size={Math.min(5, Math.max(2, ciChoices.length))}
             className="mt-1 block w-full rounded border border-sd-input bg-white px-2 py-1 text-[0.8667rem] leading-5 text-sd-text focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-200"
           >
-            {cis.map(({ ci }) => (
-              <option key={ci.id} value={ci.id}>
-                {ci.name}
+            {ciChoices.map((c) => (
+              <option key={c.id} value={c.id}>
+                {ciChoiceLabel(c)}
               </option>
             ))}
           </select>
@@ -1026,18 +1050,28 @@ async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { re
         </Field>
       </div>
     </>
-  );
+    );
+  };
   return (
     <section aria-label="Downtime" className="mt-6 space-y-3 border-t border-sd-border pt-4">
       <h3 className="text-[0.9333rem] font-medium text-sd-title">Downtime</h3>
       <Table head={["Description", "Type", "Scheduled", "CIs involved", "Origin", ""]} empty="No downtime planned.">
-        {own.map((d) => (
+        {own.map((d) => {
+          // Phase 313: the row names only the changes the form lists, and counts the others.
+          const changeLine = associatedChangesLine(
+            d.changes
+              .filter((l) => listedChanges.has(l.change.id))
+              .sort((a, b) => a.change.number - b.change.number)
+              .map((l) => `${changePrefix}${l.change.number}`),
+            unlisted(d),
+          );
+          return (
           <tr key={d.id}>
             <Td>
               {d.description}
-              {d.servicesAffected || d.changes.length ? (
+              {d.servicesAffected || changeLine ? (
                 <span className="block text-xs text-sd-muted">
-                  {[d.servicesAffected ? `Services: ${d.servicesAffected}` : null, d.changes.length ? `Changes: ${d.changes.map((l) => `${changePrefix}${l.change.number}`).join(", ")}` : null].filter(Boolean).join(" · ")}
+                  {[d.servicesAffected ? `Services: ${d.servicesAffected}` : null, changeLine].filter(Boolean).join(" · ")}
                 </span>
               ) : null}
             </Td>
@@ -1045,7 +1079,7 @@ async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { re
             <Td className="whitespace-nowrap">
               {when(d.scheduledStart)} → {when(d.scheduledEnd)}
             </Td>
-            <Td>{d.cis.map((l) => l.ci.name).join(", ") || "—"}</Td>
+            <Td>{choicesFor(d).filter((c) => d.cis.some((l) => l.ci.id === c.id)).map(ciChoiceLabel).join(", ") || "—"}</Td>
             <Td>Release</Td>
             <Td className="text-right">
               {canEdit ? (
@@ -1061,7 +1095,8 @@ async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { re
               ) : null}
             </Td>
           </tr>
-        ))}
+          );
+        })}
         {changes.map(({ change }) => (
           <tr key={`change-${change.number}`}>
             <Td>

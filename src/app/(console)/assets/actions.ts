@@ -15,6 +15,8 @@ import { emailAssetUser, setAssetLoanable } from "@/lib/assets/record-actions";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
 import { seenOptions } from "@/lib/edit-collisions";
+import { loanDueAt } from "@/lib/assets/loan-dates";
+import { zoneOf } from "@/lib/time";
 
 const actorOf = (u: CurrentUser): AssetActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -105,7 +107,8 @@ export async function lendAction(id: string, _: FormState, formData: FormData): 
   if (!userId && !departmentId) return { fieldErrors: { borrowerId: ["Choose who borrows it, or a department."] } };
   if (userId && departmentId) return { fieldErrors: { departmentId: ["Choose a person or a department, not both."] } };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) return { fieldErrors: { dueAt: ["Pick a return date."] } };
-  return simple(id, "edit", (u) => lendAsset(id, userId, new Date(`${due}T23:59:00`), String(formData.get("notes") ?? "") || null, actorOf(u), departmentId), "Lent.");
+  // Phase 335: due by the end of the day picked, in the zone of the person picking it.
+  return simple(id, "edit", (u) => lendAsset(id, userId, loanDueAt(due, zoneOf(u)) ?? new Date(Number.NaN), String(formData.get("notes") ?? "") || null, { ...actorOf(u), timeZone: zoneOf(u) }, departmentId), "Lent.");
 }
 
 export async function extendLoanAction(assetId: string, loanId: string, _: FormState, formData: FormData): Promise<FormState> {
@@ -113,7 +116,7 @@ export async function extendLoanAction(assetId: string, loanId: string, _: FormS
   if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) return { fieldErrors: { dueAt: ["Pick a date."] } };
   const loan = await db.assetLoan.findUnique({ where: { id: loanId }, select: { assetId: true } });
   if (loan?.assetId !== assetId) return { error: "That loan does not belong to this asset." };
-  return simple(assetId, "edit", (u) => extendLoan(loanId, new Date(`${due}T23:59:00`), actorOf(u)), "Loan extended.");
+  return simple(assetId, "edit", (u) => extendLoan(loanId, loanDueAt(due, zoneOf(u)) ?? new Date(Number.NaN), { ...actorOf(u), timeZone: zoneOf(u) }), "Loan extended.");
 }
 
 export async function returnLoanAction(assetId: string, loanId: string): Promise<FormState> {

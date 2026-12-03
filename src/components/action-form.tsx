@@ -224,3 +224,34 @@ export function ConfirmButton({
     </form>
   );
 }
+
+/**
+ * Phase 316: ConfirmButton without a form of its own, for a place that may sit inside another form
+ * (the request's side panel, whose properties are one form when spot edit is on): a form inside a
+ * form is dropped by the browser, so its button would submit the outer one. This calls the action
+ * directly after the confirmation and shows a refusal beside the button.
+ */
+export function ConfirmActionButton({ action, label, confirm, ariaLabel, className }: { action: () => Promise<void | FormState>; label: string; confirm: string; ariaLabel?: string; className?: string }) {
+  const [state, run, pending] = useActionState(async () => (await action()) ?? undefined, undefined);
+  return (
+    <span className="inline-flex flex-col items-end gap-1">
+      <Button
+        type="button"
+        variant="ghost"
+        disabled={pending}
+        aria-label={ariaLabel}
+        className={className}
+        onClick={() => {
+          if (window.confirm(confirm)) startTransition(run);
+        }}
+      >
+        {label}
+      </Button>
+      {state?.error ? (
+        <span role="alert" className="max-w-xs text-right text-xs text-red-600">
+          {state.error}
+        </span>
+      ) : null}
+    </span>
+  );
+}

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { WEBHOOK_METHODS, type ActionKind } from "@/lib/automation/actions";
+import { SETTABLE_SOURCE } from "@/lib/automation/action-chosen";
 import { SETTABLE_FIELDS, type SettableField } from "@/lib/requests/rules";
 
 type Option = { value: string; label: string };
@@ -14,20 +15,17 @@ export type EditorOptions = {
   actions: Option[];
 };
 
-const SOURCE: Record<SettableField, string> = {
-  groupId: "group",
-  technicianId: "technician",
-  priorityId: "priority",
-  statusId: "status",
-  categoryId: "category",
-  subCategoryId: "subCategory",
-  itemId: "item",
-  levelId: "level",
-  impactId: "impact",
-  urgencyId: "urgency",
-  requestTypeId: "requestType",
-  siteId: "site",
-};
+type Opt = { value: string; label: string };
+/** Phase 292: a choice made before and no longer offered (its record removed) stays shown and picked. */
+export function removedOptions(values: (string | null | undefined)[], among: Opt[]) {
+  return values
+    .filter((v): v is string => Boolean(v) && !among.some((o) => o.value === v))
+    .map((v) => (
+      <option key={`gone-${v}`} value={v}>
+        A removed value
+      </option>
+    ));
+}
 
 export const DEFAULTS: Record<ActionKind, Record<string, unknown>> = {
   NOTIFICATION: { to: ["technician"], subject: "[{{request.ref}}] {{request.subject}}", body: "{{request.link}}" },
@@ -107,11 +105,12 @@ export function CustomActionEditor({ kind, initial, options }: { kind: ActionKin
               <span>to</span>
               <select aria-label="Value" value={row.value} onChange={(e) => set({ set: (c.set as { field: string; value: string }[]).map((x, j) => (j === i ? { ...x, value: e.target.value } : x)) })} className={`${small} min-w-48`}>
                 <option value="">— choose —</option>
-                {(options.fields[SOURCE[row.field]] ?? []).map((o) => (
+                {(options.fields[SETTABLE_SOURCE[row.field]] ?? []).map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
                   </option>
                 ))}
+                {removedOptions([row.value], options.fields[SETTABLE_SOURCE[row.field]] ?? [])}
               </select>
               <button type="button" onClick={() => set({ set: (c.set as unknown[]).filter((_, j) => j !== i) })} className="px-2 text-slate-500 hover:bg-slate-100" aria-label="Remove field">
                 ✕
@@ -138,6 +137,7 @@ export function CustomActionEditor({ kind, initial, options }: { kind: ActionKin
                   {o.label}
                 </option>
               ))}
+              {removedOptions([str("templateId")], options.taskTemplates)}
             </select>
           </label>
           <label className="block text-sm">
@@ -153,6 +153,7 @@ export function CustomActionEditor({ kind, initial, options }: { kind: ActionKin
                   {o.label}
                 </option>
               ))}
+              {removedOptions([str("groupId")], options.fields.group)}
             </select>
           </label>
           <label className="block text-sm">
@@ -164,6 +165,7 @@ export function CustomActionEditor({ kind, initial, options }: { kind: ActionKin
                   {o.label}
                 </option>
               ))}
+              {removedOptions([str("ownerId")], options.fields.technician)}
             </select>
           </label>
           <label className="block text-sm">
@@ -183,6 +185,7 @@ export function CustomActionEditor({ kind, initial, options }: { kind: ActionKin
                 {o.label}
               </option>
             ))}
+            {removedOptions([str("templateId")], options.checklistTemplates)}
           </select>
         </label>
       ) : null}
@@ -197,6 +200,7 @@ export function CustomActionEditor({ kind, initial, options }: { kind: ActionKin
                   {o.label}
                 </option>
               ))}
+              {removedOptions(list("approverIds"), options.users)}
             </select>
           </label>
           <div className="flex gap-4 text-sm">
@@ -266,6 +270,7 @@ export function CustomActionEditor({ kind, initial, options }: { kind: ActionKin
                       {o.label}
                     </option>
                   ))}
+                  {removedOptions(list(k), options.actions)}
                 </select>
               </label>
             ))}

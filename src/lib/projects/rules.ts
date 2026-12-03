@@ -9,9 +9,46 @@
 // tasks make the field read-only; with Restrict a closed item keeps only Reopen (and Delete).
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
+import { diffFields } from "@/lib/requests/history";
 import { LIVE_MILESTONE, LIVE_TASK } from "./trash";
 
 type Tx = Prisma.TransactionClient;
+
+/** A milestone's fields its history records, with their labels (the milestone save and the rules below). */
+export const MILESTONE_FIELDS: Record<string, { label: string; ref?: string }> = {
+  title: { label: "Title" },
+  description: { label: "Description" },
+  ownerId: { label: "Owner", ref: "user" },
+  statusId: { label: "Status", ref: "projectStatus" },
+  priorityId: { label: "Priority", ref: "priority" },
+  startDate: { label: "Schedule start" },
+  dueDate: { label: "Schedule end" },
+  actualStart: { label: "Actual start" },
+  actualEnd: { label: "Actual end" },
+  estimatedHours: { label: "Estimated hours" },
+  actualHours: { label: "Actual hours" },
+  projectedEnd: { label: "Projected end" },
+};
+
+/** Who saved the project whose rules changed its milestones. */
+export type RuleActor = { id: string | null };
+
+/** Why the project's rules changed a milestone, as its history says. */
+export const MOVED_WITH_PROJECT = "Moved with the project's schedule (auto-schedule)";
+export const CLOSED_WITH_PROJECT = "Closed with the project (auto-close)";
+
+/**
+ * Phase 329: a change the project's rules make to a milestone goes in the milestone's own history,
+ * field by field as its edit does, so a milestone page opened before it asks before putting the old
+ * values back (Phase 276), and the History tab shows what moved it and why.
+ */
+export async function recordMilestoneChange(tx: Tx, milestoneId: string, by: RuleActor, before: Record<string, unknown>, after: Record<string, unknown>, detail: string) {
+  const changes = await diffFields(tx, MILESTONE_FIELDS, before, after);
+  if (!changes.length) return;
+  await tx.auditLog.create({
+    data: { actorId: by.id, actorType: by.id ? "user" : "system", action: "milestone.updated", entityType: "ProjectMilestone", entityId: milestoneId, changes: { changes, detail } as unknown as Prisma.InputJsonValue },
+  });
+}
 
 export const PROJECT_RULES = [
   { key: "strict", group: "schedule", label: "Enable strict project management", help: "Milestones and tasks cannot start or end outside the project schedule." },
@@ -119,12 +156,18 @@ export async function scheduleProblems(tx: Tx, projectId: string, project: { sta
   return [...milestones, ...tasks].filter((c) => scheduleProblem(project, c)).length;
 }
 
-/** Moves the schedules of the project's milestones and tasks (or a milestone's tasks) by `ms`. */
-export async function shiftChildren(tx: Tx, projectId: string, ms: number, milestoneId?: string) {
+/**
+ * Moves the schedules of the project's milestones and tasks (or a milestone's tasks) by `ms`. A
+ * milestone moved with its project records it in its history, as `by` (Phase 329).
+ */
+export async function shiftChildren(tx: Tx, projectId: string, ms: number, milestoneId?: string, by: RuleActor = { id: null }) {
   if (!ms) return;
   if (!milestoneId) {
     for (const m of await tx.projectMilestone.findMany({ where: { projectId, ...LIVE_MILESTONE }, select: { id: true, startDate: true, dueDate: true } })) {
-      if (m.startDate || m.dueDate) await tx.projectMilestone.update({ where: { id: m.id }, data: { startDate: shifted(m.startDate, ms), dueDate: shifted(m.dueDate, ms) } });
+      if (!m.startDate && !m.dueDate) continue;
+      const moved = { startDate: shifted(m.startDate, ms), dueDate: shifted(m.dueDate, ms) };
+      await tx.projectMilestone.update({ where: { id: m.id }, data: moved });
+      await recordMilestoneChange(tx, m.id, by, m, moved, MOVED_WITH_PROJECT);
     }
   }
   for (const t of await tx.projectTask.findMany({ where: milestoneId ? { projectId, milestoneId, ...LIVE_TASK } : { projectId, ...LIVE_TASK }, select: { id: true, startDate: true, dueDate: true } })) {
@@ -163,15 +206,21 @@ export async function openChildren(tx: Tx, projectId: string, milestoneId?: stri
 /**
  * Auto-close: the open milestones of a project take the closed status and the open tasks
  * (of the project, or of a milestone) are completed, each with `now` as its actual end where
- * it had none. Written directly: no notices, no closure rules.
+ * it had none. Written directly: no notices, no closure rules. Phase 329: each milestone closed
+ * with its project records it in its history, as `by`.
  */
-export async function closeChildren(tx: Tx, projectId: string, now: Date, milestoneId?: string) {
+export async function closeChildren(tx: Tx, projectId: string, now: Date, milestoneId?: string, by: RuleActor = { id: null }) {
   // An actual start later than now ends the item at its start, so the end never comes first.
   if (!milestoneId) {
     const statusId = await closedStatusId(tx);
     if (statusId) {
+      const open = await tx.projectMilestone.findMany({ where: { projectId, done: false, ...LIVE_MILESTONE }, select: { id: true, statusId: true, actualStart: true, actualEnd: true } });
       await tx.$executeRaw`UPDATE "ProjectMilestone" SET "actualEnd" = GREATEST(${now}, COALESCE("actualStart", ${now})) WHERE "projectId" = ${projectId} AND NOT "done" AND "actualEnd" IS NULL AND "deletedAt" IS NULL`;
       await tx.projectMilestone.updateMany({ where: { projectId, done: false, ...LIVE_MILESTONE }, data: { statusId, done: true } });
+      for (const m of open) {
+        const actualEnd = m.actualEnd ?? new Date(Math.max(now.getTime(), (m.actualStart ?? now).getTime()));
+        await recordMilestoneChange(tx, m.id, by, m, { statusId, actualEnd }, CLOSED_WITH_PROJECT);
+      }
     }
   }
   const open = { projectId, ...(milestoneId ? { milestoneId } : {}), ...LIVE_TASK, status: { not: "COMPLETED" as const } };

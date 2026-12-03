@@ -9,7 +9,7 @@ import { addWorkTasksFromTemplates } from "@/lib/work/task-templates";
 import type { WorkTemplateKind } from "@/lib/work/template-tasks";
 import { requireUser, type CurrentUser } from "@/lib/auth/session";
 import { formToObject, type FormState } from "@/lib/form";
-import { ownerPathFor } from "@/lib/work/access";
+import { mayDeleteAnyNote, ownerPathFor } from "@/lib/work/access";
 import { readRecordFieldInput } from "@/lib/record-fields";
 import { checkFormFiles, formFiles, formRemovals, saveWithFormFiles } from "@/lib/record-attachments";
 import { readTaskFields, readTaskBase } from "@/lib/tasks/fields";
@@ -22,6 +22,7 @@ import {
   deleteLog,
   deleteNote,
   deleteTask,
+  editNote,
   setTaskStatus,
   updateTask,
   WorkError,
@@ -53,8 +54,14 @@ export async function addNoteAction(kind: OwnerKind, id: string, _: FormState, f
   return run(kind, id, (o, u) => addNote(o, String(formData.get("body") ?? ""), actorOf(u)), "Note added.");
 }
 
+/** Phase 319: changes one of the person's own notes. */
+export async function editNoteAction(kind: OwnerKind, id: string, noteId: string, _: FormState, formData: FormData) {
+  return run(kind, id, (o, u) => editNote(o, noteId, String(formData.get("body") ?? ""), actorOf(u)), "Note saved.");
+}
+
 export async function deleteNoteAction(kind: OwnerKind, id: string, noteId: string) {
-  return run(kind, id, (o, u) => deleteNote(o, noteId, actorOf(u)));
+  // Phase 322: someone who may delete the record may delete anyone's note on it.
+  return run(kind, id, async (o, u) => deleteNote(o, noteId, actorOf(u), { anyNote: await mayDeleteAnyNote(u, o) }));
 }
 
 /** Phase 200: Send notification on a change or release, for people who may add its notes. */

@@ -15,11 +15,14 @@ import { loadCalendar } from "@/lib/requests/calendar";
 import { isSpanError, worklogSpan } from "@/lib/requests/worklog-entry";
 import { readResolutionWorklog } from "@/lib/requests/resolution-extras";
 import { recordHistory } from "@/lib/requests/history";
+import { removeRequestFile } from "@/lib/requests/files";
+import { deleteNote, editNote } from "@/lib/requests/note-edits";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as z from "zod";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { seenOptions } from "@/lib/edit-collisions";
 import { formToObject, type FormState } from "@/lib/form";
 import { restoreArchived } from "@/lib/requests/archive";
 import { patchPermissionError } from "@/lib/requests/patch-permissions";
@@ -54,7 +57,7 @@ import {
 import { linkChildren, unlinkChild } from "@/lib/requests/links";
 import { requestWhereFor } from "@/lib/requests/scope";
 import { linkSolutionToRequest, sharedWith, solutionRef } from "@/lib/solutions/service";
-import { saveFiles, validateFiles } from "@/lib/storage";
+import { removeFiles, saveFiles, validateFiles } from "@/lib/storage";
 import { digitsRecordNumber, trailingRecordNumber } from "@/lib/record-number";
 import { richFromHtml, takeRichText } from "@/lib/rich-text/sanitize";
 import { escapeHtml, textToHtml } from "@/lib/rich-text/text";
@@ -75,6 +78,49 @@ function fail(err: unknown): FormState {
 }
 
 const refresh = (number: number) => revalidatePath(`/requests/${number}`);
+
+/** Phase 316: removes one of a request's own files (its side panel's Attachments). */
+export async function removeRequestFileAction(attachmentId: string): Promise<FormState> {
+  const user = await requireUser();
+  const r = await removeRequestFile(user, attachmentId);
+  if ("error" in r) return { error: r.error };
+  refresh(r.number);
+  return { ok: true, message: "Attachment removed." };
+}
+
+/** Phase 318: changes the text of one of the person's own notes. */
+export async function editNoteAction(commentId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const bodyHtml = takeRichText(formData, "body");
+  // Phase 321: the note's visibility and files, as on its Add form.
+  const files = formFiles(formData);
+  const fileError = validateFiles(files);
+  if (fileError) return { fieldErrors: { files: [fileError] } };
+  const stored = files.length ? await saveFiles(files) : [];
+  let r: Awaited<ReturnType<typeof editNote>>;
+  try {
+    r = await editNote(user, commentId, { body: String(formData.get("body") ?? ""), bodyHtml, isPublic: formData.get("isPublic") === "on", files: stored, removals: formRemovals(formData) });
+  } catch (err) {
+    if (stored.length) await removeFiles(stored);
+    throw err;
+  }
+  if ("error" in r) {
+    // Nothing was attached: the files written for it go again.
+    if (stored.length) await removeFiles(stored);
+    return { error: r.error, fieldErrors: r.fieldErrors };
+  }
+  refresh(r.number);
+  return { ok: true, message: "Note saved." };
+}
+
+/** Phase 318: deletes a note (its author, or someone who may delete the request). */
+export async function deleteNoteAction(commentId: string): Promise<FormState> {
+  const user = await requireUser();
+  const r = await deleteNote(user, commentId);
+  if ("error" in r) return { error: r.error };
+  refresh(r.number);
+  return { ok: true, message: "Note deleted." };
+}
 
 export async function quickUpdate(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const { user, request } = await guard(id, "edit");
@@ -99,6 +145,9 @@ export async function quickUpdate(id: string, _: FormState, formData: FormData):
       acknowledged: formData.get("acknowledged") === "on",
       // The First Call Resolution box, where the form showed it.
       ...(formData.get("fcrAsked") ? { firstCallResolved: formData.get("firstCallResolved") === "on" } : {}),
+      // Phase 303: the panel posts when its page was drawn; a property it changes that someone else
+      // changed since is refused, unless the person ticks Save anyway. Phase 304: Assign, Close and Cancel too.
+      ...seenOptions(formData, user),
     });
     if (schedule.value) await scheduleStatusChange(user, id, schedule.value);
   } catch (err) {
@@ -162,7 +211,8 @@ export async function pickUp(id: string): Promise<FormState> {
   const { user, request } = await guard(id, "assign");
   if (!request) return { error: "You cannot assign this request." };
   try {
-    await updateRequest(id, { technicianId: user.id }, actorOf(user));
+    // Phase 305: unassigned requests only; one someone else picked up since the page was drawn is refused.
+    await updateRequest(id, { technicianId: user.id }, actorOf(user), { pickUp: true });
   } catch (err) {
     return fail(err);
   }
@@ -782,7 +832,9 @@ export async function updateResourcesAction(id: string, _: FormState, formData: 
   if (!request) return { error: "You cannot edit this request." };
   let result: { changed: number; restarted: boolean };
   try {
-    result = await updateResources(id, formData, actorOf(user));
+    // Phase 328: a page opened before someone else changed an answer it would change is refused
+    // (fieldErrors.overwrite names the change) unless the person ticks "Save anyway".
+    result = await updateResources(id, formData, actorOf(user), seenOptions(formData, user));
   } catch (err) {
     return fail(err);
   }

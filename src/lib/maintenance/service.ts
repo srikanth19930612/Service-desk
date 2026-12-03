@@ -13,6 +13,8 @@ import { NUMBER_SEQUENCE } from "./numbering";
 import { parseDefaults } from "@/lib/requests/form-fields";
 import { recordHistory } from "@/lib/requests/history";
 import { createRequest, SYSTEM_ACTOR } from "@/lib/requests/service";
+import { activeSettable } from "@/lib/automation/active-values";
+import { SETTABLE_FIELDS } from "@/lib/requests/rules";
 import { saveTask } from "@/lib/requests/service-extras";
 import { linkRequestAsset } from "@/lib/cmdb/links";
 import { MAX_FILES, MAX_TOTAL_BYTES, readStoredFile, removeFiles, saveBuffer, storedFiles, type StoredFile } from "@/lib/storage";
@@ -378,6 +380,16 @@ async function raise(s: Prisma.MaintenanceScheduleGetPayload<{ include: { templa
     );
     return { label: `task "${a.title}"`, id: a.id, number: null };
   }
+  // Phase 299: a request or change the schedule raises gets only values still switched on; a technician
+  // switched off since is left out (the record goes to the group, or to auto-assign), as are a group,
+  // priority, change type or request field switched off since. A task (an activity) still fails its run
+  // for an owner switched off, so the schedule shows it (Phase 152).
+  const stored = (s.requestFields ?? {}) as Record<string, string>;
+  const storedSettable = Object.fromEntries(Object.entries(stored).filter(([k]) => k in SETTABLE_FIELDS));
+  const kept = (await activeSettable(db, { ...storedSettable, groupId: s.groupId, technicianId: s.technicianId, priorityId: s.priorityId })).set;
+  const requestFields = { ...Object.fromEntries(Object.entries(stored).filter(([k]) => !(k in SETTABLE_FIELDS))), ...Object.fromEntries(Object.entries(kept).filter(([k]) => k in storedSettable)) };
+  const changeTypeId = s.changeTypeId && (await db.changeType.findFirst({ where: { id: s.changeTypeId, isActive: true }, select: { id: true } })) ? s.changeTypeId : null;
+  s = { ...s, groupId: kept.groupId ?? null, technicianId: kept.technicianId ?? null, priorityId: kept.priorityId ?? null, changeTypeId, requestFields };
   if (s.kind === "CHANGE") {
     const { change } = await createChange(
       { title: s.subject, description: s.description, changeTypeId: s.changeTypeId, groupId: s.groupId, ownerId: s.technicianId, requesterId: s.requesterId, priorityId: s.priorityId },

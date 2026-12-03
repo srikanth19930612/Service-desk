@@ -35,7 +35,7 @@ import { RULE_KEYS, type RuleKey } from "@/lib/projects/rules";
 import { recordNumber } from "@/lib/record-number";
 import { readTaskFields } from "@/lib/tasks/fields";
 import { checkFormFiles, formFiles, formRemovals, saveWithFormFiles } from "@/lib/record-attachments";
-import { seenOptions } from "@/lib/edit-collisions";
+import { pageMark, seenOptions, skipStale } from "@/lib/edit-collisions";
 
 const actorOf = (u: CurrentUser): Actor => ({ id: u.id, name: u.name, type: "user" });
 function fail(err: unknown): FormState {
@@ -55,9 +55,14 @@ export async function saveProjectAction(id: string | null, _: FormState, formDat
   if (fileError) return { fieldErrors: { files: [fileError] } };
   const raw = formToObject(formData);
   const s = (k: string) => (String(raw[k] ?? "").trim() === "" ? null : String(raw[k]).trim());
-  if (id && s("ownerId")) {
+  // Phase 334: a manager someone set after the page was drawn is left as it is (`keepOwner`) for a
+  // person who may not hand the project on; any other manager they send is refused.
+  let keepOwner = false;
+  if (id && s("ownerId") && !access?.manageMembers) {
     const current = await db.project.findUnique({ where: { id }, select: { ownerId: true } });
-    if (current?.ownerId !== s("ownerId") && !access?.manageMembers) return { error: "Only the project manager can hand the project to someone else." };
+    const posted: Record<string, unknown> = { ownerId: s("ownerId") };
+    keepOwner = (await skipStale("Project", id, pageMark(formData), posted, current ?? {}, ["ownerId"])).length > 0;
+    if (!keepOwner && current?.ownerId !== s("ownerId")) return { error: "Only the project manager can hand the project to someone else." };
   }
   let projectId: string;
   try {
@@ -68,9 +73,15 @@ export async function saveProjectAction(id: string | null, _: FormState, formDat
           title: s("title") ?? "",
           description: s("description"),
           statusId: s("statusId"),
-          // Only an active type; anything else posted is dropped.
-          typeId: s("typeId") ? ((await db.projectType.findFirst({ where: { id: s("typeId")!, isActive: true }, select: { id: true } }))?.id ?? null) : null,
-          ownerId: s("ownerId"),
+          // Only an active type, or (Phase 295) the type the project already has once switched off;
+          // anything else posted is dropped.
+          typeId: s("typeId")
+            ? ((await db.projectType.findFirst({
+                where: { id: s("typeId")!, OR: [{ isActive: true }, ...(id ? [{ projects: { some: { id } } }] : [])] },
+                select: { id: true },
+              }))?.id ?? null)
+            : null,
+          ...(keepOwner ? {} : { ownerId: s("ownerId") }),
           percentComplete: s("percentComplete"),
           projectedEnd: s("projectedEnd") as never,
           startDate: s("startDate") as never,

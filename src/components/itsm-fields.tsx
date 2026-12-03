@@ -15,10 +15,10 @@ export type ItsmFieldOptions = {
   technician: (Opt & { groups: string[] })[];
 };
 
-function Pick({ name, label, options, value, onChange, resetKey }: { name: string; label: string; options: Opt[]; value: string; onChange?: (v: string) => void; resetKey?: string }) {
+function Pick({ name, label, options, value, onChange, resetKey, keepUnlisted = true }: { name: string; label: string; options: Opt[]; value: string; onChange?: (v: string) => void; resetKey?: string; keepUnlisted?: boolean }) {
   return (
     <Field label={label} name={name}>
-      <Select key={resetKey} name={name} options={options} placeholder="— Select —" defaultValue={value} onChange={onChange ? (e) => onChange(e.target.value) : undefined} />
+      <Select key={resetKey} name={name} options={options} placeholder="— Select —" defaultValue={value} keepUnlisted={keepUnlisted} onChange={onChange ? (e) => onChange(e.target.value) : undefined} />
       <FieldError name={name} />
     </Field>
   );
@@ -28,6 +28,7 @@ function Pick({ name, label, options, value, onChange, resetKey }: { name: strin
 export function CategoryFields({ options, values }: { options: ItsmFieldOptions; values: Values }) {
   const [categoryId, setCategoryId] = useState(values.categoryId ?? "");
   const [subCategoryId, setSubCategoryId] = useState(values.subCategoryId ?? "");
+  // Phase 295: a stored choice no longer listed is kept only while the field it depends on is unchanged.
   return (
     <div className="grid gap-x-8 gap-y-3 lg:grid-cols-2">
       <Pick name="categoryId" label="Category" options={options.category} value={categoryId} onChange={(v) => { setCategoryId(v); setSubCategoryId(""); }} />
@@ -38,8 +39,16 @@ export function CategoryFields({ options, values }: { options: ItsmFieldOptions;
         value={subCategoryId}
         onChange={setSubCategoryId}
         resetKey={`sub-${categoryId}`}
+        keepUnlisted={categoryId === (values.categoryId ?? "")}
       />
-      <Pick name="itemId" label="Item" options={options.item.filter((i) => i.parent === subCategoryId)} value={values.itemId ?? ""} resetKey={`item-${subCategoryId}`} />
+      <Pick
+        name="itemId"
+        label="Item"
+        options={options.item.filter((i) => i.parent === subCategoryId)}
+        value={values.itemId ?? ""}
+        resetKey={`item-${subCategoryId}`}
+        keepUnlisted={subCategoryId === (values.subCategoryId ?? "")}
+      />
     </div>
   );
 }
@@ -52,7 +61,7 @@ export function AssignmentFields({ options, values, technicianName = "technician
   return (
     <>
       <Pick name="groupId" label="Group" options={options.group} value={groupId} onChange={setGroupId} />
-      <Pick name={technicianName} label={technicianLabel} options={techs} value={current} resetKey={`tech-${groupId}`} />
+      <Pick name={technicianName} label={technicianLabel} options={techs} value={current} resetKey={`tech-${groupId}`} keepUnlisted={groupId === (values.groupId ?? "")} />
     </>
   );
 }

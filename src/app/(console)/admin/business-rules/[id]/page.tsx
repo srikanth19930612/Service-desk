@@ -9,21 +9,28 @@ import { db } from "@/lib/db";
 import { criteriaForEditor } from "@/lib/requests/criteria";
 import { UnreadableConditions } from "@/components/unreadable-conditions";
 import { loadRequestOptions } from "@/lib/requests/options";
-import { withChosenValues } from "@/lib/requests/criteria-chosen";
-import { RuleActionsSchema } from "@/lib/requests/rules";
+import { withChosenValues, withListedValues } from "@/lib/requests/criteria-chosen";
+import { chosenInRuleActions } from "@/lib/automation/action-chosen";
+import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
+import { ruleActionsForEditor } from "@/lib/requests/rules";
 import { deleteRule, saveRule } from "../actions";
 
 export default async function RuleEdit({ params }: PageProps<"/admin/business-rules/[id]">) {
   await requireAdmin("admin.automation");
   const { id } = await params;
   const isNew = id === "new";
-  const [rule, options, customActions] = await Promise.all([
-    isNew ? null : db.businessRule.findUnique({ where: { id } }),
-    loadRequestOptions(),
-    db.customAction.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
-  ]);
+  const rule = isNew ? null : await db.businessRule.findUnique({ where: { id } });
   if (!isNew && !rule) notFound();
-  const actions = RuleActionsSchema.safeParse(rule?.actions ?? []);
+  // Phase 293: the rule's own site and the values and custom actions its actions name stay listed
+  // (marked) once switched off, so a save keeps them instead of widening the rule to all sites.
+  const chosen = chosenInRuleActions(rule?.actions);
+  const [requestOptions, customActions] = await Promise.all([
+    loadRequestOptions(),
+    db.customAction.findMany({ where: listedOrChosen({ isActive: true }, chosen.actionIds), orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } }),
+  ]);
+  const options = await withListedValues(requestOptions, { ...chosen.fields, site: [...(chosen.fields.site ?? []), ...(rule?.siteId ? [rule.siteId] : [])] });
+  // Phase 294: the stored actions one by one; those that no longer read are named above the editor.
+  const stored = ruleActionsForEditor(rule?.actions);
 
   return (
     <div>
@@ -87,7 +94,8 @@ export default async function RuleEdit({ params }: PageProps<"/admin/business-ru
         </div>
         <div>
           <h2 className="mb-2 font-medium">Do this</h2>
-          <RuleActionsEditor name="actions" initial={actions.success ? actions.data : []} options={{ ...options, customAction: customActions.map((c) => ({ value: c.id, label: c.name })) }} />
+          <UnreadableConditions items={stored.unreadable} noun="action" />
+          <RuleActionsEditor name="actions" initial={stored.actions} options={{ ...options, customAction: customActions.map((c) => ({ value: c.id, label: choiceLabel(c.name, c.isActive) })) }} />
           <FieldError name="actions" />
         </div>
         <div className="space-y-2">

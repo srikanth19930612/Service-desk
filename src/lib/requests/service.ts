@@ -16,16 +16,19 @@ import type { CriteriaSubject } from "./criteria";
 import { isWithinBusinessHours } from "./business-hours";
 import { diffRequest, recordHistory } from "./history";
 import { leaveMove, movedHistory } from "./leave-delegation";
-import type { Answer } from "./catalog";
+import { answerField, isAnswerField, type Answer } from "./catalog";
 import { NOTIFY_INCLUDE, notifyRequest, type NotifiableRequest, pickedTechnicianEmails } from "./notify";
 import { plainMentions, resolveMentions } from "./mentions";
 import { applyCustomValues, CUSTOM_PREFIX, customSubject, diffCustomValues, parseValues, templateOverrides, type Audience, type CustomFieldDef, type CustomValues } from "./custom-fields";
 import { collidingLines, collisionMessage } from "@/lib/edit-collisions";
+import { requesterStatusName } from "@/lib/portal-history";
+import { pickedUpMessage } from "@/lib/requests/pick-up";
 import { missingRequired, parseDefaults, parseFieldConfig, type FieldConfig } from "./form-fields";
 import { baseState, effectiveConfig, evaluateFormRules, ruleFields, rulesFor, toFormRule, type FormValues } from "./form-rules";
 import { formatRef } from "./ref";
 import { replyOutcome, type ReplyOutcome } from "./reopen";
 import { evaluateRules, type RuleOutcome, type SettableField } from "./rules";
+import { activeSettable } from "@/lib/automation/active-values";
 import { computeDueDates, matchSla, pauseClock, pickableSla, resumeClock, serviceSla, type SlaState } from "./sla";
 import { maybeSendSurvey } from "./survey";
 import { createApprovalStages, createTemplateTasks, planApprovals } from "./template-plan";
@@ -280,7 +283,9 @@ export async function runRules(
     (r) => r.executeDuring === "ANY" || (r.executeDuring === "WITHIN_HOURS" ? inHours : !inHours),
   );
   const currentSettable = Object.fromEntries(SETTABLE_KEYS.map((k) => [k, (current[k] as string | null) ?? null]));
-  return evaluateRules(eligible, subject, currentSettable);
+  const outcome = evaluateRules(eligible, subject, currentSettable);
+  // Phase 298: a rule sets only values still switched on (a technician: an active technician).
+  return { ...outcome, set: (await activeSettable(tx, outcome.set)).set };
 }
 
 /**
@@ -527,8 +532,10 @@ export async function createRequest(
       // Category defaults.
       if (f.categoryId && (!f.groupId || !f.technicianId)) {
         const cat = await tx.category.findUnique({ where: { id: String(f.categoryId) } });
-        f.groupId ??= cat?.defaultGroupId ?? null;
-        f.technicianId ??= cat?.defaultTechnicianId ?? null;
+        // Phase 298: only defaults still switched on (a technician: an active technician).
+        const defaults = (await activeSettable(tx, { groupId: cat?.defaultGroupId ?? null, technicianId: cat?.defaultTechnicianId ?? null })).set;
+        f.groupId ??= defaults.groupId ?? null;
+        f.technicianId ??= defaults.technicianId ?? null;
       }
       await checkCategoryChain(tx, f);
 
@@ -725,11 +732,22 @@ export async function updateRequest(
     unseenSince?: Date;
     /** The zone the refusal's times are written in (the person's). */
     zone?: string;
+    /**
+     * Phase 305: Pick up. The request is taken only while it has no technician (or already has the
+     * person): one someone else holds is refused, naming them. The row is locked first, so of two
+     * people picking it up at once the second finds it taken.
+     */
+    pickUp?: boolean;
   } = {},
 ) {
   let ruleActions: RuleOutcome["custom"] = [];
   const run = async (tx: Tx) => {
     const now = new Date();
+    if (options.pickUp) {
+      await tx.$queryRaw`SELECT id FROM "Request" WHERE id = ${id} FOR UPDATE`;
+      const held = await tx.request.findUnique({ where: { id }, select: { technician: { select: { id: true, name: true } } } });
+      if (held?.technician && held.technician.id !== actor.id) throw new RequestError(pickedUpMessage(held.technician.name));
+    }
     const settings = await getSetting("requests", tx);
     const closure = await getSetting("closure", tx);
     const assignSettings = await getSetting("autoAssign", tx);
@@ -976,21 +994,29 @@ export async function updateRequest(
     // business rule's settings) that someone changed after the edit page was drawn. Phase 276: only
     // the fields the page posted (not the form rules' fill-ins); on the portal, only the additional
     // fields it posted (the console's edit form posts them all).
+    // Answers edited on the portal: each changed one is a history entry of its own. Phase 328: they
+    // are worked out before the check, which counts them all (the form posts every answer), so a
+    // page opened before a technician changed an answer in the resources does not put it back.
+    if (options.answers) {
+      const was = new Map((Array.isArray(before.answers) ? (before.answers as Answer[]) : []).map((a) => [a.id, a]));
+      for (const a of options.answers) if (was.get(a.id)?.value !== a.value) fieldChanges.push({ field: answerField(a.id), label: a.label, from: was.get(a.id)?.value ?? null, to: a.value });
+      for (const [aid, a] of was) if (!options.answers.some((x) => x.id === aid)) fieldChanges.push({ field: answerField(aid), label: a.label, from: a.value, to: null });
+      if (fieldChanges.some((c) => isAnswerField(c.field))) data.answers = options.answers as unknown as Prisma.InputJsonValue;
+    }
     if (options.unseenSince) {
       const sent = new Set([...posted, ...Object.entries(typed).filter(([, v]) => v !== undefined).map(([k]) => k)]);
       const customSent = (field: string) =>
         customInput !== undefined && field.startsWith(CUSTOM_PREFIX) && (audience !== "portal" || field.slice(CUSTOM_PREFIX.length) in customInput);
-      const own = fieldChanges.filter((c) => sent.has(c.field) || customSent(c.field));
-      const lines = await collidingLines(tx, "Request", id, options.unseenSince, own, options.zone);
+      const own = fieldChanges.filter((c) => sent.has(c.field) || customSent(c.field) || (options.answers !== undefined && isAnswerField(c.field)));
+      // Phase 336: on the portal, people and statuses are named as the portal's History names them.
+      const voice =
+        audience === "portal" && actor.id
+          ? { viewerId: actor.id, statusName: requesterStatusName(await tx.status.findMany({ select: { name: true, systemKey: true, statusType: true, stopTimer: true } })) }
+          : undefined;
+      const lines = await collidingLines(tx, "Request", id, options.unseenSince, own, options.zone, voice);
       if (lines) throw new RequestError(collisionMessage("request"), { overwrite: lines });
     }
-    // Answers edited on the portal: each changed one is a history entry of its own; new files too.
-    if (options.answers) {
-      const was = new Map((Array.isArray(before.answers) ? (before.answers as Answer[]) : []).map((a) => [a.id, a]));
-      for (const a of options.answers) if (was.get(a.id)?.value !== a.value) fieldChanges.push({ field: `answer.${a.id}`, label: a.label, from: was.get(a.id)?.value ?? null, to: a.value });
-      for (const [aid, a] of was) if (!options.answers.some((x) => x.id === aid)) fieldChanges.push({ field: `answer.${aid}`, label: a.label, from: a.value, to: null });
-      if (fieldChanges.some((c) => c.field.startsWith("answer."))) data.answers = options.answers as unknown as Prisma.InputJsonValue;
-    }
+    // New files on the portal's edit form.
     if (options.files?.length) {
       fieldChanges.push({ field: "attachments", label: "Attachments", from: null, to: options.files.map((f) => f.fileName).join(", ") });
       data.attachments = { create: options.files.map((f) => ({ ...f, uploadedById: actor.id })) };

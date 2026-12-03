@@ -4,6 +4,7 @@
 // rules, and so does an abort.
 import * as z from "zod";
 import type { BusinessRule } from "@/generated/prisma/client";
+import { describeStored } from "@/lib/describe-stored";
 import { evaluateCriteria, parseCriteria, type CriteriaSubject } from "./criteria";
 
 /** Fields a rule may set. Values are record ids. */
@@ -43,6 +44,22 @@ export const RuleActionSchema = z.discriminatedUnion("type", [
 ]);
 export const RuleActionsSchema = z.array(RuleActionSchema).max(20);
 export type RuleAction = z.infer<typeof RuleActionSchema>;
+
+/**
+ * Phase 294: a rule's stored actions read one by one for its editor. One action that no longer reads
+ * (a field taken out, a value left empty) used to empty the editor, and a save then replaced them all;
+ * the editor now gets those that read, and the others in words for a warning.
+ */
+export function ruleActionsForEditor(json: unknown): { actions: RuleAction[]; unreadable: string[] } {
+  const actions: RuleAction[] = [];
+  const unreadable: string[] = [];
+  for (const a of (Array.isArray(json) ? json : []).slice(0, 20)) {
+    const parsed = RuleActionSchema.safeParse(a);
+    if (parsed.success) actions.push(parsed.data);
+    else unreadable.push(describeStored(a, ["type", "field", "value", "actionIds", "to", "subject", "message"]));
+  }
+  return { actions, unreadable };
+}
 
 export type RuleOutcome = {
   /** Field values to apply. */

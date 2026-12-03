@@ -7,7 +7,11 @@ import { db } from "@/lib/db";
 import type { ScopedUser } from "@/lib/requests/scope";
 
 export type InvolvedOptions = { assets: { value: string; label: string }[]; cis: { value: string; label: string }[] };
-export type Involved = { options: InvolvedOptions; assetIds: string[]; ciIds: string[] };
+/**
+ * `keepsUnseen` (Phase 312): an edit form, whose save keeps the links it cannot offer (Phase 278); the
+ * pickers then say how many there are. A new record only links what it was given.
+ */
+export type Involved = { options: InvolvedOptions; assetIds: string[]; ciIds: string[]; keepsUnseen?: boolean };
 
 /** The most of each offered besides the record's own links; the record pages link more one by one. */
 const OFFERED = 1000;

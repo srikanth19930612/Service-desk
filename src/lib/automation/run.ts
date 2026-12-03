@@ -6,7 +6,8 @@ import { recordHistory } from "@/lib/requests/history";
 import { NOTIFY_INCLUDE, notifyRequest } from "@/lib/requests/notify";
 import { RequestError, resolveTargets, updateRequest, type Actor } from "@/lib/requests/service";
 import { saveTask, submitForApproval } from "@/lib/requests/service-extras";
-import type { SettableField } from "@/lib/requests/rules";
+import { SETTABLE_FIELDS, type SettableField } from "@/lib/requests/rules";
+import { activeSettable, activeUserIds, isActiveTechnician } from "./active-values";
 import { getSetting } from "@/lib/settings";
 import { parseAction, type ActionConfig } from "./actions";
 import { startTimer } from "./timers";
@@ -59,12 +60,15 @@ async function runOne(action: ActionConfig, row: { id: string; name: string }, r
     }
     case "FIELD_UPDATE": {
       const current = await db.request.findUniqueOrThrow({ where: { id: requestId } });
-      const patch: Partial<Record<SettableField, string>> = {};
+      const wanted: Partial<Record<SettableField, string>> = {};
       for (const { field, value } of action.config.set) {
         if (!action.config.override && current[field]) continue;
-        patch[field] = value;
+        wanted[field] = value;
       }
+      // Phase 298: only values still switched on are set (a technician: an active technician).
+      const { set: patch, skipped } = await activeSettable(db, wanted);
       if (Object.keys(patch).length) await updateRequest(requestId, patch, automation, { reason: `Custom action "${row.name}"`, freeMove: true, noTriggers: true });
+      if (skipped.length && !Object.keys(patch).length) throw new RequestError(`Nothing set: ${skipped.map((f) => SETTABLE_FIELDS[f]).join(", ")} switched off since.`);
       return;
     }
     case "TASK": {
@@ -77,13 +81,14 @@ async function runOne(action: ActionConfig, row: { id: string; name: string }, r
         {
           title: action.config.title || t.title,
           description: t.description,
-          groupId: action.config.groupId ?? t.groupId,
+          // Phase 298: a group or owner switched off since is left out (the task stays unassigned).
+          groupId: (await activeSettable(db, { groupId: action.config.groupId ?? t.groupId })).set.groupId ?? null,
           taskTypeId: t.taskTypeId,
       priorityId: t.priorityId,
       estimatedMinutes: t.estimatedMinutes,
       additionalCost: t.additionalCost,
       notifyBeforeMinutes: t.notifyBeforeMinutes,
-          ownerId: action.config.ownerId ?? null,
+          ownerId: (await isActiveTechnician(db, action.config.ownerId)) ? action.config.ownerId! : null,
           dueAt: hours ? new Date(Date.now() + hours * 3_600_000) : null,
           templateId: t.id,
         },
@@ -94,9 +99,14 @@ async function runOne(action: ActionConfig, row: { id: string; name: string }, r
     case "CHECKLIST":
       await addChecklistFromTemplate(requestId, action.config.templateId, automation);
       return;
-    case "APPROVAL":
-      await submitForApproval(requestId, [action.config.approverIds], automation, { anyone: action.config.rule === "anyone" });
+    case "APPROVAL": {
+      // Phase 298: approvers switched off since are left out; with none left, nothing is sent (an
+      // approval nobody active can decide would hold the request for ever).
+      const approvers = await activeUserIds(db, action.config.approverIds);
+      if (!approvers.length) throw new RequestError("None of the approvers is active.");
+      await submitForApproval(requestId, [approvers], automation, { anyone: action.config.rule === "anyone" });
       return;
+    }
     case "WEBHOOK":
       await queueWebhook(row, action.config, requestId);
       return;

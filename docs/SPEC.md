@@ -6125,7 +6125,7 @@ Their edit pages send every field they show, as the request's does, so the same 
   - **Not counted:** the workflow a change type brings on its own during submission.
 - **On the page:** each edit page puts the mark and the box (the same `OverwriteBox` as the request's) with its additional fields. The box therefore sits there, not by Save. Typed values stay, and files chosen for upload are kept too, as any refused save keeps them.
 - **Not built:**
-  - **A stale page without the right to assign:** it is stopped by "You cannot change who …" before the check runs (requests, problems and changes), and Save anyway does not help it. Reloading does.
+  - **A stale page without the right to assign:** ~~it is stopped by "You cannot change who …" before the check runs (requests, problems and changes), and Save anyway does not help it. Reloading does.~~ Built in Phase 334, releases too.
   - **The other modules' edit pages:** assets, CMDB, contracts, purchases, projects and the others (assets, CMDB, contracts and projects were built in Phase 275).
   - **The requester's portal edit form**, and a per-field merge.
 - **No migration and no new setting.**
@@ -6154,7 +6154,7 @@ These edit pages also send every field they show. Their history records field ch
   - **The message:** "This asset (CI, contract, project) was changed after you opened this page."
 - **On the page:** each edit page takes its mark before reading the record and puts the mark and the box with its additional fields, as in Phase 274. Only an edit is checked; adding a record is not.
 - **Not built:**
-  - **A stale page that may not hand the project to someone else:** it is stopped by "Only the project manager can hand the project to someone else." before the check runs, as in Phase 274.
+  - **A stale page that may not hand the project to someone else:** ~~it is stopped by "Only the project manager can hand the project to someone else." before the check runs, as in Phase 274.~~ Built in Phase 334.
   - **The remaining edit forms:** purchase orders, solutions, milestones and tasks (purchase orders and milestones were built in Phase 276).
   - **The requester's portal edit form** (built in Phase 276), and a per-field merge.
 - **No migration and no new setting.**
@@ -7168,6 +7168,42 @@ The order form lists the base currency as its empty choice ("EUR (base currency)
     - **Old code:** the two "kept" tests fail: the code is cleared and the entry lists the currency.
   - **A browser test:** an order stored in the base currency's code opens with "(base currency)" chosen, is renamed and saved. It keeps its code, and the History lists the title and no currency. With the old code it fails: the form shows "Current choice (not in this list)".
   - **Other browser tests** on the order form still pass on a production build: Phases 276, 277, 320, 325 and 332.
+
+## Phase 334 — A stale edit page of someone who may not assign no longer stops on the assignment
+
+Someone who may edit a record but not assign it gets the assignment on their edit page as it was: hidden fields on problems and releases, the role fields left as they are on changes, the technician and group on a request's form, the project manager on a project's. When someone assigns the record after that page was drawn, the page sends the old assignment back. The save then stopped on "You cannot change who this problem is assigned to." ("… who works on this change / release", "You do not have permission to assign requests.", "Only the project manager can hand the project to someone else."), though the person had changed nothing of it. Save anyway did not help, as Phases 274 and 275 noted; reloading did.
+
+- **The rule** (`skipStale` in `src/lib/edit-collisions.ts`): among the assignment fields, one the page sent different from the record now, and changed in the record's history after the page's mark, is the page's old value. It is taken out of the save, so the record keeps the new assignment and the rest of the page is saved.
+  - **The mark** is read even when Save anyway is ticked (`pageMark`): saving anyway replaces others' changes with the page's values, it gives no rights the person lacks.
+  - **Still refused:** an assignment field the page sent different from the record when nobody changed it since the mark. That is a choice the person may not make.
+  - **No mark** (a form without one): nothing is taken out, as before.
+- **Where:**
+  - **Problems:** the technician and group (`saveProblem`). The check now looks only at the fields the page sent.
+  - **Changes:** the built-in roles and the group (`saveChange`).
+  - **Releases:** the built-in roles and the group (`saveRelease`).
+  - **Requests:** the technician and group on the edit form (`skipStaleAssignment` in `src/lib/requests/patch-permissions.ts`), for someone the request's scope does not let assign. The form lets them pick a technician too. A pick of theirs on a field reassigned since is dropped the same way, without a message: they could not make it anyway.
+  - **Projects:** the project manager, for someone who may not manage the members.
+- **As before:**
+  - people who may assign are not affected;
+  - the stale-page check of Phases 273–275 runs on what is left;
+  - closing rights ("You cannot close problems.") are unaffected: a stale page sends the old status, which is no closing.
+- **Not built:**
+  - **Custom change and release roles:** their fields are not on the page of someone who may not assign, so they send nothing and are never stopped. Unchanged.
+  - **The Assign popover and the request's side panel** send only what was changed (Phase 272); they are not edit pages.
+- **No migration and no new setting.**
+- **Tests:**
+  - **A unit test:** the page's mark is read from a form whose person ticked Save anyway.
+  - **Integration tests:**
+    - **Run for a problem, a change, a release and a project:**
+      - **Reassigned since:** the field is taken out, and the rest saves with the page's mark, keeping the new assignment.
+      - **Kept:** an assignment nobody made since (the person's own choice), a field sent as it is now, and a page with no mark.
+    - **A request:** the technician given since is taken out for someone who may not assign, and the save keeps it. Nothing is taken out for someone who may assign, nor a technician nobody gave since.
+    - **Old code:** the helpers do not exist.
+  - **Browser tests:**
+    - **A problem:** a technician who may edit problems but not assign them has the edit page open; an administrator assigns E2E Tech. Their new title is saved and E2E Tech stays.
+    - **A request:** the same for E2E Editor (edits requests, may not assign) on a request's edit form.
+    - **Old code:** both fail: the saves stop on "You cannot change who this problem is assigned to." and "You do not have permission to assign requests."
+  - **Other browser tests** on these edit pages still pass on a production build: Phases 273, 274, 275 and 278.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

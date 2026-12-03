@@ -48,7 +48,7 @@ import { deleteReleaseDowntime, saveReleaseDowntime } from "@/lib/releases/downt
 import { readRoleHolders, stageRights } from "@/lib/stage-roles";
 import { trailingRecordNumber } from "@/lib/record-number";
 import { getSetting } from "@/lib/settings";
-import { seenOptions } from "@/lib/edit-collisions";
+import { pageMark, seenOptions, skipStale } from "@/lib/edit-collisions";
 
 const actorOf = (u: CurrentUser): ReleaseActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -111,6 +111,8 @@ export async function saveRelease(id: string | null, fromChangeId: string | null
       if (!can(user, "releases", "assign")) {
         const current = await db.release.findUniqueOrThrow({ where: { id } });
         const holders = await db.releaseRoleHolder.findMany({ where: { releaseId: id }, select: { roleId: true, userId: true } });
+        // Phase 334: roles someone gave after the page was drawn are left as they are.
+        await skipStale("Release", id, pageMark(formData), patch as Record<string, unknown>, current as Record<string, unknown>, ASSIGN_KEYS);
         const customChanged = Object.entries(roles ?? {}).some(([roleId, userId]) => (holders.find((h) => h.roleId === roleId)?.userId ?? null) !== userId);
         if (customChanged || ASSIGN_KEYS.some((k) => k in patch && (patch as Record<string, unknown>)[k] !== (current as Record<string, unknown>)[k])) {
           return { error: "You cannot change who works on this release." };

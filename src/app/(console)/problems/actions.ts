@@ -25,7 +25,7 @@ import { releaseWhereFor } from "@/lib/releases/scope";
 import { linkReleaseProblem, unlinkReleaseProblem } from "@/lib/record-links";
 import { checkFormFiles, formFiles, formRemovals, saveWithFormFiles } from "@/lib/record-attachments";
 import { setKnownError } from "@/lib/problems/known-error";
-import { seenOptions } from "@/lib/edit-collisions";
+import { pageMark, seenOptions, skipStale } from "@/lib/edit-collisions";
 
 const actorOf = (u: CurrentUser): ProblemActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -60,6 +60,8 @@ const SECTION_KEYS = {
   // The Assign popover of the record's action bar.
   assignment: ["technicianId", "groupId"],
 } as const;
+/** Who the problem is assigned to: changing it needs the right to assign. */
+const ASSIGNED = SECTION_KEYS.assignment;
 
 async function guard(user: CurrentUser, id: string, action: string) {
   const where = oneProblemWhere(user, action, id);
@@ -89,9 +91,11 @@ export async function saveProblem(id: string | null, fromRequestId: string | nul
     if (id) {
       const p = await guard(user, id, "edit");
       if (!p) return { error: "You cannot edit this problem." };
-      if (!can(user, "problems", "assign") && "technicianId" in patch) {
+      if (!can(user, "problems", "assign") && ("technicianId" in patch || "groupId" in patch)) {
         const current = await db.problem.findUniqueOrThrow({ where: { id }, select: { technicianId: true, groupId: true } });
-        if (patch.technicianId !== current.technicianId || patch.groupId !== current.groupId) {
+        // Phase 334: an assignment someone made after the page was drawn is left as it is.
+        await skipStale("Problem", id, pageMark(formData), patch as Record<string, unknown>, current, ASSIGNED);
+        if (ASSIGNED.some((k) => k in patch && (patch[k] ?? null) !== current[k])) {
           return { error: "You cannot change who this problem is assigned to." };
         }
       }

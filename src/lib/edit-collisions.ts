@@ -137,4 +137,39 @@ export async function collidingLines(tx: Tx, entity: EditedRecord, id: string, a
   return clash.length ? collisionLines(clash, timeZone, entity) : null;
 }
 
+/**
+ * Phase 334: the mark an edit form posted, read even when "Save anyway" is ticked. Saving anyway
+ * replaces what others changed with what the page shows; it does not give the person rights they
+ * lack, so their page's old assignment is still told apart from a choice of theirs (`skipStale`).
+ */
+export function pageMark(formData: FormData): Date | null {
+  return readSeenMark(formData.get(SEEN_FIELD));
+}
+
+/**
+ * Phase 334: the fields among `keys` that the page sent unchanged from what it showed, though someone
+ * changed them after it was drawn: those posted differ from the record now, and the record's history
+ * changed them after `mark`. A person who may not assign gets the assignment fields on their edit page
+ * as they were; such a stale value is their page, not a choice, so these are taken out of `patch`
+ * (left as they are now) and their names returned. A posted value differing for any other reason stays
+ * in `patch` for the caller's refusal. No mark (a page from before marks, or a form without one): none.
+ */
+export async function skipStale(
+  entity: EditedRecord,
+  id: string,
+  mark: Date | null,
+  patch: Record<string, unknown>,
+  current: Record<string, unknown>,
+  keys: readonly string[],
+  tx: Tx = db,
+): Promise<string[]> {
+  if (!mark) return [];
+  const differing = keys.filter((k) => k in patch && (patch[k] ?? null) !== (current[k] ?? null));
+  if (!differing.length) return [];
+  const since = new Set((await unseenChanges(tx, entity, id, mark)).map((u) => u.field));
+  const stale = differing.filter((k) => since.has(k));
+  for (const k of stale) delete patch[k];
+  return stale;
+}
+
 const short = (text: string) => (text.length > 80 ? `${text.slice(0, 79)}…` : text);

@@ -42,7 +42,7 @@ import { checkFormFiles, formFiles, formRemovals, saveWithFormFiles } from "@/li
 import { readRoleHolders, stageRights } from "@/lib/stage-roles";
 import { trailingRecordNumber } from "@/lib/record-number";
 import { getSetting } from "@/lib/settings";
-import { seenOptions } from "@/lib/edit-collisions";
+import { pageMark, seenOptions, skipStale } from "@/lib/edit-collisions";
 
 const actorOf = (u: CurrentUser): ChangeActor => ({ id: u.id, name: u.name, type: "user" });
 
@@ -113,6 +113,8 @@ export async function saveChange(id: string | null, fromRequestId: string | null
       if (!c) return { error: "You cannot edit this change." };
       if (!can(user, "changes", "assign")) {
         const current = await db.change.findUniqueOrThrow({ where: { id }, select: Object.fromEntries(ROLE_KEYS.map((k) => [k, true])) as Record<string, true> });
+        // Phase 334: roles someone gave after the page was drawn are left as they are.
+        await skipStale("Change", id, pageMark(formData), patch as Record<string, unknown>, current as Record<string, unknown>, ROLE_KEYS);
         const changed = ROLE_KEYS.filter((k) => k in patch && (patch as Record<string, unknown>)[k] !== (current as Record<string, unknown>)[k]);
         const holders = await db.changeRoleHolder.findMany({ where: { changeId: id }, select: { roleId: true, userId: true } });
         const customChanged = Object.entries(roles ?? {}).some(([roleId, userId]) => (holders.find((h) => h.roleId === roleId)?.userId ?? null) !== userId);

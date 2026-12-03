@@ -1,6 +1,6 @@
 // Phase 273: which changes made after an edit page was drawn a save would replace, and how they read.
 import { describe, expect, it } from "vitest";
-import { collisionLines, collisionMessage, collisions, postedSeenMark, readSeenMark, type UnseenChange } from "./edit-collisions";
+import { collisionLines, collisionMessage, collisions, pageMark, postedSeenMark, readSeenMark, type UnseenChange } from "./edit-collisions";
 
 const at = new Date("2032-03-10T10:42:00Z");
 const unseen: UnseenChange[] = [
@@ -60,6 +60,9 @@ describe("readSeenMark", () => {
     };
     expect(postedSeenMark(form(false))?.getTime()).toBe(at.getTime());
     expect(postedSeenMark(form(true))).toBeNull();
+    // Phase 334: the page's own mark is still read, to tell its old assignment from a choice.
+    expect(pageMark(form(true))?.getTime()).toBe(at.getTime());
+    expect(pageMark(new FormData())).toBeNull();
   });
 });
 

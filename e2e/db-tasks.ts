@@ -1614,6 +1614,32 @@ async function stampedMilestone(read?: string) {
   console.log(`P330 ${JSON.stringify({ project: project.id, milestone: milestone.id })}`);
 }
 
+/**
+ * Phase 334: a technician (`email`, password from E2E_TMP_PASSWORD) who may edit problems but not
+ * assign them, and an unassigned "E2E P334 problem"; prints "P334 {number, title}". With
+ * "read problem <number>" or "read request <number>": its title (subject) and technician's name.
+ */
+async function staleAssignment(what: string | undefined, arg: string | undefined, number?: string) {
+  if (what === "read") {
+    const where = { number: Number(number) };
+    const tech = { select: { name: true } };
+    const r =
+      arg === "problem"
+        ? await db.problem.findUniqueOrThrow({ where, select: { title: true, technician: tech } })
+        : await db.request.findUniqueOrThrow({ where, select: { subject: true, technician: tech } }).then((q) => ({ title: q.subject, technician: q.technician }));
+    console.log(`P334 ${JSON.stringify({ title: r.title, technician: r.technician?.name ?? null })}`);
+    return;
+  }
+  if (what !== "make" || !arg?.endsWith(E2E_DOMAIN)) throw new Error("Usage: stale-assignment make <address of the run's own domain> | read problem|request <number>");
+  await db.user.deleteMany({ where: { email: arg } });
+  await db.role.deleteMany({ where: { name: "E2E P334 Problem editor" } });
+  const role = await db.role.create({ data: { name: "E2E P334 Problem editor", permissions: { create: [{ module: "problems", action: "view" }, { module: "problems", action: "edit" }] } } });
+  await db.user.create({ data: { email: arg, name: "E2E P334 Tech", userType: "TECHNICIAN", passwordHash: await bcrypt.hash(process.env.E2E_TMP_PASSWORD!, 10), roles: { create: { roleId: role.id } } } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('problem_number_seq')`;
+  const problem = await db.problem.create({ data: { number: Number(nextval), title: `E2E P334 problem ${Date.now().toString(36)}` } });
+  console.log(`P334 ${JSON.stringify({ number: problem.number, title: problem.title })}`);
+}
+
 const task = process.argv[2];
 (task === "setup"
   ? setup()
@@ -1729,7 +1755,9 @@ const task = process.argv[2];
                                                                                                                 ? stampedMilestone(process.argv[3] === "read" ? process.argv[4] : undefined)
                                                                                                                 : task === "base-currency-order"
                                                                                                                   ? baseCurrencyOrder(process.argv[3] === "read" ? process.argv[4] : undefined)
-                                                                                                                  : cleanup())
+                                                                                                                  : task === "stale-assignment"
+                                                                                                                    ? staleAssignment(process.argv[3], process.argv[4], process.argv[5])
+                                                                                                                    : cleanup())
   .then(() => db.$disconnect())
   .catch(async (e) => {
     console.error(e);

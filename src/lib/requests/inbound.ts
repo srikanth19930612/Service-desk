@@ -145,13 +145,15 @@ export async function processInboundEmails(batch = 50) {
 async function processOne(msg: EmailMessage): Promise<{ requestId?: string; problemId?: string; ignored?: string }> {
   // The desk's own addresses (Setup > Mail addresses): never a sender of requests, never copied.
   const own = await ownAddresses();
-  const loop = loopReason(msg, own);
+  const mail = await getSetting("mail");
+  // Phase 338: the automatic senders listed in Setup (monitoring alerts) still raise requests.
+  const loop = loopReason(msg, own, mail.automatedSenders);
   if (loop) return { ignored: loop };
 
   // Phase 161 (SEC-02): a forged From line must not post as a requester or a technician. The
   // receiving server's DMARC, DKIM and SPF results, kept when the mail was stored, decide.
   const auth = ((msg.headers ?? {}) as { senderAuth?: SenderAuth }).senderAuth ?? "none";
-  const refused = senderRefusal(auth, (await getSetting("mail")).senderCheck);
+  const refused = senderRefusal(auth, mail.senderCheck);
   if (refused) return { ignored: refused };
 
   // Replies to problem, change, release or knowledge-base emails are not new requests.

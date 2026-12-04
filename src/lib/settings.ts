@@ -337,6 +337,12 @@ export const SETTINGS = {
     senderCheck: z.enum(["failed", "unverified", "off"]).default("failed"),
     /** The authserv-id of the receiving server whose results count (empty: the top header). */
     trustedAuthServer: z.string().trim().max(200).regex(/^[^\s;]*$/, "One server name, without spaces.").default(""),
+    /**
+     * Phase 338: automatic senders whose mail still becomes requests, such as a monitoring
+     * system's alerts from noreply@. A full address, or "@domain" for every address there. The
+     * desk never emails them back.
+     */
+    automatedSenders: z.array(z.string().trim().toLowerCase().regex(/^([^\s@]+)?@[^\s@]+\.[^\s@]+$/, "An address, or @domain.")).max(50).default([]),
   }),
   /**
    * Phase 162: signing in with Microsoft Entra ID (Setup > Sign in with Microsoft). One tenant,

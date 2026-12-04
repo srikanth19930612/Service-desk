@@ -28,6 +28,7 @@ export async function saveMailServerAction(_: FormState, formData: FormData): Pr
         disableEmailRequests: formData.get("disableEmailRequests") === "on",
         senderCheck: String(formData.get("senderCheck") ?? "failed") as "failed",
         trustedAuthServer: String(formData.get("trustedAuthServer") ?? ""),
+        automatedSenders: String(formData.get("automatedSenders") ?? ""),
       },
       admin.id,
     );

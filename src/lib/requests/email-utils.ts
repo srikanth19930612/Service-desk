@@ -1,12 +1,29 @@
 // Pure helpers for inbound email (no database access).
 import type { EmailMessage } from "@/generated/prisma/client";
 
-/** Why an email must not create or update a request (auto-replies, bounces, loops), or null. */
-export function loopReason(msg: Pick<EmailMessage, "fromAddress" | "headers">, ownAddresses: string[]): string | null {
+/** Addresses that belong to machines: nobody reads mail sent to them. */
+export const AUTOMATED_ADDRESS = /^(mailer-daemon|postmaster|no-?reply|do-?not-?reply)@/i;
+
+/** Whether an address is on a list of addresses and "@domain" entries (Phase 338). */
+export function senderListed(address: string, list: readonly string[]) {
+  const a = address.trim().toLowerCase();
+  return list.some((entry) => {
+    const e = entry.trim().toLowerCase();
+    return e.startsWith("@") ? a.endsWith(e) && a.indexOf("@") === a.length - e.length : a === e;
+  });
+}
+
+/**
+ * Why an email must not create or update a request (auto-replies, bounces, loops), or null.
+ * Senders on `automatedSenders` (Setup > Mail server settings) pass the automatic-mail checks:
+ * their alerts are wanted as requests. Mail from the desk's own addresses never does.
+ */
+export function loopReason(msg: Pick<EmailMessage, "fromAddress" | "headers">, ownAddresses: string[], automatedSenders: readonly string[] = []): string | null {
   const from = msg.fromAddress.toLowerCase();
   const h = (msg.headers ?? {}) as Record<string, string | undefined>;
   if (ownAddresses.includes(from)) return "Sent from the service desk's own address";
-  if (/^(mailer-daemon|postmaster|no-?reply|do-?not-?reply)@/i.test(from)) return "Automated sender";
+  if (senderListed(from, automatedSenders)) return null;
+  if (AUTOMATED_ADDRESS.test(from)) return "Automated sender";
   const autoSubmitted = (h["auto-submitted"] ?? "").toLowerCase();
   if (autoSubmitted && autoSubmitted !== "no") return "Auto-submitted message";
   if (/^(bulk|junk|list|auto_reply)$/i.test((h.precedence ?? "").trim())) return "Bulk or auto-reply precedence";

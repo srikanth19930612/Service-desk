@@ -83,6 +83,11 @@ const ServerForm = z.object({
   // Phase 161: forms saved before keep the safe default.
   senderCheck: SETTINGS.mail.shape.senderCheck,
   trustedAuthServer: SETTINGS.mail.shape.trustedAuthServer,
+  // Phase 338: one address or @domain per line (commas and spaces also separate them).
+  automatedSenders: z.preprocess(
+    (v) => (Array.isArray(v) ? v : [...new Set(String(v ?? "").split(/[\s,;]+/).map((s) => s.trim().toLowerCase()).filter(Boolean))]),
+    SETTINGS.mail.shape.automatedSenders,
+  ),
 });
 export type MailServerInput = z.input<typeof ServerForm>;
 
@@ -93,15 +98,15 @@ export type MailServerInput = z.input<typeof ServerForm>;
 export async function saveMailServer(input: MailServerInput, actorId: string) {
   const parsed = ServerForm.safeParse(input);
   if (!parsed.success) throw new MailServerError("Check the highlighted fields.", z.flattenError(parsed.error).fieldErrors as Record<string, string[]>);
-  const { replyBackName, replyTo, acceptUnknownSenders, disableEmailRequests, senderCheck, trustedAuthServer } = parsed.data;
+  const { replyBackName, replyTo, acceptUnknownSenders, disableEmailRequests, senderCheck, trustedAuthServer, automatedSenders } = parsed.data;
   const mail = await getSetting("mail");
   if (replyTo && !mailAddresses(mail, await supportAddress()).includes(replyTo)) throw new MailServerError("Choose one of the mail addresses.", { replyTo: ["Choose one of the mail addresses."] });
   await db.$transaction(async (tx) => {
-    await saveSetting("mail", { ...mail, replyBackName, replyTo, senderCheck, trustedAuthServer }, tx);
+    await saveSetting("mail", { ...mail, replyBackName, replyTo, senderCheck, trustedAuthServer, automatedSenders }, tx);
     const requests = await getSetting("requests", tx);
     await saveSetting("requests", { ...requests, acceptUnknownSenders, createFromEmail: !disableEmailRequests }, tx);
   });
-  await audit({ actorId, action: "update", entityType: "Setting.mail", changes: { replyBackName, replyTo, acceptUnknownSenders, createFromEmail: !disableEmailRequests, senderCheck, trustedAuthServer } });
+  await audit({ actorId, action: "update", entityType: "Setting.mail", changes: { replyBackName, replyTo, acceptUnknownSenders, createFromEmail: !disableEmailRequests, senderCheck, trustedAuthServer, automatedSenders } });
 }
 
 /** Adds a support address; mail sent to it must reach the support mailbox (an alias or a forward). */

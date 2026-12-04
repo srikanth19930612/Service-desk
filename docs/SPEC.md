@@ -7249,6 +7249,24 @@ The requester's edit form in the portal is refused when it would replace a chang
   - **A browser test:** the requester opens the portal edit form in one tab and saves another subject from a second tab. The first tab's save is refused "Subject: changed to … (B) by you". With the old code it fails: the refusal reads "by E2E Requester".
   - **Other browser tests** on the edit forms' refusals still pass on a production build: Phases 273, 276, 328 and 331.
 
+## Phase 337 — Technicians from people already in the desk
+
+- **Technicians > Add from existing people** lists the requesters (people synced from Microsoft Entra ID or created from email), with a search. "Make technician" opens the technician form for that person; saving it turns the requester into a technician, keeping their history.
+- **New technician** refuses an address that already belongs to a requester, and points to Add from existing people.
+- **Tests:** a browser test adds a requester, is refused on New technician with their address, then makes them a technician from the list.
+
+## Phase 338 — Automatic senders that raise requests
+
+Mail from machine addresses (noreply@, postmaster@...) and mail marked automatic is skipped, so two systems cannot answer each other forever. A monitoring system's alerts arrive exactly like that ("Problem: Windows: High memory utilization" from noreply@), and the support team wants them as requests, as the old helpdesk logged them.
+
+- **Setup > Mail server settings > Incoming settings > "Automatic senders that raise requests":** one address per line, or "@domain" for every address there (commas and spaces also separate them; at most 50). A listed sender's mail passes the automatic-mail checks and becomes a request, or a reply on one, like anyone's. The sender check (Phase 161) still applies, and mail from the desk's own addresses is still never a request.
+- **The desk never emails them:** the outbox leaves out listed senders and every machine address (noreply@, no-reply@, donotreply@, do-not-reply@, postmaster@, mailer-daemon@), the same way it leaves out ".invalid" addresses (Phase 252). Nobody reads them, and mail to them only came back as a bounce. A mail whose every recipient is left out is not queued.
+- **No migration:** the list is part of the mail settings and starts empty, so nothing changes until an address is added.
+- **Each alert is its own request:** a "Resolved" alert does not close the "Problem" request it follows, as in the old helpdesk.
+- **Tests:**
+  - **Unit tests:** an address, or every address of an @domain (not a subdomain, not a look-alike domain), is on the list; a listed sender's automatic mail passes, unlisted machine mail and the desk's own address do not.
+  - **Integration tests:** an alert from noreply@ is skipped, then becomes a request once its domain is listed, with no mail queued back to it; the outbox drops machine and listed addresses from To, Cc and Bcc and queues nothing when no one is left; Setup saves the list one per line, lower-cased without duplicates, and refuses what is not an address or @domain.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

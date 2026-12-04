@@ -1,7 +1,7 @@
 import { logOnlyRefused } from "@/lib/mail/deliver";
 import Link from "next/link";
 import { ActionForm, FieldError } from "@/components/action-form";
-import { Badge, Checkbox, Field, Input, PageHeader, Select } from "@/components/ui";
+import { Badge, Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { SECURITY_LABELS, type MailSecurity } from "@/lib/mail/config";
 import { SENDER_CHECK_LABELS, SENDER_CHECKS } from "@/lib/mail/sender-auth";
@@ -191,6 +191,15 @@ export default async function MailServerPage() {
           <Checkbox name="acceptUnknownSenders" label="Accept emails from unknown users" defaultChecked={requests.acceptUnknownSenders} />
           <Checkbox name="disableEmailRequests" label="Disable new request creation through email" defaultChecked={!requests.createFromEmail} />
           <p className="text-xs text-slate-500">Replies to existing requests are always added to them. Unknown senders get a requester account without sign-in.</p>
+          {/* Phase 338: monitoring alerts and other wanted automatic mail. */}
+          <Field
+            label="Automatic senders that raise requests"
+            name="automatedSenders"
+            hint="Mail from no-reply addresses and automatic mail is normally skipped. List the senders whose mail should still become requests, such as a monitoring system's alerts: one address per line, or @domain for every address there. The desk never emails these senders."
+          >
+            <Textarea name="automatedSenders" rows={3} defaultValue={mail.automatedSenders.join("\n")} placeholder={"alerts@example.com\n@monitoring.example.com"} />
+            <FieldError name="automatedSenders" />
+          </Field>
         </fieldset>
         <fieldset className="mt-3 grid gap-4 rounded-md border border-slate-200 p-3 sm:grid-cols-2">
           <legend className="px-1 text-sm font-medium text-slate-700">Sender check</legend>

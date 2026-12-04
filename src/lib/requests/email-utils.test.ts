@@ -1,7 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { loopReason, stripQuotedReply, splitQuoted } from "./email-utils";
+import { loopReason, senderListed, stripQuotedReply, splitQuoted } from "./email-utils";
 
 const own = ["servicedesk@svntech.com"];
+
+describe("automatic senders that raise requests (Phase 338)", () => {
+  it("match a full address, or every address of an @domain, and nothing else", () => {
+    const list = ["alerts@monitor.example.com", "@dtil.in"];
+    expect(senderListed("Alerts@Monitor.Example.com", list)).toBe(true);
+    expect(senderListed("noreply@dtil.in", list)).toBe(true);
+    expect(senderListed("noreply@sub.dtil.in", list)).toBe(false);
+    expect(senderListed("noreply@notdtil.in", list)).toBe(false);
+    expect(senderListed("other@monitor.example.com", list)).toBe(false);
+    expect(senderListed("x@y.com", [])).toBe(false);
+  });
+
+  it("let a listed sender's automatic mail through, but never the desk's own address", () => {
+    const alert = { fromAddress: "noreply@dtil.in", headers: { "auto-submitted": "auto-generated", precedence: "bulk" } };
+    expect(loopReason(alert, own)).toBe("Automated sender");
+    expect(loopReason(alert, own, ["@dtil.in"])).toBeNull();
+    expect(loopReason({ fromAddress: "postmaster@other.com", headers: {} }, own, ["@dtil.in"])).toBe("Automated sender");
+    expect(loopReason({ fromAddress: "servicedesk@svntech.com", headers: {} }, own, ["@svntech.com"])).toMatch(/own address/);
+  });
+});
 
 describe("loopReason", () => {
   it("ignores mail from our own address", () => {

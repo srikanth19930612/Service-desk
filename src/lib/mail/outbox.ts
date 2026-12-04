@@ -4,6 +4,8 @@ import { db } from "@/lib/db";
 import { noticesForEmail } from "@/lib/notifications";
 import { MAX_MAIL_ATTACHMENT_BYTES, type StoredFile } from "@/lib/storage";
 import { nameSpan } from "@/lib/instance";
+import { AUTOMATED_ADDRESS, senderListed } from "@/lib/requests/email-utils";
+import { getSetting } from "@/lib/settings";
 
 type Tx = Prisma.TransactionClient | typeof db;
 
@@ -88,7 +90,10 @@ export function requestIdFromReferences(...headers: (string | null | undefined)[
 export async function enqueueEmail(email: OutgoingEmail, tx: Tx = db) {
   // Addresses under the reserved name "invalid" (RFC 2606) can never be delivered: anonymized
   // people's (Phase 252) and unknown senders'. They are left out rather than failing and retrying.
-  const deliverable = (a: string) => !/[.@]invalid$/.test(a);
+  // Phase 338: so are machines' addresses (noreply@, postmaster@...) and the automatic senders
+  // listed in Setup: nobody reads them, and mail to them only comes back as a bounce.
+  const { automatedSenders } = await getSetting("mail", tx);
+  const deliverable = (a: string) => !/[.@]invalid$/.test(a) && !AUTOMATED_ADDRESS.test(a) && !senderListed(a, automatedSenders);
   const named = [...new Set(email.to.map((a) => a.trim().toLowerCase()).filter(Boolean))].filter(deliverable);
   const copied = (email.cc ?? []).filter((a) => deliverable(a.trim().toLowerCase()));
   // Phase 253: when every To address was left out, those copied still get the mail, as its To.

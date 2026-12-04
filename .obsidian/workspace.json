@@ -4,11 +4,11 @@
     "type": "split",
     "children": [
       {
-        "id": "3ef25c32b62481a6",
+        "id": "abb23fffda74de34",
         "type": "tabs",
         "children": [
           {
-            "id": "92e086184effa492",
+            "id": "4785d967f6974faf",
             "type": "leaf",
             "state": {
               "type": "graph",
@@ -95,6 +95,7 @@
             "state": {
               "type": "backlink",
               "state": {
+                "file": "node_modules/next/dist/docs/01-app/02-guides/single-page-applications.md",
                 "collapseAll": false,
                 "extraContext": false,
                 "sortOrder": "alphabetical",
@@ -113,6 +114,7 @@
             "state": {
               "type": "outgoing-link",
               "state": {
+                "file": "node_modules/next/dist/docs/01-app/02-guides/single-page-applications.md",
                 "linksCollapsed": false,
                 "unlinkedCollapsed": true
               },
@@ -155,6 +157,7 @@
             "state": {
               "type": "outline",
               "state": {
+                "file": "node_modules/next/dist/docs/01-app/02-guides/single-page-applications.md",
                 "followCursor": false,
                 "showSearch": false,
                 "searchQuery": ""
@@ -181,14 +184,28 @@
       "bases:Create new base": false
     }
   },
-  "active": "92e086184effa492",
+  "active": "4785d967f6974faf",
   "lastOpenFiles": [
+    "Untitled.base",
+    "node_modules/@alloc/quick-lru/readme.md",
+    "e2e/db-tasks.ts.tmp.26876.9ea07d75d762",
+    "e2e/phase289.spec.ts",
+    "e2e/phase289.spec.ts.tmp.26876.d09ee96aa565",
+    "e2e/db-tasks.ts.tmp.26876.60351c00c56b",
+    "e2e/db-tasks.ts.tmp.26876.4e6eadbd6992",
+    "src/lib/phase289.int.test.ts",
+    "src/lib/phase289.int.test.ts.tmp.26876.2ed4c2883381",
+    "src/lib/requests/criteria.test.ts.tmp.26876.564f5fc8356b",
+    "src/lib/requests/criteria.test.ts.tmp.26876.ab9af8a945a1",
+    "src/components/unreadable-conditions.tsx",
+    "Untitled.canvas",
+    "node_modules/imapflow/SECURITY.md",
+    "node_modules/axe-core/README.md",
+    "node_modules/next/dist/docs/01-app/02-guides/analytics.md",
+    "docs/rules/jsx-props-no-spreading.md",
+    "node_modules/eslint-plugin-react/README.md",
+    "node_modules/next/dist/docs/01-app/02-guides/single-page-applications.md",
     "docs/SPEC.md",
-    "storage/2026/10/793749eaa10f66cf80d3d22d152eb06c",
-    "storage/2026/10/84298bfcc3deaa9452d665e350dd8f95",
-    "storage/2026/10/45f9bc2cb11bd90e332c6a4628066146",
-    "storage/2026/10/90c2866249b5062a70dc61342612519e",
-    "src/lib/sedkUdCcs",
     "docs/DEPLOYMENT.md",
     "test-results/dark-requests.png",
     "test-results/dark-reports.png",
@@ -201,8 +218,6 @@
     "docs/app/getting-started/fonts.md",
     "node_modules/next/dist/docs/01-app/04-glossary.md",
     "node_modules/pino/docs/api.md",
-    "node_modules/next/dist/docs/04-community/01-contribution-guide.md",
-    "docs/app/getting-started",
-    "docs/app"
+    "node_modules/next/dist/docs/04-community/01-contribution-guide.md"
   ]
 }

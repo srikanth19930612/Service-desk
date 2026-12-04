@@ -19,19 +19,8 @@ import { recentFor } from "@/lib/recent";
 import { requestWhereFor } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
 import { resolveNav } from "@/lib/appearance";
-import { instanceSettings, logoUrl } from "@/lib/instance";
-import Image from "next/image";
-
-/** The instance's mark: its logo when one is set, else its first letter on the accent. */
-function BrandMark({ name, logo }: { name: string; logo: Parameters<typeof logoUrl>[0] | null }) {
-  return logo ? (
-    <Image src={logoUrl(logo)} alt="" width={128} height={28} unoptimized className="h-7 w-auto max-w-[7rem] shrink-0 object-contain" />
-  ) : (
-    <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.75rem] bg-linear-to-br from-indigo-600 to-indigo-400 text-[0.9375rem] font-extrabold text-white">
-      {name.trim().charAt(0).toUpperCase() || "S"}
-    </span>
-  );
-}
+import { instanceSettings } from "@/lib/instance";
+import { BrandMark } from "@/components/brand-mark";
 
 /**
  * The technician console shell: the module menu (a floating sidebar card by default; a compact

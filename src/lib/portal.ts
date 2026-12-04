@@ -2,6 +2,7 @@
 // and which of their requests they may see.
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { approvalScopeFor } from "@/lib/delegation";
 import { isVisibleTo, parseVisibility } from "@/lib/requests/catalog";
 import { getSetting } from "@/lib/settings";
 import { isPortalVisible } from "@/lib/solutions/service";
@@ -110,10 +111,47 @@ export async function portalVisibleWhere(userId: string): Promise<Prisma.Request
   // Requests shared with the person are readable too (acting on them stays with the requester).
   // So is a request the person was named to fill in details for (its editor).
   const readable: Prisma.RequestWhereInput[] = [{ requesterId: userId }, { createdById: userId }, { shares: { some: { userId } } }, { editorId: userId }];
+  // Phase 339: a person asked to approve the request (or handed that approval) reads it too, as
+  // the reference's "View details" on a pending approval does. Acting on it stays with the requester.
+  readable.push(await approverOfWhere(userId));
   // A manager allowed to see their direct reports' requests reads those as well.
   if (user?.seesReporteeRequests && user.directReports.length) readable.push({ requesterId: { in: user.directReports.map((r) => r.id) } });
   if (portal.showDepartmentRequests && user?.departmentId) readable.push({ departmentId: user.departmentId });
   return { isDeleted: false, OR: readable };
+}
+
+/**
+ * Phase 339: requests with an approval of the person's: their own or one handed to them (decided
+ * or not), or one their Approvals page lists now (approvals of the people they cover, by My account
+ * delegation, leave or an org role), so every card's link opens.
+ */
+export async function approverOfWhere(userId: string): Promise<Prisma.RequestWhereInput> {
+  const scope = await approvalScopeFor(db, userId);
+  return { approvalStages: { some: { approvals: { some: { OR: [{ approverId: userId }, { delegatedToId: userId }, scope] } } } } };
+}
+
+/**
+ * Phase 339: the requests of the people who report to a manager allowed to see them (the
+ * "My team's requests" view), or null when the person may not or has no direct reports.
+ */
+export async function reporteeOnlyWhere(userId: string): Promise<Prisma.RequestWhereInput | null> {
+  const user = await db.user.findUnique({ where: { id: userId }, select: { seesReporteeRequests: true, directReports: { select: { id: true } } } });
+  if (!user?.seesReporteeRequests || !user.directReports.length) return null;
+  return { isDeleted: false, requesterId: { in: user.directReports.map((r) => r.id) } };
+}
+
+export type ReadReason = "editor" | "approver" | "shared" | "reportee" | "department";
+
+/**
+ * Why someone who is neither the requester nor who raised it can read a request, for the note on
+ * its page (Phase 339; before, every such note said "your department"). Pure; the first that holds.
+ */
+export function readReason(r: { editorId: string | null; approver: boolean; sharedWith: string[]; reporteeOf: string | null }, userId: string): ReadReason {
+  if (r.editorId === userId) return "editor";
+  if (r.approver) return "approver";
+  if (r.sharedWith.includes(userId)) return "shared";
+  if (r.reporteeOf === userId) return "reportee";
+  return "department";
 }
 
 /** The department's requests that are not the requester's own (for the Department tab), or null when off. */

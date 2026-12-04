@@ -184,6 +184,8 @@ export const SETTINGS = {
      */
     showDepartmentRequests: z.boolean().default(false),
     welcomeText: z.string().max(500).default("How can we help you?"),
+    /** Phase 339: the name in the portal's top bar (blank: the instance name, Setup > Instance settings). */
+    title: z.string().trim().max(80).default(""),
     /**
      * Who a requester may raise requests for (when allowOnBehalf is on). Phase 254: the reference's
      * six choices, requesters or users (technicians too) in the same department, site or anywhere;

@@ -500,12 +500,16 @@ export type SearchOptions = {
   /** New articles waiting for approval and published articles with proposed changes. */
   awaitingReview?: boolean;
   topicIds?: string[];
+  /** Phase 339: only articles filed under no topic. */
+  noTopic?: boolean;
   authorId?: string;
   deleted?: boolean;
   /** "review" = review date passed; "expired" = expiry date passed. */
   due?: "review" | "expired";
   limit?: number;
   offset?: number;
+  /** Phase 339: most read first (the portal's Popular solutions); a search still ranks by relevance. */
+  order?: "popular";
   /** A technician: articles shared with other groups are left out (unless they wrote it or approve). */
   viewer?: SolutionViewer;
   /** Portal: the requester's user groups; articles limited to other groups are left out. */
@@ -533,11 +537,8 @@ export type SolutionHit = {
   rank: number;
 };
 
-/**
- * Full-text search over title (weight A), keywords (B) and content (C), ranked by relevance.
- * Without a query, newest first.
- */
-export async function searchSolutions(o: SearchOptions): Promise<{ hits: SolutionHit[]; total: number }> {
+/** The WHERE of a solution search, and its word query (empty when there is none). */
+function searchWhere(o: SearchOptions): { whereSql: Prisma.Sql; tsq: string | null } {
   const q = (o.q ?? "").trim().slice(0, 200);
   const where: Prisma.Sql[] = [Prisma.sql`s."isDeleted" = ${o.deleted ?? false}`];
   if (o.publicOnly) {
@@ -550,6 +551,7 @@ export async function searchSolutions(o: SearchOptions): Promise<{ hits: Solutio
     where.push(Prisma.sql`(s.status = 'PENDING_APPROVAL' OR EXISTS (SELECT 1 FROM "SolutionRevision" r WHERE r."solutionId" = s.id AND r.status = 'PENDING'))`);
   }
   if (o.topicIds?.length) where.push(Prisma.sql`s."topicId" IN (${Prisma.join(o.topicIds)})`);
+  if (o.noTopic) where.push(Prisma.sql`s."topicId" IS NULL`);
   if (o.viewer && !o.viewer.canApprove) {
     const groups = o.viewer.groupIds.length ? Prisma.sql`OR s."sharedGroupIds" && ARRAY[${Prisma.join(o.viewer.groupIds)}]::text[]` : Prisma.empty;
     where.push(Prisma.sql`(cardinality(s."sharedGroupIds") = 0 OR s."authorId" = ${o.viewer.id} ${groups})`);
@@ -560,9 +562,27 @@ export async function searchSolutions(o: SearchOptions): Promise<{ hits: Solutio
   // Match any meaningful word; ranking puts articles matching more (and title) words first.
   const tsq = anyWordQuery(q);
   if (tsq) where.push(Prisma.sql`s.search @@ to_tsquery('english', ${tsq})`);
-  const whereSql = Prisma.join(where, " AND ");
+  return { whereSql: Prisma.join(where, " AND "), tsq };
+}
+
+/**
+ * Phase 339: how many articles a search finds under each topic (null: no topic), for the portal's
+ * topic tree. The topic filter itself is left out, so every branch shows its own count.
+ */
+export async function countByTopic(o: SearchOptions): Promise<Map<string | null, number>> {
+  const { whereSql } = searchWhere({ ...o, topicIds: undefined, noTopic: undefined });
+  const rows = await db.$queryRaw<{ topicId: string | null; n: bigint }[]>`SELECT s."topicId", count(*) AS n FROM "Solution" s WHERE ${whereSql} GROUP BY s."topicId"`;
+  return new Map(rows.map((r) => [r.topicId, Number(r.n)]));
+}
+
+/**
+ * Full-text search over title (weight A), keywords (B) and content (C), ranked by relevance.
+ * Without a query, newest first.
+ */
+export async function searchSolutions(o: SearchOptions): Promise<{ hits: SolutionHit[]; total: number }> {
+  const { whereSql, tsq } = searchWhere(o);
   const rank = tsq ? Prisma.sql`ts_rank(s.search, to_tsquery('english', ${tsq}))` : Prisma.sql`0`;
-  const order = tsq ? Prisma.sql`rank DESC, s."updatedAt" DESC` : Prisma.sql`s."updatedAt" DESC`;
+  const order = tsq ? Prisma.sql`rank DESC, s."updatedAt" DESC` : o.order === "popular" ? Prisma.sql`s.views DESC, s."helpfulCount" DESC, s."updatedAt" DESC` : Prisma.sql`s."updatedAt" DESC`;
   const limit = Math.min(Math.max(o.limit ?? 20, 1), 100);
 
   const [hits, count] = await Promise.all([

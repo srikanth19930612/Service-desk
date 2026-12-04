@@ -17,6 +17,10 @@ export default async function PortalSettingsPage() {
       <Card className="p-5">
         <h2 className="mb-4 font-semibold">Self-service portal</h2>
         <ActionForm action={saveSettingsForm.bind(null, "portal")}>
+          <Field label="Portal title" name="title" hint="Shown in the portal's top bar with the instance logo. Leave it blank to use the instance name.">
+            <Input name="title" defaultValue={portal.title} maxLength={80} />
+            <FieldError name="title" />
+          </Field>
           <Field label="Welcome text" name="welcomeText">
             <Input name="welcomeText" defaultValue={portal.welcomeText} />
             <FieldError name="welcomeText" />

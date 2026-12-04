@@ -41,6 +41,11 @@ export async function UserList({ type, q, page, from }: { type: "TECHNICIAN" | "
             <ButtonLink href="/admin/users/import" variant="secondary">
               Import from CSV
             </ButtonLink>
+            {type === "TECHNICIAN" ? (
+              <ButtonLink href="/admin/users/promote" variant="secondary">
+                Add from existing people
+              </ButtonLink>
+            ) : null}
             <ButtonLink href={`/admin/users/new?type=${type}`}>New {type === "TECHNICIAN" ? "technician" : "requester"}</ButtonLink>
           </div>
         }

@@ -93,6 +93,15 @@ export async function saveUser(id: string | null, _: FormState, formData: FormDa
     return { error: "This person was anonymized: their details can no longer be changed." };
   }
 
+  // A new technician whose email is already a requester's (for example someone synced from
+  // Microsoft): point to making that person a technician instead of a bare "already in use".
+  if (!id && data.userType === "TECHNICIAN") {
+    const existing = await db.user.findUnique({ where: { email: data.email }, select: { userType: true } });
+    if (existing?.userType === "REQUESTER") {
+      return { fieldErrors: { email: ["This person is already in the desk as a requester. Use Technicians > Add from existing people to make them a technician."] } };
+    }
+  }
+
   // Requesters always get the Requester role; technicians get what the admin picked.
   const requesterRole = await db.role.findUnique({ where: { name: "Requester" } });
   const roles = data.userType === "REQUESTER" ? (requesterRole ? [requesterRole.id] : []) : roleIds;

@@ -2,6 +2,7 @@
 import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { canSealSecrets, openSecret, sealSecret } from "@/lib/secret-box";
+import { forgetGraphTokens } from "@/lib/mail/graph";
 import { getSetting, saveSetting, type SettingValue } from "@/lib/settings";
 import { forgetEntraKeys, GUID, type EntraConfig } from "./entra";
 
@@ -76,6 +77,8 @@ export async function saveEntraSignIn(input: EntraForm, actorId: string) {
   const next: Stored = { enabled: f.enabled, tenant: f.tenant, clientId: f.clientId, secret, createUsers: f.createUsers, passwordSignIn: f.passwordSignIn };
   await saveSetting("entraSignIn", next);
   forgetEntraKeys();
+  // The user sync signs in as this app: a token kept from before the save is not reused.
+  forgetGraphTokens();
   await audit({
     actorId,
     action: "update",

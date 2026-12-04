@@ -1,9 +1,10 @@
 import { RecordFieldInputs } from "@/components/record-field-inputs";
 import { recordFieldDefs } from "@/lib/record-fields";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { KeptEntries } from "@/components/kept-entries";
-import { Card, Checkbox, Field, Input, PageHeader, Select } from "@/components/ui";
+import { ButtonLink, Card, Checkbox, Field, Input, PageHeader, Select } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
@@ -34,7 +35,10 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
     db.user.findMany({ where: listedOrChosen({ isActive: true, NOT: { id } }, user?.reportingToId ? [user.reportingToId] : []), orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } }),
   ]);
   if (!isNew && !user) notFound();
-  const userType = user?.userType ?? (sp.type === "REQUESTER" ? "REQUESTER" : "TECHNICIAN");
+  // A requester opened to be made a technician (Technicians > Add from existing people, or the
+  // requester's "Change to technician"): the technician form, which on Save turns them into one.
+  const promote = user?.userType === "REQUESTER" && sp.as === "technician" && !user.anonymizedAt;
+  const userType = promote ? "TECHNICIAN" : (user?.userType ?? (sp.type === "REQUESTER" ? "REQUESTER" : "TECHNICIAN"));
   const roleIds = new Set(user?.roles.map((r) => r.roleId));
   const groupIds = new Set(user?.technicianGroups.map((g) => g.groupId));
   // Phase 311: memberships of switched-off groups, which the boxes cannot show, each with a Remove box.
@@ -43,7 +47,7 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
     .map((m) => ({ id: m.group.id, name: m.group.name }))
     .sort((a, b) => a.name.localeCompare(b.name));
   // Opened from the console's Requesters tab: back there, not to Setup.
-  const back = sp.from === "requesters" && userType === "REQUESTER" ? "/requesters" : `/admin/users?type=${userType}`;
+  const back = promote ? "/admin/users/promote" : sp.from === "requesters" && userType === "REQUESTER" ? "/requesters" : `/admin/users?type=${userType}`;
 
   // Phase 252: an anonymized person stays as they are; with Privacy settings on, anyone else
   // (but yourself) can be anonymized here, and a stopped erase can be finished.
@@ -66,8 +70,8 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
 
   return (
     <div>
-      <PageHeader back={{ href: back, label: userType === "TECHNICIAN" ? "Technicians" : "Requesters" }}
-        title={isNew ? `New ${userType === "TECHNICIAN" ? "technician" : "requester"}` : user!.name}
+      <PageHeader back={{ href: back, label: promote ? "Existing people" : userType === "TECHNICIAN" ? "Technicians" : "Requesters" }}
+        title={isNew ? `New ${userType === "TECHNICIAN" ? "technician" : "requester"}` : promote ? `Make ${user!.name} a technician` : user!.name}
         description={user ? (user.totpSecret ? `${user.email} · Two-factor sign-in is on` : user.email) : undefined}
         actions={
           user ? (
@@ -92,6 +96,11 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
                   confirm={`Change ${user.name} to a requester? Their requests, problems and changes that are not closed become unassigned (closed and canceled ones stay theirs), and so do the open releases they engineer, their open tasks and their open project tasks and milestones; they go on the bench of the projects they do not manage, and leave their technician groups and roles. No one is notified.`}
                 />
               ) : null}
+              {user.userType === "REQUESTER" && !promote ? (
+                <ButtonLink href={`/admin/users/${user.id}?as=technician`} variant="secondary">
+                  Change to technician
+                </ButtonLink>
+              ) : null}
             </>
           ) : null
         }
@@ -99,6 +108,20 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
       {sp.changed === "requester" && user?.userType === "REQUESTER" ? (
         <p role="status" className="mb-4 max-w-3xl rounded-md border border-green-200 bg-green-50 px-3 py-2 text-[0.8125rem] text-green-800">
           Changed to a requester. Now unassigned: {Number(sp.requests ?? 0)} request(s), {Number(sp.problems ?? 0)} problem(s), {Number(sp.changes ?? 0)} change(s), {Number(sp.releases ?? 0)} release(s), {Number(sp.tasks ?? 0)} task(s), {Number(sp.ptasks ?? 0)} project task(s) and {Number(sp.milestones ?? 0)} milestone(s). On the bench of {Number(sp.projects ?? 0)} project(s).
+        </p>
+      ) : null}
+      {promote ? (
+        <p role="note" className="mb-4 max-w-3xl rounded-md border border-indigo-200 bg-indigo-50 px-3 py-2 text-[0.8125rem] text-indigo-900">
+          {user!.name} is a requester now. Pick their roles and technician groups, then Save to make them a technician. Their requests stay theirs, and they keep signing in the same way{user!.entraOid ? " (with Microsoft)" : ""}.
+        </p>
+      ) : null}
+      {isNew && userType === "TECHNICIAN" ? (
+        <p className="mb-4 max-w-3xl text-[0.8125rem] text-slate-600">
+          Already in the desk, for example synced from Microsoft?{" "}
+          <Link href="/admin/users/promote" className="font-medium text-indigo-700 hover:underline">
+            Add them from existing people
+          </Link>{" "}
+          instead.
         </p>
       ) : null}
       <ActionForm action={saveUser.bind(null, isNew ? null : id)} className="max-w-3xl space-y-6">
@@ -161,7 +184,7 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
               <legend className="px-1 text-sm font-medium">Roles</legend>
               <div className="space-y-2">
                 {roles.map((r) => (
-                  <Checkbox key={r.id} name="roleIds" value={r.id} label={r.name} defaultChecked={roleIds.has(r.id) || (isNew && r.name === "Technician")} />
+                  <Checkbox key={r.id} name="roleIds" value={r.id} label={r.name} defaultChecked={roleIds.has(r.id) || ((isNew || promote) && r.name === "Technician")} />
                 ))}
               </div>
               <FieldError name="roleIds" />

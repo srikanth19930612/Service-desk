@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { planSync, type DeskUser, type EntraUser } from "./entra-sync";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { forgetGraphTokens } from "@/lib/mail/graph";
+import { fetchEntraUsers, planSync, type DeskUser, type EntraUser } from "./entra-sync";
 
 const oid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const entra = (n: number, over: Partial<EntraUser> = {}): EntraUser => ({
@@ -109,5 +110,42 @@ describe("planSync (Phase 163)", () => {
     const idsOnly = [1, 2, 3].map((n) => entra(n, { userPrincipalName: null, displayName: null }));
     expect(() => planSync(idsOnly, [desk(1, { entraOid: oid(1) })], noDepts, all, new Set([oid(1)]))).toThrow(/User\.Read\.All/);
     expect(planSync([], [], noDepts, all).create).toEqual([]);
+  });
+});
+
+describe("fetchEntraUsers token reuse", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    forgetGraphTokens();
+  });
+
+  it("asks Entra for a new token after Graph refuses the kept one, so consent given since counts at once", async () => {
+    // Entra issues "old" (before admin consent), then "new"; Graph refuses "old" and accepts "new".
+    const issued = ["old", "new"];
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes("/oauth2/v2.0/token")) return Response.json({ access_token: issued.shift(), expires_in: 3600 });
+      const auth = new Headers(init?.headers).get("authorization");
+      if (auth === "Bearer old") return Response.json({ error: { code: "Authorization_RequestDenied", message: "Insufficient privileges to complete the operation." } }, { status: 403 });
+      return Response.json({ value: [entra(1)] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const app = { tenant: oid(90), clientId: oid(91), secret: "s" };
+
+    await expect(fetchEntraUsers(app, null)).rejects.toThrow("Insufficient privileges");
+    await expect(fetchEntraUsers(app, null)).resolves.toEqual([entra(1)]);
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).includes("/oauth2/v2.0/token"))).toHaveLength(2);
+  });
+
+  it("keeps the token when Graph refuses for another reason", async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes("/oauth2/v2.0/token")) return Response.json({ access_token: "t", expires_in: 3600 });
+      return Response.json({ error: { code: "Request_ResourceNotFound", message: "Not found" } }, { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const app = { tenant: oid(92), clientId: oid(93), secret: "s" };
+
+    await expect(fetchEntraUsers(app, oid(94))).rejects.toThrow("Check the group's object ID");
+    await expect(fetchEntraUsers(app, oid(94))).rejects.toThrow("Check the group's object ID");
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).includes("/oauth2/v2.0/token"))).toHaveLength(1);
   });
 });

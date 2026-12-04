@@ -59,6 +59,18 @@ remove `SEED_ADMIN_PASSWORD` from `.env.deploy`; the seed never changes an exist
 administrator's password, so it is not needed again. The app warns at every start while it is
 still there.
 
+**A forgotten password, or no administrator at all.** `scripts/reset-password.ts` sets a new
+password for one account from the server, at a hidden prompt (nothing on screen, in shell history
+or in a file). It clears lockouts, signs the account out everywhere and writes an audit entry, like
+the emailed reset link. When the account does not exist it offers to create it as an
+Administrator, which needs the seed's roles: run the seed first on a new database. The image does
+not contain `scripts/`, so mount the file:
+```bash
+docker compose --env-file .env.deploy -f docker-compose.prod.yml run --rm \
+  -v "$PWD/scripts/reset-password.ts:/app/reset-password.ts:ro" \
+  migrate node_modules/.bin/tsx reset-password.ts admin@example.com
+```
+
 The web server and worker check their settings when they start and stop with a clear
 message if something is wrong (for example a missing `DATABASE_URL` or an unknown time
 zone). Look at `docker compose --env-file .env.deploy -f docker-compose.prod.yml logs web worker` if a service keeps

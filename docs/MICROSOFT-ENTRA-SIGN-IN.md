@@ -61,6 +61,8 @@ The same page can keep the desk's people in step with Entra. It uses the same ap
 
    Press **Sync now** to run it at once. The page shows the outcome of the last run, or Microsoft's reason when it was refused.
 
+   A refused run ("Insufficient privileges", for example just before admin consent was granted) drops the app token the desk kept, and so does saving the sign-in settings. The next run asks Entra for a new token, so permissions granted since count at once instead of after the old token expires.
+
 Accounts are matched as at sign-in: by the Entra user once linked, otherwise by user name (UPN)
 equal to the desk email. A desk account linked to another Entra user is left alone and listed.
 Guests are never added.

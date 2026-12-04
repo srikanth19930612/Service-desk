@@ -5,7 +5,7 @@
 // email attribute never decides. See docs/MICROSOFT-ENTRA-SIGN-IN.md, "Sync users".
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
-import { GraphError, GraphThrottledError, graphEndpoints, graphToken } from "@/lib/mail/graph";
+import { forgetGraphToken, GraphError, GraphThrottledError, graphEndpoints, graphToken } from "@/lib/mail/graph";
 import { getSetting, saveSetting, type SettingValue } from "@/lib/settings";
 import { GUID } from "./entra";
 import { entraConfig } from "./entra-settings";
@@ -187,6 +187,8 @@ export async function fetchEntraUsers(c: { tenant: string; clientId: string; sec
     if (res.status === 429) throw new GraphThrottledError("Microsoft Graph asked to slow down; the sync runs again later.");
     const body = (await res.json().catch(() => ({}))) as { value?: EntraUser[]; "@odata.nextLink"?: string; error?: { code?: string; message?: string } };
     if (!res.ok) {
+      // The kept token may predate the permissions or their consent: the next run asks for a new one.
+      if (res.status === 401 || res.status === 403) forgetGraphToken(conn);
       const why = body.error?.message ?? body.error?.code ?? `HTTP ${res.status}`;
       const hint = res.status === 403 ? " Grant the app the application permission User.Read.All (and GroupMember.Read.All for a group), with admin consent." : res.status === 404 && groupId ? " Check the group's object ID." : "";
       throw new GraphError(`Microsoft Graph refused the request: ${why}.${hint}`, res.status);

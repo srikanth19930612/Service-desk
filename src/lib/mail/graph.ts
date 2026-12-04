@@ -46,6 +46,15 @@ export function forgetGraphTokens() {
   tokens.clear();
 }
 
+/**
+ * Forgets the token kept for one app. A token carries the permissions granted when it was issued,
+ * so after Graph refuses it (401/403) the next try asks Entra again: consent given since then
+ * counts at once instead of after the old token expires, up to an hour later.
+ */
+export function forgetGraphToken(c: GraphConnection) {
+  tokens.delete(fingerprint(c));
+}
+
 /** An app token for Graph; kept until a minute before it expires. Entra's own message (AADSTS...) is passed on. */
 export async function graphToken(c: GraphConnection): Promise<string> {
   const key = fingerprint(c);

@@ -14,6 +14,7 @@ import { pendingApprovalWhereIn, pendingCabVoteWhere } from "@/lib/my-approvals"
 import { pendingProblemApprovalWhereIn, RULE_LABEL } from "@/lib/problems/approvals";
 import { pendingSignOffs } from "@/lib/stage-roles";
 import { formatRef } from "@/lib/requests/ref";
+import { focusApprovals, parseEmailFocus } from "@/lib/requests/approval-links";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { approveChangeStageAction, castVoteAction } from "../(console)/changes/actions";
@@ -30,8 +31,10 @@ import { delegateLevelApprovalAction, takeBackLevelApprovalAction } from "./dele
 
 // Open to every signed-in user: approvers are often managers without console access. The
 // layout puts it in the console for technicians and in the portal for everyone else.
-export default async function MyApprovalsPage() {
+export default async function MyApprovalsPage({ searchParams }: PageProps<"/approvals">) {
   const user = await requireUser();
+  // Phase 343: opened from an approval email's Approve or Reject button. Opening it decides nothing.
+  const emailFocus = parseEmailFocus(await searchParams);
   const isTechnician = user.userType === "TECHNICIAN";
   // Approvals of people who delegated theirs to this person are shown too, marked as such.
   const delegators = await delegatorsOf(db, user.id);
@@ -116,10 +119,21 @@ export default async function MyApprovalsPage() {
   const waiting = pending.length + cabVotes.length + signOffs.length + problemApprovals.length + releaseApprovals.length + changeApprovals.length;
   const shown = new Set([...pending, ...problemApprovals, ...releaseApprovals, ...changeApprovals].map((a) => a.id));
   const handed = (await handedOn(user.id, { ...settings, ...itsm }, isTechnician)).filter((h) => !shown.has(h.id));
+  // Only the person's own pending approvals are looked at: a number that is not among them says nothing about that request.
+  const { list: requestApprovals, focused } = focusApprovals(pending, emailFocus);
+  const focusedFirst = requestApprovals[0] && focused.has(requestApprovals[0]) ? requestApprovals[0] : null;
+  const verb = emailFocus?.decision === "APPROVED" ? " to approve it" : emailFocus?.decision === "REJECTED" ? " to reject it" : "";
 
   return (
     <ListScreen selector={<ViewSelector title="My pending approvals" label="Approval views" count={`${waiting} waiting for your decision`} />}>
       <div className="space-y-3.5 px-4 pb-6 md:px-6">
+        {emailFocus ? (
+          <p role="status" className="rounded-md border border-indigo-200 bg-indigo-50 px-3 py-2 text-[0.8667rem] text-sd-text">
+            {focusedFirst
+              ? `You opened ${formatRef(focusedFirst.stage.request, settings)} from your email${verb}. Check it below and press Submit decision; nothing is recorded until you do.`
+              : `Request ${emailFocus.number} has nothing waiting for your decision. It may already be decided, or the approval was not sent to you.`}
+          </p>
+        ) : null}
         {waiting === 0 ? <p className="text-[0.8667rem] text-sd-muted">Nothing to approve right now.</p> : null}
         {cabVotes.map((v) => {
           const c = v.round.change;
@@ -322,13 +336,14 @@ export default async function MyApprovalsPage() {
             </Card>
           );
         })}
-        {pending.map((a) => {
+        {requestApprovals.map((a) => {
           const r = a.stage.request;
           // Phase 261: delegated to this person ad hoc, it is on the approver's behalf.
           const behalf = a.delegatedToId === user.id && a.approverId !== user.id ? a.approver.name : onBehalf(a.approverId);
           const mine = a.approverId === user.id;
+          const fromEmail = focused.has(a);
           return (
-            <Card key={a.id} className="p-4">
+            <Card key={a.id} className={fromEmail ? "p-4 ring-2 ring-indigo-400" : "p-4"} data-from-email={fromEmail ? "" : undefined}>
               <CardHead
                 module={r.kind === "INCIDENT" ? "incident" : "service"}
                 reference={formatRef(r, settings)}
@@ -364,7 +379,7 @@ export default async function MyApprovalsPage() {
                       { value: "REJECTED", label: "Reject" },
                       { value: "NEED_INFO", label: "Need more info" },
                     ]}
-                    defaultValue="APPROVED"
+                    defaultValue={(fromEmail && emailFocus?.decision) || "APPROVED"}
                   />
                 </Field>
                 <Field label="Comment" name="comment" id={`comment-${a.id}`}>

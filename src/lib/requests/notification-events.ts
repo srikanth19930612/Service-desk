@@ -333,7 +333,7 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     label: "Approval requested",
     audience: "Approver",
     subject: "[{{request.ref}}] Your approval is needed: {{request.subject}}",
-    body: "Hello,\n\n{{actor.name}} asked for your approval on {{request.ref}} ({{request.subject}}) raised by {{requester.name}}.\n\n{{request.description}}\n\nApprove or reject it here:\n{{approvals.link}}",
+    body: "Hello,\n\n{{actor.name}} asked for your approval on {{request.ref}} ({{request.subject}}) raised by {{requester.name}}.\n\n{{request.description}}\n\n{{approval.buttons}}\n\nAll your approvals:\n{{approvals.link}}",
   },
   {
     event: "approval.decided.technician",
@@ -597,7 +597,7 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     label: "Approval reminder",
     audience: "Approvers still pending",
     subject: "[{{request.ref}}] Reminder: your approval is needed",
-    body: "{{request.ref}} \"{{request.subject}}\" is still waiting for your approval.\n\n{{request.link}}",
+    body: "{{request.ref}} \"{{request.subject}}\" is still waiting for your approval.\n\n{{approval.buttons}}\n\nAll your approvals:\n{{approvals.link}}",
   },
   {
     event: "request.approval.need_info.requester",
@@ -611,7 +611,7 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     label: "Requester answered (to the approver)",
     audience: "The approver who asked (and the approver, when someone asked for them)",
     subject: "[{{request.ref}}] Requester has added approval information: {{request.subject}}",
-    body: "{{requester.name}} answered on {{request.ref}} \"{{request.subject}}\".\n\nQuestion: {{approval.question}}\nAnswer: {{approval.answer}}\n\nDecide on it here:\n{{approvals.link}}",
+    body: "{{requester.name}} answered on {{request.ref}} \"{{request.subject}}\".\n\nQuestion: {{approval.question}}\nAnswer: {{approval.answer}}\n\n{{approval.buttons}}\n\nAll your approvals:\n{{approvals.link}}",
   },
   {
     event: "request.mention.user",

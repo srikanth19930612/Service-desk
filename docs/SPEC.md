@@ -7319,6 +7319,18 @@ The reference's Assets tab has extra filters for department heads and reporting 
 - **Tests:**
   - **Integration tests:** the department view only for the head (not for a member or the head of another department), the team view only with the permission; the department's assigned, members' and lent assets, without someone else's, a returned loan or a deleted asset; only the current holder's receipt; the reports' assets without the manager's own. Each of the four checks (head, permission, holder's receipt, loan returned) was removed in turn and a test failed.
   - **Browser test:** a department head opens the view and sees the assigned printer and the lent projector with no confirm or report buttons; after the headship ends, the address falls back to My assets.
+## Phase 343 — Approve and Reject buttons in approval emails
+
+The reference's request approval emails can carry Approve and Reject buttons instead of only a link to the approvals list. Ours linked to My approvals. One migration (upgrades stored templates; no schema change).
+
+- **The buttons:** the "Approval requested", "Approval reminder" and "Requester answered" emails to approvers show Approve and Reject buttons (in the plain-text mail, the two links), then a link to all the approver's approvals. Admins can place them in any request email template with `{{approval.buttons}}`, or use `{{approval.approveLink}}` and `{{approval.rejectLink}}` on their own.
+- **What a button does:** it opens My approvals with that request's approval first, highlighted, and the decision chosen. The approver signs in if needed (the form or Microsoft sign-in returns to the same address) and presses Submit decision, with a comment if they like. Opening the link records nothing: mail scanners open every link in an email.
+- **No authority in the link:** the page lists only the signed-in person's own pending approvals (their own, those they cover, those delegated to them). Someone else who opens a forwarded link sees only "Request N has nothing waiting for your decision"; the page never looks the request up by number. Our choice over the reference, whose forums report that a forwarded approval email let someone else decide.
+- **Stored templates:** the migration gives the three emails the new wording only where the stored text is still exactly the old default; a template an admin changed is left alone (add `{{approval.buttons}}` to it by hand).
+- **Not built:** buttons in problem, change and release approval emails (they still link to the record), and approving by replying to the email.
+- **Tests:**
+  - **Integration tests:** the approval email's text has both links and its HTML both buttons, and sending it decides nothing; the buttons come from the request number only, whatever values the template is given; the three default templates; the migration upgrades the old default and leaves a changed template alone; the address gives only a request number and a known decision; the request's approval goes first and a request not among the person's approvals is found nowhere. Removing the button path, the migration's "still the old default" check, or the decision check each fails a test.
+  - **Browser tests:** signed out, the Reject link goes through sign-in to the approval with Reject chosen, still pending until Submit decision, then rejected; a person who is not the approver opens the link and sees nothing of the request, and it stays pending.
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

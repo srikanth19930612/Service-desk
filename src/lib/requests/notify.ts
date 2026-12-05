@@ -10,6 +10,7 @@ import { evaluateCriteria, type CriteriaSubject } from "./criteria";
 import { getSetting } from "@/lib/settings";
 import type { StoredFile } from "@/lib/storage";
 import { sanitizeRichHtml } from "@/lib/rich-text/sanitize";
+import { approvalButtonsHtml, approvalButtonsText, approvalDecisionUrl, BUTTONS_PLACEHOLDER } from "./approval-links";
 
 type Tx = Prisma.TransactionClient | typeof db;
 
@@ -45,6 +46,10 @@ export function placeholderValues(
     "request.link": `${appUrl()}/requests/${request.number}`,
     "request.portalLink": `${appUrl()}/portal/requests/${request.number}`,
     "approvals.link": `${appUrl()}/approvals`,
+    // Phase 343: the approval mail's Approve and Reject buttons (links in the plain-text mail).
+    "approval.approveLink": approvalDecisionUrl(request.number, "approve"),
+    "approval.rejectLink": approvalDecisionUrl(request.number, "reject"),
+    [BUTTONS_PLACEHOLDER]: approvalButtonsText(request.number),
     "request.resolution": request.resolution ?? "",
     "requester.name": request.requester.name,
     "technician.name": request.technician?.name ?? "Unassigned",
@@ -111,7 +116,7 @@ export async function notifyRequest(
       const values = placeholderValues(request, prefixes, extra, person);
       const subject = renderTemplate(subjectTpl, values).replace(/\s+/g, " ").trim();
       const text = renderTemplate(bodyTpl, values);
-      return { subject, text, html: renderEmailHtml(subject, htmlParagraphs(bodyTpl, values, htmlValues)) };
+      return { subject, text, html: renderEmailHtml(subject, htmlParagraphs(bodyTpl, values, htmlValues, request.number)) };
     },
     tx,
   );
@@ -123,9 +128,17 @@ export async function notifyRequest(
  * a formatted field (comment.body, request.description, request.resolution) carries that
  * field's formatting, cleaned again here; every other paragraph is plain text, as before.
  */
-export function htmlParagraphs(template: string, values: Record<string, string | null | undefined>, htmlValues: Record<string, string | null | undefined>) {
+export function htmlParagraphs(
+  template: string,
+  values: Record<string, string | null | undefined>,
+  htmlValues: Record<string, string | null | undefined>,
+  /** Phase 343: the request whose Approve and Reject buttons a {{approval.buttons}} paragraph shows. */
+  requestNumber?: number,
+) {
   return template.split(/\n{2,}/).flatMap((p): (string | { html: string })[] => {
     const only = /^\s*\{\{\s*([\w.]+)\s*\}\}\s*$/.exec(p);
+    // Built from the request number only, so no value passed to the template can change the buttons.
+    if (only?.[1] === BUTTONS_PLACEHOLDER && requestNumber !== undefined) return [{ html: approvalButtonsHtml(requestNumber) }];
     const html = only && htmlValues[only[1]] ? sanitizeRichHtml(htmlValues[only[1]] as string) : "";
     return html ? [{ html }] : renderTemplate(p, values).split(/\n{2,}/);
   });

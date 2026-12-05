@@ -1762,6 +1762,34 @@ async function p341(what: string | undefined, arg: string | undefined) {
 }
 
 /**
+ * Phase 343's approval email buttons. "make": a request of the E2E requester waiting for the
+ * colleague's approval. "read N": the colleague's approval status on it. "off N": removes the
+ * approval and the request, so the colleague has nothing left to approve. Each prints after "P343 ".
+ */
+async function p343(what: string | undefined, arg: string | undefined) {
+  const [requester, colleague] = await Promise.all([db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } }), db.user.findUniqueOrThrow({ where: { email: E2E_OTHER_EMAIL } })]);
+  if (what === "read") {
+    const a = await db.approval.findFirst({ where: { approverId: colleague.id, stage: { request: { number: Number(arg) } } }, select: { status: true } });
+    console.log(`P343 ${JSON.stringify({ status: a?.status ?? null })}`);
+    return;
+  }
+  if (what === "off") {
+    await db.approvalStage.deleteMany({ where: { request: { number: Number(arg) } } });
+    await db.request.updateMany({ where: { number: Number(arg), subject: { startsWith: "E2E P343 " } }, data: { isDeleted: true } });
+    console.log(`P343 ${JSON.stringify({ removed: Number(arg) })}`);
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p343 make | read N | off N");
+  const status = await db.status.findFirstOrThrow({ where: { systemKey: "open" } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+  const r = await db.request.create({
+    data: { number: Number(nextval), kind: "SERVICE_REQUEST", subject: `E2E P343 ${Date.now().toString(36)} new monitor`, requesterId: requester.id, createdById: requester.id, statusId: status.id, approvalStatus: "PENDING" },
+  });
+  await db.approvalStage.create({ data: { requestId: r.id, stage: 1, isActive: true, activatedAt: new Date(), approvals: { create: { approverId: colleague.id } } } });
+  console.log(`P343 ${JSON.stringify({ number: r.number, subject: r.subject })}`);
+}
+
+/**
  * Phase 342's department view. "make": a department headed by the E2E requester, a printer assigned
  * to it and a projector lent to it (due in a week). "off <tag>": removes them, so the requester heads
  * nothing again. Each prints its JSON after "P342 ".
@@ -1901,6 +1929,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                   ? baseCurrencyOrder(process.argv[3] === "read" ? process.argv[4] : undefined)
                                                                                                                   : task === "stale-assignment"
                                                                                                                     ? staleAssignment(process.argv[3], process.argv[4], process.argv[5])
+                                                                                                                    : task === "p343"
+                                                                                                                      ? p343(process.argv[3], process.argv[4])
                                                                                                                     : task === "p342"
                                                                                                                       ? p342(process.argv[3], process.argv[4])
                                                                                                                     : task === "p341"

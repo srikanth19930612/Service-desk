@@ -7303,11 +7303,22 @@ The reference's Assets tab is one place for everything allocated to the person: 
 - **Loaned to me:** only the lent assets, with the day each was lent and when it is due back.
 - **Consumables given to me:** each issue at the amount it gives now (a later change to the issue counts; an issue taken back to nothing is left out), the day it was given, and the request it was given for when that request is the person's own. Issues to a department are not listed.
 - **My software licences:** the software, the licence, when it was allocated and when it expires. Only licences allocated to the person by name; a licence allocated to a computer they hold is not listed. The licence key is never read for this page.
-- **Not built yet:** the reference's extra filters for department heads and reporting managers (their department's or team's items). They show other people's equipment, so they come as a separate phase with their own checks.
+- **Department and team views:** built in Phase 342.
 - **Tests:**
   - **Integration tests:** the person's assets only, lent ones with their return date, each receipt filter; consumable issues with increases and decreases, taken-back ones left out, and other people's and departments' issues left out; the request link only for the person's own request; licences by name only, never the key (fails when the loader returns the licence row whole), not a computer's.
   - **Browser test:** the receipt filter, the consumable at its changed amount, and the licence without its key.
 
+## Phase 342 — Department and team assets on the portal's Assets tab
+
+The reference's Assets tab has extra filters for department heads and reporting managers: the items of their department or team. No migration.
+
+- **Who gets them:** "My department's assets" only for the head of a department (Setup > Departments > Head); "My team's assets" only for someone with direct reports who may see their reports' requests (the Phase 339 rule). Nobody else sees the views, and asking for one in the address shows the person's own assets instead.
+- **My department's assets:** for each department the person heads, the assets assigned to it, the assets its members hold, and the assets lent to it and not yet returned (the department is shown as the holder, with the return date).
+- **My team's assets:** the assets the person's direct reports hold. The manager's own are on My assets.
+- **Read only:** asset, product, holder, department (department view), return date and receipt. The receipt is the current holder's answer only; a former holder's confirmation is not shown. No serial number, no confirm buttons and no Report an issue; changes go through a request.
+- **Tests:**
+  - **Integration tests:** the department view only for the head (not for a member or the head of another department), the team view only with the permission; the department's assigned, members' and lent assets, without someone else's, a returned loan or a deleted asset; only the current holder's receipt; the reports' assets without the manager's own. Each of the four checks (head, permission, holder's receipt, loan returned) was removed in turn and a test failed.
+  - **Browser test:** a department head opens the view and sees the assigned printer and the lent projector with no confirm or report buttons; after the headship ends, the address falls back to My assets.
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -1761,6 +1761,30 @@ async function p341(what: string | undefined, arg: string | undefined) {
   console.log(`P341 ${JSON.stringify({ tag, asset: asset.name, toner: toner.name, software: software.name, licence: lic.name, key: lic.licenseKey })}`);
 }
 
+/**
+ * Phase 342's department view. "make": a department headed by the E2E requester, a printer assigned
+ * to it and a projector lent to it (due in a week). "off <tag>": removes them, so the requester heads
+ * nothing again. Each prints its JSON after "P342 ".
+ */
+async function p342(what: string | undefined, arg: string | undefined) {
+  if (what === "off") {
+    const prefix = `E2E P342 ${arg ?? "-"}`;
+    await db.asset.deleteMany({ where: { name: { startsWith: prefix } } });
+    await db.department.deleteMany({ where: { name: { startsWith: prefix } } });
+    console.log(`P342 ${JSON.stringify({ removed: prefix })}`);
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p342 make | off TAG");
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  const tag = Date.now().toString(36);
+  const [product, inUse] = await Promise.all([db.product.findFirstOrThrow(), db.assetState.findFirstOrThrow({ where: { systemKey: "in_use" } })]);
+  const dept = await db.department.create({ data: { name: `E2E P342 ${tag} Finance`, headId: requester.id } });
+  const printer = await db.asset.create({ data: { name: `E2E P342 ${tag} Printer`, tag: `P342P-${tag}`, productId: product.id, stateId: inUse.id, departmentId: dept.id } });
+  const projector = await db.asset.create({ data: { name: `E2E P342 ${tag} Projector`, tag: `P342J-${tag}`, productId: product.id, stateId: inUse.id } });
+  await db.assetLoan.create({ data: { assetId: projector.id, departmentId: dept.id, dueAt: new Date(Date.now() + 7 * 864e5) } });
+  console.log(`P342 ${JSON.stringify({ tag, department: dept.name, printer: printer.name, projector: projector.name })}`);
+}
+
 const task = process.argv[2];(task === "setup"
   ? setup()
   : task === "user"
@@ -1877,6 +1901,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                   ? baseCurrencyOrder(process.argv[3] === "read" ? process.argv[4] : undefined)
                                                                                                                   : task === "stale-assignment"
                                                                                                                     ? staleAssignment(process.argv[3], process.argv[4], process.argv[5])
+                                                                                                                    : task === "p342"
+                                                                                                                      ? p342(process.argv[3], process.argv[4])
                                                                                                                     : task === "p341"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p340"

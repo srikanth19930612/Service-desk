@@ -6,8 +6,8 @@
 #   scripts/release-bundle.sh <branch>   from another branch
 #
 # The bundle carries the `release` branch only: one commit per release, each holding the source
-# branch's files as they are, without the development history. Editor settings (.obsidian) stay
-# out. It refuses a source whose files name other service desk products.
+# branch's files as they are, without the development history. Editor settings (.obsidian) and
+# the internal security reviews (docs/security) stay out. It refuses a source whose files name other service desk products.
 #
 # Settings: RELEASE_DIR (where the bundle goes), RELEASE_TRAILER (lines added to the commit
 # message, such as a Co-Authored-By line).
@@ -16,7 +16,7 @@ set -euo pipefail
 SRC="${1:-master}"
 OUT_DIR="${RELEASE_DIR:-../Servicedesk_SVNT-bundles}"
 # Kept out of the release.
-EXCLUDE=(.obsidian)
+EXCLUDE=(.obsidian docs/security)
 # The product names a release must not carry, base64-encoded so this file does not carry them
 # either. Decode it to read or change the list.
 BANNED="$(printf '%s' 'bWFuYWdlID9lbmdpbmV8em9ob3xzZXJ2aWNlZGVzayA/cGx1c3xzZXJ2aWNlID9kZXNrIHBsdXN8KF58W15hLXpdKXppYShbXmEtel18JCl8c2Rwb25kZW1hbmR8c2RwID9jbG91ZHxzaXRlMjR4N3xhbmFseXRpY3MgcGx1c3xlbmRwb2ludCBjZW50cmFsfGRlc2t0b3AgY2VudHJhbA==' | base64 -d)"

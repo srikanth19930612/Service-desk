@@ -7,7 +7,8 @@ import { approverIdsFor } from "@/lib/delegation";
 import { pendingApprovalCount } from "@/lib/my-approvals";
 import { incidentTemplate, loadPortalProfile, ownTabWhere, SUMMARY_FILTERS, visibleTemplates, type SummaryFilter } from "@/lib/portal";
 import { getSetting } from "@/lib/settings";
-import { AnnouncementsWidget, AssetsWidget, SummaryWidget } from "./home-widgets";
+import { searchSolutions, solutionRef } from "@/lib/solutions/service";
+import { AnnouncementsWidget, AssetsWidget, PopularSolutionsWidget, SummaryWidget } from "./home-widgets";
 
 const SUMMARY_KEYS = Object.keys(SUMMARY_FILTERS) as SummaryFilter[];
 
@@ -40,7 +41,8 @@ export default async function PortalHome() {
   const [portal, kb, templates] = await Promise.all([getSetting("portal"), getSetting("solutions"), visibleTemplates(profile)]);
   const tabs = new Set(portal.navTabs);
   const incident = incidentTemplate(templates);
-  const [summary, announcements, assets] = await Promise.all([
+  const kbTab = kb.portalSearch && tabs.has("solutions");
+  const [summary, announcements, assets, popular] = await Promise.all([
     tabs.has("requests") ? loadSummary(user.id) : null,
     tabs.has("announcements")
       ? listPortalAnnouncements(user, { take: 10 })
@@ -53,7 +55,10 @@ export default async function PortalHome() {
           select: { id: true, name: true, tag: true, serialNumber: true, product: { select: { name: true, productType: { select: { name: true } } } } },
         })
       : null,
+    // Phase 339: the five most read articles the person may open, while the knowledge base is on.
+    kbTab ? searchSolutions({ publicOnly: true, viewerGroupIds: profile.userGroupIds, order: "popular", limit: 5 }).then((r) => r.hits) : null,
   ]);
+  const widgets = [summary, announcements, popular, assets].filter((w) => w !== null).length;
 
   // What the hero search looks in, in the order portal search shows them.
   const searchIn = [
@@ -67,7 +72,7 @@ export default async function PortalHome() {
   const tiles: Tile[] = [
     ...(incident ? [{ href: `/portal/new/${incident.id}`, Icon: TriangleAlert, question: "Something not working?", label: "Report an issue", tone: "oklch(60% 0.2 25)" }] : []),
     ...(tabs.has("catalog") ? [{ href: "/portal/catalog", Icon: ShoppingCart, question: "Need something new?", label: "Service request", tone: "oklch(58% 0.12 170)" }] : []),
-    ...(kb.portalSearch && tabs.has("solutions")
+    ...(kbTab
       ? [{ href: "/portal/solutions", Icon: Lightbulb, question: "Need quick answers?", label: "Knowledge base", tone: "oklch(68% 0.16 75)" }]
       : []),
     ...(tabs.has("assets") ? [{ href: "/portal/assets", Icon: Laptop, question: "Your laptop or phone?", label: "My devices", tone: "oklch(60% 0.19 258)" }] : []),
@@ -136,10 +141,11 @@ export default async function PortalHome() {
         </div>
       ) : null}
 
-      {summary || announcements || assets ? (
-        <div className="mt-5 grid gap-4 lg:grid-cols-3">
+      {widgets ? (
+        <div className={`mt-5 grid gap-4 ${widgets === 4 ? "md:grid-cols-2 2xl:grid-cols-4" : "lg:grid-cols-3"}`}>
           {summary ? <SummaryWidget counts={summary.counts} waiting={summary.waiting} /> : null}
           {announcements ? <AnnouncementsWidget items={announcements} /> : null}
+          {popular ? <PopularSolutionsWidget items={popular.map((s) => ({ number: s.number, title: s.title, reference: solutionRef(s.number, kb.prefix), views: s.views }))} /> : null}
           {assets ? <AssetsWidget assets={assets} incidentId={incident?.id ?? null} /> : null}
         </div>
       ) : null}

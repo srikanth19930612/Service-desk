@@ -29,7 +29,9 @@ import { CopyButton } from "@/components/screens-client";
 import { Badge, Card, cx, Field, Input, Table, Td, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { loadPortalProfile, mayEditOwn, peopleInScope, portalStatus, portalVisibleWhere, PUBLIC_COMMENTS } from "@/lib/portal";
+import { approverOfWhere, loadPortalProfile, mayEditOwn, peopleInScope, portalStatus, portalVisibleWhere, PUBLIC_COMMENTS, readReason, type ReadReason } from "@/lib/portal";
+import { approvalScopeFor } from "@/lib/delegation";
+import { pendingApprovalWhereIn } from "@/lib/my-approvals";
 import { myReminders } from "@/lib/reminders";
 import { formatCustomValue, parseValues } from "@/lib/requests/custom-fields";
 import { formatRef } from "@/lib/requests/ref";
@@ -53,6 +55,14 @@ const DECISION: Record<"PENDING" | "APPROVED" | "REJECTED", { label: string; col
 
 const PROPERTY_LABEL = Object.fromEntries(PORTAL_PROPERTIES) as Record<PortalPropertyKey, string>;
 const TAB_LABEL = Object.fromEntries(PORTAL_TABS) as Record<string, string>;
+
+/** Phase 339: the end of You can read this request because … (the editor has its own note). */
+const READ_REASON: Record<Exclude<ReadReason, "editor">, string> = {
+  approver: "you are asked to approve it",
+  shared: "it was shared with you",
+  reportee: "it was raised by someone who reports to you",
+  department: "it was raised in your department",
+};
 
 const COMMENT_LABEL: Record<"REPLY" | "REQUESTER_MESSAGE" | "NOTE", string> = { REPLY: "Reply", REQUESTER_MESSAGE: "Message", NOTE: "Note" };
 
@@ -81,7 +91,8 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
     where: { AND: [await portalVisibleWhere(user.id), { number }] },
     include: {
       status: true,
-      requester: { select: { name: true, email: true, phone: true, mobile: true, jobTitle: true, department: { select: { name: true } } } },
+      requester: { select: { name: true, email: true, phone: true, mobile: true, jobTitle: true, reportingToId: true, department: { select: { name: true } } } },
+      shares: { select: { userId: true } },
       editor: { select: { name: true } },
       technician: { select: { name: true } },
       template: { select: { name: true } },
@@ -128,7 +139,18 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
   const canCancel = mine && !completed && portal.allowCancel && !request.cancelRequestedAt;
   // The same rule the reply follows, so the page can say whether a reply reopens the request.
   const reopenable = mine && reopensOnReply(request, settings);
-  const showApprovalsTab = mine && portal.showApprovals && request.approvalStages.length > 0;
+  // Phase 339: an approver opened it from their Approvals page (theirs, or one they cover); they see
+  // the approval progress too, and while it waits on them, a way back to decide.
+  const [iApprove, waitsOnMe, viewer] = await Promise.all([
+    approverOfWhere(user.id).then((where) => db.request.count({ where: { AND: [{ id: request.id }, where] } })).then((n) => n > 0),
+    approvalScopeFor(db, user.id).then((scope) => db.approval.count({ where: { AND: [pendingApprovalWhereIn(scope), { stage: { requestId: request.id } }] } })).then((n) => n > 0),
+    db.user.findUnique({ where: { id: user.id }, select: { seesReporteeRequests: true } }),
+  ]);
+  // A manager's note names their report only while they may see their reports' requests.
+  const reason = mine
+    ? null
+    : readReason({ editorId: request.editorId, approver: iApprove, sharedWith: request.shares.map((s) => s.userId), reporteeOf: viewer?.seesReporteeRequests ? request.requester.reportingToId : null }, user.id);
+  const showApprovalsTab = ((mine && portal.showApprovals) || iApprove) && request.approvalStages.length > 0;
   // The request editor fills in details once, while the request waits for them.
   const editorWaiting = Boolean(request.editorWaitingSince) && !completed;
   const iAmEditor = editorWaiting && request.editorId === user.id;
@@ -296,7 +318,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
         </>
       }
       band={
-        created || !mine || confirmFix || showResolution || questions.length || editorWaiting ? (
+        created || !mine || waitsOnMe || confirmFix || showResolution || questions.length || editorWaiting ? (
           <div className="space-y-2">
             {iAmEditor ? (
               <div data-editor-update className="space-y-2 rounded bg-amber-50 px-4 py-3 text-[0.8667rem] text-amber-900">
@@ -333,10 +355,19 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
                 Thanks, your request {ref} has been received. We have emailed you a confirmation.
               </p>
             ) : null}
-            {!mine && request.editorId === user.id ? (
+            {reason === "editor" ? (
               iAmEditor ? null : <p className="text-[0.8rem] text-sd-muted">You can read this request because you were named to fill in its details.</p>
-            ) : !mine ? (
-              <p className="text-[0.8rem] text-sd-muted">You can read this request because it was raised in your department.</p>
+            ) : reason ? (
+              <p className="text-[0.8rem] text-sd-muted">You can read this request because {READ_REASON[reason]}.</p>
+            ) : null}
+            {waitsOnMe ? (
+              <p data-approval-waiting className="rounded bg-amber-50 px-3 py-2 text-[0.8667rem] text-amber-900">
+                This request is waiting for your approval.{" "}
+                <Link href="/approvals" className="font-semibold underline">
+                  Decide on your Approvals page
+                </Link>
+                .
+              </p>
             ) : null}
             {confirmFix ? (
               // The StatusBand's shape in green: the requester confirms the fix here.

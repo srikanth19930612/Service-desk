@@ -58,3 +58,6 @@ next-env.d.ts
 # Backups made by scripts/backup.sh
 /backups/
 caddy-local-root.crt
+
+# Local data written by Claude Code plugins
+/.claude/data/

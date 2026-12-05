@@ -1,4 +1,4 @@
-// The portal home's widgets under the hero: My summary, Announcements and My assets.
+// The portal home's widgets under the hero: My summary, Announcements, Popular solutions and My assets.
 import { Box, Cpu, HardDrive, Laptop, Monitor, Printer, Router, Server, Smartphone, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -90,6 +90,30 @@ export function AnnouncementsWidget({ items }: { items: { id: string; title: str
         </ul>
       ) : (
         <p className="px-4 py-3 text-[0.8125rem] text-sd-muted">No announcements right now.</p>
+      )}
+    </HomeWidget>
+  );
+}
+
+/** Phase 339: the most read articles the requester may open (the reference's Popular Solutions widget). */
+export function PopularSolutionsWidget({ items }: { items: { number: number; title: string; reference: string; views: number }[] }) {
+  return (
+    <HomeWidget id="home-solutions" title="Popular solutions" href="/portal/solutions">
+      {items.length ? (
+        <ul>
+          {items.map((s) => (
+            <li key={s.number} className="border-b border-sd-border px-4 py-2.5 last:border-b-0">
+              <Link href={`/portal/solutions/${s.number}`} className="block text-[0.875rem] font-medium text-sd-title hover:text-indigo-700 hover:underline">
+                {s.title}
+              </Link>
+              <span className="block text-[0.75rem] text-sd-muted">
+                {s.reference} · {s.views} view{s.views === 1 ? "" : "s"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="px-4 py-3 text-[0.8125rem] text-sd-muted">No articles yet.</p>
       )}
     </HomeWidget>
   );

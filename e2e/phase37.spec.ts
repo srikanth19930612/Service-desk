@@ -115,7 +115,8 @@ test("approvals and My account open inside the portal for requesters and inside 
   await page.goto("/approvals");
   await expect(rail.getByRole("link", { name: /^Approvals/ })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { level: 1, name: "My pending approvals" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "SVNT Help Center" })).toBeVisible();
+  // The portal's own top bar (Phase 339: its title, or the instance name).
+  await expect(page.locator('header a[href="/portal"]')).toBeVisible();
   await page.goto("/account");
   await expect(page.getByRole("heading", { level: 1, name: "My account" })).toBeVisible();
   await expect(rail.locator('a[href="/portal"]')).toHaveCount(1);

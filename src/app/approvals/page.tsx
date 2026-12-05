@@ -333,7 +333,8 @@ export default async function MyApprovalsPage() {
                 module={r.kind === "INCIDENT" ? "incident" : "service"}
                 reference={formatRef(r, settings)}
                 title={r.subject}
-                href={isTechnician ? `/requests/${r.number}?tab=approvals` : null}
+                // Phase 339: a requester approver opens the request in the portal (the reference's "View details").
+                href={isTechnician ? `/requests/${r.number}?tab=approvals` : `/portal/requests/${r.number}?tab=approvals`}
               />
               <Facts
                 items={[
@@ -431,7 +432,7 @@ async function handedOn(userId: string, prefixes: { incidentPrefix: string; serv
   return [
     ...requests.map((a): Handed => {
       const r = a.stage.request;
-      return { id: a.id, module: r.kind === "INCIDENT" ? "incident" : "service", reference: formatRef(r, prefixes), title: r.subject, href: link(`/requests/${r.number}?tab=approvals`), to: a.delegatedTo?.name ?? "-", takeBack: takeBackApprovalAction.bind(null, r.id, a.id) };
+      return { id: a.id, module: r.kind === "INCIDENT" ? "incident" : "service", reference: formatRef(r, prefixes), title: r.subject, href: isTechnician ? `/requests/${r.number}?tab=approvals` : `/portal/requests/${r.number}?tab=approvals`, to: a.delegatedTo?.name ?? "-", takeBack: takeBackApprovalAction.bind(null, r.id, a.id) };
     }),
     ...problems.map((a): Handed => {
       const p = a.level.problem;

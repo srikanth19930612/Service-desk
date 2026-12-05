@@ -1663,8 +1663,52 @@ async function loanDay(what: string | undefined, arg: string | undefined) {
   console.log(`P335 ${JSON.stringify({ id: asset.id, name: asset.name })}`);
 }
 
-const task = process.argv[2];
-(task === "setup"
+/**
+ * Phase 339's portal quick wins. "approval": a request of the E2E requester waiting for the E2E
+ * colleague's approval. "team on|off": the colleague as the requester's manager, allowed to see
+ * their direct reports' requests (always put back off: other specs keep the two apart), plus one
+ * request of the requester. "kb": a topic with a published article read more than any other.
+ * "approval-off N" and "kb-off N" take them away again, so the colleague has nothing left to
+ * approve and the article no longer leads other specs' Home page.
+ * Each prints its JSON after "P339 ".
+ */
+async function p339(what: string | undefined, arg: string | undefined) {
+  const [requester, colleague] = await Promise.all([db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } }), db.user.findUniqueOrThrow({ where: { email: E2E_OTHER_EMAIL } })]);
+  const status = await db.status.findFirstOrThrow({ where: { systemKey: "open" } });
+  const tag = Date.now().toString(36);
+  const request = async (subject: string) => {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    return db.request.create({ data: { number: Number(nextval), kind: "INCIDENT", subject, requesterId: requester.id, createdById: requester.id, statusId: status.id } });
+  };
+  if (what === "approval") {
+    const r = await request(`E2E P339 approval ${tag}`);
+    await db.approvalStage.create({ data: { requestId: r.id, stage: 1, isActive: true, activatedAt: new Date(), approvals: { create: { approverId: colleague.id } } } });
+    console.log(`P339 ${JSON.stringify({ number: r.number, subject: r.subject })}`);
+  } else if (what === "team") {
+    const on = arg === "on";
+    await db.user.update({ where: { id: requester.id }, data: { reportingToId: on ? colleague.id : null } });
+    await db.user.update({ where: { id: colleague.id }, data: { seesReporteeRequests: on } });
+    if (!on) return;
+    const r = await request(`E2E P339 team ${tag}`);
+    console.log(`P339 ${JSON.stringify({ number: r.number, subject: r.subject })}`);
+  } else if (what === "kb") {
+    const author = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+    const topic = await db.solutionTopic.create({ data: { name: `E2E P339 Printing ${tag}` } });
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('solution_number_seq')`;
+    const top = await db.solution.aggregate({ _max: { views: true } });
+    const s = await db.solution.create({ data: { number: Number(nextval), title: `E2E P339 Clear a paper jam ${tag}`, content: "Open the tray.", authorId: author.id, status: "APPROVED", isPublic: true, topicId: topic.id, views: (top._max.views ?? 0) + 1000 } });
+    console.log(`P339 ${JSON.stringify({ topic: topic.name, topicId: topic.id, title: s.title, number: s.number })}`);
+  } else if (what === "approval-off") {
+    await db.approvalStage.deleteMany({ where: { request: { number: Number(arg) } } });
+  } else if (what === "kb-off") {
+    const s = await db.solution.findUnique({ where: { number: Number(arg) }, select: { id: true, topicId: true } });
+    if (!s) return;
+    await db.solution.delete({ where: { id: s.id } });
+    if (s.topicId) await db.solutionTopic.deleteMany({ where: { id: s.topicId, solutions: { none: {} } } });
+  } else throw new Error("Usage: p339 approval | approval-off N | team on|off | kb | kb-off N");
+}
+
+const task = process.argv[2];(task === "setup"
   ? setup()
   : task === "user"
     ? throwawayUser(process.argv[3])
@@ -1780,7 +1824,9 @@ const task = process.argv[2];
                                                                                                                   ? baseCurrencyOrder(process.argv[3] === "read" ? process.argv[4] : undefined)
                                                                                                                   : task === "stale-assignment"
                                                                                                                     ? staleAssignment(process.argv[3], process.argv[4], process.argv[5])
-                                                                                                                    : task === "loan-day"
+                                                                                                                    : task === "p339"
+                                                                                      ? p339(process.argv[3], process.argv[4])
+                                                                                    : task === "loan-day"
                                                                                                                       ? loanDay(process.argv[3], process.argv[4])
                                                                                                                       : cleanup())
   .then(() => db.$disconnect())

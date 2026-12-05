@@ -1732,6 +1732,35 @@ async function p340(what: string | undefined) {
   console.log(`P340 ${JSON.stringify({ tag, printer: made[0], mail: made[1] })}`);
 }
 
+/**
+ * Phase 341's Assets tab. "make": for the E2E requester, an asset they confirmed, a consumable
+ * given to them (5, later changed to 3) and a software licence allocated to them. "off <tag>":
+ * removes them. Each prints its JSON after "P341 ".
+ */
+async function p341(what: string | undefined, arg: string | undefined) {
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  if (what === "off") {
+    const prefix = `E2E P341 ${arg ?? "-"}`;
+    await db.consumable.deleteMany({ where: { name: { startsWith: prefix } } });
+    await db.software.deleteMany({ where: { name: { startsWith: prefix } } });
+    await db.asset.deleteMany({ where: { name: { startsWith: prefix } } });
+    console.log(`P341 ${JSON.stringify({ removed: prefix })}`);
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p341 make | off TAG");
+  const tag = Date.now().toString(36);
+  const [product, inUse] = await Promise.all([db.product.findFirstOrThrow(), db.assetState.findFirstOrThrow({ where: { systemKey: "in_use" } })]);
+  const asset = await db.asset.create({ data: { name: `E2E P341 ${tag} Dock`, tag: `P341-${tag}`, productId: product.id, stateId: inUse.id, userId: requester.id, assignedAt: new Date() } });
+  await db.assetAcknowledgement.create({ data: { assetId: asset.id, userId: requester.id, status: "ACCEPTED", respondedAt: new Date() } });
+  const toner = await db.consumable.create({ data: { name: `E2E P341 ${tag} Toner`, unit: "cartridge", quantity: 20 } });
+  const issue = await db.consumableMovement.create({ data: { consumableId: toner.id, kind: "ISSUE", quantity: -5, balance: 15, userId: requester.id } });
+  await db.consumableMovement.create({ data: { consumableId: toner.id, kind: "ISSUE", quantity: 2, balance: 17, userId: requester.id, correctsId: issue.id } });
+  const software = await db.software.create({ data: { name: `E2E P341 ${tag} Office` } });
+  const lic = await db.softwareLicense.create({ data: { softwareId: software.id, name: `E2E P341 ${tag} Office seats`, licenseKey: `E2E-P341-KEY-${tag}` } });
+  await db.licenseAllocation.create({ data: { licenseId: lic.id, userId: requester.id } });
+  console.log(`P341 ${JSON.stringify({ tag, asset: asset.name, toner: toner.name, software: software.name, licence: lic.name, key: lic.licenseKey })}`);
+}
+
 const task = process.argv[2];(task === "setup"
   ? setup()
   : task === "user"
@@ -1848,6 +1877,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                   ? baseCurrencyOrder(process.argv[3] === "read" ? process.argv[4] : undefined)
                                                                                                                   : task === "stale-assignment"
                                                                                                                     ? staleAssignment(process.argv[3], process.argv[4], process.argv[5])
+                                                                                                                    : task === "p341"
+                                                                                                                      ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p340"
                                                                                                                       ? p340(process.argv[3])
                                                                                                                     : task === "p339"

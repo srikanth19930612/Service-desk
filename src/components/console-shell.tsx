@@ -1,4 +1,4 @@
-import { Users } from "lucide-react";
+import { MessageCircle, Users } from "lucide-react";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { AnnouncementBanner } from "@/components/announcement-banner";
@@ -9,6 +9,7 @@ import { RecentMenu } from "@/components/recent-menu";
 import { UserMenu } from "@/components/user-menu";
 import { availabilityFor } from "@/lib/availability";
 import { can, type CurrentUser } from "@/lib/auth/session";
+import { isRepresentative, representativeWhere } from "@/lib/chat/service";
 import { db } from "@/lib/db";
 import { pendingApprovalCount } from "@/lib/my-approvals";
 import { arrangeTabs, canOpenTab, NAV_TABS, parseNavLayout } from "@/lib/nav-tabs";
@@ -49,6 +50,9 @@ export async function ConsoleShell({ user, children }: { user: CurrentUser; chil
       ? { sites: (await db.site.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } })).map((s) => ({ value: s.id, label: s.name })) }
       : null;
   const availability = user.userType === "TECHNICIAN" ? await availabilityFor(user.id, now) : null;
+  // Phase 345: chat representatives get a Live chat button with the chats waiting for them.
+  const chat = await getSetting("chat");
+  const chatWaiting = chat.enabled && isRepresentative(user, chat) ? await db.chatSession.count({ where: { status: "WAITING", ...representativeWhere(user) } }) : null;
   const instance = await instanceSettings();
   const allowed = NAV_TABS.filter((n) => canOpenTab(n, (module, action) => can(user, module, action)));
   const layout = (appearance.allowPersonal ? parseNavLayout(me?.navTabs) : null) ?? parseNavLayout(navSetting);
@@ -91,6 +95,16 @@ export async function ConsoleShell({ user, children }: { user: CurrentUser; chil
               <span className="inline-block h-1.5 w-1.5 rounded-full bg-sd-ok" aria-hidden />
               <span className="tabular-nums">{online}</span>
             </Link>
+            {chatWaiting !== null ? (
+              <Link
+                href="/chats"
+                className="flex h-10 items-center gap-1.5 rounded-[0.75rem] bg-white px-3 text-[0.8125rem] font-semibold text-sd-muted shadow-card hover:text-sd-title"
+                aria-label={`Live chat, ${chatWaiting} waiting`}
+              >
+                <MessageCircle className="h-[1.125rem] w-[1.125rem]" strokeWidth={1.75} aria-hidden />
+                <span className="tabular-nums">{chatWaiting}</span>
+              </Link>
+            ) : null}
             <NotificationBell href="/notifications" unread={unread} />
             {isAdmin ? <SetupGear /> : null}
             <UserMenu name={user.name} email={user.email} availability={availability} />

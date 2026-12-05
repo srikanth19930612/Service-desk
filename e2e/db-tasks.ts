@@ -1787,6 +1787,33 @@ async function p344(what: string | undefined) {
   console.log(`P344 ${JSON.stringify({ pageId: page.id, groupId: group.id })}`);
 }
 
+/**
+ * Phase 345: `on` switches live chat on with the E2E technician as its only representative (offline,
+ * no teams); `off` switches it back off (the dev default) and deletes the "E2E P345" chats and the
+ * requests raised from them. Both start from a clean slate.
+ */
+async function p345(what: string | undefined) {
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL } });
+  const clear = async () => {
+    const chats = await db.chatSession.findMany({ where: { topic: { startsWith: "E2E P345" } }, select: { requestId: true } });
+    const reqIds = chats.map((c) => c.requestId).filter((x): x is string => !!x);
+    await db.chatSession.deleteMany({ where: { topic: { startsWith: "E2E P345" } } });
+    await db.auditLog.deleteMany({ where: { entityType: "Request", entityId: { in: reqIds } } });
+    await db.emailMessage.deleteMany({ where: { entityType: "Request", entityId: { in: reqIds } } });
+    await db.request.deleteMany({ where: { id: { in: reqIds } } });
+    await db.user.update({ where: { id: tech.id }, data: { chatOnline: false, chatSeenAt: null } });
+  };
+  const set = (value: object) => db.setting.upsert({ where: { key: "chat" }, create: { key: "chat", value }, update: { value } });
+  if (what === "off") {
+    await clear();
+    await set({ enabled: false, placement: "docked", representativeIds: [], groupIds: [] });
+    return;
+  }
+  if (what !== "on") throw new Error("Usage: p345 on | off");
+  await clear();
+  await set({ enabled: true, placement: "docked", representativeIds: [tech.id], groupIds: [] });
+}
+
 async function p343(what: string | undefined, arg: string | undefined) {
   const [requester, colleague] = await Promise.all([db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } }), db.user.findUniqueOrThrow({ where: { email: E2E_OTHER_EMAIL } })]);
   if (what === "read") {
@@ -1950,6 +1977,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                   ? baseCurrencyOrder(process.argv[3] === "read" ? process.argv[4] : undefined)
                                                                                                                   : task === "stale-assignment"
                                                                                                                     ? staleAssignment(process.argv[3], process.argv[4], process.argv[5])
+                                                                                                                    : task === "p345"
+                                                                                                                    ? p345(process.argv[3])
                                                                                                                     : task === "p344"
                                                                                                                     ? p344(process.argv[3])
                                                                                                                   : task === "p343"

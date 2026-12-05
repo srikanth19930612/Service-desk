@@ -7294,6 +7294,20 @@ The reference lets requesters create custom views of their requests. Built here 
   - **Integration tests:** the columns offered and the status wording; a view never shows another person's request (this fails when the read bound is removed); an address condition on a console column is dropped; open, closed and "Waiting"; privacy between two requesters; names and conditions required.
   - **Browser test:** a requester applies conditions, saves the view, edits it to "any" of two, another requester cannot open it, and it is deleted.
 
+## Phase 341 — Everything issued to a requester on the portal's Assets tab
+
+The reference's Assets tab is one place for everything allocated to the person: their assets, consumables, software licences and loaned assets, with a filter by acknowledgement status. Ours listed only assets. No migration.
+
+- **Views:** the view menu offers My assets, Loaned to me, Consumables given to me and My software licences.
+- **My assets** keeps the receipt bands and Report an issue, and gains a receipt filter: All, Waiting for you, Confirmed, Not with you, and Not asked (no acknowledgement requested). An asset lent to the person is listed here too (lending makes the borrower its holder), with its return date.
+- **Loaned to me:** only the lent assets, with the day each was lent and when it is due back.
+- **Consumables given to me:** each issue at the amount it gives now (a later change to the issue counts; an issue taken back to nothing is left out), the day it was given, and the request it was given for when that request is the person's own. Issues to a department are not listed.
+- **My software licences:** the software, the licence, when it was allocated and when it expires. Only licences allocated to the person by name; a licence allocated to a computer they hold is not listed. The licence key is never read for this page.
+- **Not built yet:** the reference's extra filters for department heads and reporting managers (their department's or team's items). They show other people's equipment, so they come as a separate phase with their own checks.
+- **Tests:**
+  - **Integration tests:** the person's assets only, lent ones with their return date, each receipt filter; consumable issues with increases and decreases, taken-back ones left out, and other people's and departments' issues left out; the request link only for the person's own request; licences by name only, never the key (fails when the loader returns the licence row whole), not a computer's.
+  - **Browser test:** the receipt filter, the consumable at its changed amount, and the licence without its key.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

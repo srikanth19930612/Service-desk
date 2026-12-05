@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { ActionForm, FieldError } from "@/components/action-form";
 import { ListScreen, ModuleIcon, Paging, ViewSelector } from "@/components/screens";
-import { Field, Input, Table, Td } from "@/components/ui";
+import { cx, Field, Input, Table, Td } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
-import { db } from "@/lib/db";
 import { incidentTemplate, loadPortalProfile, visibleTemplates } from "@/lib/portal";
+import { ASSET_VIEWS, matchesReceipt, myAssets, myConsumables, myLicences, parseAssetView, parseReceipt, RECEIPT_FILTERS, type AssetView, type ReceiptFilter } from "@/lib/portal-assets";
+import { getSetting } from "@/lib/settings";
+import { formatRef } from "@/lib/requests/ref";
 import { formatDate } from "@/lib/time";
 import { acknowledgeAsset } from "./actions";
 
@@ -16,49 +18,80 @@ const RECEIPT: Record<string, string> = {
   PENDING: "Waiting for you",
 };
 
-// Only what the person needs: their own assets, never CMDB or other people's data.
-export default async function MyAssetsPage() {
+const EMPTY: Record<AssetView, string> = {
+  assets: "Nothing is assigned to you.",
+  loans: "Nothing is on loan to you.",
+  consumables: "No consumables were given to you.",
+  licences: "No software licence is allocated to you.",
+};
+
+const NOTE: Record<AssetView, string> = {
+  assets: "Equipment the IT team has given you. If something here is not with you, tell us.",
+  loans: "Equipment lent to you, and when it is due back.",
+  consumables: "Supplies the IT team has given you, such as toner or cables.",
+  licences: "Software licences allocated to you by name.",
+};
+
+const href = (view: AssetView, receipt: ReceiptFilter = "all") => `/portal/assets${view === "assets" ? (receipt === "all" ? "" : `?receipt=${receipt}`) : `?view=${view}`}`;
+
+// Only what the person needs: what was issued to them, never CMDB or other people's data.
+// Phase 341: their assets, loans, consumables and software licences, as the reference's Assets tab.
+export default async function MyAssetsPage({ searchParams }: PageProps<"/portal/assets">) {
   const user = await requireUser();
-  const [assets, loans, incident] = await Promise.all([
-    db.asset.findMany({
-      where: { userId: user.id, isDeleted: false },
-      orderBy: { name: "asc" },
-      select: {
-        id: true,
-        name: true,
-        tag: true,
-        serialNumber: true,
-        assignedAt: true,
-        product: { select: { name: true } },
-        acknowledgements: { where: { userId: user.id }, orderBy: { requestedAt: "desc" }, take: 1, select: { id: true, status: true } },
-      },
-    }),
-    db.assetLoan.findMany({ where: { userId: user.id, returnedAt: null, asset: { isDeleted: false } }, select: { assetId: true, dueAt: true } }),
+  const sp = await searchParams;
+  const view = parseAssetView(sp.view);
+  const receipt = view === "assets" ? parseReceipt(sp.receipt) : "all";
+  const [assets, consumables, licences, incident, settings] = await Promise.all([
+    myAssets(user.id),
+    myConsumables(user.id),
+    myLicences(user.id),
     // "Report an issue" opens the incident template the requester may use; the form checks the asset is theirs.
     loadPortalProfile(user.id)
       .then(visibleTemplates)
       .then((templates) => incidentTemplate(templates)),
+    getSetting("requests"),
   ]);
-  const due = new Map(loans.map((l) => [l.assetId, l.dueAt]));
-  const pending = assets.flatMap((a) => (a.acknowledgements[0]?.status === "PENDING" ? [{ asset: a, ackId: a.acknowledgements[0].id }] : []));
+  const shown = view === "loans" ? assets.filter((a) => a.loan) : assets.filter((a) => matchesReceipt(a.receipt?.status, receipt));
+  const pending = view === "assets" && (receipt === "all" || receipt === "waiting") ? assets.filter((a) => a.receipt?.status === "PENDING") : [];
+  const total = view === "consumables" ? consumables.length : view === "licences" ? licences.length : shown.length;
+  const views = (Object.keys(ASSET_VIEWS) as AssetView[]).map((v) => ({ key: v, label: ASSET_VIEWS[v], href: href(v) }));
 
   return (
     <ListScreen
-      selector={<ViewSelector title="My assets" label="Asset views" />}
-      paging={<Paging total={assets.length} page={1} size={Math.max(1, assets.length)} hrefFor={() => "/portal/assets"} />}
-      below={<p className="text-[0.8rem] text-sd-muted">Equipment the IT team has given you. If something here is not with you, tell us.</p>}
+      selector={<ViewSelector title={ASSET_VIEWS[view]} label="Asset views" current={view} views={views} />}
+      right={
+        view === "assets" ? (
+          <nav aria-label="Receipt" className="flex flex-wrap items-center gap-1">
+            {(Object.keys(RECEIPT_FILTERS) as ReceiptFilter[]).map((r) => (
+              <Link
+                key={r}
+                href={href("assets", r)}
+                aria-current={r === receipt ? "page" : undefined}
+                className={cx(
+                  "inline-flex h-[1.6667rem] items-center rounded-full border px-2.5 text-[0.8rem]",
+                  r === receipt ? "border-indigo-600 bg-indigo-50 font-medium text-indigo-700" : "border-sd-input text-sd-muted hover:bg-slate-50",
+                )}
+              >
+                {RECEIPT_FILTERS[r]}
+              </Link>
+            ))}
+          </nav>
+        ) : null
+      }
+      paging={<Paging total={total} page={1} size={Math.max(1, total)} hrefFor={() => href(view, receipt)} />}
+      below={<p className="text-[0.8rem] text-sd-muted">{NOTE[view]}</p>}
     >
       {pending.length ? (
         <div className="space-y-2 px-4 pb-3 md:px-6">
           {/* Each band is the only div.rounded-lg on the page: the tests find an asset's receipt by it. */}
-          {pending.map(({ asset: a, ackId }) => (
-            <div key={ackId} className="rounded-lg border border-sd-border bg-indigo-50 p-3">
+          {pending.map((a) => (
+            <div key={a.receipt!.id} className="rounded-lg border border-sd-border bg-indigo-50 p-3">
               <p className="text-[0.8667rem] text-sd-text">
                 Please confirm you have {a.name} ({a.tag}).
               </p>
-              <ActionForm action={acknowledgeAsset.bind(null, ackId)} hideSubmit className="mt-3 space-y-2">
-                <Field label="Comment (needed if you do not have it)" name="comment" id={`ack-comment-${ackId}`}>
-                  <Input name="comment" id={`ack-comment-${ackId}`} />
+              <ActionForm action={acknowledgeAsset.bind(null, a.receipt!.id)} hideSubmit className="mt-3 space-y-2">
+                <Field label="Comment (needed if you do not have it)" name="comment" id={`ack-comment-${a.receipt!.id}`}>
+                  <Input name="comment" id={`ack-comment-${a.receipt!.id}`} />
                   <FieldError name="comment" />
                 </Field>
                 <div className="flex gap-2">
@@ -74,24 +107,59 @@ export default async function MyAssetsPage() {
           ))}
         </div>
       ) : null}
-      <Table
-        flush
-        head={[
-          "Asset",
-          "Product",
-          "Serial number",
-          "Assigned on",
-          "Return by",
-          "Receipt",
-          <span key="r" className="sr-only">
-            Report
-          </span>,
-        ]}
-        empty="Nothing is assigned to you."
-      >
-        {assets.map((a) => {
-          const ack = a.acknowledgements[0];
-          return (
+      {view === "consumables" ? (
+        <Table flush head={["Item", "Quantity", "Given on", "For request"]} empty={EMPTY.consumables}>
+          {consumables.map((c) => (
+            <tr key={c.id}>
+              <Td>
+                <span className="pl-1.5 text-[0.8667rem] text-sd-text md:pl-3.5">{c.name}</span>
+              </Td>
+              <Td className="whitespace-nowrap">
+                {c.quantity} {c.unit}
+              </Td>
+              <Td className="whitespace-nowrap">{day(c.issuedAt)}</Td>
+              <Td className="whitespace-nowrap">
+                {c.request ? (
+                  <Link href={`/portal/requests/${c.request.number}`} className="text-sd-ref hover:underline">
+                    {formatRef(c.request, settings)}
+                  </Link>
+                ) : (
+                  "—"
+                )}
+              </Td>
+            </tr>
+          ))}
+        </Table>
+      ) : view === "licences" ? (
+        <Table flush head={["Software", "Licence", "Allocated on", "Expires"]} empty={EMPTY.licences}>
+          {licences.map((l) => (
+            <tr key={l.id}>
+              <Td>
+                <span className="pl-1.5 text-[0.8667rem] text-sd-text md:pl-3.5">{l.software}</span>
+              </Td>
+              <Td>{l.licence}</Td>
+              <Td className="whitespace-nowrap">{day(l.allocatedAt)}</Td>
+              <Td className="whitespace-nowrap">{l.expiresAt ? day(l.expiresAt) : "Does not expire"}</Td>
+            </tr>
+          ))}
+        </Table>
+      ) : (
+        <Table
+          flush
+          head={[
+            "Asset",
+            "Product",
+            "Serial number",
+            view === "loans" ? "Lent on" : "Assigned on",
+            "Return by",
+            "Receipt",
+            <span key="r" className="sr-only">
+              Report
+            </span>,
+          ]}
+          empty={view === "assets" && receipt !== "all" ? `None of your assets is "${RECEIPT_FILTERS[receipt]}".` : EMPTY[view]}
+        >
+          {shown.map((a) => (
             <tr key={a.id}>
               <Td>
                 <div className="flex items-center gap-2">
@@ -102,9 +170,9 @@ export default async function MyAssetsPage() {
               </Td>
               <Td>{a.product.name}</Td>
               <Td>{a.serialNumber || "—"}</Td>
-              <Td className="whitespace-nowrap">{day(a.assignedAt)}</Td>
-              <Td className="whitespace-nowrap">{day(due.get(a.id))}</Td>
-              <Td>{(ack && RECEIPT[ack.status]) ?? "—"}</Td>
+              <Td className="whitespace-nowrap">{day(view === "loans" ? a.loan?.loanedAt : a.assignedAt)}</Td>
+              <Td className="whitespace-nowrap">{day(a.loan?.dueAt)}</Td>
+              <Td>{(a.receipt && RECEIPT[a.receipt.status]) ?? "—"}</Td>
               <Td>
                 {incident ? (
                   <Link
@@ -117,9 +185,9 @@ export default async function MyAssetsPage() {
                 ) : null}
               </Td>
             </tr>
-          );
-        })}
-      </Table>
+          ))}
+        </Table>
+      )}
     </ListScreen>
   );
 }

@@ -2,15 +2,19 @@ import { X } from "lucide-react";
 import Link from "next/link";
 import { ListScreen, ModuleIcon, NewSplitButton, Paging, rowTitleLink, ViewSelector } from "@/components/screens";
 import { ToolbarSearch } from "@/components/screens-client";
+import { CustomViewBuilder } from "@/components/custom-view-builder";
+import { CustomViewList } from "@/components/custom-view-list";
 import { Badge, Table, Td } from "@/components/ui";
 import type { Prisma } from "@/generated/prisma/client";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { departmentOnlyWhere, loadPortalProfile, ownTabWhere, parseSummaryFilter, portalStatus, reporteeOnlyWhere, SUMMARY_FILTERS, visibleTemplates } from "@/lib/portal";
+import { portalViewState } from "@/lib/portal-views";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { pageNumber, recordNumber } from "@/lib/record-number";
+import { deletePortalViewAction, savePortalViewAction } from "./view-actions";
 
 const PAGE_SIZE = 20;
 
@@ -52,9 +56,23 @@ export default async function MyRequestsPage({ searchParams }: PageProps<"/porta
   const asked = parseSummaryFilter(sp.filter);
   const filter = asked && SUMMARY_FILTERS[asked].tab === tab ? asked : null;
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 200) : "";
+  // Phase 340: the person's own custom views (or conditions applied from the builder without
+  // saving), always inside what they may read.
+  const cvs = await portalViewState(user.id, sp);
+  const custom = cvs.active && cvs.where !== null;
   // Department and team requests are read-only for everyone but their requester (see the detail page).
   const tabWhere: Prisma.RequestWhereInput =
-    tab === "department" && department ? department : tab === "team" && team ? team : tab === "shared" ? sharedWhere : tab === "editor" ? editorWhere : ownTabWhere(user.id, tab === "closed" ? "closed" : "open", filter);
+    custom && cvs.where
+      ? cvs.where
+      : tab === "department" && department
+        ? department
+        : tab === "team" && team
+          ? team
+          : tab === "shared"
+            ? sharedWhere
+            : tab === "editor"
+              ? editorWhere
+              : ownTabWhere(user.id, tab === "closed" ? "closed" : "open", filter);
   // A search matches the subject, or the number with or without its prefix ("INC-12" or "12").
   const n = recordNumber(q);
   const where: Prisma.RequestWhereInput = q ? { AND: [tabWhere, { OR: [{ subject: { contains: q, mode: "insensitive" } }, ...(n ? [{ number: n }] : [])] }] } : tabWhere;
@@ -70,23 +88,54 @@ export default async function MyRequestsPage({ searchParams }: PageProps<"/porta
     }),
     loadPortalProfile(user.id).then(visibleTemplates),
   ]);
-  const showRequester = tab === "department" || tab === "team" || tab === "shared" || tab === "editor";
+  const showRequester = custom || tab === "department" || tab === "team" || tab === "shared" || tab === "editor";
   const tabs: Tab[] = ["open", "closed", ...(department ? (["department"] as const) : []), ...(team ? (["team"] as const) : []), ...(sharedCount ? (["shared"] as const) : []), ...(editorCount ? (["editor"] as const) : [])];
   const hrefFor = (p: number) => {
-    const params = new URLSearchParams({ tab });
-    if (filter) params.set("filter", filter);
+    const params = new URLSearchParams(custom ? cvs.keep : { tab });
+    if (filter && !custom) params.set("filter", filter);
     if (q) params.set("q", q);
     if (p > 1) params.set("page", String(p));
     return `/portal/requests?${params}`;
   };
-  const filterLabel = filter ? SUMMARY_FILTERS[filter].label : "";
+  const filterLabel = filter && !custom ? SUMMARY_FILTERS[filter].label : "";
+  const viewHref = (id: string, edit?: boolean) => `/portal/requests?saved=${encodeURIComponent(id)}${edit ? "&edit=1" : ""}`;
 
   return (
     <ListScreen
-      selector={<ViewSelector title={VIEW[tab]} label="Request views" current={tab} views={tabs.map((t) => ({ key: t, label: VIEW[t], href: `/portal/requests?tab=${t}` }))} />}
-      filter={<ToolbarSearch label="Search my requests" value={q} keep={{ tab, filter: filter ?? "" }} />}
+      above={
+        cvs.missing || cvs.dropped ? (
+          <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-[0.8667rem] text-amber-900">
+            {cvs.missing
+              ? "That view is gone. Showing your open requests."
+              : `${cvs.dropped === 1 ? "One condition of this view no longer applies and is" : `${cvs.dropped} conditions of this view no longer apply and are`} left out.`}
+          </p>
+        ) : undefined
+      }
+      selector={
+        <div className="flex items-center gap-1">
+          <ViewSelector
+            title={custom ? (cvs.saved?.name ?? "Custom view") : VIEW[tab]}
+            label="Request views"
+            current={custom ? undefined : tab}
+            views={tabs.map((t) => ({ key: t, label: VIEW[t], href: `/portal/requests?tab=${t}` }))}
+            saved={<CustomViewList views={cvs.views} current={cvs.saved?.id} hrefFor={viewHref} deleteAction={(id) => deletePortalViewAction.bind(null, id)} />}
+          />
+          <CustomViewBuilder
+            key={`${JSON.stringify(cvs.keep)}${cvs.editing ? "-edit" : ""}`}
+            basePath="/portal/requests"
+            privateOnly
+            fields={cvs.fields}
+            initial={{ name: cvs.editing ? (cvs.saved?.name ?? "") : "", criteria: cvs.criteria ?? { match: "all", conditions: [] }, isPublic: false }}
+            keep={{}}
+            action={savePortalViewAction.bind(null, cvs.editing ? (cvs.saved?.id ?? null) : null)}
+            open={cvs.editing}
+            editing={cvs.editing}
+          />
+        </div>
+      }
+      filter={<ToolbarSearch label="Search my requests" value={q} keep={custom ? cvs.keep : { tab, filter: filter ?? "" }} />}
       right={
-        filter ? (
+        filterLabel ? (
           <span className="inline-flex h-[1.6667rem] items-center gap-1 rounded border border-sd-input px-2 text-[0.8rem] text-sd-text">
             {filterLabel}
             <Link href={`/portal/requests?tab=${tab}`} aria-label={`Clear the ${filterLabel} filter`} className="text-slate-500 hover:text-indigo-700">
@@ -113,7 +162,7 @@ export default async function MyRequestsPage({ searchParams }: PageProps<"/porta
           "Status",
           "Created",
         ]}
-        empty={EMPTY[tab]}
+        empty={custom ? "No requests match this view." : EMPTY[tab]}
       >
         {requests.map((r) => (
           <tr key={r.id}>

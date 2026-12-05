@@ -1708,6 +1708,30 @@ async function p339(what: string | undefined, arg: string | undefined) {
   } else throw new Error("Usage: p339 approval | approval-off N | team on|off | kb | kb-off N");
 }
 
+/**
+ * Phase 340's requester custom views. "make": two open requests of the E2E requester that share a
+ * run tag, one about a printer and one about mail. "off": removes the requester's portal views.
+ * Each prints its JSON after "P340 ".
+ */
+async function p340(what: string | undefined) {
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  if (what === "off") {
+    const { count } = await db.savedView.deleteMany({ where: { userId: requester.id, module: "portal-requests" } });
+    console.log(`P340 ${JSON.stringify({ removed: count })}`);
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p340 make | off");
+  const status = await db.status.findFirstOrThrow({ where: { systemKey: "open" } });
+  const tag = Date.now().toString(36);
+  const made: string[] = [];
+  for (const what of ["printer jam", "mailbox full"]) {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    const r = await db.request.create({ data: { number: Number(nextval), kind: "INCIDENT", subject: `E2E P340 ${tag} ${what}`, requesterId: requester.id, createdById: requester.id, statusId: status.id } });
+    made.push(r.subject);
+  }
+  console.log(`P340 ${JSON.stringify({ tag, printer: made[0], mail: made[1] })}`);
+}
+
 const task = process.argv[2];(task === "setup"
   ? setup()
   : task === "user"
@@ -1824,6 +1848,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                   ? baseCurrencyOrder(process.argv[3] === "read" ? process.argv[4] : undefined)
                                                                                                                   : task === "stale-assignment"
                                                                                                                     ? staleAssignment(process.argv[3], process.argv[4], process.argv[5])
+                                                                                                                    : task === "p340"
+                                                                                                                      ? p340(process.argv[3])
                                                                                                                     : task === "p339"
                                                                                       ? p339(process.argv[3], process.argv[4])
                                                                                     : task === "loan-day"

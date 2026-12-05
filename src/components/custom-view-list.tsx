@@ -9,6 +9,7 @@ import { FavouriteStar } from "@/components/favourite-star";
 import { customViewKey } from "@/lib/favourite-views";
 import type { ViewModule } from "@/lib/custom-view-fields";
 import type { CustomView } from "@/lib/custom-views";
+import type { FormState } from "@/lib/form";
 
 const heading = "px-2 pb-1 pt-1 text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-sd-muted";
 
@@ -18,8 +19,12 @@ export function CustomViewList({
   current,
   hrefFor,
   favourites,
+  deleteAction,
 }: {
-  module: ViewModule;
+  /** The console list; the portal's list passes `deleteAction` instead. */
+  module?: ViewModule;
+  /** Phase 340: the server action that deletes one of the person's views (the console's by default). */
+  deleteAction?: (id: string) => () => Promise<FormState>;
   views: CustomView[];
   current?: string;
   hrefFor: (id: string, edit?: boolean) => string;
@@ -42,14 +47,14 @@ export function CustomViewList({
           </>
         )}
       </Link>
-      {favourites ? <FavouriteStar list={module} viewKey={customViewKey(v.id)} label={v.name} on={favourites.includes(customViewKey(v.id))} /> : null}
+      {favourites && module ? <FavouriteStar list={module} viewKey={customViewKey(v.id)} label={v.name} on={favourites.includes(customViewKey(v.id))} /> : null}
       {v.mine ? (
         <>
           <Link href={hrefFor(v.id, true)} aria-label={`Edit view ${v.name}`} title="Edit" className="flex h-6 w-6 items-center justify-center rounded text-slate-500 hover:bg-white hover:text-indigo-700">
             <Pencil className="h-3.5 w-3.5" aria-hidden />
           </Link>
           <ConfirmButton
-            action={deleteCustomViewAction.bind(null, module, v.id)}
+            action={deleteAction ? deleteAction(v.id) : deleteCustomViewAction.bind(null, module!, v.id)}
             label="×"
             variant="ghost"
             confirm={`Delete the view "${v.name}"?${v.isPublic ? " Everyone who uses it loses it too." : ""}`}

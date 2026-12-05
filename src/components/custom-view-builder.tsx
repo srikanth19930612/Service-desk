@@ -69,8 +69,15 @@ export function CustomViewBuilder({
   action,
   open = false,
   editing = false,
+  basePath,
+  privateOnly = false,
 }: {
-  module: ViewModule;
+  /** The console list the view belongs to; a list elsewhere gives `basePath` instead. */
+  module?: ViewModule;
+  /** Phase 340: where Apply opens the result (the portal's requests), when it is not `/${module}`. */
+  basePath?: string;
+  /** Phase 340: every view is private (the portal's), so there is no choice to make. */
+  privateOnly?: boolean;
   fields: BuilderField[];
   initial: { name: string; criteria: Criteria; isPublic: boolean };
   /** The list's layout, rows per page and order, kept by Apply and Save. */
@@ -221,10 +228,14 @@ export function CustomViewBuilder({
             );
           })}
         </ol>
-        <label className="flex items-center gap-2 text-[0.8667rem] text-sd-text">
-          <input type="checkbox" name="private" checked={isPrivate} onChange={(e) => setPrivate(e.target.checked)} className="h-4 w-4 accent-indigo-600" />
-          Make this view private (only you see it)
-        </label>
+        {privateOnly ? (
+          <p className="text-[0.8125rem] text-sd-muted">Only you see this view.</p>
+        ) : (
+          <label className="flex items-center gap-2 text-[0.8667rem] text-sd-text">
+            <input type="checkbox" name="private" checked={isPrivate} onChange={(e) => setPrivate(e.target.checked)} className="h-4 w-4 accent-indigo-600" />
+            Make this view private (only you see it)
+          </label>
+        )}
         {problem || state?.error ? (
           <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-[0.8667rem] text-red-800">
             {problem ?? state?.error}
@@ -238,7 +249,7 @@ export function CustomViewBuilder({
               setProblem(p);
               if (!p) {
                 if (details.current) details.current.open = false;
-                router.push(`/${module}?${query()}`);
+                router.push(`${basePath ?? `/${module}`}?${query()}`);
               }
             }}
             className="h-[2rem] rounded-md border border-indigo-600 px-3 text-[0.8667rem] font-semibold text-indigo-700 hover:bg-indigo-50"

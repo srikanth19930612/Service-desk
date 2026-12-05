@@ -7282,6 +7282,18 @@ A comparison of the requester portal with the reference (its Requester Portal se
   - **Integration tests:** the approver and the person handed the approval can read the request, nobody else can, and neither can act on it; someone covering the approver through My account delegation can read it while the delegation runs and not after (this case fails on an approver rule that looks only at the approver and the person handed the approval); the reasons in order; the team view only with the setting and direct reports; per-topic counts of what a requester may read, a topic's articles by reads, the loose articles; the portal title setting.
   - **Browser tests:** a requester approver opens the request from Approvals and goes back to decide (the approval is removed afterwards, and so is the test article); the team view appears once the colleague is the requester's manager with the setting; a topic and the most read article on Home; the portal title from Setup, then the instance name.
 
+## Phase 340 — Requester custom views
+
+The reference lets requesters create custom views of their requests. Built here with the console's custom view builder (Phase 173), cut down to the requester; no migration (views are kept in SavedView under their own list name, `portal-requests`, apart from the console's).
+
+- **The builder:** the filter icon next to the title on the portal's request list opens it: a name, "all" or "any" of the conditions, Apply to see the result, Save to keep it. The columns are only what a requester already sees on a request: Subject, Description, Request type, Open or closed, Status (in the portal's words, so "Waiting" covers every status that stops the clock), Template (those the person may use), Technician, Requester, Created and Last updated. No groups, sites, priorities or categories.
+- **Private:** every view belongs to the person who made it ("Only you see this view"). It is listed under My views in the view menu, with Edit and Delete. Nobody else can list, open, change or delete it; a link to it shows them "That view is gone".
+- **Never wider:** a view only narrows the requests the person may read anyway (their own, shared with them, asked to approve, their department's or team's when those are on). A condition written into the address by hand on a console column is left out, with a note saying so.
+- **Not built:** the reference's release notes mention "Requests Approved by Me" and "Rejected by Me" filters for requesters, but that could not be confirmed, so they are left for later.
+- **Tests:**
+  - **Integration tests:** the columns offered and the status wording; a view never shows another person's request (this fails when the read bound is removed); an address condition on a console column is dropped; open, closed and "Waiting"; privacy between two requesters; names and conditions required.
+  - **Browser test:** a requester applies conditions, saves the view, edits it to "any" of two, another requester cannot open it, and it is deleted.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

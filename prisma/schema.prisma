@@ -471,6 +471,34 @@ model UserGroup {
   updatedAt          DateTime            @updatedAt
 }
 
+/// Phase 344: a portal home page layout (the reference's Requester Portal Customization). A
+/// requester gets the first active page, in sortOrder, shared with one of their user groups; else
+/// the active default page; else the standard home. A page that is neither default nor shared with
+/// a group reaches nobody (the reference's "No access").
+model PortalPage {
+  id           String   @id @default(cuid())
+  name         String   @unique
+  description  String?
+  /// User groups who get this page (ids of UserGroup; a removed group's id simply never matches).
+  userGroupIds String[] @default([])
+  /// The page for everyone a group page does not match. At most one (kept so by the admin actions).
+  isDefault    Boolean  @default(false)
+  isActive     Boolean  @default(true)
+  sortOrder    Int      @default(0)
+  /// Widget columns on wide screens, 1 to 4.
+  columns      Int      @default(3)
+  /// Home widgets in display order (keys of PORTAL_WIDGETS in src/lib/portal-pages.ts).
+  widgets      String[] @default([])
+  /// The welcome card with the big search.
+  showBanner   Boolean  @default(true)
+  /// The shortcut cards (Report an issue, Service request, Knowledge base, My devices).
+  showTiles    Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+}
+
 model UserGroupMember {
   groupId String
   group   UserGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)

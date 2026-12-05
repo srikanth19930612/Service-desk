@@ -1766,6 +1766,27 @@ async function p341(what: string | undefined, arg: string | undefined) {
  * colleague's approval. "read N": the colleague's approval status on it. "off N": removes the
  * approval and the request, so the colleague has nothing left to approve. Each prints after "P343 ".
  */
+/**
+ * Phase 344: `make` puts the E2E requester (alone) in a temporary user group and shares a home page
+ * with it: Announcements only, one column, no shortcut cards. Prints the page and group ids after
+ * "P344 ". `off` deletes every "E2E P344" page and group.
+ */
+async function p344(what: string | undefined) {
+  const off = async () => {
+    await db.portalPage.deleteMany({ where: { name: { startsWith: "E2E P344" } } });
+    await db.userGroup.deleteMany({ where: { name: { startsWith: "E2E P344" } } });
+  };
+  if (what === "off") return off();
+  if (what !== "make") throw new Error("Usage: p344 make | off");
+  await off();
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  const group = await db.userGroup.create({ data: { name: "E2E P344 group", members: { create: { userId: requester.id } } } });
+  const page = await db.portalPage.create({
+    data: { name: "E2E P344 page", userGroupIds: [group.id], widgets: ["announcements"], columns: 1, showTiles: false, sortOrder: 0 },
+  });
+  console.log(`P344 ${JSON.stringify({ pageId: page.id, groupId: group.id })}`);
+}
+
 async function p343(what: string | undefined, arg: string | undefined) {
   const [requester, colleague] = await Promise.all([db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } }), db.user.findUniqueOrThrow({ where: { email: E2E_OTHER_EMAIL } })]);
   if (what === "read") {
@@ -1929,7 +1950,9 @@ const task = process.argv[2];(task === "setup"
                                                                                                                   ? baseCurrencyOrder(process.argv[3] === "read" ? process.argv[4] : undefined)
                                                                                                                   : task === "stale-assignment"
                                                                                                                     ? staleAssignment(process.argv[3], process.argv[4], process.argv[5])
-                                                                                                                    : task === "p343"
+                                                                                                                    : task === "p344"
+                                                                                                                    ? p344(process.argv[3])
+                                                                                                                  : task === "p343"
                                                                                                                       ? p343(process.argv[3], process.argv[4])
                                                                                                                     : task === "p342"
                                                                                                                       ? p342(process.argv[3], process.argv[4])

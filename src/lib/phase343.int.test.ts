@@ -50,7 +50,7 @@ describe("the approval email", () => {
     expect(mail.textBody).toContain(`Reject: ${reject}`);
     // The HTML mail shows them as two buttons (the & escaped), never the bare placeholder.
     expect(mail.htmlBody).toContain(`href="${approve.replace("&", "&amp;")}"`);
-    expect(mail.htmlBody).toMatch(/>Approve<\/a>.*>Reject<\/a>/s);
+    expect(mail.htmlBody).toMatch(/>Approve<\/a>[\s\S]*>Reject<\/a>/);
     expect(mail.htmlBody).not.toContain("{{");
     // Sending it decided nothing.
     expect((await db.approval.findFirstOrThrow({ where: { approverId: approver.id, stage: { requestId: r.id } } })).status).toBe("PENDING");

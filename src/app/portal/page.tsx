@@ -1,11 +1,13 @@
 import { listPortalAnnouncements } from "@/lib/announcements";
 import { Laptop, Lightbulb, Search, ShoppingCart, TriangleAlert, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { requireUser } from "@/lib/auth/session";
+import type { ReactNode } from "react";
+import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { approverIdsFor } from "@/lib/delegation";
 import { pendingApprovalCount } from "@/lib/my-approvals";
 import { incidentTemplate, loadPortalProfile, ownTabWhere, SUMMARY_FILTERS, visibleTemplates, type SummaryFilter } from "@/lib/portal";
+import { homeLayoutFor, previewLayout, shownWidgets, widgetGridClass, type PortalWidget } from "@/lib/portal-pages";
 import { getSetting } from "@/lib/settings";
 import { searchSolutions, solutionRef } from "@/lib/solutions/service";
 import { AnnouncementsWidget, AssetsWidget, PopularSolutionsWidget, SummaryWidget } from "./home-widgets";
@@ -35,19 +37,27 @@ async function loadSummary(userId: string) {
 
 type Tile = { href: string; Icon: LucideIcon; question: string; label: string; tone: string };
 
-export default async function PortalHome() {
+export default async function PortalHome({ searchParams }: PageProps<"/portal">) {
   const user = await requireUser();
   const profile = await loadPortalProfile(user.id);
   const [portal, kb, templates] = await Promise.all([getSetting("portal"), getSetting("solutions"), visibleTemplates(profile)]);
   const tabs = new Set(portal.navTabs);
   const incident = incidentTemplate(templates);
   const kbTab = kb.portalSearch && tabs.has("solutions");
+  // Phase 344: the home page set up for this person's user groups (Setup › Portal home pages), or the
+  // standard one. An admin who may manage the portal previews any page with ?page=<id>.
+  const sp = await searchParams;
+  const previewId = typeof sp.page === "string" && can(user, "admin.portal", "manage") ? sp.page : null;
+  const preview = previewId ? await previewLayout(previewId) : null;
+  const layout = preview ?? (await homeLayoutFor(profile.userGroupIds));
+  // A layout only picks and orders: each widget still needs what the portal itself requires.
+  const show = new Set(shownWidgets(layout, { summary: tabs.has("requests"), announcements: tabs.has("announcements"), popular: kbTab, assets: tabs.has("assets") }));
   const [summary, announcements, assets, popular] = await Promise.all([
-    tabs.has("requests") ? loadSummary(user.id) : null,
-    tabs.has("announcements")
+    show.has("summary") ? loadSummary(user.id) : null,
+    show.has("announcements")
       ? listPortalAnnouncements(user, { take: 10 })
       : null,
-    tabs.has("assets")
+    show.has("assets")
       ? db.asset.findMany({
           where: { userId: user.id, isDeleted: false },
           orderBy: { name: "asc" },
@@ -56,9 +66,9 @@ export default async function PortalHome() {
         })
       : null,
     // Phase 339: the five most read articles the person may open, while the knowledge base is on.
-    kbTab ? searchSolutions({ publicOnly: true, viewerGroupIds: profile.userGroupIds, order: "popular", limit: 5 }).then((r) => r.hits) : null,
+    show.has("popular") ? searchSolutions({ publicOnly: true, viewerGroupIds: profile.userGroupIds, order: "popular", limit: 5 }).then((r) => r.hits) : null,
   ]);
-  const widgets = [summary, announcements, popular, assets].filter((w) => w !== null).length;
+  const widgets = layout.widgets.filter((w) => show.has(w));
 
   // What the hero search looks in, in the order portal search shows them.
   const searchIn = [
@@ -79,9 +89,25 @@ export default async function PortalHome() {
   ];
   const first = user.name.split(" ")[0];
 
+  const widgetNodes: Record<PortalWidget, ReactNode> = {
+    summary: summary ? <SummaryWidget key="summary" counts={summary.counts} waiting={summary.waiting} /> : null,
+    announcements: announcements ? <AnnouncementsWidget key="announcements" items={announcements} /> : null,
+    popular: popular ? (
+      <PopularSolutionsWidget key="popular" items={popular.map((s) => ({ number: s.number, title: s.title, reference: solutionRef(s.number, kb.prefix), views: s.views }))} />
+    ) : null,
+    assets: assets ? <AssetsWidget key="assets" assets={assets} incidentId={incident?.id ?? null} /> : null,
+  };
+
   return (
     <>
-      {/* The welcome card: a violet-to-coral gradient with the greeting and the big search. */}
+      {preview ? (
+        <p role="status" className="mb-4 rounded-[0.75rem] border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[0.8125rem] font-medium text-amber-900">
+          Preview of the home page “{preview.page!.name}”. Requesters see it only when it is switched on and shared with them. Widgets follow
+          your own access, so theirs may differ.
+        </p>
+      ) : null}
+      {layout.showBanner ? (
+      /* The welcome card: a violet-to-coral gradient with the greeting and the big search. */
       <section className="relative overflow-hidden rounded-xl bg-linear-120 from-sd-hero-from via-indigo-500 to-sd-hero-to px-6 py-9 text-white shadow-card md:px-11 md:py-12">
         <span aria-hidden className="pointer-events-none absolute -right-16 -top-20 h-72 w-72 rounded-full bg-white/10" />
         <span aria-hidden className="pointer-events-none absolute -bottom-24 right-40 h-56 w-56 rounded-full bg-white/10" />
@@ -117,8 +143,11 @@ export default async function PortalHome() {
           ) : null}
         </div>
       </section>
-      {tiles.length ? (
-        <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      ) : (
+        <h1 className="sr-only">Hello, {first}!</h1>
+      )}
+      {layout.showTiles && tiles.length ? (
+        <div className={`${layout.showBanner ? "mt-5 " : ""}grid gap-4 sm:grid-cols-2 xl:grid-cols-4`}>
           {tiles.map((t) => (
             <Link
               key={t.href}
@@ -141,12 +170,9 @@ export default async function PortalHome() {
         </div>
       ) : null}
 
-      {widgets ? (
-        <div className={`mt-5 grid gap-4 ${widgets === 4 ? "md:grid-cols-2 2xl:grid-cols-4" : "lg:grid-cols-3"}`}>
-          {summary ? <SummaryWidget counts={summary.counts} waiting={summary.waiting} /> : null}
-          {announcements ? <AnnouncementsWidget items={announcements} /> : null}
-          {popular ? <PopularSolutionsWidget items={popular.map((s) => ({ number: s.number, title: s.title, reference: solutionRef(s.number, kb.prefix), views: s.views }))} /> : null}
-          {assets ? <AssetsWidget assets={assets} incidentId={incident?.id ?? null} /> : null}
+      {widgets.length ? (
+        <div data-home-page={layout.page?.name} className={`${layout.showBanner || (layout.showTiles && tiles.length) ? "mt-5 " : ""}grid gap-4 ${widgetGridClass(layout.columns, widgets.length)}`}>
+          {widgets.map((w) => widgetNodes[w])}
         </div>
       ) : null}
     </>

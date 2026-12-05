@@ -107,7 +107,7 @@ export async function ConsoleShell({ user, children }: { user: CurrentUser; chil
             ) : null}
             <NotificationBell href="/notifications" unread={unread} />
             {isAdmin ? <SetupGear /> : null}
-            <UserMenu name={user.name} email={user.email} availability={availability} />
+            <UserMenu name={user.name} email={user.email} availability={availability} links={[{ href: "/portal/install", label: "Install the app" }]} />
           </div>
         </header>
         {nav.style === "topbar" ? <div aria-hidden className="hidden h-[4.5rem] shrink-0 md:block" /> : null}

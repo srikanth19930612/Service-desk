@@ -57,7 +57,11 @@ export async function PortalShell({ user, children }: { user: CurrentUser; child
           <HeaderTools createItems={[]} searchAction="/portal/search" />
           <div className="flex shrink-0 items-center gap-1.5">
             <NotificationBell href="/portal/notifications" unread={unread} />
-            <UserMenu name={user.name} email={user.email} links={user.userType === "TECHNICIAN" ? [{ href: "/", label: "Technician console" }] : undefined} />
+            <UserMenu
+              name={user.name}
+              email={user.email}
+              links={[...(user.userType === "TECHNICIAN" ? [{ href: "/", label: "Technician console" }] : []), { href: "/portal/install", label: "Install the app" }]}
+            />
           </div>
         </header>
         <PortalNav items={main} />

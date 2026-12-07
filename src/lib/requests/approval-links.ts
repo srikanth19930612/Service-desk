@@ -2,27 +2,39 @@
 // mails offer. A button only opens My approvals with that request's approval first and the decision
 // chosen; the approver signs in and presses Submit decision. Opening the link changes nothing (mail
 // scanners open every link), and it gives nobody else a say: the page lists only the signed-in
-// person's own pending approvals.
+// person's own pending approvals. Phase 348 gives problem, change and release approval emails the same
+// buttons (src/lib/approval-mail.ts), each record kind with its own address parameter.
 import { appUrl } from "@/lib/mail/outbox";
 import { escapeHtml } from "@/lib/rich-text/text";
 
 export const EMAIL_DECISIONS = { approve: "APPROVED", reject: "REJECTED" } as const;
 export type EmailDecision = keyof typeof EMAIL_DECISIONS;
 
+/**
+ * Phase 348: the records whose approval emails carry the buttons. Each has its own address
+ * parameter (?request=, ?problem=, ?change=, ?release=), since each module numbers its own records.
+ */
+export const EMAIL_RECORDS = ["request", "problem", "change", "release"] as const;
+export type EmailRecord = (typeof EMAIL_RECORDS)[number];
+export const EMAIL_RECORD_LABEL: Record<EmailRecord, string> = { request: "Request", problem: "Problem", change: "Change", release: "Release" };
+
 /** The placeholder whose paragraph becomes the two buttons in the HTML mail. */
 export const BUTTONS_PLACEHOLDER = "approval.buttons";
 
-export const approvalDecisionUrl = (number: number, decision: EmailDecision) => `${appUrl()}/approvals?request=${number}&decision=${decision}`;
+export const recordDecisionUrl = (kind: EmailRecord, number: number, decision: EmailDecision) => `${appUrl()}/approvals?${kind}=${number}&decision=${decision}`;
+export const approvalDecisionUrl = (number: number, decision: EmailDecision) => recordDecisionUrl("request", number, decision);
 
 /** The plain-text mail's version of the buttons. */
-export const approvalButtonsText = (number: number) => `Approve: ${approvalDecisionUrl(number, "approve")}\nReject: ${approvalDecisionUrl(number, "reject")}`;
+export const recordButtonsText = (kind: EmailRecord, number: number) => `Approve: ${recordDecisionUrl(kind, number, "approve")}\nReject: ${recordDecisionUrl(kind, number, "reject")}`;
+export const approvalButtonsText = (number: number) => recordButtonsText("request", number);
 
-/** The two buttons of the HTML mail, built from the request number alone (never from template values). */
-export function approvalButtonsHtml(number: number) {
+/** The two buttons of the HTML mail, built from the record's kind and number alone (never from template values). */
+export function recordButtonsHtml(kind: EmailRecord, number: number) {
   const button = (label: string, url: string, colour: string) =>
     `<a href="${escapeHtml(url)}" style="background:${colour};color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;display:inline-block;margin:0 8px 8px 0">${label}</a>`;
-  return `<p style="margin:16px 0">${button("Approve", approvalDecisionUrl(number, "approve"), "#15803d")}${button("Reject", approvalDecisionUrl(number, "reject"), "#b91c1c")}</p>`;
+  return `<p style="margin:16px 0">${button("Approve", recordDecisionUrl(kind, number, "approve"), "#15803d")}${button("Reject", recordDecisionUrl(kind, number, "reject"), "#b91c1c")}</p>`;
 }
+export const approvalButtonsHtml = (number: number) => recordButtonsHtml("request", number);
 
 /**
  * What My approvals was opened for from an email: a request number and, when given, the decision to
@@ -35,12 +47,36 @@ export function parseEmailFocus(sp: { request?: string | string[]; decision?: st
   return { number: Number(raw), decision: d };
 }
 
+export type RecordFocus = { kind: EmailRecord; number: number; decision: "APPROVED" | "REJECTED" | null };
+
+/**
+ * Phase 348: what My approvals was opened for from any approval email: exactly one of ?request=,
+ * ?problem=, ?change= or ?release= with a number, and the decision when it is a known one. No record,
+ * or more than one, focuses nothing. Pure.
+ */
+export function parseRecordFocus(sp: Partial<Record<EmailRecord | "decision", string | string[]>>): RecordFocus | null {
+  const given = EMAIL_RECORDS.filter((k) => sp[k] !== undefined);
+  if (given.length !== 1) return null;
+  const kind = given[0];
+  const focus = parseEmailFocus({ request: sp[kind], decision: sp.decision });
+  return focus ? { kind, ...focus } : null;
+}
+
+/**
+ * The person's own pending approvals of one kind with the email's record first. Only the list given
+ * is looked at, so a number that is not among them shows nothing about that record; another kind's
+ * record of the same number is never focused. Pure.
+ */
+export function focusOn<T>(pending: T[], focus: RecordFocus | null, kind: EmailRecord, numberOf: (a: T) => number): { list: T[]; focused: Set<T> } {
+  if (!focus || focus.kind !== kind) return { list: pending, focused: new Set() };
+  const hit = pending.filter((a) => numberOf(a) === focus.number);
+  return { list: [...hit, ...pending.filter((a) => !hit.includes(a))], focused: new Set(hit) };
+}
+
 /**
  * The person's own pending request approvals with the email's request first. Only the list given is
  * looked at, so a number that is not among them shows nothing about that request. Pure.
  */
-export function focusApprovals<T extends { stage: { request: { number: number } } }>(pending: T[], focus: { number: number } | null): { list: T[]; focused: Set<T> } {
-  if (!focus) return { list: pending, focused: new Set() };
-  const hit = pending.filter((a) => a.stage.request.number === focus.number);
-  return { list: [...hit, ...pending.filter((a) => !hit.includes(a))], focused: new Set(hit) };
+export function focusApprovals<T extends { stage: { request: { number: number } } }>(pending: T[], focus: { kind?: EmailRecord; number: number } | null): { list: T[]; focused: Set<T> } {
+  return focusOn(pending, focus ? { kind: focus.kind ?? "request", number: focus.number, decision: null } : null, "request", (a) => a.stage.request.number);
 }

@@ -1849,6 +1849,49 @@ async function p347(what: string | undefined) {
   await setChat({ enabled: true, placement: "docked", representativeIds: [tech.id], groupIds: [] });
 }
 
+/**
+ * Phase 348's problem approval buttons. "make": an open problem whose approval level is sent to the
+ * E2E technician, printing its number and title. "read N": that approval's status. "off N": removes
+ * the problem. Each prints its JSON after "P348 ".
+ */
+async function p348(what: string | undefined, arg: string | undefined) {
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL } });
+  if (what === "read") {
+    const a = await db.problemApproval.findFirst({ where: { approverId: tech.id, level: { problem: { number: Number(arg) } } }, select: { status: true } });
+    console.log(`P348 ${JSON.stringify({ status: a?.status ?? null })}`);
+    return;
+  }
+  if (what === "off") {
+    const tag = (await db.problem.findUnique({ where: { number: Number(arg) }, select: { title: true } }))?.title.split(" ")[2];
+    await db.problem.deleteMany({ where: { number: Number(arg), title: { startsWith: "E2E P348 " } } });
+    // The release made alongside it, which My approvals lists before problems.
+    if (tag) await db.release.deleteMany({ where: { title: `E2E P348 ${tag} release` } });
+    console.log(`P348 ${JSON.stringify({ removed: Number(arg) })}`);
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p348 make | read N | off N");
+  const tag = Date.now().toString(36);
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('problem_number_seq')`;
+  const p = await db.problem.create({ data: { number: Number(nextval), title: `E2E P348 ${tag} printer driver crashes`, approvalStatus: "PENDING" } });
+  await db.problemApprovalLevel.create({
+    data: { problemId: p.id, position: 1, name: "Lead review", rule: "ANYONE", isActive: true, sentAt: new Date(), approvals: { create: { approverId: tech.id } } },
+  });
+  // A release approval waiting on the same technician: without the email, My approvals lists it first.
+  const releaseStatus = await db.stageStatus.findUniqueOrThrow({ where: { module_systemKey: { module: "RELEASE", systemKey: "submission.default" } } });
+  const [{ nextval: rn }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('release_number_seq')`;
+  await db.release.create({
+    data: {
+      number: Number(rn),
+      title: `E2E P348 ${tag} release`,
+      stage: "submission",
+      statusId: releaseStatus.id,
+      createdById: tech.id,
+      approvalLevels: { create: { stage: "submission", position: 1, name: "Go-ahead", rule: "ANYONE", isActive: true, sentAt: new Date(), approvals: { create: { approverId: tech.id } } } },
+    },
+  });
+  console.log(`P348 ${JSON.stringify({ number: p.number, title: p.title })}`);
+}
+
 async function p343(what: string | undefined, arg: string | undefined) {
   const [requester, colleague] = await Promise.all([db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } }), db.user.findUniqueOrThrow({ where: { email: E2E_OTHER_EMAIL } })]);
   if (what === "read") {
@@ -2012,6 +2055,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                   ? baseCurrencyOrder(process.argv[3] === "read" ? process.argv[4] : undefined)
                                                                                                                   : task === "stale-assignment"
                                                                                                                     ? staleAssignment(process.argv[3], process.argv[4], process.argv[5])
+                                                                                                                    : task === "p348"
+                                                                                                                    ? p348(process.argv[3], process.argv[4])
                                                                                                                     : task === "p347"
                                                                                                                     ? p347(process.argv[3])
                                                                                                                     : task === "p345"

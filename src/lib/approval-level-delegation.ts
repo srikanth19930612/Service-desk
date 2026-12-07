@@ -15,6 +15,7 @@
 // manager, so only their approvers delegate.
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { levelApprovalMail } from "@/lib/approval-mail";
 import { adHocDelegationOn } from "@/lib/delegation";
 import { appUrl, enqueueEmail } from "@/lib/mail/outbox";
 import { changeLink } from "@/lib/changes/approvals";
@@ -102,6 +103,12 @@ async function mail(tx: Tx, kind: LevelKind, recordId: string, to: string, subje
   await enqueueEmail({ to: [to], subject: subject.slice(0, 250), text: `${text}\n\n${appUrl()}/approvals`, entityType: ENTITY[kind], entityId: recordId }, tx);
 }
 
+/** Phase 348: a mail asking `to` to decide the approval, with Approve and Reject buttons. */
+async function decisionMail(tx: Tx, kind: LevelKind, link: { number: number; ref: string; url: string }, recordId: string, to: string, subject: string, lead: string) {
+  const m = levelApprovalMail({ kind, number: link.number, ref: link.ref, recordUrl: link.url, subject: subject.slice(0, 250), lead });
+  await enqueueEmail({ to: [to], ...m, entityType: ENTITY[kind], entityId: recordId }, tx);
+}
+
 /**
  * Delegates one pending approval to `delegateId`: by its approver (or to someone else again), or
  * (Phase 263) by the record's manager when it is not delegated yet. The delegate is told by email,
@@ -130,7 +137,7 @@ export async function delegateLevelApproval(kind: LevelKind, approvalId: string,
     const link = await linkOf(tx, kind, a.recordId);
     const what = `${link.ref} "${link.title}" (${a.level})`;
     const by = manager ? `${actor.name}, the ${MANAGER[kind]}, delegated ${a.approver.name}'s approval of` : `${actor.name} delegated their approval of`;
-    await mail(tx, kind, a.recordId, delegate.email, `Approval needed: ${link.ref} ${link.title}`, `${by} ${what} to you. Decide it on their behalf in My approvals.`);
+    await decisionMail(tx, kind, link, a.recordId, delegate.email, `Approval needed: ${link.ref} ${link.title}`, `${by} ${what} to you. Decide it on their behalf in My approvals.`);
     if (manager && a.approver.isActive) {
       await mail(tx, kind, a.recordId, a.approver.email, `Approval delegated: ${link.ref} ${link.title}`, `${actor.name}, the ${MANAGER[kind]}, delegated your approval of ${what} to ${delegate.name}, who may now decide it on your behalf. You can take it back in My approvals.`);
     }
@@ -156,7 +163,7 @@ export async function takeBackLevelApproval(kind: LevelKind, approvalId: string,
     await record(tx, kind, a.recordId, actor, "delegation_taken_back", manager ? `${a.level} · ${a.approver.name}'s approval taken back from ${from}` : `${a.level} · Taken back from ${from}`);
     if (manager && a.approver.isActive) {
       const link = await linkOf(tx, kind, a.recordId);
-      await mail(tx, kind, a.recordId, a.approver.email, `Approval back with you: ${link.ref} ${link.title}`, `${actor.name}, the ${MANAGER[kind]}, took your approval of ${link.ref} "${link.title}" (${a.level}) back from ${from}. It waits for your decision.`);
+      await decisionMail(tx, kind, link, a.recordId, a.approver.email, `Approval back with you: ${link.ref} ${link.title}`, `${actor.name}, the ${MANAGER[kind]}, took your approval of ${link.ref} "${link.title}" (${a.level}) back from ${from}. It waits for your decision.`);
     }
   });
 }

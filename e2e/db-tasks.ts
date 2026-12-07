@@ -1795,23 +1795,58 @@ async function p344(what: string | undefined) {
 async function p345(what: string | undefined) {
   const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL } });
   const clear = async () => {
-    const chats = await db.chatSession.findMany({ where: { topic: { startsWith: "E2E P345" } }, select: { requestId: true } });
-    const reqIds = chats.map((c) => c.requestId).filter((x): x is string => !!x);
-    await db.chatSession.deleteMany({ where: { topic: { startsWith: "E2E P345" } } });
-    await db.auditLog.deleteMany({ where: { entityType: "Request", entityId: { in: reqIds } } });
-    await db.emailMessage.deleteMany({ where: { entityType: "Request", entityId: { in: reqIds } } });
-    await db.request.deleteMany({ where: { id: { in: reqIds } } });
+    await clearChats("E2E P345");
     await db.user.update({ where: { id: tech.id }, data: { chatOnline: false, chatSeenAt: null } });
   };
-  const set = (value: object) => db.setting.upsert({ where: { key: "chat" }, create: { key: "chat", value }, update: { value } });
   if (what === "off") {
     await clear();
-    await set({ enabled: false, placement: "docked", representativeIds: [], groupIds: [] });
+    await setChat({ enabled: false, placement: "docked", representativeIds: [], groupIds: [] });
     return;
   }
   if (what !== "on") throw new Error("Usage: p345 on | off");
   await clear();
-  await set({ enabled: true, placement: "docked", representativeIds: [tech.id], groupIds: [] });
+  await setChat({ enabled: true, placement: "docked", representativeIds: [tech.id], groupIds: [] });
+}
+
+const setChat = (value: object) => db.setting.upsert({ where: { key: "chat" }, create: { key: "chat", value }, update: { value } });
+
+/**
+ * Deletes the chats whose topic starts with `prefix`, the requests raised from them or that they
+ * were added to, and (Phase 347) the files of both on disk.
+ */
+async function clearChats(prefix: string) {
+  const chats = await db.chatSession.findMany({ where: { topic: { startsWith: prefix } }, select: { id: true, requestId: true } });
+  const reqIds = chats.map((c) => c.requestId).filter((x): x is string => !!x);
+  const files = await db.attachment.findMany({ where: { OR: [{ chatMessage: { sessionId: { in: chats.map((c) => c.id) } } }, { requestId: { in: reqIds } }] }, select: { storageKey: true } });
+  const root = path.resolve(process.env.STORAGE_DIR || "./storage");
+  for (const f of files) await rm(path.join(root, f.storageKey), { force: true });
+  await db.chatSession.deleteMany({ where: { id: { in: chats.map((c) => c.id) } } });
+  await db.auditLog.deleteMany({ where: { entityType: "Request", entityId: { in: reqIds } } });
+  await db.emailMessage.deleteMany({ where: { entityType: "Request", entityId: { in: reqIds } } });
+  await db.request.deleteMany({ where: { id: { in: reqIds } } });
+}
+
+/**
+ * Phase 347: `on` switches live chat on as `p345 on` does and adds a live chat reply template
+ * ("E2E P347 greeting", open to every technician); `off` removes the "E2E P347" chats, the requests
+ * raised from them and their files, and the template, and switches chat back off.
+ */
+async function p347(what: string | undefined) {
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL } });
+  const clear = async () => {
+    await clearChats("E2E P347");
+    await db.responseTemplate.deleteMany({ where: { name: { startsWith: "E2E P347" } } });
+    await db.user.update({ where: { id: tech.id }, data: { chatOnline: false, chatSeenAt: null } });
+  };
+  if (what === "off") {
+    await clear();
+    await setChat({ enabled: false, placement: "docked", representativeIds: [], groupIds: [] });
+    return;
+  }
+  if (what !== "on") throw new Error("Usage: p347 on | off");
+  await clear();
+  await db.responseTemplate.create({ data: { name: "E2E P347 greeting", kind: "CHAT", body: "Hello {{requester.name}}, this is {{me.name}}." } });
+  await setChat({ enabled: true, placement: "docked", representativeIds: [tech.id], groupIds: [] });
 }
 
 async function p343(what: string | undefined, arg: string | undefined) {
@@ -1977,6 +2012,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                   ? baseCurrencyOrder(process.argv[3] === "read" ? process.argv[4] : undefined)
                                                                                                                   : task === "stale-assignment"
                                                                                                                     ? staleAssignment(process.argv[3], process.argv[4], process.argv[5])
+                                                                                                                    : task === "p347"
+                                                                                                                    ? p347(process.argv[3])
                                                                                                                     : task === "p345"
                                                                                                                     ? p345(process.argv[3])
                                                                                                                     : task === "p344"

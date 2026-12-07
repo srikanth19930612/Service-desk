@@ -26,11 +26,12 @@ export async function startChatAction(_: FormState, formData: FormData): Promise
   redirect("/portal/chat");
 }
 
-/** Sends one message; the panel polls the result in. */
-export async function sendChatMessage(chatId: string, text: string): Promise<{ error?: string } | undefined> {
+/** Sends one message, with its files (Phase 347); the panel polls the result in. */
+export async function sendChatMessage(chatId: string, formData: FormData): Promise<{ error?: string } | undefined> {
   const user = await requireUser();
+  const files = formData.getAll("files").filter((f): f is File => f instanceof File);
   try {
-    await postChatMessage(user, chatId, text);
+    await postChatMessage(user, chatId, String(formData.get("text") ?? ""), files);
   } catch (err) {
     if (err instanceof ChatError) return { error: err.message };
     throw err;

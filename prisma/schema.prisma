@@ -556,6 +556,8 @@ model ChatMessage {
   authorId  String?
   author    User?       @relation(fields: [authorId], references: [id], onDelete: SetNull)
   body      String
+  /// Phase 347: files sent with the message.
+  attachments Attachment[]
   createdAt DateTime    @default(now())
 
   @@index([sessionId, seq])
@@ -1206,6 +1208,9 @@ model Attachment {
   requestTask   RequestTask?      @relation(fields: [requestTaskId], references: [id], onDelete: Cascade)
   workTaskId    String?
   workTask      WorkTask?         @relation(fields: [workTaskId], references: [id], onDelete: Cascade)
+  /// Phase 347: a file sent in a live chat message (only the chat's people download it).
+  chatMessageId String?
+  chatMessage   ChatMessage?      @relation(fields: [chatMessageId], references: [id], onDelete: Cascade)
   /// Phase 203: the box a release file sits in, such as "testing.testCases" (src/lib/releases/file-boxes.ts);
   /// null for the release's own Attachments and for every other record's files.
   slot          String?
@@ -1223,6 +1228,7 @@ model Attachment {
   @@index([changeId])
   @@index([releaseId])
   @@index([releaseId, slot])
+  @@index([chatMessageId])
   @@index([projectId])
   @@index([milestoneId])
   @@index([projectTaskId])
@@ -4163,6 +4169,8 @@ model ProjectTask {
 enum ResponseKind {
   REPLY
   RESOLUTION
+  /// Phase 347: canned replies in live chat (filled with the chat's own placeholders).
+  CHAT
 }
 
 /// Canned text a technician can drop into a reply or a resolution. Placeholders are the

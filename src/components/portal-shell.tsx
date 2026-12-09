@@ -33,6 +33,8 @@ export async function PortalShell({ user, children }: { user: CurrentUser; child
   const tabs = new Set(portal.navTabs);
   const main: RailItem[] = [
     { href: "/portal", label: "Home", icon: "house", exact: true },
+    // Phase 358: the person's own figures, off until an administrator ticks the tab.
+    ...when(tabs.has("dashboard"), { href: "/portal/dashboard", label: "Dashboard", icon: "chart" }),
     ...when(tabs.has("requests"), { href: "/portal/requests", label: "Requests", icon: "ticket" }),
     ...when(tabs.has("catalog"), { href: "/portal/catalog", label: "Catalog", icon: "cart", also: ["/portal/new"] }),
     ...when(kb.portalSearch && tabs.has("solutions"), { href: "/portal/solutions", label: "Solutions", icon: "book" }),

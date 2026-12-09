@@ -93,6 +93,7 @@ export default async function PortalSettingsPage() {
             <div className="mt-1 flex flex-wrap gap-4 text-sm">
               {(
                 [
+                  ["dashboard", "Dashboard"],
                   ["catalog", "Catalog"],
                   ["requests", "Requests"],
                   ["assets", "Assets"],
@@ -110,7 +111,7 @@ export default async function PortalSettingsPage() {
             </div>
             <p className="mt-1 text-[0.8rem] text-sd-muted">
               {
-                "Tabs appear in the requester's tab row, followed by the extra links. Solutions also needs the knowledge base switch below, Reminders the reminders switch above, and Approvals also shows whenever the person has approvals waiting."
+                "Tabs appear in the requester's tab row, followed by the extra links. Dashboard shows each person their own request figures, and is off until ticked. Solutions also needs the knowledge base switch below, Reminders the reminders switch above, and Approvals also shows whenever the person has approvals waiting."
               }
             </p>
           </fieldset>

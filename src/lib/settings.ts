@@ -214,11 +214,15 @@ export const SETTINGS = {
     ),
     /** People can change their own phone, mobile and job title on My account. */
     allowProfileEdit: z.boolean().default(false),
-    /** Portal tabs shown beside Home (the reference's requester navigation settings). */
+    /**
+     * Portal tabs shown beside Home (the reference's requester navigation settings). Phase 358:
+     * "dashboard" is a tab too, and is not among the defaults: a list saved before it has no such
+     * key and reads as off, so it is off on every desk until an administrator ticks it.
+     */
     navTabs: z.preprocess(
       (v) => (v === undefined ? undefined : (Array.isArray(v) ? v : [v]).filter((x) => x !== "")),
       z
-        .array(z.enum(["catalog", "requests", "assets", "solutions", "announcements", "reminders", "approvals"]))
+        .array(z.enum(["dashboard", "catalog", "requests", "assets", "solutions", "announcements", "reminders", "approvals"]))
         .default(["catalog", "requests", "assets", "solutions", "announcements", "reminders", "approvals"]),
     ),
     /** Extra links in the portal bar, one per line as "Label | https://…". */

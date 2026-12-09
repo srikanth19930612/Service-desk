@@ -14,6 +14,7 @@ import { db } from "@/lib/db";
 import { listDensityFor } from "@/lib/list-refresh-store";
 import { pageSizeOf } from "@/lib/list-table";
 import { colleagueRequests, loadPortalProfile, ownTabWhere, parseSummaryFilter, portalStatus, reporteeOnlyWhere, SUMMARY_FILTERS, visibleTemplates } from "@/lib/portal";
+import { DASHBOARD_FILTERS, dashboardFilterWhere, dashboardVisibility, parseDashboardFilter } from "@/lib/portal-dashboard";
 import { WIDER_VIEW } from "@/lib/portal-view-scope";
 import { headSort, headWay, isPortalSort, PORTAL_PAGE_SIZE, PORTAL_PAGE_SIZES, PORTAL_REQUEST_LIST, portalListKeep, portalSortOf, portalSortsFor } from "@/lib/portal-request-list";
 import { portalListColumns, portalRequestRows, type PortalListRow } from "@/lib/portal-request-list-store";
@@ -72,6 +73,10 @@ export default async function MyRequestsPage({ searchParams }: PageProps<"/porta
   // A cell of the home page's summary narrows the open or closed tab it belongs to.
   const asked = parseSummaryFilter(sp.filter);
   const filter = asked && SUMMARY_FILTERS[asked].tab === tab ? asked : null;
+  // Phase 358: so does a tile of the Dashboard tab. Its requests are the ones the person is the
+  // requester of, and "Overdue" is taken only where requesters are shown a due date.
+  const askedTile = parseDashboardFilter(sp.filter);
+  const tile = askedTile && DASHBOARD_FILTERS[askedTile].tab === tab && (askedTile !== "overdue" || (await dashboardVisibility()).due) ? askedTile : null;
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 200) : "";
   // Phase 340: the person's own custom views (or conditions applied from the builder without
   // saving), always inside what they may read.
@@ -89,7 +94,9 @@ export default async function MyRequestsPage({ searchParams }: PageProps<"/porta
             ? sharedWhere
             : tab === "editor"
               ? editorWhere
-              : ownTabWhere(user.id, tab === "closed" ? "closed" : "open", filter);
+              : tile
+                ? { AND: [ownTabWhere(user.id, DASHBOARD_FILTERS[tile].tab), dashboardFilterWhere(tile, user.id, new Date())] }
+                : ownTabWhere(user.id, tab === "closed" ? "closed" : "open", filter);
   // A search matches the subject, or the number with or without its prefix ("INC-12" or "12").
   const n = recordNumber(q);
   const where: Prisma.RequestWhereInput = q ? { AND: [tabWhere, { OR: [{ subject: { contains: q, mode: "insensitive" } }, ...(n ? [{ number: n }] : [])] }] } : tabWhere;
@@ -112,7 +119,7 @@ export default async function MyRequestsPage({ searchParams }: PageProps<"/porta
   const tabs: Tab[] = ["open", "closed", ...(colleaguesView ? [colleaguesView.tab] : []), ...(team ? (["team"] as const) : []), ...(sharedCount ? (["shared"] as const) : []), ...(editorCount ? (["editor"] as const) : [])];
   // The sort and rows per page ride along on every link of the list: paging, search, the views.
   const listKeep = portalListKeep(sort, dir, size);
-  const viewKeep: Record<string, string> = custom ? cvs.keep : { tab, ...(filter ? { filter } : {}) };
+  const viewKeep: Record<string, string> = custom ? cvs.keep : { tab, ...(filter ? { filter } : tile ? { filter: tile } : {}) };
   const hrefFor = (p: number) => {
     const params = new URLSearchParams({ ...viewKeep, ...(q ? { q } : {}), ...listKeep });
     if (p > 1) params.set("page", String(p));
@@ -132,7 +139,7 @@ export default async function MyRequestsPage({ searchParams }: PageProps<"/porta
     const way = headWay(k, { sort, dir });
     if (way) sorted[i] = way === "asc" ? "ascending" : "descending";
   });
-  const filterLabel = filter && !custom ? SUMMARY_FILTERS[filter].label : "";
+  const filterLabel = custom ? "" : filter ? SUMMARY_FILTERS[filter].label : tile ? DASHBOARD_FILTERS[tile].label : "";
   const viewHref = (id: string, edit?: boolean) => `/portal/requests?${new URLSearchParams({ saved: id, ...(edit ? { edit: "1" } : {}), ...listKeep })}`;
   /** A cell of a chosen column: what the request's own page shows for that property. */
   const cell = (key: string, r: PortalListRow): ReactNode => {

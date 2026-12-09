@@ -7733,6 +7733,64 @@ From a comparison of the two self-service portals on 2026-12-09 (gap 7). In the 
     - Removing the requester check from the scope in force fails two tests; reading a value that is not one of the four as not set fails two; dropping the site from `department_site` fails four; leaving the scope out of what a requester may read (`portalVisibleWhere`) fails seven; storing a technician's choice fails one.
   - **Browser test** (`e2e/phase357.spec.ts`): Setup > Portal settings carries the sentence, and a new technician's form has no such field. The requester's form offers "Follow the portal setting" and the four choices. With "All requests of their site" (stored and audited as `site`), the requester's view menu has "My site's requests" and no department view; the view lists a neighbour's request at the site with who raised it and not the department's request at no site; `tab=department` gives their own open requests. The neighbour's request opens with "it was raised at your site", no message box, no actions and no internal note; its edit page and the department's request answer 404; search finds the one and not the other. With "Their department's requests at all sites" the view is "My department's requests" and holds the other request. With "Their own requests only" both views and both requests are gone (404). "Follow the portal setting" stores it as not set. Naming the site's view after the department fails the test.
 
+## Phase 358 — A Dashboard tab in the portal
+
+From a comparison of the two self-service portals on 2026-12-09 (gap 8). The reference has a "Dashboard" tab beside Home, Requests and Solutions in its requester navigation; it was seen live in its navigation settings, but what the tab shows was not. Ours had no such tab: the home page's My summary counts a requester's requests, and nothing draws them. This phase adds the tab at `/portal/dashboard`, with content of our own design. No migration. One new value in an existing setting: `dashboard` in `portal.navTabs`.
+
+- **The page** (`src/app/portal/dashboard/page.tsx`, "My dashboard") shows the signed-in person's own figures, read-only. Its numbers come from `loadPortalDashboard` (`src/lib/portal-dashboard.ts`).
+- **Whose requests:** the requests the person is the requester of, outside the trash (`dashboardRequestWhere`). Left out: requests they raised for someone else (those count for their requester), their colleagues' and their team's (the wider views of Phases 339 and 357), and requests shared with them. Someone who can see any of those elsewhere reads one line under the heading: "Only the requests raised for you are counted here. The others you can see are under Requests." Everyone else reads "Your own requests at a glance."
+- **Tiles,** each a link:
+  - **My open requests:** not completed yet.
+  - **Waiting on me:** the status requesters read as "Resolved: please confirm", where the desk delivered a fix and waits for the requester's word.
+  - **Overdue:** open and past the "Due by" date. Shown only when the requester's request page (Phase 103's layout) has the Due by property.
+  - **Closed in the last 30 days:** completed or cancelled in that time, not counting the ones still to confirm. The date is the day the request was closed or cancelled, else the day it was resolved.
+  - **Approvals waiting on me:** the count of My approvals (`pendingApprovalCount`), linking to `/approvals`. Shown as the tab row shows Approvals: with the Approvals tab on, or whenever something waits on the person.
+- **A tile's number is its list's total.** The first four tiles open `/portal/requests` with a filter of their own (`filter=mine`, `waiting`, `overdue`, `closed30`; `DASHBOARD_FILTERS`). The list narrows its "My open requests" or "My closed requests" view by the very condition the tile counted (`dashboardFilterWhere`), shows the filter as a chip with a clear link, and carries it through paging, search and sorting like a summary filter. The list's own views are wider (raised by or for the person), so without the filter a request raised for a colleague would be listed but not counted. `filter=overdue` is ignored when requesters are not shown a due date.
+- **Charts,** each with its numbers as text:
+  - **My requests by status:** one bar split by status (the console's `SplitBar`), with a legend naming each status, its count and its share. Statuses read as the portal words them: every status that stops the clock is one "Waiting" part, and Resolved is "Resolved: please confirm". Open statuses come first. A part takes its status's colour, the same as the badge on the list.
+  - **Raised per month:** the last six months, this one last, as columns (`ColumnChart`) and as a table of month and count. Months are cut in the reader's time zone.
+  - **My requests by category:** the five categories the person raises most as bars (`BarChart`) and as a table, the rest as "Other", and requests without a category as "No category" last. Shown only when the requester's request page has the Category property.
+  - **Average time to resolve:** one figure in words ("2 days 8 hours"), from raised to resolved, across the person's requests closed in the last 90 days (cancelled ones and those still to confirm left out). Shown only when there is such a request.
+- **Nothing a requester is not shown elsewhere:** no technician names, no SLA name, no response times and none of the SLA's own state. Overdue compares the due date the request's page shows with the clock; the time to resolve is plain elapsed time, with no working hours and no time on hold taken off.
+- **Queries:** one grouped count by status (the open and waiting tiles are sums of it), one count each for overdue and closed in 30 days, one grouped count by month, one by category with the names of those categories, one average, and the approvals count. No request rows are read for the figures.
+- **Someone with no requests** sees "You have not raised any requests yet." with a Raise a request link (when the Catalog tab is on) in place of the tiles and charts; the approvals tile still shows where it applies.
+- **The tab** is the key `dashboard` in `portal.navTabs`, placed right after Home (`src/components/portal-shell.tsx`), ticked in Setup > Self-service portal with the other tabs.
+  - **Off until an administrator ticks it,** on new and existing desks alike. `navTabs` is a stored list: a list saved before this phase has no `dashboard` key and reads as off, and the default list applies only to a desk that never saved its portal settings. Adding the key to the default would have turned the tab on for those desks only. Left out of the default, it behaves the same everywhere, and a page whose content the reference never showed us does not appear unasked.
+  - **With the tab off the address still answers,** as the other tabs' addresses do: only the tab row hides a switched-off module.
+- **On a phone** the tiles go two to a row and the cards one after the other; the two wide drawings are left out and their tables carry the numbers, and the status bar and its legend stay.
+- **Assumptions:**
+  - The tab exists in the reference; its content is ours. Nothing here is modelled on what the reference's Dashboard shows.
+  - "My requests" is the requester's own (see above), narrower than the list's "My open requests", which also holds what the person raised for others. The tiles' own list filters make up the difference.
+  - "Waiting on me" is the status that asks the requester to confirm. No field records that an On Hold request waits for the requester rather than a supplier, so those are not claimed; "Awaiting update" on the home summary is the opposite (the requester wrote and the desk has not answered).
+  - A paused request past its due date counts as overdue: the page shows the requester that date and nothing about the clock being stopped.
+  - The category chart needs the Category property on the requester layout, which the standard layout does not have, so a desk sees it only after adding it there. The time to resolve and "closed in 30 days" are not tied to the Resolved on and Completed on properties: the request's History tab already tells every requester when the status changed.
+  - Counts are of the request's current category and status; months are by the day it was raised.
+  - The month and category bars are one colour, and every bar is labelled.
+- **Not built:** a date range or any other control on the page; the dashboard as widgets of the home page; figures for the person's team, department or site; approvals by kind; requests waiting on an approver's question; trends of the time to resolve; a per-person switch for the tab; an export or a print view; the tiles' filters as cells of the home summary.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase358.int.test.ts`, 17):
+    - The counts are of the requests the person is the requester of, outside the trash; one raised for someone else counts for its requester.
+    - Each tile's number equals the count of its list, built as the list page builds it; the list's own open view is wider by the request raised for a colleague.
+    - Someone with no requests gets zeros, no parts and no average.
+    - A filter in an address is taken only when it is one of the four.
+    - Overdue and the categories are left out when the requester layout lacks the property, and the layout is read for both.
+    - Statuses are worded as the portal does, paused ones as one Waiting part, open ones first, each with a colour, adding up to the total.
+    - Six months are counted in the reader's zone: a request raised late on the last day of a month in UTC belongs to the next month in India.
+    - The top five categories, Other and No category add up to the total.
+    - The average takes the requests closed in 90 days, without the cancelled one and the one to confirm.
+    - The line about other requests shows for someone who raised for a colleague, was shared a request or has a wider view, and not otherwise.
+    - `dashboard` is accepted in `portal.navTabs`, is not among the defaults, and an older stored list leaves it off.
+    - Tried: removing the trash check, counting what the person raised for others, dropping either layout check, counting cancelled requests in the average, and cutting months in UTC each fail a test.
+  - **Browser test** (`e2e/phase358.spec.ts`, 2):
+    - With the tab off there is no Dashboard tab and the address answers. Ticked, the tab is second, after Home.
+    - A requester with two open requests (one late), one to confirm, one closed and one raised for a colleague reads 2, 1 and 1 on the tiles, the line about other requests, the status parts with their shares, six months with this month's four, and "1 hour" as the time to resolve; no Overdue tile and no category chart while the layout has neither property, and the list ignores `filter=overdue` typed into the address.
+    - With Due by and Category on the layout, Overdue reads 1 and the category table lists the two categories.
+    - Each tile opens the list with its filter's chip and exactly the requests it counted; cleared, the list shows the colleague's request again.
+    - On a 390-pixel screen nothing is wider than the screen, the tables show and the wide drawings do not.
+    - An admin finds Dashboard ticked in Setup, unticks it and saves: the tab is gone and the address still answers.
+    - Someone who has raised nothing sees the empty text and no charts.
+    - Tried: ignoring the tiles' filters on the list, and showing the tab whatever the setting, each fail the test.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

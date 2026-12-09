@@ -2045,6 +2045,89 @@ async function p354(what: string | undefined, arg: string | undefined) {
 }
 
 /**
+ * Phase 355's printable solution. "make": a topic and four articles named with this run's tag: a
+ * published public one with a formatted text, two file rows, keywords and an internal comment; a
+ * draft; a published one kept internal; and a published public one meant for a user group the E2E
+ * requester is not in. Prints their numbers, the names and the reference after "P355 ".
+ * "views <number>": how often the run's article was read. "kb off": hides the knowledge base from
+ * requesters (the setting is kept aside first). "kb on": puts the setting back. "off <tag>": puts the
+ * setting back and removes the run's articles, topic and group.
+ */
+async function p355(what: string | undefined, arg: string | undefined) {
+  const SAVED = "e2e.p355.solutions";
+  const restore = async () => {
+    const saved = await db.setting.findUnique({ where: { key: SAVED } });
+    if (!saved) return;
+    const value = (saved.value as { value?: unknown }).value;
+    if (value === undefined) await db.setting.deleteMany({ where: { key: "solutions" } });
+    else await db.setting.upsert({ where: { key: "solutions" }, create: { key: "solutions", value: value as never }, update: { value: value as never } });
+    await db.setting.delete({ where: { key: SAVED } });
+  };
+  if (what === "kb") {
+    if (arg !== "off") return restore();
+    const row = await db.setting.findUnique({ where: { key: "solutions" } });
+    if (!(await db.setting.findUnique({ where: { key: SAVED } }))) await db.setting.create({ data: { key: SAVED, value: { value: (row?.value ?? undefined) as never } } });
+    const value = { ...((row?.value as object | null) ?? {}), portalSearch: false };
+    await db.setting.upsert({ where: { key: "solutions" }, create: { key: "solutions", value }, update: { value } });
+    return;
+  }
+  if (what === "views") {
+    const s = await db.solution.findFirstOrThrow({ where: { number: Number(arg), title: { startsWith: "E2E P355 " } }, select: { views: true } });
+    console.log(`P355 ${JSON.stringify({ views: s.views })}`);
+    return;
+  }
+  if (what === "off") {
+    await restore();
+    const prefix = `E2E P355 ${arg ?? "-"}`;
+    await db.solution.deleteMany({ where: { title: { startsWith: prefix } } });
+    await db.solutionTopic.deleteMany({ where: { name: { startsWith: prefix } } });
+    await db.userGroup.deleteMany({ where: { name: { startsWith: prefix } } });
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p355 make | views N | kb off|on | off TAG");
+  const author = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const tag = Date.now().toString(36);
+  const name = (rest: string) => `E2E P355 ${tag} ${rest}`;
+  const topic = await db.solutionTopic.create({ data: { name: name("Printing") } });
+  const group = await db.userGroup.create({ data: { name: name("Finance") } });
+  const make = async (title: string, more: { status?: "DRAFT" | "APPROVED"; isPublic?: boolean; userGroupIds?: string[]; full?: boolean } = {}) => {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('solution_number_seq')`;
+    return db.solution.create({
+      data: {
+        number: Number(nextval),
+        title: name(title),
+        content: more.full ? "Open tray 2 and pull the sheet out." : `${title} text`,
+        contentHtml: more.full ? "<p>Open <strong>tray 2</strong> and pull the sheet out.</p>" : null,
+        authorId: author.id,
+        status: more.status ?? "APPROVED",
+        isPublic: more.isPublic ?? true,
+        userGroupIds: more.userGroupIds ?? [],
+        ...(more.full
+          ? {
+              topicId: topic.id,
+              keywords: [`p355kw${tag}`],
+              internalComments: `E2E P355 ${tag} vendor note`,
+              approvedById: author.id,
+              attachments: {
+                create: ["tray-diagram.pdf", "model-list.txt"].map((fileName) => ({ fileName, mimeType: "text/plain", size: 20, storageKey: `e2e/p355-${tag}-${fileName}`, uploadedById: author.id })),
+              },
+            }
+          : {}),
+      },
+      select: { number: true, title: true },
+    });
+  };
+  const jam = await make("Clear a paper jam", { full: true });
+  const draft = await make("Draft article", { status: "DRAFT" });
+  const internal = await make("Internal article", { isPublic: false });
+  const finance = await make("Finance only", { userGroupIds: [group.id] });
+  const prefix = ((await db.setting.findUnique({ where: { key: "solutions" } }))?.value as { prefix?: string } | null)?.prefix ?? "SOL-";
+  console.log(
+    `P355 ${JSON.stringify({ tag, number: jam.number, title: jam.title, reference: `${prefix}${jam.number}`, topic: topic.name, keyword: `p355kw${tag}`, note: `E2E P355 ${tag} vendor note`, author: author.name, draft: draft.number, internal: internal.number, finance: finance.number })}`,
+  );
+}
+
+/**
  * Phase 350: "make": a normal change at Planning whose change approver is the E2E technician (Submission
  * signed off before, so nothing waits on them until it is sent back). Prints its number, title and tag
  * after "P350 ". "link <change>": the path of the Sign off button in the newest "Sign-off needed" mail to
@@ -2340,6 +2423,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                   ? baseCurrencyOrder(process.argv[3] === "read" ? process.argv[4] : undefined)
                                                                                                                   : task === "stale-assignment"
                                                                                                                     ? staleAssignment(process.argv[3], process.argv[4], process.argv[5])
+                                                                                                                    : task === "p355"
+                                                                                                                    ? p355(process.argv[3], process.argv[4])
                                                                                                                     : task === "p354"
                                                                                                                     ? p354(process.argv[3], process.argv[4])
                                                                                                                     : task === "p353"

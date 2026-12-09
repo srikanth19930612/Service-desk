@@ -7604,6 +7604,41 @@ From a comparison of the two self-service portals on 2026-12-09. The reference's
     - Someone who has raised nothing sees the widget's empty text.
     - Removing the Catalog-tab check fails the test.
 
+## Phase 355 — Print a solution in the portal
+
+From a comparison of the two self-service portals on 2026-12-09. In the reference, a requester reading a solution in the portal can open a print preview of it and print it. Ours had a printable solution page for technicians only (`/print/solutions/<number>`, which sends everyone else back to the portal), and the portal's solution page had no Print button. The reference's print preview is known from its published help only, not seen live, so this is the plain reading of it. No migration and no new setting.
+
+- **Print button:** the portal's solution page (`/portal/solutions/<number>`) has Print next to Raise a request. It opens the printable copy in a new tab, as the console's Print does.
+- **The printable copy** (`/print/portal/solutions/<number>`): laid out for paper like the other print pages, with no portal top bar or tabs around it. It shows the reference, the title, the topic, when the article was last updated, the article's text with its formatting, the names of its files under Attachments, and when it was printed. Its own Print button opens the browser's print dialog and is left off the paper.
+- **Only what the requester is shown:** every item on the copy is on the portal's solution page. The status, visibility, author, approver, created, review and expiry dates, keywords and internal comments of the technicians' print page are not on it. The page is given only the items it prints, so it has nothing else to show.
+- **Who may open it:** exactly the people the portal's solution page opens for. Both pages read the article through one function (`loadPortalSolution`), which gives the article only when the knowledge base is shown to requesters and the article is published, public, not expired, not in the trash and, when it is meant for user groups, the person is in one of them. Anything else answers 404, also for an address typed by hand: a draft, an internal article, another group's article, a number that does not exist and an address that is not a number all read alike.
+- **A new address, not a branch of the old one:** the copy lives under `/print/`, with the other print pages, because every page under `/portal/` is wrapped in the portal's top bar and tabs. It is its own address, apart from the technicians' `/print/solutions/<number>`, so each address has one access rule: the console's (permission and technician groups) on the old one, the portal's on the new one. A technician reading an article in the portal gets the portal's copy by the portal's rule, as they get the portal's page.
+- **Not a reading:** opening the copy does not add to the article's views. The reader was counted when they opened the article's page.
+- **The technicians' print page** is unchanged, and still sends a requester back to the portal.
+- **Assumptions:**
+  - The reference's print preview is taken to show the article as the requester reads it. Which items it prints is not known; ours prints the reference, title, topic, last update, text and file names.
+  - Files are listed by name only: paper cannot follow a link, and the files stay one click away on the article's page.
+  - The views count, the helpful votes and the comments of the article's page are left off the copy: they are about the page's readers, not part of the article.
+  - The copy carries no "printed by" name, unlike the technicians' request print: an article is the same for every reader.
+- **Not built:** printing a request as a requester (not confirmed in the reference; `/print/requests/<number>` stays with technicians); comments on the copy; a choice of what to print; a download as a PDF file other than through the browser's own "Save as PDF"; printing from the solutions list or from search results; sending a requester who opens the technicians' print address on to the portal's copy.
+- **Tests:**
+  - **Integration tests:**
+    - The copy holds the article's reference, title, topic path, last update, text, formatting and file names, and no other item. The internal comment, keywords, review remark, author and status are not in it.
+    - It is the article the portal's page reads, with the same reference, topic and files. An article under no topic has none on the copy.
+    - Reading the copy does not add to the views.
+    - The page and the copy open for the same people: every requester for a published public article; nobody for a draft, an internal, an expired or a trashed one; members only for an article meant for a user group.
+    - A technician gets the portal's rule there: not their own draft, and not another group's article.
+    - An address that is not an article's gives nothing: text, zero, a negative or fractional number, one too long for the database, a number past the last article. The reference itself (`SOL-12`) is taken, as the portal's page takes it.
+    - With the knowledge base hidden from requesters both give nothing, and both return when it is shown again.
+    - Removing the readable-in-the-portal check from the shared function fails two tests.
+  - **Browser test:**
+    - A requester opens an article, presses Print and gets the copy in a new tab with the reference, topic, formatted text and both file names. The copy has no portal bar, no tabs, no links, no vote and no comment box, and none of the internal comment, keyword, author or the technicians' labels.
+    - The copy's Print button asks the browser to print and is hidden in print layout, where the title still shows. Opening the copy twice leaves the views as they were.
+    - A draft, an internal article and another group's article each answer 404 on the portal's page and on the copy's address. So do a text address and an over-long number. The technicians' print address sends the requester to the portal.
+    - A technician still gets the technicians' print page with Status and Author, gets the portal's copy without them, and gets 404 for the draft's copy.
+    - With the knowledge base hidden from requesters the page and the copy both answer 404; shown again, the copy returns.
+    - Removing the Print button from the portal's solution page fails the test.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

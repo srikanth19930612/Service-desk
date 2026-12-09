@@ -19,25 +19,33 @@ test("long numbers in console addresses, searches and pages match nothing instea
 });
 
 test("a request assigned to a technician is bold in their list until they open it", async ({ page, browser }) => {
+  // Two sign-ins and seven page loads: on the dev server each takes 3 to 5 s.
+  test.setTimeout(90_000);
+  // A subject of its own, so a retry or a repeat in the same run (global setup clears
+  // "E2E " requests only once per run) does not find the earlier attempt's request too.
+  const subject = `E2E P40 Badge reader offline ${Date.now().toString(36)}`;
+  const mine = `/requests?view=mine&q=${encodeURIComponent(subject)}`;
+
   await asAdmin(page);
   await page.goto("/requests/new");
   await page.getByRole("combobox", { name: "Requester" }).fill("E2E Requester");
   await page.getByRole("option").filter({ hasText: "@" }).first().getByRole("button").click();
-  await page.getByLabel("Subject *").fill("E2E P40 Badge reader offline");
+  await page.getByLabel("Subject *").fill(subject);
   await page.getByLabel("Technician", { exact: true }).selectOption({ label: "E2E Tech" });
   await page.getByRole("button", { name: "Create request" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "E2E P40 Badge reader offline" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: subject })).toBeVisible({ timeout: 15_000 });
 
   const ctx = await browser.newContext();
   const tech = await ctx.newPage();
   await asTech(tech);
-  await tech.goto("/requests?view=mine&q=E2E%20P40");
-  const link = tech.getByRole("link", { name: "E2E P40 Badge reader offline" });
+  await tech.goto(mine);
+  const link = tech.getByRole("link", { name: subject, exact: true });
   await expect(link).toHaveClass(/font-semibold/);
-  await expect(tech.getByText("Unread:")).toHaveCount(1);
+  await expect(tech.getByRole("row").filter({ has: link }).getByText("Unread:")).toHaveCount(1);
   await link.click();
-  await expect(tech.getByRole("heading", { level: 1, name: "E2E P40 Badge reader offline" })).toBeVisible();
-  await tech.goto("/requests?view=mine&q=E2E%20P40");
-  await expect(tech.getByRole("link", { name: "E2E P40 Badge reader offline" })).toHaveClass(/font-normal/);
+  await expect(tech.getByRole("heading", { level: 1, name: subject })).toBeVisible({ timeout: 15_000 });
+  await tech.goto(mine);
+  await expect(link).toHaveClass(/font-normal/);
+  await expect(tech.getByRole("row").filter({ has: link }).getByText("Unread:")).toHaveCount(0);
   await ctx.close();
 });

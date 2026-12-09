@@ -11,6 +11,7 @@ import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
 import { userFormGroup } from "@/lib/group-members";
 import { workWithPerson } from "@/lib/users/work-with-person";
 import { WorkWithPersonPanel } from "@/components/work-with-person";
+import { REQUEST_VIEW_SCOPE_KEYS, REQUEST_VIEW_SCOPES, storedViewScope } from "@/lib/portal-view-scope";
 import { randomName } from "@/lib/privacy/anonymize";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
@@ -176,6 +177,22 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
             />
             <FieldError name="reportingToId" />
           </Field>
+          {/* Phase 357: the reference's per-requester choice of the requests they may view. */}
+          {userType === "REQUESTER" ? (
+            <Field
+              label="Requests they may view in the portal"
+              name="requestViewScope"
+              hint="Besides their own; they can read these, not reply to, close or cancel them. A choice here takes the place of the portal setting for this person. A department or site choice needs their Department or Site above; without it they see only their own."
+            >
+              <Select
+                name="requestViewScope"
+                options={REQUEST_VIEW_SCOPE_KEYS.map((k) => ({ value: k, label: REQUEST_VIEW_SCOPES[k] }))}
+                placeholder="Follow the portal setting"
+                defaultValue={storedViewScope(user?.requestViewScope) ?? ""}
+              />
+              <FieldError name="requestViewScope" />
+            </Field>
+          ) : null}
         </div>
 
         {userType === "TECHNICIAN" ? (

@@ -9,7 +9,7 @@ import { isDensityList } from "@/lib/list-density";
 import { isRefreshList } from "@/lib/list-refresh";
 import { listDensityFor, saveListDensity } from "@/lib/list-refresh-store";
 import { pageSizeOf } from "@/lib/list-table";
-import { departmentOnlyWhere, ownTabWhere, portalStatus } from "@/lib/portal";
+import { colleagueRequests, ownTabWhere, portalStatus } from "@/lib/portal";
 import {
   headSort,
   headWay,
@@ -214,7 +214,7 @@ describe("a sorted page of the list", () => {
 
   it("never holds a request from outside the view, whatever the sort", async () => {
     const own = ownTabWhere(alice.id, "open");
-    const department = (await departmentOnlyWhere(alice.id))!;
+    const department = (await colleagueRequests(alice.id))!.where;
     expect(department).not.toBeNull();
     const view = (await portalViewState(alice.id, { cv: JSON.stringify({ match: "all", conditions: [{ field: "subject", operator: "contains", value: "printer" }] }) })).where!;
     const bounds = [

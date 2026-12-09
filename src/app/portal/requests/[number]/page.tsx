@@ -30,6 +30,7 @@ import { Badge, Card, cx, Field, Input, Table, Td, Textarea } from "@/components
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { approverOfWhere, loadPortalProfile, mayEditOwn, peopleInScope, portalStatus, portalVisibleWhere, PUBLIC_COMMENTS, readReason, type ReadReason } from "@/lib/portal";
+import { VIEW_SCOPE_SELECT, widerRequests } from "@/lib/portal-view-scope";
 import { approvalScopeFor } from "@/lib/delegation";
 import { pendingApprovalWhereIn } from "@/lib/my-approvals";
 import { myReminders } from "@/lib/reminders";
@@ -56,12 +57,17 @@ const DECISION: Record<"PENDING" | "APPROVED" | "REJECTED", { label: string; col
 const PROPERTY_LABEL = Object.fromEntries(PORTAL_PROPERTIES) as Record<PortalPropertyKey, string>;
 const TAB_LABEL = Object.fromEntries(PORTAL_TABS) as Record<string, string>;
 
-/** Phase 339: the end of You can read this request because … (the editor has its own note). */
+/**
+ * Phase 339: the end of You can read this request because … (the editor has its own note). The
+ * last three are the person's scope (Phase 357), so the note names what their scope goes by.
+ */
 const READ_REASON: Record<Exclude<ReadReason, "editor">, string> = {
   approver: "you are asked to approve it",
   shared: "it was shared with you",
   reportee: "it was raised by someone who reports to you",
   department: "it was raised in your department",
+  department_site: "it was raised in your department at your site",
+  site: "it was raised at your site",
 };
 
 const COMMENT_LABEL: Record<"REPLY" | "REQUESTER_MESSAGE" | "NOTE", string> = { REPLY: "Reply", REQUESTER_MESSAGE: "Message", NOTE: "Note" };
@@ -131,8 +137,9 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
   const pageLayout = portalRequestPageOf(pageSetting.layout);
   const ref = formatRef(request, settings);
   const completed = request.status.statusType === "COMPLETED";
-  // A department colleague's request is read-only: replying, closing and cancelling stay with
-  // the person it is for and whoever raised it (the server actions check the same).
+  // A colleague's request (of the person's department or site, as their scope goes) is read-only:
+  // replying, closing and cancelling stay with the person it is for and whoever raised it (the
+  // server actions check the same).
   const mine = request.requesterId === user.id || request.createdById === user.id;
   const canEditOwn = mine && !completed && mayEditOwn(portal.editOwn, request.kind);
   // Once they have asked to cancel, the request waits for the technician's answer.
@@ -144,12 +151,17 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
   const [iApprove, waitsOnMe, viewer] = await Promise.all([
     approverOfWhere(user.id).then((where) => db.request.count({ where: { AND: [{ id: request.id }, where] } })).then((n) => n > 0),
     approvalScopeFor(db, user.id).then((scope) => db.approval.count({ where: { AND: [pendingApprovalWhereIn(scope), { stage: { requestId: request.id } }] } })).then((n) => n > 0),
-    db.user.findUnique({ where: { id: user.id }, select: { seesReporteeRequests: true } }),
+    db.user.findUnique({ where: { id: user.id }, select: { seesReporteeRequests: true, ...VIEW_SCOPE_SELECT } }),
   ]);
   // A manager's note names their report only while they may see their reports' requests.
   const reason = mine
     ? null
-    : readReason({ editorId: request.editorId, approver: iApprove, sharedWith: request.shares.map((s) => s.userId), reporteeOf: viewer?.seesReporteeRequests ? request.requester.reportingToId : null }, user.id);
+    : readReason(
+        { editorId: request.editorId, approver: iApprove, sharedWith: request.shares.map((s) => s.userId), reporteeOf: viewer?.seesReporteeRequests ? request.requester.reportingToId : null },
+        user.id,
+        // The scope that let them in, for the note's wording (the same reading portalVisibleWhere made).
+        (viewer ? widerRequests(viewer, portal.showDepartmentRequests)?.scope : undefined) ?? "department",
+      );
   const showApprovalsTab = ((mine && portal.showApprovals) || iApprove) && request.approvalStages.length > 0;
   // The request editor fills in details once, while the request waits for them.
   const editorWaiting = Boolean(request.editorWaitingSince) && !completed;

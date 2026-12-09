@@ -357,6 +357,10 @@ model User {
   isVip                      Boolean                    @default(false)
   /// A requester who may also read the requests of the people reporting to them.
   seesReporteeRequests       Boolean                    @default(false)
+  /// Phase 357: which requests besides their own a requester may read in the portal: "own",
+  /// "department_site", "department" or "site" (src/lib/portal-view-scope.ts). Null: the portal
+  /// setting decides (Setup > Portal settings, requests raised in their department).
+  requestViewScope           String?
   /// Address of the SMS gateway for this technician (e.g. number@carrier).
   smsEmail                   String?
   /// Privacy settings: when the person's personal data was anonymized (they stay, inactive, under another name).

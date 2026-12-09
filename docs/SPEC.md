@@ -7692,6 +7692,47 @@ From a comparison of the two self-service portals on 2026-12-09 (gap 6). In the 
     - Reset gives the standard heads again.
     - Removing `aria-sort` from the table's heads fails the test.
 
+## Phase 357 — Which requests a requester may view, set per requester
+
+From a comparison of the two self-service portals on 2026-12-09 (gap 7). In the reference, each requester has a setting for the requests they may view in the portal: besides their own, their department's requests, all requests of their site, or their own department's requests across all sites (seen live in its requester settings). Ours had one desk-wide switch (Setup > Portal settings, "Requesters can read requests raised in their department"), the team view of Phase 339 and requests shared with a person; nothing could be set for one requester. One migration (`20261226090000_phase357_request_view_scope`): a nullable column `User.requestViewScope`, empty for everyone, so nothing changes until an admin sets it. No new setting.
+
+- **The per-person setting** (`User.requestViewScope`, text, checked in code like the neighbouring per-person columns; `src/lib/portal-view-scope.ts`):
+  - **Not set** (null): the portal setting decides, as before.
+  - **`own`:** their own requests only, also when the desk-wide switch is on.
+  - **`department_site`:** requests of their department at their site.
+  - **`department`:** requests of their department at all sites (what the desk-wide switch gives everyone).
+  - **`site`:** all requests of their site.
+- **Where it is set:** the requester's page in Setup (Requesters, also opened from the console's Requesters tab), under Reports to: "Requests they may view in the portal", with "Follow the portal setting" as the empty choice and a hint. It is saved and audited with the form's other fields (the `User` audit entry's changes hold `requestViewScope`). A value that is not one of the four is refused. The technician form does not have it, and nothing is stored for a technician (`viewScopeToStore`).
+- **One place decides** (`widerRequests`, pure, in `src/lib/portal-view-scope.ts`): the scope in force for a person and the requests it adds to their own, as a query condition. Its two readers are in `src/lib/portal.ts`:
+  - `portalVisibleWhere` (everything a requester may read): the request list's custom views (Phase 340), the portal's search, the request's page and attachment downloads go through it and follow the scope without knowing about it.
+  - `colleagueRequests` (was `departmentOnlyWhere`): the request list's view of the colleagues' requests, without the person's own, with the scope that names it.
+  - The request page reads the same function once more, only to word its note.
+  - The home page's summary and widgets count the person's own requests (`ownTabWhere`) and never held colleagues' requests; they are unchanged.
+- **What a wider scope gives** is what the department switch has always given, through the same path: reading only. Replying, closing, cancelling and editing stay with the person the request is for and whoever raised it (`portalRequestWhere`, unchanged); internal notes and their files stay hidden; approvals show only where they did. The person's own requests stay fully theirs in every scope.
+- **Wording follows the scope:**
+  - The list's view is "My department's requests", "My department's requests at my site" or "My site's requests", with a matching empty text. Its key in the address is `tab=department` for the two department scopes and `tab=site` for the site scope; the key of a scope the person does not have opens their own open requests.
+  - The request page's note ends "it was raised in your department", "in your department at your site" or "at your site".
+  - Setup > Portal settings says, under the desk-wide switch, that a requester's own choice, when set, takes its place.
+- **Decisions:**
+  - **The request's department and site** are the request's own Department and Site fields (`Request.departmentId`, the field the desk-wide switch has always compared, and `Request.siteId`), each compared with the person's own Department and Site. Both are filled from the requester when a request is raised and can be changed by a technician.
+  - **"At all sites"** means whatever the request's site is. A department of the same name at another site is another department here and is not matched by name.
+  - **No department or no site:** a scope that needs one the person lacks adds nothing, so they see their own only (`department_site` needs both). Requests without a department or site are never matched by "none".
+  - **A technician using the portal** follows the portal setting. The form saves no scope for a technician (it is cleared when a requester is made a technician there), and the rule ignores a stored value on a technician's row, since an import can change a person's type without the form.
+  - **The trash:** a request in the trash is in no scope, as before.
+  - **A stored value that is not one of the four** (written by hand) reads as their own only, never as "not set", which could be wider; the form then shows "Their own requests only".
+  - **The other ways to read a request** (shared, editor, approver, direct reports' requests) are separate and unchanged: `own` narrows only the department switch.
+- **Assumptions:** the reference's choices were seen on its requester form; how it treats a requester without a department or site, and whether its technicians have the setting, was not seen. Its "department" choice is read as the department at the requester's site, since its departments belong to a site.
+- **Not built:** the setting in the user import (it needs a column, its values checked and the technician rule; not a one-line addition) and in bulk (users have no bulk edit); a column or filter for it on the Requesters lists; a default for new requesters other than the portal setting; the setting on the person's own My account page (it is the admin's to set); matching same-named departments across sites; a site or department view of assets by this setting (Phase 342's views go by department head and direct reports).
+- **Tests:**
+  - **Integration tests** (`src/lib/phase357.int.test.ts`):
+    - Pure: the person's own setting wins over the switch either way; not set follows the switch; a value that is not one of the four gives the narrowest scope; a technician follows the switch whatever their row holds; the form stores a requester's choice and nothing for a technician; each scope's condition; a scope that needs a department or site the person lacks adds nothing; the site scope's view and note carry no department wording.
+    - Against the database, with requests in the person's department and site, their department at another site, another department at their site, neither, and one in the trash: not set follows the switch (off: own only; on: the department at any site); `own` with the switch on gives their own only and no colleague view; `department_site`, `department` and `site` each give exactly their requests with the switch off, and the switch being on widens nobody who has a setting.
+    - Nothing in the trash in any scope. A person with no department and no site reads only their own in every scope; a person with a department but no site gets nothing from `department_site` or `site` and still their department from `department`.
+    - A technician with a stored `site` follows the switch.
+    - A custom view stays inside the scope; the rule behind reply, close, cancel and edit stays the person's own; the colleague view never lists their own; one person's setting changes nothing for another.
+    - Removing the requester check from the scope in force fails two tests; reading a value that is not one of the four as not set fails two; dropping the site from `department_site` fails four; leaving the scope out of what a requester may read (`portalVisibleWhere`) fails seven; storing a technician's choice fails one.
+  - **Browser test** (`e2e/phase357.spec.ts`): Setup > Portal settings carries the sentence, and a new technician's form has no such field. The requester's form offers "Follow the portal setting" and the four choices. With "All requests of their site" (stored and audited as `site`), the requester's view menu has "My site's requests" and no department view; the view lists a neighbour's request at the site with who raised it and not the department's request at no site; `tab=department` gives their own open requests. The neighbour's request opens with "it was raised at your site", no message box, no actions and no internal note; its edit page and the department's request answer 404; search finds the one and not the other. With "Their department's requests at all sites" the view is "My department's requests" and holds the other request. With "Their own requests only" both views and both requests are gone (404). "Follow the portal setting" stores it as not set. Naming the site's view after the department fails the test.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

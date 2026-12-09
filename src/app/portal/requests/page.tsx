@@ -13,7 +13,8 @@ import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { listDensityFor } from "@/lib/list-refresh-store";
 import { pageSizeOf } from "@/lib/list-table";
-import { departmentOnlyWhere, loadPortalProfile, ownTabWhere, parseSummaryFilter, portalStatus, reporteeOnlyWhere, SUMMARY_FILTERS, visibleTemplates } from "@/lib/portal";
+import { colleagueRequests, loadPortalProfile, ownTabWhere, parseSummaryFilter, portalStatus, reporteeOnlyWhere, SUMMARY_FILTERS, visibleTemplates } from "@/lib/portal";
+import { WIDER_VIEW } from "@/lib/portal-view-scope";
 import { headSort, headWay, isPortalSort, PORTAL_PAGE_SIZE, PORTAL_PAGE_SIZES, PORTAL_REQUEST_LIST, portalListKeep, portalSortOf, portalSortsFor } from "@/lib/portal-request-list";
 import { portalListColumns, portalRequestRows, type PortalListRow } from "@/lib/portal-request-list-store";
 import { portalViewState } from "@/lib/portal-views";
@@ -30,21 +31,21 @@ const dash = <span className="text-slate-400">—</span>;
 /** The columns that hold a date and time, kept on one line. */
 const DATE_COLUMNS = new Set(["createdAt", "lastActivityAt", "dueBy", "responseDueBy", "respondedAt", "resolvedAt", "closedAt"]);
 
-type Tab = "open" | "closed" | "department" | "team" | "shared" | "editor";
+/** "department" and "site" are the one view of the colleagues' requests, keyed by what the person's scope goes by. */
+type Tab = "open" | "closed" | "department" | "site" | "team" | "shared" | "editor";
+type FixedTab = Exclude<Tab, "department" | "site">;
 
-const VIEW: Record<Tab, string> = {
+const VIEW: Record<FixedTab, string> = {
   open: "My open requests",
   closed: "My closed requests",
-  department: "My department's requests",
   team: "My team's requests",
   shared: "Shared with me",
   editor: "Waiting for my update",
 };
 
-const EMPTY: Record<Tab, string> = {
+const EMPTY: Record<FixedTab, string> = {
   open: "You have no open requests.",
   closed: "No closed requests yet.",
-  department: "No other requests from your department.",
   team: "No requests from the people who report to you.",
   shared: "Nothing is shared with you.",
   editor: "No request waits for your update.",
@@ -53,7 +54,10 @@ const EMPTY: Record<Tab, string> = {
 export default async function MyRequestsPage({ searchParams }: PageProps<"/portal/requests">) {
   const user = await requireUser();
   const sp = await searchParams;
-  const department = await departmentOnlyWhere(user.id);
+  // Phase 357: the colleagues' requests the person's scope adds (their department's or their
+  // site's), named after that scope: someone with the site scope gets "My site's requests".
+  const colleagues = await colleagueRequests(user.id);
+  const colleaguesView = colleagues ? WIDER_VIEW[colleagues.scope] : null;
   // Phase 339: a manager allowed to see their direct reports' requests gets them as a view.
   const team = await reporteeOnlyWhere(user.id);
   const sharedWhere = { isDeleted: false, shares: { some: { userId: user.id } } };
@@ -62,7 +66,8 @@ export default async function MyRequestsPage({ searchParams }: PageProps<"/porta
   const editorWhere: Prisma.RequestWhereInput = { isDeleted: false, editorId: user.id, editorWaitingSince: { not: null }, status: { statusType: { not: "COMPLETED" } } };
   const editorCount = await db.request.count({ where: editorWhere });
   const tab: Tab =
-    sp.tab === "closed" ? "closed" : sp.tab === "department" && department ? "department" : sp.tab === "team" && team ? "team" : sp.tab === "shared" && sharedCount ? "shared" : sp.tab === "editor" && editorCount ? "editor" : "open";
+    sp.tab === "closed" ? "closed" : colleaguesView && sp.tab === colleaguesView.tab ? colleaguesView.tab : sp.tab === "team" && team ? "team" : sp.tab === "shared" && sharedCount ? "shared" : sp.tab === "editor" && editorCount ? "editor" : "open";
+  const viewLabel = (t: Tab) => (t === "department" || t === "site" ? (colleaguesView?.label ?? "") : VIEW[t]);
   const page = pageNumber(sp.page);
   // A cell of the home page's summary narrows the open or closed tab it belongs to.
   const asked = parseSummaryFilter(sp.filter);
@@ -72,12 +77,12 @@ export default async function MyRequestsPage({ searchParams }: PageProps<"/porta
   // saving), always inside what they may read.
   const cvs = await portalViewState(user.id, sp);
   const custom = cvs.active && cvs.where !== null;
-  // Department and team requests are read-only for everyone but their requester (see the detail page).
+  // Colleagues' and team requests are read-only for everyone but their requester (see the detail page).
   const tabWhere: Prisma.RequestWhereInput =
     custom && cvs.where
       ? cvs.where
-      : tab === "department" && department
-        ? department
+      : (tab === "department" || tab === "site") && colleagues
+        ? colleagues.where
         : tab === "team" && team
           ? team
           : tab === "shared"
@@ -96,7 +101,7 @@ export default async function MyRequestsPage({ searchParams }: PageProps<"/porta
   const size = pageSizeOf(sp.size, PORTAL_PAGE_SIZE, PORTAL_PAGE_SIZES);
   // Until the person chooses their columns the list is as it was: the requester only in the views
   // that hold other people's requests. Their own choice shows in every view.
-  const showRequester = custom || tab === "department" || tab === "team" || tab === "shared" || tab === "editor";
+  const showRequester = custom || tab === "department" || tab === "site" || tab === "team" || tab === "shared" || tab === "editor";
   const columns = prefs.chosen ? prefs.shown : prefs.shown.filter((c) => c.key !== "requester" || showRequester);
   const [settings, portal, { total, rows: requests }, templates] = await Promise.all([
     getSetting("requests"),
@@ -104,7 +109,7 @@ export default async function MyRequestsPage({ searchParams }: PageProps<"/porta
     portalRequestRows({ where, sort, dir, page, size, columns: columns.map((c) => c.key) }),
     loadPortalProfile(user.id).then(visibleTemplates),
   ]);
-  const tabs: Tab[] = ["open", "closed", ...(department ? (["department"] as const) : []), ...(team ? (["team"] as const) : []), ...(sharedCount ? (["shared"] as const) : []), ...(editorCount ? (["editor"] as const) : [])];
+  const tabs: Tab[] = ["open", "closed", ...(colleaguesView ? [colleaguesView.tab] : []), ...(team ? (["team"] as const) : []), ...(sharedCount ? (["shared"] as const) : []), ...(editorCount ? (["editor"] as const) : [])];
   // The sort and rows per page ride along on every link of the list: paging, search, the views.
   const listKeep = portalListKeep(sort, dir, size);
   const viewKeep: Record<string, string> = custom ? cvs.keep : { tab, ...(filter ? { filter } : {}) };
@@ -182,10 +187,10 @@ export default async function MyRequestsPage({ searchParams }: PageProps<"/porta
       selector={
         <div className="flex items-center gap-1">
           <ViewSelector
-            title={custom ? (cvs.saved?.name ?? "Custom view") : VIEW[tab]}
+            title={custom ? (cvs.saved?.name ?? "Custom view") : viewLabel(tab)}
             label="Request views"
             current={custom ? undefined : tab}
-            views={tabs.map((t) => ({ key: t, label: VIEW[t], href: `/portal/requests?${new URLSearchParams({ tab: t, ...listKeep })}` }))}
+            views={tabs.map((t) => ({ key: t, label: viewLabel(t), href: `/portal/requests?${new URLSearchParams({ tab: t, ...listKeep })}` }))}
             saved={<CustomViewList views={cvs.views} current={cvs.saved?.id} hrefFor={viewHref} deleteAction={(id) => deletePortalViewAction.bind(null, id)} />}
           />
           <CustomViewBuilder
@@ -247,7 +252,7 @@ export default async function MyRequestsPage({ searchParams }: PageProps<"/porta
           head("subject", "Subject"),
           ...columns.map((c) => head(c.key, c.label)),
         ]}
-        empty={custom ? "No requests match this view." : EMPTY[tab]}
+        empty={custom ? "No requests match this view." : tab === "department" || tab === "site" ? (colleaguesView?.empty ?? "") : EMPTY[tab]}
       >
         {requests.map((r) => (
           <tr key={r.id}>

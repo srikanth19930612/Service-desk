@@ -1766,6 +1766,54 @@ async function p356(what: string | undefined) {
 }
 
 /**
+ * Phase 357's per-requester view scope. "make": a site the E2E requester is put at, a neighbour at
+ * that site in another department with one request (holding an internal note), and one request of
+ * the E2E colleague in the requester's department at no site. "state": the requester's stored scope
+ * and what the last audit entry of their record holds for it. "off <tag>": the requester back at no
+ * site with no scope of their own, and the run's records removed. Each prints its JSON after "P357 ".
+ */
+async function p357(what: string | undefined, arg: string | undefined) {
+  if (what === "off") {
+    await db.user.updateMany({ where: { email: E2E_REQUESTER_EMAIL }, data: { siteId: null, requestViewScope: null } });
+    const prefix = `E2E P357 ${arg ?? ""}`;
+    const reqs = (await db.request.findMany({ where: { subject: { startsWith: prefix } }, select: { id: true } })).map((r) => r.id);
+    await db.auditLog.deleteMany({ where: { entityType: "Request", entityId: { in: reqs } } });
+    await db.request.deleteMany({ where: { id: { in: reqs } } });
+    await db.user.deleteMany({ where: { email: { startsWith: "e2e-p357-" }, name: { startsWith: prefix } } });
+    await db.department.deleteMany({ where: { name: { startsWith: prefix } } });
+    await db.site.deleteMany({ where: { name: { startsWith: prefix } } });
+    console.log(`P357 ${JSON.stringify({ removed: reqs.length })}`);
+    return;
+  }
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  if (what === "state") {
+    const last = await db.auditLog.findFirst({ where: { entityType: "User", entityId: requester.id }, orderBy: { createdAt: "desc" }, select: { action: true, changes: true } });
+    const changes = (last?.changes ?? {}) as Record<string, unknown>;
+    console.log(`P357 ${JSON.stringify({ scope: requester.requestViewScope, audited: "requestViewScope" in changes ? changes.requestViewScope : "missing", action: last?.action ?? null })}`);
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p357 make | state | off TAG");
+  const [status, colleague, admin] = await Promise.all([
+    db.status.findFirstOrThrow({ where: { systemKey: "open" } }),
+    db.user.findUniqueOrThrow({ where: { email: E2E_OTHER_EMAIL } }),
+    db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } }),
+  ]);
+  const tag = Date.now().toString(36);
+  const site = await db.site.create({ data: { name: `E2E P357 ${tag} Site` } });
+  const dept = await db.department.create({ data: { name: `E2E P357 ${tag} Dept` } });
+  await db.user.update({ where: { id: requester.id }, data: { siteId: site.id, requestViewScope: null } });
+  const neighbour = await db.user.create({ data: { email: `e2e-p357-${tag}${E2E_DOMAIN}`, name: `E2E P357 ${tag} Neighbour`, userType: "REQUESTER", siteId: site.id, departmentId: dept.id } });
+  const request = async (subject: string, by: { id: string }, departmentId: string | null, siteId: string | null) => {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    return db.request.create({ data: { number: Number(nextval), kind: "INCIDENT", subject, requesterId: by.id, createdById: by.id, statusId: status.id, departmentId, siteId } });
+  };
+  const atSite = await request(`E2E P357 ${tag} projector`, neighbour, dept.id, site.id);
+  await db.requestComment.create({ data: { requestId: atSite.id, authorId: admin.id, kind: "NOTE", isPublic: false, body: `E2E P357 ${tag} internal note` } });
+  const inDept = await request(`E2E P357 ${tag} badge`, colleague, colleague.departmentId, null);
+  console.log(`P357 ${JSON.stringify({ tag, requesterId: requester.id, neighbour: neighbour.name, site: { number: atSite.number, subject: atSite.subject }, dept: { number: inDept.number, subject: inDept.subject }, note: `E2E P357 ${tag} internal note` })}`);
+}
+
+/**
  * Phase 341's Assets tab. "make": for the E2E requester, an asset they confirmed, a consumable
  * given to them (5, later changed to 3) and a software licence allocated to them. "off <tag>":
  * removes them. Each prints its JSON after "P341 ".
@@ -2482,6 +2530,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p342(process.argv[3], process.argv[4])
                                                                                                                     : task === "p341"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p357"
+                                                                                                                      ? p357(process.argv[3], process.argv[4])
                                                                                                                     : task === "p356"
                                                                                                                       ? p356(process.argv[3])
                                                                                                                     : task === "p340"

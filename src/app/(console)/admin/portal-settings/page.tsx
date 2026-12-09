@@ -130,6 +130,9 @@ export default async function PortalSettingsPage() {
             label="Requesters can read requests raised in their department (they cannot reply, close or cancel them; internal notes stay hidden)"
             defaultChecked={portal.showDepartmentRequests}
           />
+          <p className="text-[0.8rem] text-sd-muted">
+            {"For one requester, the choice under Requests they may view in the portal on their own page (Setup > Requesters), when set, takes the place of this switch."}
+          </p>
         </ActionForm>
       </Card>
       <p className="text-[0.8667rem] text-sd-muted">

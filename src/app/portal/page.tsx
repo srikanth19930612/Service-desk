@@ -91,7 +91,7 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
 
   const widgetNodes: Record<PortalWidget, ReactNode> = {
     summary: summary ? <SummaryWidget key="summary" counts={summary.counts} waiting={summary.waiting} /> : null,
-    announcements: announcements ? <AnnouncementsWidget key="announcements" items={announcements} /> : null,
+    announcements: announcements ? <AnnouncementsWidget key="announcements" items={announcements.map((a) => ({ id: a.id, title: a.title, startsAt: a.startsAt, following: a.followers.length > 0 }))} /> : null,
     popular: popular ? (
       <PopularSolutionsWidget key="popular" items={popular.map((s) => ({ number: s.number, title: s.title, reference: solutionRef(s.number, kb.prefix), views: s.views }))} />
     ) : null,

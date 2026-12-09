@@ -7487,6 +7487,26 @@ Phase 349 put a Sign off button in the change and release mails that already rea
     - Setup lists the rule for changes and releases, with the stage placeholder.
     - Removing any of the following fails a test: the ask when a change is sent back, the technician's link to the change, or the stage placeholder in Setup.
 
+## Phase 351 — Follow an announcement from the portal's lists
+
+From a comparison of the two self-service portals on 2026-12-09. In the reference, each announcement in the home page's widget and in the announcements list has its own Follow button. Ours had the button only on the announcement's own page (Phase 43), so following one meant opening it first. No migration and no new setting.
+
+- **Home page:** each row of the Announcements widget has Follow, or Following once followed.
+- **Announcements list** (`/portal/announcements`): a Follow column with the same button on every row.
+- **The button:**
+  - It is the announcement page's button, so the three places always agree.
+  - Follow takes one press. Following asks before it stops, with the same warning as on the announcement's page.
+  - Its accessible name carries the announcement's title ("Follow Lift maintenance"), since a list has many of them.
+- **Whose:** each person sees their own state only. An announcement the person cannot read is not listed, and cannot be followed from a forged request.
+- **Tests:**
+  - **Integration tests:**
+    - The portal's list gives each reader their own following state, on the full list and on the home widget's short one.
+    - Following twice keeps one follow.
+    - A private announcement cannot be followed by a requester, and nothing is stored for it.
+  - **Browser tests:**
+    - A requester follows an announcement from the home widget. The list and the announcement's page then show Following. Unfollowing from the list asks first, and the home widget goes back to Follow.
+    - Removing the home widget's button or the list's button fails the test.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

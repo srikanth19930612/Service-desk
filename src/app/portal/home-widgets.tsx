@@ -2,6 +2,7 @@
 import { Box, Cpu, HardDrive, Laptop, Monitor, Printer, Router, Server, Smartphone, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { FollowButton } from "@/components/announcement-discussion";
 import { typeIcon } from "@/lib/assets/tree";
 import { SUMMARY_FILTERS, type SummaryFilter } from "@/lib/portal";
 import { formatDateTime } from "@/lib/time";
@@ -74,17 +75,23 @@ export function SummaryWidget({ counts, waiting }: { counts: Record<SummaryFilte
   );
 }
 
-export function AnnouncementsWidget({ items }: { items: { id: string; title: string; startsAt: Date }[] }) {
+/** The running announcements, each with its date and (Phase 351) the reference's Follow / Following button. */
+export function AnnouncementsWidget({ items }: { items: { id: string; title: string; startsAt: Date; following: boolean }[] }) {
   return (
     <HomeWidget id="home-announcements" title="Announcements" href="/portal/announcements">
       {items.length ? (
         <ul>
           {items.map((a) => (
-            <li key={a.id} className="border-b border-sd-border px-4 py-2.5 last:border-b-0">
-              <Link href={`/portal/announcements/${a.id}`} className="block text-[0.875rem] font-medium text-sd-title hover:text-indigo-700 hover:underline">
-                {a.title}
-              </Link>
-              <span className="block text-[0.75rem] text-sd-muted">{formatDateTime(a.startsAt)}</span>
+            <li key={a.id} className="flex items-start gap-3 border-b border-sd-border px-4 py-2.5 last:border-b-0">
+              <div className="min-w-0 flex-1">
+                <Link href={`/portal/announcements/${a.id}`} className="block text-[0.875rem] font-medium text-sd-title hover:text-indigo-700 hover:underline">
+                  {a.title}
+                </Link>
+                <span className="block text-[0.75rem] text-sd-muted">{formatDateTime(a.startsAt)}</span>
+              </div>
+              <div className="shrink-0">
+                <FollowButton id={a.id} where="portal" following={a.following} title={a.title} />
+              </div>
             </li>
           ))}
         </ul>

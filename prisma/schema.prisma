@@ -192,6 +192,9 @@ model User {
   importRuns                 ImportRun[]
   /// Text size preference: small, normal or large.
   uiFontSize                 String?
+  /// Phase 359: the person's accessibility options (My account), the ones switched on only
+  /// ({ underlineLinks, strongFocus, moreContrast, reduceMotion, readingMask, messages }); null: all off.
+  accessibility              Json?
   /// Navigation menu (sidebar, lite, topbar) and its background (charcoal, white); null follows the organisation.
   uiNav                      String?
   uiNavBg                    String?

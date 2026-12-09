@@ -19,6 +19,7 @@ import { fromLocalInput } from "@/lib/local-time";
 import { AvailabilityError, setMyAvailability } from "@/lib/availability";
 import { isDateTimeFormat, isTimeZone } from "@/lib/date-format";
 import { zoneOf } from "@/lib/time";
+import { saveAccessibilityForm } from "@/lib/accessibility-store";
 
 export type ChangePasswordState =
   | { ok?: boolean; error?: string; fieldErrors?: Record<string, string[]> }
@@ -68,6 +69,18 @@ export async function saveAppearance(_: FormState, formData: FormData): Promise<
   // The whole app re-renders with the new look.
   revalidatePath("/", "layout");
   return { ok: true, message: "Appearance saved." };
+}
+
+/**
+ * Phase 359: the person's own accessibility options, written on their own row only. They are needs,
+ * not a look, so they do not depend on the organisation letting people choose their appearance.
+ */
+export async function saveAccessibility(_: FormState, formData: FormData): Promise<FormState> {
+  const me = await requireUser();
+  await saveAccessibilityForm(me, formData);
+  // The whole app re-renders with the options.
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Accessibility options saved." };
 }
 
 /** The person's own date and time format; empty goes back to the organisation's. */

@@ -7791,6 +7791,76 @@ From a comparison of the two self-service portals on 2026-12-09 (gap 8). The ref
     - Someone who has raised nothing sees the empty text and no charts.
     - Tried: ignoring the tiles' filters on the list, and showing the tab whatever the setting, each fail the test.
 
+## Phase 359 — Accessibility options in My account
+
+From a comparison of the two self-service portals on 2026-12-09 (first half of gap 9; the profile picture is the other half). The reference's Personalize panel gives each person accessibility controls: a reading mask, a stronger focus ring, underlined links, increased contrast, reduced motion, and how long pop-up messages stay. They are known from its published help only; none was seen live. Ours had theme, accent, text size, time zone and date format in My account (Phases 16, 19 and later) and no accessibility options. This phase adds an "Accessibility" group there with all six. One additive migration (`20261227090000_phase359_accessibility`): a nullable JSON column `User.accessibility`. No new setting.
+
+- **Where:** My account (`/account`, shared by requesters and technicians), a group "Accessibility" after Appearance: five checkboxes, each with a line of plain words under it, and for technicians a "Message duration" select. Its own button, "Save accessibility options".
+- **Whose:** each person's own. The server action `saveAccessibility` (`src/app/account/actions.ts`) writes the signed-in person's row and reads no id from the form. The options apply on every page that person opens, portal and console, on any device they sign in on.
+- **Not tied to the appearance switch.** Theme, accent and text size can be fixed for everyone by the organisation (Phase 16); these options are needs, not looks, so the group shows and saves whatever that switch says.
+- **Stored** in `User.accessibility` as one JSON object holding only what is switched on, for example `{ "underlineLinks": true, "messages": "long" }`; with everything off the column is null again. Null is what everyone has until they choose, so nobody's screen changed with this phase. The value is read through a zod shape (`parseAccessibility`, `src/lib/accessibility.ts`): a key that is missing or holds the wrong kind of value reads as off, unknown keys are dropped, and anything that is not an object reads as all off. Saving locks the person's row, as the other per-person settings do (`src/lib/accessibility-store.ts`).
+- **Applied** as the theme and the accent are: the root layout (`src/app/layout.tsx`) reads the person's value and puts one attribute on `<html>` per option switched on (`data-links="underline"`, `data-focus="strong"`, `data-contrast="more"`, `data-motion="reduce"`, `data-messages="long"` or `"stay"`), and `src/app/globals.css` does the rest. The page arrives drawn that way: no flash, and no script for the four CSS options. No component was restyled; the rules sit outside Tailwind's layers, so they win over the components' utility classes. An option that is off adds no attribute.
+- **Underline links:** every link that reads as text is underlined at all times, not only under the pointer. Left as they are: the links of a navigation bar, a tab row or a menu, and links drawn as a button, a tile or a card (a background, a border or a shadow of their own, or a link laid out as a row): their shape already says what they are.
+- **Stronger focus ring:** whatever the keyboard reaches gets a 3px outline in the title colour with a band of the surface colour around it, so one of the two shows on any background, the dark menu included. It replaces the 2px accent ring and a control's own ring or shadow while it has focus. The text editor draws it just inside its frame.
+- **More contrast,** in both themes, by changing the colour values the whole app is drawn from, in the light theme, the dark theme, and "Follow my device" on a device set to dark:
+  - **Light:** body text about 19:1 on a card and 17:1 on the page behind; hints, labels and record numbers about 11:1 (9.7:1 on the page); the faintest grey text (placeholders) 5.8:1 or better; lines and card borders 3.2:1 or better against the surface they are on; the borders of fields, selects and outlined buttons 5.4:1 or better; every accent step one shade darker, so white on a primary button is 5.3:1 or better with any accent; the red, amber, green and sky text and button colours one step darker.
+  - **Dark:** body text about 16:1 on a card; hints and labels 10:1 or better; the faintest grey text 5.9:1 or better; lines 3.4:1 or better; field borders 5:1 or better; primary buttons darker behind their white label, links and status words brighter.
+  - WCAG AA asks 4.5:1 for text and 3:1 for the boundary of a control. The values were computed from the colours, and the browser test measures body text, a hint, a field border and a primary button on the My account page in all three states.
+- **Reduce motion:** transitions take no time and an animation jumps to its end and plays once; smooth scrolling is off. A device set to reduce motion gets the same whether or not the option is ticked, signed in or not. Before this phase the device's setting was not looked at.
+- **Message duration** (technicians): "Standard (about 6 seconds)", "Longer (about 20 seconds)" or "Until I close them".
+  - The app has two messages that close by themselves, both in the console: the notice above the Activities board after a card is moved (or when a move or a column change fails), and the message on a business view's map (its errors already stayed). Both ask one helper (`messageTimeoutMs`, `src/components/message-stay.tsx`, over `messageStayMs` in `src/lib/message-stay.ts`).
+  - With "Until I close them" each shows a "Close message" button beside it, and nothing closes it otherwise except the next message.
+  - No requester page has such a message, so requesters are not shown the select; a value posted without it is not taken, and someone who was a technician keeps what they chose.
+  - Every other message (the green and red lines of a saved form) already stays until the next action, and is not affected.
+- **Reading mask** (`src/components/reading-mask.tsx`, mounted by the root layout only for a person who ticked it): a band across the whole window, 6rem tall (it grows with the text size), follows the pointer; everything above and below is dimmed.
+  - **It takes no clicks and no typing:** the band is drawn over the page with pointer events off and never holds focus, so links, buttons, fields, scrolling and text selection work as without it.
+  - **The keyboard moves it too:** when focus lands on something by the keyboard (or in a field), the band centres on it.
+  - **Above dialogs:** the band is a popover, drawn in the browser's top layer; when a dialog opens over the page the band is put on top again, so the dialog is masked like the rest.
+  - **Nothing is drawn** until the pointer first moves or the keyboard first focuses something: where the person is reading is not known before that.
+  - **Escape hides it** for this browser tab (kept in the tab's session storage, so the next pages stay unmasked), and a "Show reading mask" button appears at the bottom of the page to bring it back. An Escape the page itself uses does not hide it: with a dialog, a drop-down menu or a list of suggestions showing, or when a control marks the key as used, that closes first and the mask stays. Unticking the option in My account removes the mask and the button.
+  - Not printed.
+- **Assumptions:**
+  - The reference's six controls are known by name and one line of help each. This is the plain reading of each; nothing here is modelled on how the reference draws or words them.
+  - "Links in text" is decided by how a link is drawn, in one CSS rule, not link by link. A sortable column heading is a link in text and is underlined.
+  - "Longer" is 20 seconds whatever the message. A message whose own time is longer than that keeps it.
+  - The message duration is offered to technicians only because only console pages have such messages today. A self-closing message added to the portal later should use the same helper, and the select should then be shown to everyone.
+  - Escape hides the mask for the tab and not for good: the setting is the lasting switch. A new tab or a new sign-in shows the mask again.
+  - The band's height, its dimming (55% black) and its accent-coloured edges are fixed.
+  - On a touch screen the band goes where the finger touches; it does not follow a scroll.
+  - In a browser without popovers the band is a fixed box above the page; a modal dialog there is drawn over it.
+  - The sign-in page and the other signed-out pages carry no options (nobody is signed in), except the device's reduce-motion setting.
+  - More contrast changes the shared colour values. Colours a person or an administrator picked (row colours, status and priority colours, category icons, the portal's hero), charts and pictures are left as chosen. The faintest dividers inside a card are decoration and stay faint; every control keeps a border of 3:1 or better.
+- **Not built:**
+  - Following the device's own "more contrast" or forced-colours setting; the option is a switch in My account only.
+  - Organisation-wide defaults for these options, or an administrator setting them for someone else.
+  - A switch for the options outside My account (in the header or the account menu).
+  - A choice of the mask's height, colour or dimming; a reading ruler (a line without dimming).
+  - A duration for the tick the Copy buttons show for a second and a half: it is an icon change, not a message.
+  - The profile picture, the other half of the gap (next phase).
+- **Tests:**
+  - **Integration tests** (`src/lib/phase359.int.test.ts`, 12):
+    - Null, a string, a number, an array and other non-objects read as all off; known keys are kept, a wrong value reads as off, unknown keys are dropped.
+    - Only what is switched on is stored, and nothing when everything is off.
+    - One attribute per option that is on; none for one that is off.
+    - A message gets its own time, 20 seconds for "long" (never less than its own time), and no end for "stay".
+    - A ticked box reads as on, a box not posted as off; the message duration is taken only where it is offered and only when it is on the list.
+    - The action writes the signed-in person's row; another person's id in the form changes nothing, and the two other people stay null.
+    - Everything off puts the column back to null.
+    - A technician sets the message duration; a requester's posted duration is not taken; a former technician keeps theirs.
+    - A broken stored value reads as all off (or as its valid keys), and the next save replaces it.
+    - Tried: taking the duration from any form, dropping the per-key fallback of the shape, storing every key, letting "long" shorten a longer message, accepting a duration that is not on the list, and saving to an id posted in the form each fail a test.
+  - **Browser test** (`e2e/phase359.spec.ts`, 4):
+    - A requester with nothing ticked has no accessibility attribute on the page, is not shown Message duration, and a field border measures under 3:1. With four options ticked the page carries the four attributes at once.
+    - More contrast: body text 7:1 or better, a hint 4.5:1 or better, a field border 3:1 or better and a primary button's label 4.5:1 or better, measured in light, in dark and in "Follow my device" on a dark device.
+    - Underline links: a request's title in the portal list is underlined; the Home tab and the Raise a request button are not.
+    - Stronger focus ring: the first thing Tab reaches has a 3px solid outline and the surrounding band.
+    - Reduce motion: a home tile's slide takes no time; with the attribute taken off it takes time again, and no time once the device asks for less motion.
+    - Reading mask: it appears with the first pointer move, centred on the pointer, and follows it; it spans the window, takes no pointer events, and a field under it can be typed in; Tab centres it on the focused element; a tab under it is clicked and opens; with the account menu open Escape closes the menu and the mask stays; the next Escape hides it, on the next page too, and "Show reading mask" brings it back; unticked, it is gone.
+    - In the console, as a technician: the header's New menu takes Escape and the mask stays; with the Row colours dialog open the mask is still on, a field in the dialog can be filled, and Escape closes the dialog and then the menu while the mask stays.
+    - Message duration on the Activities board: with "Until I close them" the notice is still there 8 seconds after a card moved, with a Close message button that clears it; with "Longer" it is there after 9 seconds and gone by itself later; with "Standard" it is gone within 9 seconds and there is no button.
+    - The two fixture people are put back to everything off when the file ends.
+    - Tried: removing the dark block of More contrast, or its "Follow my device" copy (body text then measures 1:1), not following the device's reduce-motion setting, underlining the links drawn as buttons, letting the mask take pointer events, hiding the mask on any Escape, looking only at drop-down menus before hiding it (the header menu and the dialog are missed), not moving the band with keyboard focus, and the board ignoring the chosen duration each fail a test.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

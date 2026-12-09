@@ -8,9 +8,11 @@ import { approverIdsFor } from "@/lib/delegation";
 import { pendingApprovalCount } from "@/lib/my-approvals";
 import { incidentTemplate, loadPortalProfile, ownTabWhere, SUMMARY_FILTERS, visibleTemplates, type SummaryFilter } from "@/lib/portal";
 import { homeLayoutFor, previewLayout, shownWidgets, widgetGridClass, type PortalWidget } from "@/lib/portal-pages";
+import { formatRef } from "@/lib/requests/ref";
+import { pendingSurveysFor } from "@/lib/requests/survey";
 import { getSetting } from "@/lib/settings";
 import { searchSolutions, solutionRef } from "@/lib/solutions/service";
-import { AnnouncementsWidget, AssetsWidget, PopularSolutionsWidget, SummaryWidget } from "./home-widgets";
+import { AnnouncementsWidget, AssetsWidget, PendingSurveysWidget, PopularSolutionsWidget, SummaryWidget } from "./home-widgets";
 
 const SUMMARY_KEYS = Object.keys(SUMMARY_FILTERS) as SummaryFilter[];
 
@@ -40,7 +42,13 @@ type Tile = { href: string; Icon: LucideIcon; question: string; label: string; t
 export default async function PortalHome({ searchParams }: PageProps<"/portal">) {
   const user = await requireUser();
   const profile = await loadPortalProfile(user.id);
-  const [portal, kb, templates] = await Promise.all([getSetting("portal"), getSetting("solutions"), visibleTemplates(profile)]);
+  const [portal, kb, survey, prefixes, templates] = await Promise.all([
+    getSetting("portal"),
+    getSetting("solutions"),
+    getSetting("survey"),
+    getSetting("requests"),
+    visibleTemplates(profile),
+  ]);
   const tabs = new Set(portal.navTabs);
   const incident = incidentTemplate(templates);
   const kbTab = kb.portalSearch && tabs.has("solutions");
@@ -51,8 +59,12 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
   const preview = previewId ? await previewLayout(previewId) : null;
   const layout = preview ?? (await homeLayoutFor(profile.userGroupIds));
   // A layout only picks and orders: each widget still needs what the portal itself requires.
-  const show = new Set(shownWidgets(layout, { summary: tabs.has("requests"), announcements: tabs.has("announcements"), popular: kbTab, assets: tabs.has("assets") }));
-  const [summary, announcements, assets, popular] = await Promise.all([
+  // Phase 352: My pending surveys follows the satisfaction survey's own switch, as Popular solutions
+  // follows the knowledge base's.
+  const show = new Set(
+    shownWidgets(layout, { summary: tabs.has("requests"), announcements: tabs.has("announcements"), popular: kbTab, assets: tabs.has("assets"), surveys: survey.enabled }),
+  );
+  const [summary, announcements, assets, popular, surveys] = await Promise.all([
     show.has("summary") ? loadSummary(user.id) : null,
     show.has("announcements")
       ? listPortalAnnouncements(user, { take: 10 })
@@ -67,6 +79,8 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
       : null,
     // Phase 339: the five most read articles the person may open, while the knowledge base is on.
     show.has("popular") ? searchSolutions({ publicOnly: true, viewerGroupIds: profile.userGroupIds, order: "popular", limit: 5 }).then((r) => r.hits) : null,
+    // Phase 352: the person's own surveys still open, newest first.
+    show.has("surveys") ? pendingSurveysFor(user.id) : null,
   ]);
   const widgets = layout.widgets.filter((w) => show.has(w));
 
@@ -96,6 +110,12 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
       <PopularSolutionsWidget key="popular" items={popular.map((s) => ({ number: s.number, title: s.title, reference: solutionRef(s.number, kb.prefix), views: s.views }))} />
     ) : null,
     assets: assets ? <AssetsWidget key="assets" assets={assets} incidentId={incident?.id ?? null} /> : null,
+    surveys: surveys ? (
+      <PendingSurveysWidget
+        key="surveys"
+        items={surveys.map((s) => ({ id: s.id, reference: formatRef(s.request, prefixes), subject: s.request.subject, sentAt: s.sentAt }))}
+      />
+    ) : null,
   };
 
   return (

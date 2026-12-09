@@ -2,31 +2,37 @@
 
 import { useActionState } from "react";
 import { Button, FormError } from "@/components/ui";
+import type { FormState } from "@/lib/form";
 import type { SurveyTexts } from "@/lib/survey-translation";
-import { submitSurvey } from "./actions";
 
 /**
- * The survey's questions. `levels`: the satisfaction levels a rating offers, worst first, as
+ * The survey's questions. `action`: what saves the answers, already tied to the survey by its
+ * page (the emailed link's token, or the signed-in requester's own survey; Phase 352).
+ * `levels`: the satisfaction levels a rating offers, worst first, as
  * shown (translated); a rating is posted as the level's number. `lang`: the translation shown
  * (empty for the default texts), so the reply comes back in it. `preview`: shown to the desk in
- * Setup, read-only, with nothing to send.
+ * Setup, read-only, with nothing to send. `closed`: the survey can no longer be answered, and
+ * this says why in place of the questions. The signed-in page passes it once its survey is
+ * answered and keeps the form in place, so the thanks stay up when saving refreshes the page.
  */
 export function SurveyForm({
-  token,
+  action: save,
   lang,
   texts,
   questions,
   levels,
   preview = false,
+  closed,
 }: {
-  token: string;
+  action: (state: FormState, formData: FormData) => Promise<FormState>;
   lang: string;
   texts: SurveyTexts;
   questions: { id: string; text: string; type: string }[];
   levels: string[];
   preview?: boolean;
+  closed?: string;
 }) {
-  const [state, action, pending] = useActionState(submitSurvey.bind(null, token), undefined);
+  const [state, action, pending] = useActionState(save, undefined);
   if (state?.ok) {
     return (
       <p role="status" className="mt-6 rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
@@ -34,6 +40,7 @@ export function SurveyForm({
       </p>
     );
   }
+  if (closed) return <p className="mt-4 text-sm text-slate-600">{closed}</p>;
   return (
     <form action={preview ? undefined : action} className="mt-6">
       <input type="hidden" name="lang" value={lang} />

@@ -1855,6 +1855,76 @@ async function p347(what: string | undefined) {
  * the problem. Each prints its JSON after "P348 ".
  */
 /**
+ * Phase 352's pending surveys. "make": switches the satisfaction survey on (the setting is kept
+ * aside to put back) and gives the E2E requester a resolved request with a survey waiting, and the
+ * colleague another, so there is somebody else's survey to ask for. Surveys the requester still had
+ * waiting from earlier specs of the run are removed, so the widget holds this one alone. Prints the
+ * survey ids, the requester's request number and subject, and the survey's Success and Failure
+ * messages after "P352 ". "answered <id>": whether that survey has been answered. "switch on|off":
+ * the survey's own switch. "off": puts the setting back and removes the "E2E P352" requests (their
+ * surveys go with them).
+ */
+async function p352(what: string | undefined, arg: string | undefined) {
+  const SAVED = "e2e.p352.survey";
+  const off = async () => {
+    const saved = await db.setting.findUnique({ where: { key: SAVED } });
+    if (saved) {
+      const value = (saved.value as { value?: unknown }).value;
+      if (value === undefined) await db.setting.deleteMany({ where: { key: "survey" } });
+      else await db.setting.upsert({ where: { key: "survey" }, create: { key: "survey", value: value as never }, update: { value: value as never } });
+      await db.setting.delete({ where: { key: SAVED } });
+    }
+    const ids = (await db.request.findMany({ where: { subject: { startsWith: "E2E P352 " } }, select: { id: true } })).map((r) => r.id);
+    await db.auditLog.deleteMany({ where: { entityType: "Request", entityId: { in: ids } } });
+    await db.request.deleteMany({ where: { id: { in: ids } } });
+  };
+  if (what === "off") return off();
+  if (what === "answered") {
+    const row = await db.surveyResponse.findUniqueOrThrow({ where: { id: arg ?? "" }, select: { respondedAt: true, request: { select: { subject: true } } } });
+    if (!row.request.subject.startsWith("E2E P352 ")) throw new Error("Only the run's own surveys.");
+    console.log(`P352 ${JSON.stringify({ answered: row.respondedAt !== null })}`);
+    return;
+  }
+  const enable = async (enabled: boolean) => {
+    const row = await db.setting.findUnique({ where: { key: "survey" } });
+    const value = { ...((row?.value as object | null) ?? {}), enabled };
+    await db.setting.upsert({ where: { key: "survey" }, create: { key: "survey", value }, update: { value } });
+  };
+  if (what === "switch") return enable(arg === "on");
+  if (what !== "make") throw new Error("Usage: p352 make | answered ID | switch on|off | off");
+  await off();
+  const survey = await db.setting.findUnique({ where: { key: "survey" } });
+  await db.setting.create({ data: { key: SAVED, value: { value: (survey?.value ?? undefined) as never } } });
+  await enable(true);
+  const texts = (survey?.value ?? {}) as { thanks?: string; failure?: string };
+  const [requester, colleague] = await Promise.all([db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } }), db.user.findUniqueOrThrow({ where: { email: E2E_OTHER_EMAIL } })]);
+  const status = await db.status.findUniqueOrThrow({ where: { systemKey: "resolved" } });
+  const tag = Date.now().toString(36);
+  await db.surveyResponse.deleteMany({ where: { respondedAt: null, request: { requesterId: requester.id } } });
+  const make = async (userId: string, subject: string) => {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    // The token is never used: the portal opens the survey by its id, for its own requester only.
+    return db.request.create({
+      data: { number: Number(nextval), kind: "INCIDENT", subject, requesterId: userId, createdById: userId, statusId: status.id, survey: { create: { tokenHash: `e2e-p352-${tag}-${userId}`, expiresAt: new Date(Date.now() + 7 * 86_400_000) } } },
+      select: { number: true, subject: true, survey: { select: { id: true } } },
+    });
+  };
+  const mine = await make(requester.id, `E2E P352 ${tag} projector lamp`);
+  const theirs = await make(colleague.id, `E2E P352 ${tag} colleague badge`);
+  console.log(
+    `P352 ${JSON.stringify({
+      id: mine.survey!.id,
+      otherId: theirs.survey!.id,
+      number: mine.number,
+      subject: mine.subject,
+      otherSubject: theirs.subject,
+      thanks: texts.thanks ?? "Thank you for your feedback.",
+      answered: texts.failure?.trim() || "Thanks, we already have your answers for this request.",
+    })}`,
+  );
+}
+
+/**
  * Phase 350: "make": a normal change at Planning whose change approver is the E2E technician (Submission
  * signed off before, so nothing waits on them until it is sent back). Prints its number, title and tag
  * after "P350 ". "link <change>": the path of the Sign off button in the newest "Sign-off needed" mail to
@@ -2150,6 +2220,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                   ? baseCurrencyOrder(process.argv[3] === "read" ? process.argv[4] : undefined)
                                                                                                                   : task === "stale-assignment"
                                                                                                                     ? staleAssignment(process.argv[3], process.argv[4], process.argv[5])
+                                                                                                                    : task === "p352"
+                                                                                                                    ? p352(process.argv[3], process.argv[4])
                                                                                                                     : task === "p350"
                                                                                                                     ? p350(process.argv[3], process.argv[4])
                                                                                                                     : task === "p349"

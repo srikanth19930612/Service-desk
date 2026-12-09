@@ -7507,6 +7507,37 @@ From a comparison of the two self-service portals on 2026-12-09. In the referenc
     - A requester follows an announcement from the home widget. The list and the announcement's page then show Following. Unfollowing from the list asks first, and the home widget goes back to Follow.
     - Removing the home widget's button or the list's button fails the test.
 
+## Phase 352 — My pending surveys on the portal
+
+From a comparison of the two self-service portals on 2026-12-09. The reference's portal home has a "My pending surveys" widget: the satisfaction surveys sent to the signed-in requester that they have not answered yet, each opening its survey. Ours offered a survey only through the link in its email (`/survey/<token>`), and the portal showed nothing of it. The reference's widget is known from its published help only, not seen live, so this is the plain reading of it. No migration and no new setting.
+
+- **Home page:** a My pending surveys widget lists the signed-in person's own surveys that can still be answered, newest first (the 20 newest). Each row shows the request's subject, its reference and when the survey was sent, with a Take survey button. With none it reads "No surveys are waiting for you."
+- **Which surveys:** those of requests the person is the requester of, not answered yet and not past their last day (Portal settings › Satisfaction survey, Link valid for). These are the rules the emailed link's page applies. A survey of a request in the trash is left out, as the portal leaves that request out everywhere.
+- **Opening one** (`/portal/surveys/<id>`): only a hash of the emailed link's token is kept, so the row cannot lead to that link. The token scheme is unchanged. The row opens the survey signed in, on a portal page with the emailed page's form, texts, languages and messages. An answered survey and an expired one show the emailed page's message for each.
+- **Saving:** the emailed link and the portal page share one saving, so they check the same things: every rating and yes/no question answered, and a survey answered once only. On the portal page the thanks stay on screen, and Home drops the row at once, also when the person returns with the browser's Back button.
+- **Whose:** a requester sees and answers only their own surveys. The page and the saving each look the survey up by its id together with the signed-in person, so somebody else's survey id gives a 404 and a forged save stores nothing, exactly as for an id that does not exist.
+- **Among the home's widgets (Phase 344):** it is a fifth widget in the same list. On the standard home it is on and comes last, as Popular solutions was added in Phase 339; with five widgets the standard home lays them out three to a row. Portal home pages give it a position like the others. A page saved before this phase lists its own widgets, so it shows the new one only once an admin gives it a position; a new page starts with all five.
+- **Follows the survey's switch:** the widget shows only while the satisfaction survey is switched on (Portal settings), as Popular solutions follows the knowledge base. The survey is off until an admin switches it on, so a desk that sends no surveys keeps its four-widget home.
+- **Assumptions:**
+  - "Sent to the requester" means the request's requester: the survey email goes to that person alone. Someone who only raised the request for another person does not get the survey.
+  - The widget's title is not a link: there is no page listing surveys.
+  - Switching the survey off hides the widget. A survey already sent can still be answered by its emailed link or its portal address, because the emailed page never checked the switch and this phase keeps the two alike.
+  - A technician who opens the portal sees their own surveys there, for requests they are the requester of.
+- **Not built:** a page listing every survey, answered ones included; a count of waiting surveys on the portal's tabs; a link to the survey from the request's own page.
+- **Tests:**
+  - **Integration tests:**
+    - The list holds the person's own open surveys, newest first, and leaves out an expired one, an answered one, one of a request in the trash and another requester's.
+    - A survey is found for its own requester only. Somebody else's id reads exactly like an id that does not exist, and a save with it stores nothing. An expired survey of the person's own is refused with the expired message.
+    - The person's own answers are saved once: unanswered questions are asked for, a second save gets the already-answered message, and the survey leaves the list.
+    - A survey answered through its emailed link leaves the list as well.
+    - The widget is last on the standard home, a page may list it or leave it out, and it never shows while the survey is switched off.
+    - Removing the owner check, the unanswered condition, the last-day condition or the trash condition each fails a test.
+  - **Browser test:**
+    - A requester sees their own waiting survey on Home with its reference, subject and sent date, and nothing of a colleague's survey. The colleague's survey address gives a 404.
+    - They open the survey from the row, answer it and see the thanks. The browser's Back button shows Home without the row, and the survey's address then gives the already-answered message with nothing to send.
+    - Setup offers the widget to portal home pages, in the fifth position on a new page. With the survey switched off, Home has no such widget.
+    - Removing the survey-switch check or the refresh of Home after saving each fails the test. So does showing the already-answered message in place of the form once the answers are saved.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

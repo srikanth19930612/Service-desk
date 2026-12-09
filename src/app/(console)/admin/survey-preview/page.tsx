@@ -1,4 +1,5 @@
 import { SurveyLanguages } from "@/app/survey/survey-languages";
+import { submitSurvey } from "@/app/survey/[token]/actions";
 import { SurveyForm } from "@/app/survey/[token]/survey-form";
 import { ButtonLink, PageHeader } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
@@ -35,7 +36,7 @@ export default async function SurveyPreviewPage({ searchParams }: PageProps<"/ad
           The request&apos;s number and subject
         </p>
         <p className="mt-4 text-sm text-slate-700">{survey.texts.intro}</p>
-        <SurveyForm token="" lang={lang ?? ""} texts={survey.texts} levels={survey.levels} questions={survey.questions} preview />
+        <SurveyForm action={submitSurvey.bind(null, "")} lang={lang ?? ""} texts={survey.texts} levels={survey.levels} questions={survey.questions} preview />
       </div>
     </div>
   );

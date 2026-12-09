@@ -1,4 +1,5 @@
-// The portal home's widgets under the hero: My summary, Announcements, Popular solutions and My assets.
+// The portal home's widgets under the hero: My summary, Announcements, Popular solutions, My assets
+// and My pending surveys.
 import { Box, Cpu, HardDrive, Laptop, Monitor, Printer, Router, Server, Smartphone, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -121,6 +122,41 @@ export function PopularSolutionsWidget({ items }: { items: { number: number; tit
         </ul>
       ) : (
         <p className="px-4 py-3 text-[0.8125rem] text-sd-muted">No articles yet.</p>
+      )}
+    </HomeWidget>
+  );
+}
+
+/**
+ * Phase 352, the reference's "My pending surveys": the satisfaction surveys sent to the requester
+ * that can still be answered, newest first. Each opens the survey signed in (the emailed link's
+ * token is not kept, so the row leads to the portal's own survey page).
+ */
+export function PendingSurveysWidget({ items }: { items: { id: string; reference: string; subject: string; sentAt: Date }[] }) {
+  return (
+    <HomeWidget id="home-surveys" title="My pending surveys">
+      {items.length ? (
+        <ul>
+          {items.map((s) => (
+            <li key={s.id} className="flex items-center gap-3 border-b border-sd-border px-4 py-2.5 last:border-b-0">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[0.875rem] font-medium text-sd-title">{s.subject}</p>
+                <p className="text-[0.75rem] text-sd-muted">
+                  {s.reference} · Sent {formatDateTime(s.sentAt)}
+                </p>
+              </div>
+              <Link
+                href={`/portal/surveys/${s.id}`}
+                aria-label={`Take the survey for ${s.reference} ${s.subject}`}
+                className="inline-flex h-[1.6667rem] shrink-0 items-center whitespace-nowrap rounded-full border border-sd-input px-2.5 text-[0.8rem] text-sd-muted hover:bg-slate-50"
+              >
+                Take survey
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="px-4 py-3 text-[0.8125rem] text-sd-muted">No surveys are waiting for you.</p>
       )}
     </HomeWidget>
   );

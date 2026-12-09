@@ -85,8 +85,8 @@ describe("a page's layout", () => {
 
   it("never shows a widget the portal settings hide, whatever the page lists", () => {
     const layout = { ...STANDARD_LAYOUT, widgets: cleanWidgets(["assets", "announcements", "summary"]) };
-    expect(shownWidgets(layout, { summary: true, announcements: true, popular: true, assets: false })).toEqual(["announcements", "summary"]);
-    expect(shownWidgets(layout, { summary: false, announcements: false, popular: false, assets: false })).toEqual([]);
+    expect(shownWidgets(layout, { summary: true, announcements: true, popular: true, assets: false, surveys: true })).toEqual(["announcements", "summary"]);
+    expect(shownWidgets(layout, { summary: false, announcements: false, popular: false, assets: false, surveys: false })).toEqual([]);
   });
 });
 

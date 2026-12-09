@@ -14,12 +14,17 @@ export const PORTAL_WIDGETS = {
   announcements: "Announcements",
   popular: "Popular solutions",
   assets: "My assets",
+  // Phase 352: the requester's own satisfaction surveys still waiting for an answer.
+  surveys: "My pending surveys",
 } as const;
 export type PortalWidget = keyof typeof PORTAL_WIDGETS;
 export const PORTAL_WIDGET_KEYS = Object.keys(PORTAL_WIDGETS) as PortalWidget[];
 
-/** The standard home's widgets, in its order. */
-export const STANDARD_WIDGETS: PortalWidget[] = ["summary", "announcements", "popular", "assets"];
+/**
+ * The standard home's widgets, in its order. A widget added later goes last, so the others keep
+ * their places; a stored page lists its own widgets and gets a new one only when an admin adds it.
+ */
+export const STANDARD_WIDGETS: PortalWidget[] = ["summary", "announcements", "popular", "assets", "surveys"];
 
 export const PAGE_COLUMNS = [1, 2, 3, 4] as const;
 export type PageColumns = (typeof PAGE_COLUMNS)[number];
@@ -34,7 +39,7 @@ export function cleanWidgets(raw: readonly string[]): PortalWidget[] {
 export const cleanColumns = (n: number): PageColumns => (PAGE_COLUMNS.includes(n as PageColumns) ? (n as PageColumns) : 3);
 
 /**
- * The admin form's widget choice: a position (1 to 4, blank: not shown) per widget, posted as
+ * The admin form's widget choice: a position (1 to the number of widgets, blank: not shown) per widget, posted as
  * pos_<key>. The widgets with a position, by position (ties keep the catalogue's order). Pure.
  */
 export function widgetsFromPositions(data: Record<string, unknown>): PortalWidget[] {
@@ -93,7 +98,8 @@ export function layoutOf(page: PageRow | null): HomeLayout {
 
 /**
  * The widgets of a layout that the portal's settings allow, in the layout's order. `allowed` says,
- * per widget, whether the portal would show it at all (its tab on, the knowledge base on). Pure.
+ * per widget, whether the portal would show it at all (its tab on, the knowledge base on, the
+ * satisfaction survey on). Pure.
  */
 export function shownWidgets(layout: HomeLayout, allowed: Record<PortalWidget, boolean>): PortalWidget[] {
   return layout.widgets.filter((w) => allowed[w]);

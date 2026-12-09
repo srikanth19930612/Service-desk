@@ -7639,6 +7639,59 @@ From a comparison of the two self-service portals on 2026-12-09. In the referenc
     - With the knowledge base hidden from requesters the page and the copy both answer 404; shown again, the copy returns.
     - Removing the Print button from the portal's solution page fails the test.
 
+## Phase 356 — Request list controls in the portal
+
+From a comparison of the two self-service portals on 2026-12-09 (gap 6). In the reference, a requester's request list sorts by a click on a column's head, lets the person pick its columns, and has the rows per page and display density of its other lists. Ours had fixed columns (ID, Subject, Technician, Status and Created, with Requester in the views that hold other people's requests), in the order of the last activity, 20 rows a page. The reference's controls are known from its published help only, not seen live, so this is the plain reading of them. No migration and no new setting: the person's choices go where the console's lists keep theirs.
+
+- **Sort by a column's head** on `/portal/requests`: every head that can order the rows is a link. A click sorts by that column, a second click turns it over, and the head that sorts the rows carries an arrow and `aria-sort` (new on the shared `Table`; the console's lists had none). The first click is A to Z for text and newest first for ID and the dates that have happened (Created, Last updated, Responded on, Resolved on, Completed on); the due dates start with the soonest. Without a sort the list is as before, by the last activity, newest first; when the Last updated column shows, its head says so.
+- **The sorts** (`PORTAL_SORTS`, `src/lib/portal-request-list.ts`) are a fixed list, one per column, reusing the console's ways of ordering (Phases 208 and 213):
+  - **In the database:** ID, Subject, Created, Last updated, Request type and the properties' dates. Empty dates come last either way; ties go by request number, newest first.
+  - **Worked out per request** (`requestSortIds`, among the view's newest 5,000): Requester, Technician, Template, Group, Site, Category, Sub category, Item, Level, Mode, SLA, Department, Created by and Editor by name; Priority, Impact and Urgency in their Setup order.
+  - **Status** goes by the status as the requester reads it ("Waiting" for every status that stops the clock, "Resolved: please confirm"), not by its console name.
+  - Approval status and Attachments have no sort.
+- **Sorting never widens what a person sees.** The page works out which requests the person may see in the view they are on (their own, the department's, the team's, shared, a custom view, a search) exactly as before, and the sort only orders those rows: the count, the ids of a worked-out sort and the page's rows are all read through that same condition. A sort is taken only when its column is offered to this person, so the order of the rows cannot tell what a column the requester's request page hides would hold. Any other value in the address is no sort.
+- **Column chooser** (the console's `ListColumnsMenu`, on the toolbar): the person ticks the columns and puts them in order, by dragging or with the arrow keys, as on the console's lists. ID and Subject are always shown.
+  - **Offered:** only what a requester is shown of a request. The list's own columns (Requester, Technician, Status, Created; and Request type, Last updated and Template, which requesters already see and filter by in Phase 340's views), then each built-in property the admin put on the requester's request page (Phase 103's layout): Approval status and Attachments on the standard layout; Priority, Group, Site, Category, Sub category, Item, Impact, Urgency, Level, Mode, SLA, Due by, Response due by, Responded on, Resolved on, Completed on, Created by, Department and Editor only where the layout has them. A property taken off that page leaves everyone's list, and a column sent by a hand-made form that is not offered is not saved.
+  - **Cells** read as the request's page reads them: the status in the portal's words; Approval status only on the person's own requests and only where requesters see approvals; Attachments counts the request's own files, not those of its messages.
+  - **Until a person chooses,** the list is as it was: Requester only in the views that hold other people's requests. Once they save a choice, their columns show in every view. Reset goes back.
+- **Rows per page** (Table settings, the console's `TableSettings`): 10, 20, 25, 50, 75 or 100. These are the console's choices with the list's own 20 added, which stays the default.
+- **Display density** (Table settings): Compact or Comfort, as on the console's lists (Phase 214).
+- **Where the choices are kept,** as on the console: the sort and rows per page in the address (`sort`, `dir`, `size`), carried by paging, search, the view menu, custom views (opening, Apply, Save, Edit) and the summary filter's clear link; the columns and the density per person, in the same `User.listColumns` and `User.listDensity` values as the console's lists, under a key of its own (`portalRequests`). The density is saved by the console's action; the columns by an action of the portal's (`src/app/portal/requests/list-actions.ts`), because what is offered depends on the requester layout. Both write only the signed-in person's own choice. The list has no refresh frequency.
+- **On a phone** the two icons sit at the right end of the toolbar and their panels open inside the screen (the chooser's panel can now open from its right edge); the table scrolls sideways as before.
+- **Shared code changed, additively:** `Table` takes the heads' `aria-sort`; `SortHead` moved from the console's request table to `src/components/screens.tsx` for both lists; `TableSettings` takes the rows-per-page choices and a density key without a refresh frequency; `ListColumnsMenu` takes a save action and the panel's side; `pageSizeOf` takes the choices; the density lists are the refresh lists plus this one.
+- **Assumptions:**
+  - The reference's portal list is taken to have the same four controls as its technicians' lists; which columns it offers requesters is not known. Ours offers what the requester's request page shows, so the list and the page agree.
+  - Request type, Last updated and Template are offered whatever the layout, because Phase 340's views already let every requester filter by them.
+  - A first click sorts the way a reader most often wants (A to Z, newest first, soonest due first); the reference's first direction is not known.
+  - A person's chosen columns apply to every view of the list, as a console list's do, rather than per view.
+  - 25 and 75 rows are offered because the console's lists offer them; 20 is kept so the list opens as it did.
+  - A sort worked out per request orders the view's newest 5,000 requests, as on the console (Phase 208). A requester's list is far below that.
+- **Not built:** additional fields as columns (the console's Phase 216); the technician's presence or VIP marks; column widths; a sort on Approval status or Attachments; a sort on more than one column; a per-view set of columns; an admin's default columns for all requesters; a refresh frequency; search inside one column; the same controls on the portal's Approvals, Assets, Announcements and Solutions lists.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase356.int.test.ts`):
+    - The columns offered are the list's own, then the properties of the requester layout, under the page's labels; not Group, Site or SLA when the layout leaves them out, and never an additional field or the request ID.
+    - A person's columns are kept in their order under the list's own key; another person keeps the standard set; a forged column is not saved.
+    - When the layout drops a property, it leaves the person's list and its sort is refused; a property still on the layout sorts. Reset gives the standard set.
+    - Approval status and Attachments get no sort.
+    - A sort from the address is one of the list's or nothing: field names, text and repeated values give the list's own order.
+    - A head's second click turns the sort over; with no sort the Last updated head reads newest first.
+    - The sort and rows per page sent back by the view builder's form are checked again; rows per page takes only the list's six choices, and the console's lists keep theirs.
+    - Without a sort the rows are by the last activity. Subject, ID, Technician (unassigned last either way) and Status in the portal's words order both ways.
+    - For the person's own view, the department's view and a custom view, every sort in both directions returns exactly the requests of that view: never another department's, never more than the list's own order gives.
+    - Pages of 2 hold each row once, in order, for a database sort and for worked-out sorts.
+    - A row is read with only what its shown columns need.
+    - The density is the person's own under the list's key; the console's request list and other people keep theirs; the list has no refresh frequency.
+    - Removing the check that a sort's column is offered to the person fails two tests.
+  - **Browser test** (`e2e/phase356.spec.ts`):
+    - A requester's list opens as before, with no head marked. A click on Subject sorts A to Z with `aria-sort="ascending"`; a second click turns it over. Technician puts the one assigned request first. The search stays on.
+    - Table settings offer 10, 20, 25, 50, 75 and 100 with 20 chosen and no refresh frequency. With 10 rows the list shows "1 - 10 of 12"; the next page, a new search and another view keep the sort and the rows per page.
+    - A sort that is not one of the list's, with 5,000 rows per page, gives the list's own order with no head marked.
+    - The chooser says ID and Subject are always shown and has no tick for Subject. Technician off and Last updated on changes the heads; the Last updated head then reads descending, and a click turns it. The arrow key moves Last updated before Created. The choice is there on a fresh visit to another view.
+    - Compact rows stay after a reload.
+    - On a 390-pixel screen both panels open inside the screen and a head still sorts.
+    - Reset gives the standard heads again.
+    - Removing `aria-sort` from the table's heads fails the test.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

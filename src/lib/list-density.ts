@@ -1,11 +1,15 @@
 // Phase 214: the reference's Table Settings "Display density": Compact or Comfort rows, each
 // person's own choice per list, kept on their user record as the refresh frequency is (Phase 193).
 // Comfort is the rows every list had before, so nobody's lists change until they choose. Pure.
-import { isRefreshList, type RefreshList } from "./list-refresh";
+import { REFRESH_LISTS } from "./list-refresh";
 
-/** The lists whose Table settings offer it: the same as the refresh frequency's. */
-export type DensityList = RefreshList;
-export const isDensityList = isRefreshList;
+/**
+ * The lists whose Table settings offer it: the same as the refresh frequency's, and (Phase 356) the
+ * portal's request list, which has a density and no refresh frequency.
+ */
+export const DENSITY_LISTS = [...REFRESH_LISTS, "portalRequests"] as const;
+export type DensityList = (typeof DENSITY_LISTS)[number];
+export const isDensityList = (v: unknown): v is DensityList => typeof v === "string" && (DENSITY_LISTS as readonly string[]).includes(v);
 
 export const DENSITIES = { compact: "Compact", comfort: "Comfort" } as const;
 export type ListDensity = keyof typeof DENSITIES;

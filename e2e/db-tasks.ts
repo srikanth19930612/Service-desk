@@ -1733,6 +1733,39 @@ async function p340(what: string | undefined) {
 }
 
 /**
+ * Phase 356's list controls. "make": twelve open requests of the E2E requester under one tag, named
+ * so their subjects sort ("01 alpha" … "12 lima"), the second with the E2E technician. "off": takes
+ * the requester's own columns and density of the portal's request list away again. Each prints its
+ * JSON after "P356 ".
+ */
+async function p356(what: string | undefined) {
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  if (what === "off") {
+    const strip = (json: unknown) => {
+      const rest = { ...(json && typeof json === "object" && !Array.isArray(json) ? (json as Record<string, unknown>) : {}) };
+      delete rest.portalRequests;
+      return rest as object;
+    };
+    await db.user.update({ where: { id: requester.id }, data: { listColumns: strip(requester.listColumns), listDensity: strip(requester.listDensity) } });
+    console.log(`P356 ${JSON.stringify({ reset: true })}`);
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p356 make | off");
+  const [status, tech] = await Promise.all([db.status.findFirstOrThrow({ where: { systemKey: "open" } }), db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL } })]);
+  const tag = Date.now().toString(36);
+  const words = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliet", "kilo", "lima"];
+  const made: string[] = [];
+  for (const [i, word] of words.entries()) {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    const r = await db.request.create({
+      data: { number: Number(nextval), kind: "INCIDENT", subject: `E2E P356 ${tag} ${String(i + 1).padStart(2, "0")} ${word}`, requesterId: requester.id, createdById: requester.id, statusId: status.id, technicianId: i === 1 ? tech.id : null },
+    });
+    made.push(r.subject);
+  }
+  console.log(`P356 ${JSON.stringify({ tag, subjects: made, technician: tech.name })}`);
+}
+
+/**
  * Phase 341's Assets tab. "make": for the E2E requester, an asset they confirmed, a consumable
  * given to them (5, later changed to 3) and a software licence allocated to them. "off <tag>":
  * removes them. Each prints its JSON after "P341 ".
@@ -2449,6 +2482,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p342(process.argv[3], process.argv[4])
                                                                                                                     : task === "p341"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p356"
+                                                                                                                      ? p356(process.argv[3])
                                                                                                                     : task === "p340"
                                                                                                                       ? p340(process.argv[3])
                                                                                                                     : task === "p339"

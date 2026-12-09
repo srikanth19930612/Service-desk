@@ -12,7 +12,9 @@ import { getSetting } from "@/lib/settings";
 import { db } from "@/lib/db";
 import { delegationRefusal } from "@/lib/delegation";
 import { backupChoices, currentBackups } from "@/lib/requests/request-backup";
-import { addDelegationAction, addMyBackupAction, addMyLeave, endDelegationAction, endMyBackupAction, removeMyLeave, saveAccessibility, saveAppearance, saveMyDateTimeFormat, saveMyTabs, saveMyTimeZone } from "./actions";
+import { addDelegationAction, addMyBackupAction, addMyLeave, endDelegationAction, endMyBackupAction, removeMyLeave, removeMyPicture, saveAccessibility, saveAppearance, saveMyDateTimeFormat, saveMyPicture, saveMyTabs, saveMyTimeZone } from "./actions";
+import { Avatar } from "@/components/avatar";
+import { AVATAR_ACCEPT, avatarSrc } from "@/lib/avatar";
 import { MESSAGE_DURATIONS, parseAccessibility, type Accessibility } from "@/lib/accessibility";
 import { DATE_TIME_FORMATS } from "@/lib/date-format";
 import { instanceSettings } from "@/lib/instance";
@@ -69,6 +71,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
   const setup = setupSecret ? { qr: await qrDataUrl(setupSecret, user.email, instance.name), key: groupSecret(setupSecret) } : null;
   const orgDefault = (label: string) => ({ value: "", label: `Organisation default (${label})` });
   const access = parseAccessibility(look?.accessibility);
+  const picture = avatarSrc(user);
   return (
     <>
       {/* First on the page, so the header bar reaches the edges of the content area. */}
@@ -80,6 +83,26 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
           <dt className="text-slate-500">Email</dt>
           <dd>{user.email}</dd>
         </dl>
+        {/* Phase 360: the person's own picture, shown in place of their initials. */}
+        <h2 id="profile-picture" className="mt-8 mb-2 text-lg font-semibold">
+          Profile picture
+        </h2>
+        <p className="mb-3 text-sm text-slate-600">Shown in a round frame in place of your initials, at the top of every page and beside your comments. Anyone signed in can see it.</p>
+        <div className="flex flex-wrap items-start gap-4">
+          <Avatar name={user.name} src={picture} className="h-20 w-20 bg-linear-to-br from-indigo-500 to-sd-coral text-2xl font-bold text-white" />
+          <div className="min-w-0 space-y-3">
+            <ActionForm action={saveMyPicture} submitLabel={picture ? "Replace picture" : "Upload picture"} className="max-w-md space-y-3">
+              <Field label={picture ? "New picture" : "Picture"} name="picture" id="profile-picture-file" hint="PNG, JPEG or WebP, 2 MB at most. It is shown as uploaded, cropped to a circle: a square picture fits best.">
+                <input id="profile-picture-file" name="picture" type="file" accept={AVATAR_ACCEPT} className="block text-sm" />
+              </Field>
+            </ActionForm>
+            {picture ? (
+              <div className="flex">
+                <ConfirmButton action={removeMyPicture} label="Remove picture" variant="secondary" confirm="Remove your profile picture? Your initials show instead." />
+              </div>
+            ) : null}
+          </div>
+        </div>
         {portalSettings.allowProfileEdit ? (
           <>
             <h2 className="mt-8 mb-4 text-lg font-semibold">My details</h2>

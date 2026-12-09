@@ -195,6 +195,12 @@ model User {
   /// Phase 359: the person's accessibility options (My account), the ones switched on only
   /// ({ underlineLinks, strongFocus, moreContrast, reduceMotion, readingMask, messages }); null: all off.
   accessibility              Json?
+  /// Phase 360: the profile picture (My account). Where the stored file is, its type as checked from
+  /// the file's own bytes (image/png, image/jpeg or image/webp), and a token that changes with every
+  /// upload and sits in the picture's address, so a new picture shows at once. All null: no picture.
+  avatarKey                  String?
+  avatarType                 String?
+  avatarVersion              String?
   /// Navigation menu (sidebar, lite, topbar) and its background (charcoal, white); null follows the organisation.
   uiNav                      String?
   uiNavBg                    String?

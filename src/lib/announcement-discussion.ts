@@ -34,8 +34,8 @@ export async function commentsFor(announcementId: string, reader: AnnouncementRe
     orderBy: { createdAt: "asc" },
     take: 500,
     include: {
-      author: { select: { id: true, name: true, userType: true } },
-      replies: { where: visible, orderBy: { createdAt: "asc" }, include: { author: { select: { id: true, name: true, userType: true } } } },
+      author: { select: { id: true, name: true, userType: true, avatarVersion: true } },
+      replies: { where: visible, orderBy: { createdAt: "asc" }, include: { author: { select: { id: true, name: true, userType: true, avatarVersion: true } } } },
     },
   });
   return rows;

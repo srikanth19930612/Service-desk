@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as z from "zod";
 import { audit } from "@/lib/audit";
+import { removeAvatar } from "@/lib/avatar-store";
 import { sendPasswordLink } from "@/lib/auth/reset";
 import { requireAdmin } from "@/lib/auth/session";
 import { clientIp } from "@/lib/auth/throttle";
@@ -163,6 +164,20 @@ export async function changeToRequesterAction(id: string): Promise<FormState> {
   }
   revalidatePath("/admin/users");
   redirect(`/admin/users/${id}?changed=requester&requests=${result.requests}&problems=${result.problems}&changes=${result.changes}&releases=${result.releases}&tasks=${result.tasks}&ptasks=${result.projectTasks}&milestones=${result.milestones}&projects=${result.projects}`);
+}
+
+/**
+ * Phase 360: an administrator takes a person's profile picture away (moderation). The file leaves
+ * storage and their initials show again; the person can upload another. Nobody but the person
+ * themself sets a picture.
+ */
+export async function removeUserPicture(id: string): Promise<FormState> {
+  const admin = await requireAdmin("admin.users");
+  if (!(await removeAvatar(id))) return { error: "This person has no profile picture." };
+  await audit({ actorId: admin.id, action: "update", entityType: "User", entityId: id, changes: { profilePicture: "removed" } });
+  // Their picture shows in headers and comment threads everywhere.
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Profile picture removed." };
 }
 
 export async function sendInvite(id: string): Promise<FormState> {

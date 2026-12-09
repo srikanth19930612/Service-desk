@@ -16,7 +16,9 @@ import { randomName } from "@/lib/privacy/anonymize";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { anonymizePerson } from "../../privacy/actions";
-import { changeToRequesterAction, resetTwoFactor, saveUser, sendInvite } from "../actions";
+import { changeToRequesterAction, removeUserPicture, resetTwoFactor, saveUser, sendInvite } from "../actions";
+import { Avatar } from "@/components/avatar";
+import { avatarSrc } from "@/lib/avatar";
 
 export default async function UserEdit({ params, searchParams }: PageProps<"/admin/users/[id]">) {
   const admin = await requireAdmin("admin.users");
@@ -124,6 +126,17 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
           </Link>{" "}
           instead.
         </p>
+      ) : null}
+      {/* Phase 360: the person's own profile picture; an administrator can only take it away. Outside the form below: it has a form of its own. */}
+      {user?.avatarVersion ? (
+        <section aria-label="Profile picture" className="mb-6 flex max-w-3xl flex-wrap items-center gap-4 rounded-lg border border-slate-200 p-3">
+          <Avatar name={user.name} src={avatarSrc(user)} className="h-16 w-16 bg-slate-100 text-lg font-medium text-slate-600" />
+          <div className="min-w-0 flex-1 text-[0.8125rem] text-slate-600">
+            <p className="font-medium text-sd-title">Profile picture</p>
+            <p>{user.name} uploaded this picture in My account. Removing it shows their initials again; they can upload another.</p>
+          </div>
+          <ConfirmButton action={removeUserPicture.bind(null, user.id)} label="Remove profile picture" confirm={`Remove ${user.name}'s profile picture? Their initials show instead.`} />
+        </section>
       ) : null}
       <ActionForm action={saveUser.bind(null, isNew ? null : id)} className="max-w-3xl space-y-6">
         <input type="hidden" name="userType" value={userType} />

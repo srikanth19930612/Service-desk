@@ -7861,6 +7861,76 @@ From a comparison of the two self-service portals on 2026-12-09 (first half of g
     - The two fixture people are put back to everything off when the file ends.
     - Tried: removing the dark block of More contrast, or its "Follow my device" copy (body text then measures 1:1), not following the device's reduce-motion setting, underlining the links drawn as buttons, letting the mask take pointer events, hiding the mask on any Escape, looking only at drop-down menus before hiding it (the header menu and the dialog are missed), not moving the band with keyboard focus, and the board ignoring the chosen duration each fail a test.
 
+## Phase 360 — A profile picture
+
+From a comparison of the two self-service portals on 2026-12-09 (second half of gap 9; the accessibility options were the first, Phase 359). The reference lets each person upload a profile picture, shown in place of their initials, and lets them pick a navigation layout for the portal. Both are known from its published help only; neither was seen live. Ours showed initials everywhere. This phase adds the picture: a person uploads, replaces and removes their own in My account, it shows in the header of the portal and the console and beside their comments, and an administrator can take one away. One additive migration (`20261228090000_phase360_profile_picture`): three nullable columns on `User`. No new setting. One new route, `GET /avatars/[id]`. The navigation layout choice was left out (see "Not built").
+
+- **Where:** My account (`/account`, shared by requesters and technicians), a group "Profile picture" under the name and e-mail: the current picture or the initials in a round frame, a file field with "Upload picture" (or "Replace picture"), and "Remove picture" once there is one. Removing asks first.
+- **Whose:** each person's own. The server actions `saveMyPicture` and `removeMyPicture` (`src/app/account/actions.ts`) write the signed-in person's row and read no id from the form. Not tied to the appearance switch (Phase 16) or to "requesters may edit their details": a picture is neither a look the organisation fixes nor a directory detail.
+- **What is taken:** PNG, JPEG and WebP, 2 MB at most. Nothing else: not GIF, not SVG, not any other file.
+- **How the type is checked** (`sniffAvatar`, `src/lib/avatar.ts`): from the file's own first bytes, never from its name or from the type the browser states. A PNG starts with the eight bytes of the PNG signature; a JPEG with `FF D8 FF`; a WebP with `RIFF`, four bytes of length, then `WEBP` and a `VP8 `, `VP8L` or `VP8X` chunk. A file that starts any other way is refused with "Use a PNG, JPEG or WebP picture. Other kinds of file, GIF and SVG included, are not taken." A PNG named `.gif` is a PNG; an SVG named `.png` is refused. The checked type is the one stored and the only one ever served. The size is checked from the bytes too; the store (`setAvatar`, `src/lib/avatar-store.ts`) repeats both checks whoever calls it.
+- **Stored:**
+  - **The file** goes through the storage layer into a folder of its own, `avatars/`, under a name the server makes (32 random hex characters, no extension): `saveBufferIn("avatars", …)` in `src/lib/storage.ts`. The uploaded name is not kept anywhere.
+  - **On `User`:** `avatarKey` (where the file is), `avatarType` (the checked type: `image/png`, `image/jpeg` or `image/webp`) and `avatarVersion` (16 random hex characters, new with every upload, carried in the picture's address). All null: no picture, which is what everyone has until they upload one.
+  - **Replacing** writes the new file, points the row at it under a lock on the person's row (as the other per-person settings do), then deletes the old file. If the row cannot be written, the new file is deleted again. **Removing** nulls the three columns and deletes the file.
+  - Only a key of the form `avatars/<32 hex>` is ever read or deleted as a picture, whatever a row holds: a row pointing at another stored file (an attachment's) serves nothing, and removing that "picture" leaves the file alone.
+- **Served** by `GET /avatars/<person's id>?v=<token>` (`src/app/avatars/[id]/route.ts`):
+  - **Signed-in people only.** Any signed-in person may see anyone's picture, since it shows beside the person's name. Without the sign-in cookie the proxy sends the request to the sign-in page, as for every page; with a cookie that is not a session the route answers 401.
+  - **404** for an unknown person, a person without a picture, a stored type that is not one of the three, or a missing file.
+  - **Headers:** `Content-Type` is the stored type; `X-Content-Type-Options: nosniff`; `Content-Disposition: inline` with the fixed name `profile-picture.png`, `.jpg` or `.webp`; `Content-Security-Policy: default-src 'none'; sandbox`, so a picture opened by itself loads nothing and runs nothing. The refusals (401, 404) carry the same policy.
+  - The proxy (`src/proxy.ts`) puts the pages' policy on every response, which would replace the route's stricter one; for addresses under `/avatars/` it now leaves the policy to the route.
+  - **Caching:** private, never shared. With the current token in the address the browser may keep its copy for a day (`private, max-age=86400, immutable`), because a new picture gets a new address; any other address (no token, an old one) is `private, no-cache` and gives the current picture. Refusals are `no-store`.
+- **Shown** by one shared component, `Avatar` (`src/components/avatar.tsx`): a round frame of the caller's size holding the picture, or the initials when there is none. The picture fills the frame and is cropped to it (`object-fit: cover`), never stretched. It is decoration beside a name that is written out, so it is hidden from screen readers. It replaces the two copies of the initials code and is used:
+  - in the header's account menu, on the button and inside the open menu, in the portal and in the console (the signed-in person's own picture; the token travels with the session's user, so the header needs no further read);
+  - beside each comment and reply of the shared comment thread: announcements (portal and console), solutions, projects and their milestones, and tasks;
+  - in My account, and on the person's page in Setup.
+  - Display code reads only the person's id and token; the storage key never leaves the server.
+- **An administrator** with Setup rights over users sees the picture at the top of the person's page (Setup > Users & permissions, technicians and requesters alike) with "Remove profile picture" (`removeUserPicture`, `src/app/(console)/admin/users/actions.ts`). It deletes the file, and the person's initials show again; they can upload another. Only the person sets a picture; only the person and such an administrator remove one.
+- **Audit log:** setting and removing are recorded on the person (`profilePicture: "set"` or `"removed"`) with who did it, the person or the administrator. The file's name is not recorded.
+- **People who leave:**
+  - **Deactivated:** the picture stays, as their name, their comments and their other files do; it still shows beside what they wrote.
+  - **Anonymized** (Phase 252, the only way a person is removed here): the three columns are cleared with their other details and the file is deleted, so the old address answers 404. An anonymized person cannot be given a picture.
+- **Assumptions:**
+  - The reference's picture is known by one line of help. This is the plain reading: one picture per person, uploaded by the person, shown where their initials were.
+  - No image library is installed, so the picture is served exactly as uploaded: not resized, not cropped on the server, not re-encoded. The 2 MB limit is the guard on what every viewer downloads, and the fixed round frame does the cropping. A camera's details inside the file (place, device) are served with it. An animated WebP or PNG is taken and plays.
+  - 2 MB is fixed. A file above the framework's limit for a posted form (26 MB) is refused by the framework before the action runs, without the plain message.
+  - Everyone signed in may see every picture, requesters included: the same people already see each other's names beside comments.
+  - A browser that already holds a picture can still open it by its old address for up to a day after it is removed or replaced. Pages carry the new address, or the initials, at once, and nobody else is given the old picture.
+  - Initials are the first letters of the first two words of the name, as before.
+- **Not built:**
+  - **The navigation layout choice.** The console already gives each technician three layouts (sidebar, icons only, top bar; Phase 96). The portal has one: a top bar with one row of tabs under it, which the choice of which tabs show, the Dashboard tab (Phase 358) and the installable app (Phase 346) are built on. A second portal layout is a second shell to draw and test at every width, with a default of its own beside the console's: not small, and not safe to add beside a picture upload.
+  - The picture in other places that name a person: a request's conversation and notes, the requester's details on a request, technician and requester lists and pickers, approvals, chat, the technician availability list, notifications and e-mails. They keep what they showed.
+  - Cropping or zooming before upload; resizing, re-encoding or stripping a camera's details on the server (each needs an image library).
+  - An organisation switch to turn pictures off; an administrator uploading for someone else; a picture taken from the directory at sign-in with Microsoft.
+  - Telling an animated picture from a still one.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase360.int.test.ts`, 24):
+    - A PNG, a JPEG and the three kinds of WebP are known from their first bytes; a GIF, an SVG, a web page, a BMP, another RIFF file, a cut-off header and an empty file are not. The refusals are in plain words; a file of exactly 2 MB is taken, one byte more is not.
+    - The address carries the id and the token, and there is none without a picture; initials come from the first two words; the signed-in user carries the token.
+    - An upload is stored under `avatars/` with a 32-hex name and the type read from the bytes, whatever the file was called; nobody else's row changes.
+    - A PNG named `.gif` and stated as a GIF is stored as a PNG; a JPEG stated as a PNG as a JPEG.
+    - An SVG, a GIF and a web page stated as PNGs are refused, the picture there was stays, and no file is left behind.
+    - Over 2 MB and a form without a file are refused, by the action and by the store.
+    - Replacing gives a new file and a new token and deletes the old file; removing deletes the file, and removing nothing is no error.
+    - An id posted with the form changes nobody else's picture.
+    - The audit log holds "set" then "removed" for the person.
+    - Serving: 401 signed out; another signed-in person gets the bytes with the stored type, `nosniff`, the fixed inline name, the strict policy and the day's private caching; no token or an old token is `no-cache` and gives the current picture; unknown person, no picture and a removed picture are 404.
+    - Without the cookie the proxy redirects to sign-in; with it the proxy adds no page policy under `/avatars/`, and still adds it to `/account`, `/avatars` and `/avatarsx/1`.
+    - A row changed by hand serves nothing: another type, an attachment's key (a real PNG), a path out of the folder, a missing file; removing the picture then leaves the attachment's file on disk.
+    - An administrator removes a picture, file included, and the audit log names them; someone without the right is refused and the picture stays.
+    - A deactivated person's picture is still served. An anonymized person's columns are cleared, the file is gone, the address is 404, and a new upload for them is refused with no file left behind.
+    - Tried: taking any file as a PNG, not checking the size, serving without the sign-in check, keeping the old file on replace, keeping the file on remove, keeping the new file when the row write fails, reading any key, deleting any key, serving any stored type, saving to an id posted in the form, removing without the Setup right, keeping the file or the columns of an anonymized person, letting an anonymized person upload, the pages' policy on pictures, and caching every address each fail a test.
+  - **Browser test** (`e2e/phase360.spec.ts`, 2):
+    - A requester starts with initials in the header. An SVG named `.png` is refused with the plain message. A red PNG, wider than tall, is saved: the header shows it at once, drawn red, in a round frame as wide as tall with the picture cropped to fill it; its address holds no part of the file's name.
+    - The address answers with `image/png`, `nosniff`, the fixed name, the strict policy and private caching. It shows on the portal home and twice in the open account menu.
+    - A browser without the cookie is sent to sign-in; one with a made-up cookie gets 401.
+    - A blue PNG replaces it: a new address, the header is blue, and the old address is no longer cacheable. Removed: initials again, the address is 404, and so is a made-up person's.
+    - The requester comments on an announcement; the picture shows beside the comment in the portal, and an administrator sees the same picture beside it in the console while their own header still shows initials.
+    - The administrator uploads their own: the console's header shows it.
+    - On the requester's page in Setup the administrator sees the picture and removes it; the administrator's own stays. The requester then has initials in the header and beside the comment, the old address is 404, and the Setup page is not theirs to open.
+    - The two fixture people are left without a picture when the file ends.
+    - Tried: initials in the portal header, in the console header, or beside comments when there is a picture; stretching the picture instead of cropping it; not refreshing the header after a save; serving without the sign-in check; and the proxy putting the pages' policy on the picture each fail a test.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

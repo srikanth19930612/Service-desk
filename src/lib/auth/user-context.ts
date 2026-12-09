@@ -12,6 +12,8 @@ export type CurrentUser = {
   siteId: string | null;
   /** The person's own time zone (My account), or null for the organisation's. */
   timeZone?: string | null;
+  /** Phase 360: the token of the person's profile picture (in its address), or null without one. */
+  avatarVersion?: string | null;
   grants: Grant[];
   groupIds: string[];
   /** Sites the user works in: their own site plus any site-restricted role assignments. */
@@ -37,6 +39,7 @@ type UserWithRoles = {
   userType: "REQUESTER" | "TECHNICIAN";
   siteId: string | null;
   timeZone?: string | null;
+  avatarVersion?: string | null;
   roles: { siteId: string | null; role: { permissions: { module: string; action: string; scope: Grant["scope"] }[] } }[];
   technicianGroups: { groupId: string }[];
   seesReporteeRequests?: boolean;
@@ -52,6 +55,7 @@ export function toCurrentUser(user: UserWithRoles): CurrentUser {
     userType: user.userType,
     siteId: user.siteId,
     timeZone: user.timeZone ?? null,
+    avatarVersion: user.avatarVersion ?? null,
     grants: user.roles.flatMap((ur) => ur.role.permissions.map((p) => ({ module: p.module, action: p.action, scope: p.scope }))),
     groupIds: user.technicianGroups.map((g) => g.groupId),
     siteIds: [...new Set([user.siteId, ...user.roles.map((r) => r.siteId)].filter((x): x is string => Boolean(x)))],

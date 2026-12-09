@@ -9,6 +9,7 @@ import { MenuCloser } from "@/components/menu-closer";
 import { PortalNav } from "@/components/portal-nav";
 import { UserMenu } from "@/components/user-menu";
 import type { CurrentUser } from "@/lib/auth/session";
+import { avatarSrc } from "@/lib/avatar";
 import { pendingApprovalCount } from "@/lib/my-approvals";
 import { unreadCount } from "@/lib/notifications";
 import { instanceSettings } from "@/lib/instance";
@@ -62,6 +63,7 @@ export async function PortalShell({ user, children }: { user: CurrentUser; child
             <UserMenu
               name={user.name}
               email={user.email}
+              picture={avatarSrc(user)}
               links={[...(user.userType === "TECHNICIAN" ? [{ href: "/", label: "Technician console" }] : []), { href: "/portal/install", label: "Install the app" }]}
             />
           </div>

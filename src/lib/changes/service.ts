@@ -12,6 +12,7 @@ import { syncCis } from "@/lib/cmdb/links";
 import type { InvolvedWithin } from "@/lib/involved";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
+import { decisionButtons, waitingDecisions, type WaitingDecision } from "@/lib/decision-buttons";
 import { diffFields, recordHistory } from "@/lib/requests/history";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
@@ -282,7 +283,11 @@ async function notifyApprovalAction(tx: Tx, changeId: string, what: string, comm
   await notifyRoles(tx, changeId, ["manager", "owner", "approver", "cab"], "change.approval.acted", { "approval.what": what, "change.comment": comment ? `Comment: ${comment}` : "" }, actor);
 }
 
-async function notifyRoles(tx: Tx, changeId: string, roles: string[], event: string, values: Record<string, string | null | undefined>, actor: ChangeActor) {
+/**
+ * `ask`: the mail brings the change to its readers (it entered a status, they were given a role), so
+ * those with a CAB vote or stage sign-off waiting on it get decision buttons (Phase 349).
+ */
+async function notifyRoles(tx: Tx, changeId: string, roles: string[], event: string, values: Record<string, string | null | undefined>, actor: ChangeActor, ask = false) {
   if (!roles.length) return;
   const change = await tx.change.findUniqueOrThrow({
     where: { id: changeId },
@@ -303,22 +308,32 @@ async function notifyRoles(tx: Tx, changeId: string, roles: string[], event: str
   }
   if (actor.id) ids.delete(actor.id);
   if (!ids.size) return;
-  const users = await tx.user.findMany({ where: { id: { in: [...ids] }, isActive: true }, select: { email: true, userType: true } });
+  const users = await tx.user.findMany({ where: { id: { in: [...ids] }, isActive: true }, select: { id: true, email: true, userType: true } });
   const ref = await changeRef(change.number);
+  const waiting = ask ? await waitingDecisions(tx, "CHANGE", change.id, users.map((u) => u.id)) : new Map<string, WaitingDecision>();
   // Technicians open the change; others (such as managers on a CAB) cannot, so they get the
   // approvals page when they have a CAB decision to make, and no link otherwise.
   const groups = [
-    { to: users.filter((u) => u.userType === "TECHNICIAN"), link: { label: "Open the change", url: `${appUrl()}/changes/${change.number}` } },
-    { to: users.filter((u) => u.userType !== "TECHNICIAN"), link: roles.includes("cab") ? { label: "Open my approvals", url: `${appUrl()}/approvals` } : null },
+    { tech: true, link: { label: "Open the change", url: `${appUrl()}/changes/${change.number}` } },
+    { tech: false, link: roles.includes("cab") ? { label: "Open my approvals", url: `${appUrl()}/approvals` } : null },
   ];
   for (const g of groups) {
-    if (!g.to.length) continue;
-    await notifyEvent(tx, event, { "change.ref": ref, "change.title": change.title, "actor.name": actor.name, ...values }, g.to.map((u) => u.email), { entityType: "Change", entityId: change.id, link: g.link });
+    // Each group splits by what waits on its readers: nothing, a vote, a sign-off.
+    for (const what of [null, "vote", "signoff"] as const) {
+      const to = users.filter((u) => (u.userType === "TECHNICIAN") === g.tech && (waiting.get(u.id) ?? null) === what);
+      if (!to.length) continue;
+      await notifyEvent(tx, event, { "change.ref": ref, "change.title": change.title, "actor.name": actor.name, ...values }, to.map((u) => u.email), {
+        entityType: "Change",
+        entityId: change.id,
+        link: g.link,
+        buttons: what ? decisionButtons("change", change.number, what) : null,
+      });
+    }
   }
 }
 
 async function enteredStatus(tx: Tx, changeId: string, status: { name: string; notifyRoles: string[] }, actor: ChangeActor, comment?: string | null) {
-  await notifyRoles(tx, changeId, status.notifyRoles, "change.status.roles", { "change.status": status.name, "change.comment": comment ? `Comment: ${comment}` : "" }, actor);
+  await notifyRoles(tx, changeId, status.notifyRoles, "change.status.roles", { "change.status": status.name, "change.comment": comment ? `Comment: ${comment}` : "" }, actor, true);
 }
 
 // Create and update -----------------------------------------------------------------
@@ -517,7 +532,7 @@ export async function updateChange(
     const customKeys = (roleSync?.changes ?? []).filter((c) => c.to).map((c) => c.field.slice(5));
     if (newRoles.length || customKeys.length) {
       const labels = [...newRoles.map((r) => r.label), ...(roleSync?.gained ?? []).map((g) => g.label)];
-      await notifyRoles(tx, id, [...newRoles.map((r) => r.key), ...customKeys], "change.role.assigned", { "change.roles": labels.join(", ") }, actor);
+      await notifyRoles(tx, id, [...newRoles.map((r) => r.key), ...customKeys], "change.role.assigned", { "change.roles": labels.join(", ") }, actor, true);
     }
     // People taken out of a role hear about it (each once, with the roles they lost).
     const lost = new Map<string, string[]>();

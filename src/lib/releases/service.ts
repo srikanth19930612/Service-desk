@@ -11,6 +11,7 @@ import { syncCis } from "@/lib/cmdb/links";
 import type { InvolvedWithin } from "@/lib/involved";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
+import { decisionButtons, waitingDecisions } from "@/lib/decision-buttons";
 import { diffFields } from "@/lib/requests/history";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
@@ -142,15 +143,33 @@ async function notify(tx: Tx, releaseId: string, status: { name: string; notifyR
   for (const id of await holdersOfKeys("RELEASE", releaseId, status.notifyRoles, tx)) ids.add(id);
   if (actor.id) ids.delete(actor.id);
   if (!ids.size) return;
-  const users = await tx.user.findMany({ where: { id: { in: [...ids] }, isActive: true }, select: { email: true, userType: true } });
+  const users = await tx.user.findMany({ where: { id: { in: [...ids] }, isActive: true }, select: { id: true, email: true, userType: true } });
   const ref = `${(await getSetting("itsm", tx)).releasePrefix}${release.number}`;
   const url = `${appUrl()}/releases/${release.number}`;
   const values = { "release.ref": ref, "release.title": release.title, "release.status": status.name, "release.comment": comment ? `Comment: ${comment}` : "", "actor.name": actor.name };
-  // Only technicians can open the release page, so only they get the link.
+  await sendSplit(tx, release, users, "release.status.roles", values, (tech) => (tech ? { label: "Open the release", url } : null));
+}
+
+/**
+ * Phase 349: one event's mail to these people, technicians and others apart (only technicians open the
+ * release page, so only they get its link), and each of those split by what waits on them: those the
+ * release's stage sign-off waits on get the Sign off button.
+ */
+async function sendSplit(
+  tx: Tx,
+  release: { id: string; number: number },
+  users: { id: string; email: string; userType: string }[],
+  event: string,
+  values: Record<string, string | null | undefined>,
+  link: (tech: boolean) => { label: string; url: string } | null,
+) {
+  const waiting = await waitingDecisions(tx, "RELEASE", release.id, users.map((u) => u.id));
   for (const tech of [true, false]) {
-    const to = users.filter((u) => (u.userType === "TECHNICIAN") === tech).map((u) => u.email);
-    if (!to.length) continue;
-    await notifyEvent(tx, "release.status.roles", values, to, { entityType: "Release", entityId: release.id, link: tech ? { label: "Open the release", url } : null });
+    for (const what of [null, "vote", "signoff"] as const) {
+      const to = users.filter((u) => (u.userType === "TECHNICIAN") === tech && (waiting.get(u.id) ?? null) === what).map((u) => u.email);
+      if (!to.length) continue;
+      await notifyEvent(tx, event, values, to, { entityType: "Release", entityId: release.id, link: link(tech), buttons: what ? decisionButtons("release", release.number, what) : null });
+    }
   }
 }
 
@@ -158,16 +177,18 @@ async function notify(tx: Tx, releaseId: string, status: { name: string; notifyR
  * Tells these people about the release (each once, never the person acting). Technicians get
  * the release's link; others (who cannot open it) get none.
  */
-async function tellPeople(tx: Tx, releaseId: string, userIds: (string | null | undefined)[], event: string, values: Record<string, string | null | undefined>, actor: ReleaseActor) {
+async function tellPeople(tx: Tx, releaseId: string, userIds: (string | null | undefined)[], event: string, values: Record<string, string | null | undefined>, actor: ReleaseActor, ask = false) {
   const ids = new Set(userIds.filter((x): x is string => Boolean(x)));
   if (actor.id) ids.delete(actor.id);
   if (!ids.size) return;
   const [release, users, itsm] = await Promise.all([
-    tx.release.findUniqueOrThrow({ where: { id: releaseId }, select: { number: true, title: true } }),
-    tx.user.findMany({ where: { id: { in: [...ids] }, isActive: true }, select: { email: true, userType: true } }),
+    tx.release.findUniqueOrThrow({ where: { id: releaseId }, select: { id: true, number: true, title: true } }),
+    tx.user.findMany({ where: { id: { in: [...ids] }, isActive: true }, select: { id: true, email: true, userType: true } }),
     getSetting("itsm", tx),
   ]);
   const all = { "release.ref": `${itsm.releasePrefix}${release.number}`, "release.title": release.title, "actor.name": actor.name, ...values };
+  // Phase 349: a mail saying they were given a role brings them the release: Sign off when it waits on them.
+  if (ask) return sendSplit(tx, release, users, event, all, (tech) => (tech ? { label: "Open the release", url: `${appUrl()}/releases/${release.number}` } : null));
   for (const tech of [true, false]) {
     const to = users.filter((u) => (u.userType === "TECHNICIAN") === tech).map((u) => u.email);
     if (!to.length) continue;
@@ -193,14 +214,14 @@ async function notifyRoleChanges(
     const was = (before?.[r.field] as string | null | undefined) ?? null;
     const now = (after[r.field] as string | null | undefined) ?? null;
     if (now && now !== was) {
-      if (ASSIGN_EVENTS[r.key]) await tellPeople(tx, releaseId, [now], ASSIGN_EVENTS[r.key], {}, actor);
+      if (ASSIGN_EVENTS[r.key]) await tellPeople(tx, releaseId, [now], ASSIGN_EVENTS[r.key], {}, actor, true);
       else others.set(now, [...(others.get(now) ?? []), r.label]);
     }
     if (before && was && was !== now) lost.set(was, [...(lost.get(was) ?? []), r.label]);
   }
   for (const g of custom?.gained ?? []) others.set(g.userId, [...(others.get(g.userId) ?? []), g.label]);
   for (const l of custom?.lost ?? []) lost.set(l.userId, [...(lost.get(l.userId) ?? []), l.label]);
-  for (const [userId, labels] of others) await tellPeople(tx, releaseId, [userId], "release.role.assigned", { "release.roles": labels.join(", ") }, actor);
+  for (const [userId, labels] of others) await tellPeople(tx, releaseId, [userId], "release.role.assigned", { "release.roles": labels.join(", ") }, actor, true);
   for (const [userId, labels] of lost) await tellPeople(tx, releaseId, [userId], "release.role.removed", { "release.roles": labels.join(", ") }, actor);
 }
 

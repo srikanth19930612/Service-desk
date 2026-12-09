@@ -7399,10 +7399,49 @@ Phase 343 put Approve and Reject buttons in request approval emails; the emails 
 - **One address per kind:** the links read `/approvals?problem=N`, `?change=N` or `?release=N` (with `&decision=approve` or `reject`), beside Phase 343's `?request=N`. Each module numbers its own records, so a problem and a request with the same number are never confused: an address names exactly one kind, and two kinds at once focus nothing.
 - **No authority in the link:** the page looks only among the signed-in person's own pending approvals (their own, those they cover, those delegated to them). Anyone else sees only "Problem N has nothing waiting for your decision", never the record's title.
 - **The bell:** the in-app notice made from an "Approval needed" email when a level is sent still opens the record, as before. The notices of the delegate's email and of "Approval back with you" now open the record too; they used to open My approvals, which the email's buttons now open instead.
-- **Not built:** buttons for CAB votes and for change and release stage sign-offs (My approvals lists them as before, without an email focus); approving by replying to the email. A change level's button opened after the level was decided says the change has nothing waiting, even when its CAB vote is listed further down.
+- **Not built:** buttons for CAB votes and for change and release stage sign-offs (My approvals lists them as before, without an email focus); approving by replying to the email. A change level's button opened after the level was decided says the change has nothing waiting, even when its CAB vote is listed further down. (Phase 349 adds the CAB vote and sign-off buttons, and a change's button now finds its CAB vote.)
 - **Tests:**
   - **Integration tests:** for a problem, a change and a release, the "Approval needed" email has both links and both buttons for that record, keeps the record and all-approvals links, its bell notice still opens the record, and sending it decides nothing; the delegate's email and the "Approval back with you" email carry the buttons, the "Approval delegated" notice does not; the buttons come from the kind and number only and the rest of the email is escaped; the address gives exactly one kind, a number and a known decision (none, two kinds or a bad number give nothing; Phase 343's request reading is unchanged); a problem address focuses problem 12 and never request 12, and the other way round. Removing the kind check, the "exactly one kind" check, the buttons, the record link coming first, or the buttons from any of the mails fails a test.
   - **Browser tests:** signed out, a problem's Reject link goes through sign-in to My approvals, where the problem's card comes straight after the notice, ahead of a release approval also waiting on the technician, with Reject chosen; it stays pending until Submit decision, then is rejected. Someone who is not the approver opens the link and sees "Problem N has nothing waiting for your decision" and nothing of the problem. Without the reordering, or without the problem focus, the first test fails.
+
+## Phase 349 — Decision buttons for CAB votes and stage sign-offs
+
+Phases 343 and 348 put Approve and Reject buttons in the emails that ask for a request, problem, change or release approval. A CAB member voting on a change, or someone who signs off a change's or release's stage, still got only a link to the record or to My approvals. No migration, no new setting, and no new email: the buttons go into mails these people already get.
+
+- **Which emails:** a change's or release's status mail (the roles a status emails, set per status; "Waiting for CAB" tells the CAB, the owner and the manager by default), and the mail telling someone they were given a role on a change or release. Their wording stays the admin's (Admin > Notification templates), and a template that is switched off still sends nothing.
+- **Who gets buttons:** only the readers with a decision waiting on that record when the mail goes out, as their My approvals lists it:
+  - A vote in the change's current CAB round, not cast yet, gets **Approve** and **Reject**. This covers their own vote and one they decide for an away voter they cover. The away voter then gets none, since their page does not list it either.
+  - The sign-off of the record's current stage gets one **Sign off** button, when a role they hold may give it and nobody has yet. A sign-off has nothing to choose.
+  - The owner, the manager and anyone else reading the same news get the mail as before, without buttons, in a mail of their own.
+  - Nothing waits on a record in the trash or closed.
+- **Links and the bell:**
+  - Approve and Reject open `/approvals?change=N&decision=approve` or `reject`. Sign off opens `/approvals?change=N` or `?release=N`.
+  - The buttons come after the mail's own link, so the bell notice opens what it did before: the record for technicians, My approvals for a CAB member who is not one.
+  - A mail that had no link (a release mail to someone who is not a technician) now links to My approvals on that record, and its bell notice opens that.
+- **My approvals:**
+  - The same addresses also pick out the change's CAB vote and the change's or release's stage sign-off. They match the kind as well as the number: `?change=12` never picks release 12's sign-off.
+  - Sections holding a picked card come first, so that card sits right under the notice even when other approvals wait on the person.
+  - A CAB vote's card starts with the email's decision.
+  - For a sign-off, the notice names its own button: "Check it below and press Sign off stage". Nothing is recorded until the person presses it.
+  - Phase 348's open point is closed: a change level's button opened after the level was decided now finds the change's CAB vote when one waits on the person.
+- **Not built:**
+  - A mail of its own telling sign-off approvers that a stage waits on them. They hear of it only through the status mails their role is on, as before; an approver whose role no status emails gets no mail.
+  - Buttons in mails that only report something, such as an approval action on a change or an edit after CAB.
+  - Approving by replying to the email.
+- **Tests:**
+  - **Integration tests:**
+    - A change entering CAB evaluation: a technician voter's status mail has the change's link, then Approve and Reject for that change. A voter who is not a technician gets My approvals, then the buttons.
+    - Delegation: the person covering an away voter gets the buttons and the away voter does not. The owner's mail has none, and the bell notices open what they did before. Sending decides nothing.
+    - A voter who has voted gets no buttons in a later role mail. A rejected round, sent back and voted on again, brings them back.
+    - With the template switched off, no mail is sent.
+    - Sign-offs: a technician given a change's approver role gets one Sign off and no Reject, and none once they have signed off.
+    - A requester holding a release role that signs off Submission gets Sign off in the role mail and in the status mail, with My approvals on that release as the mail's link and the bell's. None comes once they have signed off, and none on a cancelled release.
+    - The focus: a sign-off is matched by kind as well as number, a CAB vote by its change's number, and sections holding a focused card come first.
+    - Removing any of the following fails a test: the vote buttons; matching votes as the page does (delegation); the "not yet signed off" check; the "closed records wait on nobody" check; the link coming before the buttons; My approvals as the link of a mail without one; the "ask" on the change status mail, the change role mail or the release role mail; the release status mail's split; the sign-off kind match; or putting focused sections first.
+  - **Browser tests:**
+    - A CAB vote's Reject link opens My approvals with the vote straight after the notice, ahead of another change's approval waiting on the technician, with Reject chosen. The vote stays pending until Submit decision, then is rejected.
+    - A release's Sign off link opens its Development sign-off straight after the notice, ahead of a CAB vote, and the notice names Sign off stage. The release is signed off only when the button on the page is pressed.
+    - Removing any of the following fails a test: focused sections first, the CAB vote focus, the email's decision on the vote's card, the sign-off focus, or the notice's wording.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

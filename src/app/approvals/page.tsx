@@ -14,7 +14,7 @@ import { pendingApprovalWhereIn, pendingCabVoteWhere } from "@/lib/my-approvals"
 import { pendingProblemApprovalWhereIn, RULE_LABEL } from "@/lib/problems/approvals";
 import { pendingSignOffs } from "@/lib/stage-roles";
 import { formatRef } from "@/lib/requests/ref";
-import { EMAIL_RECORD_LABEL, focusApprovals, focusOn, parseRecordFocus } from "@/lib/requests/approval-links";
+import { EMAIL_RECORD_LABEL, focusApprovals, focusOn, focusSignOffs, parseRecordFocus, sectionOrder } from "@/lib/requests/approval-links";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { approveChangeStageAction, castVoteAction } from "../(console)/changes/actions";
@@ -126,32 +126,42 @@ export default async function MyApprovalsPage({ searchParams }: PageProps<"/appr
   const changeFocus = focusOn(changeApprovals, emailFocus, "change", (a) => a.level.change.number);
   const releaseFocus = focusOn(releaseApprovals, emailFocus, "release", (a) => a.level.release.number);
   const problemFocus = focusOn(problemApprovals, emailFocus, "problem", (a) => a.level.problem.number);
+  // Phase 349: a change's CAB vote and a change's or release's stage sign-off, from the buttons in their mails.
+  const cabFocus = focusOn(cabVotes, emailFocus, "change", (v) => v.round.change.number);
+  const signOffFocus = focusSignOffs(signOffs, emailFocus);
   const prefix = { change: itsm.changePrefix, release: itsm.releasePrefix, problem: itsm.problemPrefix };
+  /** Focused cards decided with Submit decision (approvals and votes), and focused sign-offs. */
+  const decisionHits = changeFocus.focused.size + releaseFocus.focused.size + problemFocus.focused.size + cabFocus.focused.size;
+  const signOffHits = signOffFocus.focused.size;
   const focusedRef = !emailFocus
     ? null
     : emailFocus.kind === "request"
       ? requestApprovals[0] && focused.has(requestApprovals[0])
         ? formatRef(requestApprovals[0].stage.request, settings)
         : null
-      : changeFocus.focused.size + releaseFocus.focused.size + problemFocus.focused.size
+      : decisionHits + signOffHits
         ? `${prefix[emailFocus.kind]}${emailFocus.number}`
         : null;
-  const verb = emailFocus?.decision === "APPROVED" ? " to approve it" : emailFocus?.decision === "REJECTED" ? " to reject it" : "";
+  // A sign-off has no decision to choose: the email's decision is named only when something focused takes one.
+  const takesDecision = emailFocus?.kind === "request" || decisionHits > 0;
+  const verb = !takesDecision ? "" : emailFocus?.decision === "APPROVED" ? " to approve it" : emailFocus?.decision === "REJECTED" ? " to reject it" : "";
+  const press = takesDecision ? (signOffHits ? "Submit decision, or Sign off stage for its stage sign-off" : "Submit decision") : "Sign off stage";
   /** The decision a card starts with: the email's on the focused card, else Approve. */
   const startWith = (fromEmail: boolean) => (fromEmail && emailFocus?.decision) || "APPROVED";
   const ring = (fromEmail: boolean) => (fromEmail ? "p-4 ring-2 ring-indigo-400" : "p-4");
 
   const sections = {
-    cab: cabVotes.map((v) => {
+    cab: cabFocus.list.map((v) => {
           const c = v.round.change;
           const behalf = onBehalf(v.approverId);
+          const fromEmail = cabFocus.focused.has(v);
           const plan = [
             ["Impact", c.impactDetails],
             ["Rollout plan", c.rolloutPlan],
             ["Backout plan", c.backoutPlan],
           ] as const;
           return (
-            <Card key={v.id} className="p-4">
+            <Card key={v.id} className={ring(fromEmail)} data-from-email={fromEmail ? "" : undefined}>
               <CardHead
                 module="change"
                 reference={`${itsm.changePrefix}${c.number}`}
@@ -193,7 +203,7 @@ export default async function MyApprovalsPage({ searchParams }: PageProps<"/appr
                       { value: "APPROVED", label: "Approve" },
                       { value: "REJECTED", label: "Reject" },
                     ]}
-                    defaultValue="APPROVED"
+                    defaultValue={startWith(fromEmail)}
                   />
                 </Field>
                 <Field label="Comment" name="comment" id={`comment-${v.id}`} hint="Required when you reject.">
@@ -204,8 +214,8 @@ export default async function MyApprovalsPage({ searchParams }: PageProps<"/appr
             </Card>
           );
         }),
-    signOffs: signOffs.map((s) => (
-          <Card key={`${s.module}-${s.id}`} className="p-4">
+    signOffs: signOffFocus.list.map((s) => (
+          <Card key={`${s.module}-${s.id}`} className={ring(signOffFocus.focused.has(s))} data-from-email={signOffFocus.focused.has(s) ? "" : undefined}>
             <CardHead
               module={s.module === "CHANGE" ? "change" : "release"}
               reference={`${s.module === "CHANGE" ? itsm.changePrefix : itsm.releasePrefix}${s.number}`}
@@ -415,9 +425,11 @@ export default async function MyApprovalsPage({ searchParams }: PageProps<"/appr
           );
         }),
   };
-  // The kind the email was about comes first, so its card is at the top of the page.
+  // Sections holding a card the email focused come first, so that card is right under the status line
+  // (Phase 349); with none, the kind the email was about comes first (Phase 348).
   const order: (keyof typeof sections)[] = ["cab", "signOffs", "change", "release", "problem", "request"];
-  const ordered = emailFocus ? [emailFocus.kind, ...order.filter((k) => k !== emailFocus.kind)] : order;
+  const hits: Record<keyof typeof sections, number> = { cab: cabFocus.focused.size, signOffs: signOffHits, change: changeFocus.focused.size, release: releaseFocus.focused.size, problem: problemFocus.focused.size, request: focused.size };
+  const ordered = sectionOrder(order, new Set(order.filter((k) => hits[k] > 0)), emailFocus?.kind ?? null);
 
   return (
     <ListScreen selector={<ViewSelector title="My pending approvals" label="Approval views" count={`${waiting} waiting for your decision`} />}>
@@ -425,7 +437,7 @@ export default async function MyApprovalsPage({ searchParams }: PageProps<"/appr
         {emailFocus ? (
           <p role="status" className="rounded-md border border-indigo-200 bg-indigo-50 px-3 py-2 text-[0.8667rem] text-sd-text">
             {focusedRef
-              ? `You opened ${focusedRef} from your email${verb}. Check it below and press Submit decision; nothing is recorded until you do.`
+              ? `You opened ${focusedRef} from your email${verb}. Check it below and press ${press}; nothing is recorded until you do.`
               : `${EMAIL_RECORD_LABEL[emailFocus.kind]} ${emailFocus.number} has nothing waiting for your decision. It may already be decided, or the approval was not sent to you.`}
           </p>
         ) : null}

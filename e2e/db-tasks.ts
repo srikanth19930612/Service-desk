@@ -1854,6 +1854,61 @@ async function p347(what: string | undefined) {
  * E2E technician, printing its number and title. "read N": that approval's status. "off N": removes
  * the problem. Each prints its JSON after "P348 ".
  */
+/**
+ * Phase 349: "make": a change at its CAB stage with the E2E technician's vote waiting in its current
+ * round; another change with a change approval level waiting on them (without an email, My approvals
+ * lists CAB votes and sign-offs before change approvals); and a release at Development with them as its
+ * development lead, so its sign-off waits on them. Prints the numbers, titles and tag after "P349 ".
+ * "vote <change>": their vote's decision. "signed <release>": whether its Development sign-off is given.
+ * "off <tag>": removes all three.
+ */
+async function p349(what: string | undefined, arg: string | undefined) {
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL } });
+  if (what === "vote") {
+    const v = await db.cabVote.findFirst({ where: { approverId: tech.id, round: { isCurrent: true, change: { number: Number(arg), title: { startsWith: "E2E P349 " } } } }, select: { decision: true } });
+    console.log(`P349 ${JSON.stringify({ decision: v?.decision ?? null })}`);
+    return;
+  }
+  if (what === "signed") {
+    const n = await db.stageApproval.count({ where: { stage: "development", release: { number: Number(arg), title: { startsWith: "E2E P349 " } } } });
+    console.log(`P349 ${JSON.stringify({ signed: n > 0 })}`);
+    return;
+  }
+  if (what === "off") {
+    if (!arg) throw new Error("Usage: p349 off <tag>");
+    const changes = await db.change.deleteMany({ where: { title: { startsWith: `E2E P349 ${arg} ` } } });
+    const releases = await db.release.deleteMany({ where: { title: { startsWith: `E2E P349 ${arg} ` } } });
+    console.log(`P349 ${JSON.stringify({ removed: changes.count + releases.count })}`);
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p349 make | vote N | signed N | off TAG");
+  const tag = Date.now().toString(36);
+  const workflow = await db.changeWorkflow.findUniqueOrThrow({ where: { name: "Normal change" } });
+  const status = (module: "CHANGE" | "RELEASE", systemKey: string) => db.stageStatus.findUniqueOrThrow({ where: { module_systemKey: { module, systemKey } } });
+  const next = async (seq: "change_number_seq" | "release_number_seq") => Number((await db.$queryRawUnsafe<{ nextval: bigint }[]>(`SELECT nextval('${seq}')`))[0].nextval);
+  const voting = await db.change.create({
+    data: { number: await next("change_number_seq"), title: `E2E P349 ${tag} core switch`, workflowId: workflow.id, stage: "cab", cabStatus: "PENDING", statusId: (await status("CHANGE", "cab.pending")).id, createdById: tech.id },
+  });
+  await db.cabRound.create({ data: { changeId: voting.id, round: 1, cabName: "E2E P349 CAB", rule: "ALL", votes: { create: [{ approverId: tech.id }] } } });
+  // Another change whose approval level waits on the technician, a card that would come first if
+  // the email's kind (changes) went first rather than the section holding the focused card.
+  await db.change.create({
+    data: {
+      number: await next("change_number_seq"),
+      title: `E2E P349 ${tag} other change`,
+      workflowId: workflow.id,
+      stage: "submission",
+      statusId: (await status("CHANGE", "submission.default")).id,
+      createdById: tech.id,
+      approvalLevels: { create: { stage: "submission", position: 1, name: "Go-ahead", rule: "ANYONE", isActive: true, sentAt: new Date(), approvals: { create: { approverId: tech.id } } } },
+    },
+  });
+  const release = await db.release.create({
+    data: { number: await next("release_number_seq"), title: `E2E P349 ${tag} payroll release`, stage: "development", statusId: (await status("RELEASE", "development.default")).id, devHeadId: tech.id, createdById: tech.id },
+  });
+  console.log(`P349 ${JSON.stringify({ tag, change: voting.number, changeTitle: voting.title, release: release.number, releaseTitle: release.title })}`);
+}
+
 async function p348(what: string | undefined, arg: string | undefined) {
   const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL } });
   if (what === "read") {
@@ -2055,6 +2110,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                   ? baseCurrencyOrder(process.argv[3] === "read" ? process.argv[4] : undefined)
                                                                                                                   : task === "stale-assignment"
                                                                                                                     ? staleAssignment(process.argv[3], process.argv[4], process.argv[5])
+                                                                                                                    : task === "p349"
+                                                                                                                    ? p349(process.argv[3], process.argv[4])
                                                                                                                     : task === "p348"
                                                                                                                     ? p348(process.argv[3], process.argv[4])
                                                                                                                     : task === "p347"

@@ -3,7 +3,9 @@
 // chosen; the approver signs in and presses Submit decision. Opening the link changes nothing (mail
 // scanners open every link), and it gives nobody else a say: the page lists only the signed-in
 // person's own pending approvals. Phase 348 gives problem, change and release approval emails the same
-// buttons (src/lib/approval-mail.ts), each record kind with its own address parameter.
+// buttons (src/lib/approval-mail.ts), each record kind with its own address parameter. Phase 349 puts
+// them in the change and release mails that reach CAB voters and stage sign-off approvers
+// (src/lib/decision-buttons.ts): Approve and Reject for a vote, one Sign off for a sign-off.
 import { appUrl } from "@/lib/mail/outbox";
 import { escapeHtml } from "@/lib/rich-text/text";
 
@@ -28,13 +30,24 @@ export const approvalDecisionUrl = (number: number, decision: EmailDecision) => 
 export const recordButtonsText = (kind: EmailRecord, number: number) => `Approve: ${recordDecisionUrl(kind, number, "approve")}\nReject: ${recordDecisionUrl(kind, number, "reject")}`;
 export const approvalButtonsText = (number: number) => recordButtonsText("request", number);
 
+const buttonHtml = (label: string, url: string, colour: string) =>
+  `<a href="${escapeHtml(url)}" style="background:${colour};color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;display:inline-block;margin:0 8px 8px 0">${label}</a>`;
+
 /** The two buttons of the HTML mail, built from the record's kind and number alone (never from template values). */
 export function recordButtonsHtml(kind: EmailRecord, number: number) {
-  const button = (label: string, url: string, colour: string) =>
-    `<a href="${escapeHtml(url)}" style="background:${colour};color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;display:inline-block;margin:0 8px 8px 0">${label}</a>`;
-  return `<p style="margin:16px 0">${button("Approve", recordDecisionUrl(kind, number, "approve"), "#15803d")}${button("Reject", recordDecisionUrl(kind, number, "reject"), "#b91c1c")}</p>`;
+  return `<p style="margin:16px 0">${buttonHtml("Approve", recordDecisionUrl(kind, number, "approve"), "#15803d")}${buttonHtml("Reject", recordDecisionUrl(kind, number, "reject"), "#b91c1c")}</p>`;
 }
 export const approvalButtonsHtml = (number: number) => recordButtonsHtml("request", number);
+
+/**
+ * Phase 349: My approvals with the record's waiting decisions first and no decision chosen. A stage
+ * sign-off has nothing to choose, so its one button opens this.
+ */
+export const recordFocusUrl = (kind: EmailRecord, number: number) => `${appUrl()}/approvals?${kind}=${number}`;
+export const signOffButtonText = (kind: EmailRecord, number: number) => `Sign off: ${recordFocusUrl(kind, number)}`;
+export function signOffButtonHtml(kind: EmailRecord, number: number) {
+  return `<p style="margin:16px 0">${buttonHtml("Sign off", recordFocusUrl(kind, number), "#15803d")}</p>`;
+}
 
 /**
  * What My approvals was opened for from an email: a request number and, when given, the decision to
@@ -79,4 +92,25 @@ export function focusOn<T>(pending: T[], focus: RecordFocus | null, kind: EmailR
  */
 export function focusApprovals<T extends { stage: { request: { number: number } } }>(pending: T[], focus: { kind?: EmailRecord; number: number } | null): { list: T[]; focused: Set<T> } {
   return focusOn(pending, focus ? { kind: focus.kind ?? "request", number: focus.number, decision: null } : null, "request", (a) => a.stage.request.number);
+}
+
+/**
+ * Phase 349: the person's stage sign-offs (changes' and releases' in one list) with the email's record
+ * first, matched by module as well as number: ?change=12 never focuses release 12's sign-off. Pure.
+ */
+export function focusSignOffs<T extends { module: "CHANGE" | "RELEASE"; number: number }>(list: T[], focus: RecordFocus | null): { list: T[]; focused: Set<T> } {
+  const wanted = focus?.kind === "change" ? "CHANGE" : focus?.kind === "release" ? "RELEASE" : null;
+  if (!focus || !wanted) return { list, focused: new Set() };
+  return focusOn(list, focus, focus.kind, (s) => (s.module === wanted ? s.number : -1));
+}
+
+/**
+ * Phase 349: the order of My approvals' sections. Those holding a card the email focused come first
+ * (in the usual order), so the focused card sits right under the page's status line; with none, the
+ * email's kind comes first, as in Phase 348. Pure.
+ */
+export function sectionOrder<K extends string>(order: readonly K[], focused: ReadonlySet<K>, emailKind: K | null): K[] {
+  if (focused.size) return [...order.filter((k) => focused.has(k)), ...order.filter((k) => !focused.has(k))];
+  if (emailKind && order.includes(emailKind)) return [emailKind, ...order.filter((k) => k !== emailKind)];
+  return [...order];
 }

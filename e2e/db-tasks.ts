@@ -1855,6 +1855,46 @@ async function p347(what: string | undefined) {
  * the problem. Each prints its JSON after "P348 ".
  */
 /**
+ * Phase 350: "make": a normal change at Planning whose change approver is the E2E technician (Submission
+ * signed off before, so nothing waits on them until it is sent back). Prints its number, title and tag
+ * after "P350 ". "link <change>": the path of the Sign off button in the newest "Sign-off needed" mail to
+ * the technician. "signed <change>": whether Submission is signed off. "off <tag>": removes it.
+ */
+async function p350(what: string | undefined, arg: string | undefined) {
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL } });
+  const mine = (n: string | undefined) => db.change.findFirstOrThrow({ where: { number: Number(n), title: { startsWith: "E2E P350 " } }, select: { id: true } });
+  if (what === "link") {
+    const mail = await db.emailMessage.findFirst({ where: { entityId: (await mine(arg)).id, toAddresses: { has: tech.email }, subject: { contains: "Sign-off needed" } }, orderBy: { sendAfter: "desc" } });
+    const url = mail?.textBody?.match(/^Sign off: (\S+)$/m)?.[1] ?? null;
+    console.log(`P350 ${JSON.stringify({ path: url ? new URL(url).pathname + new URL(url).search : null })}`);
+    return;
+  }
+  if (what === "signed") {
+    console.log(`P350 ${JSON.stringify({ signed: (await db.stageApproval.count({ where: { changeId: (await mine(arg)).id, stage: "submission" } })) > 0 })}`);
+    return;
+  }
+  if (what === "off") {
+    if (!arg) throw new Error("Usage: p350 off <tag>");
+    const ids = (await db.change.findMany({ where: { title: { startsWith: `E2E P350 ${arg} ` } }, select: { id: true } })).map((c) => c.id);
+    await db.emailMessage.deleteMany({ where: { entityId: { in: ids } } });
+    await db.notification.deleteMany({ where: { entityId: { in: ids } } });
+    const removed = await db.change.deleteMany({ where: { id: { in: ids } } });
+    console.log(`P350 ${JSON.stringify({ removed: removed.count })}`);
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p350 make | link N | signed N | off TAG");
+  const tag = Date.now().toString(36);
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const workflow = await db.changeWorkflow.findUniqueOrThrow({ where: { name: "Normal change" } });
+  const status = await db.stageStatus.findUniqueOrThrow({ where: { module_systemKey: { module: "CHANGE", systemKey: "planning.default" } } });
+  const number = Number((await db.$queryRawUnsafe<{ nextval: bigint }[]>(`SELECT nextval('change_number_seq')`))[0].nextval);
+  const change = await db.change.create({
+    data: { number, title: `E2E P350 ${tag} storage move`, workflowId: workflow.id, stage: "planning", statusId: status.id, approverId: tech.id, requesterId: admin.id, createdById: admin.id, stageApprovals: { create: { stage: "submission", userId: tech.id } } },
+  });
+  console.log(`P350 ${JSON.stringify({ tag, change: change.number, title: change.title })}`);
+}
+
+/**
  * Phase 349: "make": a change at its CAB stage with the E2E technician's vote waiting in its current
  * round; another change with a change approval level waiting on them (without an email, My approvals
  * lists CAB votes and sign-offs before change approvals); and a release at Development with them as its
@@ -2110,6 +2150,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                   ? baseCurrencyOrder(process.argv[3] === "read" ? process.argv[4] : undefined)
                                                                                                                   : task === "stale-assignment"
                                                                                                                     ? staleAssignment(process.argv[3], process.argv[4], process.argv[5])
+                                                                                                                    : task === "p350"
+                                                                                                                    ? p350(process.argv[3], process.argv[4])
                                                                                                                     : task === "p349"
                                                                                                                     ? p349(process.argv[3], process.argv[4])
                                                                                                                     : task === "p348"

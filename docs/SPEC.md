@@ -7425,7 +7425,7 @@ Phases 343 and 348 put Approve and Reject buttons in the emails that ask for a r
   - For a sign-off, the notice names its own button: "Check it below and press Sign off stage". Nothing is recorded until the person presses it.
   - Phase 348's open point is closed: a change level's button opened after the level was decided now finds the change's CAB vote when one waits on the person.
 - **Not built:**
-  - A mail of its own telling sign-off approvers that a stage waits on them. They hear of it only through the status mails their role is on, as before; an approver whose role no status emails gets no mail.
+  - A mail of its own telling sign-off approvers that a stage waits on them. They hear of it only through the status mails their role is on, as before; an approver whose role no status emails gets no mail. (Built in Phase 350.)
   - Buttons in mails that only report something, such as an approval action on a change or an edit after CAB.
   - Approving by replying to the email.
 - **Tests:**
@@ -7442,6 +7442,50 @@ Phases 343 and 348 put Approve and Reject buttons in the emails that ask for a r
     - A CAB vote's Reject link opens My approvals with the vote straight after the notice, ahead of another change's approval waiting on the technician, with Reject chosen. The vote stays pending until Submit decision, then is rejected.
     - A release's Sign off link opens its Development sign-off straight after the notice, ahead of a CAB vote, and the notice names Sign off stage. The release is signed off only when the button on the page is pressed.
     - Removing any of the following fails a test: focused sections first, the CAB vote focus, the email's decision on the vote's card, the sign-off focus, or the notice's wording.
+
+## Phase 350 — Stage sign-off needed
+
+Phase 349 put a Sign off button in the change and release mails that already reach a stage's approvers. An approver whose role no status emails still heard nothing. By default that is a change's approver when the change is raised (Submission's status mails only the manager) and its owner when it reaches Implementation (that status mails the implementer). No migration and no new setting.
+
+- **The new rule:** "Stage sign-off needed", one for changes and one for releases (Admin > Notification templates). It is on by default, its wording is the admin's, and it can be switched off like any other. The mail names the stage ({{change.stage}} / {{release.stage}}), carries the move's comment when there is one, and has the Sign off button.
+- **When:** the record enters a stage that needs a sign-off nobody has given. That happens when it is created, moved on to the next stage, or sent back (going back clears the sign-offs it passes, so they are asked again). A status change within a stage, a CAB decision and a cancellation send none, and neither does a record in the trash or closed.
+- **Who:**
+  - The people holding a role that may sign off the stage, as the stage's sign-off and My approvals list them. The CAB role keeps its votes.
+  - Never the person who moved it, and nobody inactive.
+  - Sign-offs are not delegated, so nobody covering an away approver gets it.
+- **One Sign off per move:** someone another mail of the same move already gave Sign off is left out. That other mail is the status mail their role is on, or, for a new release, the mail saying they were given a role. A mail that was switched off gave nobody anything, so they get this one instead.
+- **Links:**
+  - Technicians get the record's link, then Sign off. Others, who cannot open the record, get My approvals on it as the link.
+  - The bell opens the same.
+  - Sign off opens `/approvals?change=N` or `?release=N`, as in Phase 349. Nothing is signed off until the person presses Sign off stage there.
+- **Not built:**
+  - Asking again when a role is given mid-stage while its own mail (the role mail) is switched off.
+  - Asking again when Setup's role grid changes, so that a stage a record already sits in needs a sign-off.
+  - Reminders while a sign-off stays waiting.
+- **Tests:**
+  - **Integration tests:**
+    - A change raised with an approver: the approver gets the mail with the change's link and Sign off, and the bell opens the change. The manager gets only the status mail, without a button. The mover gets nothing, and nothing is signed off.
+    - Nobody is asked when the mover is the approver, or when nobody holds an approving role.
+    - The owner who also implements is asked by the status mail alone. Another implementer leaves the owner this mail. With the status mail switched off, the owner gets this one.
+    - Sent back to Submission, the approver is asked again, with the comment.
+    - With this rule switched off, nothing is sent.
+    - Releases:
+      - A technician given Planning's role while the release sits in Submission is asked when it moves on.
+      - A requester given a Submission role on creation is asked by the role mail alone. When the release is later sent back, they get this mail, with My approvals as the link and the bell's.
+      - With the role mail switched off, they get this mail on creation.
+    - Removing any of the following fails a test:
+      - the ask on a change's creation, move on or send-back;
+      - the same three on releases;
+      - counting the status mail's Sign off, and only a mail that was sent;
+      - counting the release role mail's Sign off;
+      - leaving the mover out;
+      - no record link for those who cannot open it;
+      - the Sign off button;
+      - the stage's name in the mail.
+  - **Browser tests:**
+    - An admin sends a change back to Submission from its page. Its approver's bell shows "Sign-off needed: Submission stage of …" and opens the change. The mail's Sign off address opens My approvals with that sign-off right under the notice, and the stage is signed off only when Sign off stage is pressed.
+    - Setup lists the rule for changes and releases, with the stage placeholder.
+    - Removing any of the following fails a test: the ask when a change is sent back, the technician's link to the change, or the stage placeholder in Setup.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

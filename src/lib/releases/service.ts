@@ -11,7 +11,7 @@ import { syncCis } from "@/lib/cmdb/links";
 import type { InvolvedWithin } from "@/lib/involved";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
-import { decisionButtons, waitingDecisions } from "@/lib/decision-buttons";
+import { decisionButtons, notifySignOffNeeded, waitingDecisions } from "@/lib/decision-buttons";
 import { diffFields } from "@/lib/requests/history";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
@@ -131,8 +131,9 @@ async function statusFor(tx: Tx, systemKey: string) {
   return s;
 }
 
-async function notify(tx: Tx, releaseId: string, status: { name: string; notifyRoles: string[] }, actor: ReleaseActor, comment?: string | null) {
-  if (!status.notifyRoles.length) return;
+/** The status's roles hear of it; returns who that mail gave Sign off (Phase 350). */
+async function notify(tx: Tx, releaseId: string, status: { name: string; notifyRoles: string[] }, actor: ReleaseActor, comment?: string | null): Promise<Set<string>> {
+  if (!status.notifyRoles.length) return new Set();
   const release = await tx.release.findUniqueOrThrow({ where: { id: releaseId } });
   const ids = new Set(
     RELEASE_ROLES.filter((r) => status.notifyRoles.includes(r.key))
@@ -142,18 +143,18 @@ async function notify(tx: Tx, releaseId: string, status: { name: string; notifyR
   // Custom roles (Setup > Release roles) by their keys.
   for (const id of await holdersOfKeys("RELEASE", releaseId, status.notifyRoles, tx)) ids.add(id);
   if (actor.id) ids.delete(actor.id);
-  if (!ids.size) return;
+  if (!ids.size) return new Set();
   const users = await tx.user.findMany({ where: { id: { in: [...ids] }, isActive: true }, select: { id: true, email: true, userType: true } });
   const ref = `${(await getSetting("itsm", tx)).releasePrefix}${release.number}`;
   const url = `${appUrl()}/releases/${release.number}`;
   const values = { "release.ref": ref, "release.title": release.title, "release.status": status.name, "release.comment": comment ? `Comment: ${comment}` : "", "actor.name": actor.name };
-  await sendSplit(tx, release, users, "release.status.roles", values, (tech) => (tech ? { label: "Open the release", url } : null));
+  return sendSplit(tx, release, users, "release.status.roles", values, (tech) => (tech ? { label: "Open the release", url } : null));
 }
 
 /**
  * Phase 349: one event's mail to these people, technicians and others apart (only technicians open the
  * release page, so only they get its link), and each of those split by what waits on them: those the
- * release's stage sign-off waits on get the Sign off button.
+ * release's stage sign-off waits on get the Sign off button. Returns who was sent it (Phase 350).
  */
 async function sendSplit(
   tx: Tx,
@@ -163,24 +164,27 @@ async function sendSplit(
   values: Record<string, string | null | undefined>,
   link: (tech: boolean) => { label: string; url: string } | null,
 ) {
+  const askedToSignOff = new Set<string>();
   const waiting = await waitingDecisions(tx, "RELEASE", release.id, users.map((u) => u.id));
   for (const tech of [true, false]) {
     for (const what of [null, "vote", "signoff"] as const) {
-      const to = users.filter((u) => (u.userType === "TECHNICIAN") === tech && (waiting.get(u.id) ?? null) === what).map((u) => u.email);
+      const to = users.filter((u) => (u.userType === "TECHNICIAN") === tech && (waiting.get(u.id) ?? null) === what);
       if (!to.length) continue;
-      await notifyEvent(tx, event, values, to, { entityType: "Release", entityId: release.id, link: link(tech), buttons: what ? decisionButtons("release", release.number, what) : null });
+      const sent = await notifyEvent(tx, event, values, to.map((u) => u.email), { entityType: "Release", entityId: release.id, link: link(tech), buttons: what ? decisionButtons("release", release.number, what) : null });
+      if (sent && what === "signoff") to.forEach((u) => askedToSignOff.add(u.id));
     }
   }
+  return askedToSignOff;
 }
 
 /**
  * Tells these people about the release (each once, never the person acting). Technicians get
  * the release's link; others (who cannot open it) get none.
  */
-async function tellPeople(tx: Tx, releaseId: string, userIds: (string | null | undefined)[], event: string, values: Record<string, string | null | undefined>, actor: ReleaseActor, ask = false) {
+async function tellPeople(tx: Tx, releaseId: string, userIds: (string | null | undefined)[], event: string, values: Record<string, string | null | undefined>, actor: ReleaseActor, ask = false): Promise<Set<string>> {
   const ids = new Set(userIds.filter((x): x is string => Boolean(x)));
   if (actor.id) ids.delete(actor.id);
-  if (!ids.size) return;
+  if (!ids.size) return new Set();
   const [release, users, itsm] = await Promise.all([
     tx.release.findUniqueOrThrow({ where: { id: releaseId }, select: { id: true, number: true, title: true } }),
     tx.user.findMany({ where: { id: { in: [...ids] }, isActive: true }, select: { id: true, email: true, userType: true } }),
@@ -194,12 +198,13 @@ async function tellPeople(tx: Tx, releaseId: string, userIds: (string | null | u
     if (!to.length) continue;
     await notifyEvent(tx, event, all, to, { entityType: "Release", entityId: releaseId, link: tech ? { label: "Open the release", url: `${appUrl()}/releases/${release.number}` } : null });
   }
+  return new Set();
 }
 
 /** The three roles with rules of their own; the others share "Other release role given". */
 const ASSIGN_EVENTS: Record<string, string> = { requester: "release.assigned.requester", engineer: "release.assigned.engineer", manager: "release.assigned.manager" };
 
-/** People given or taken out of release roles (built-in fields and custom roles) hear about it. */
+/** People given or taken out of release roles (built-in fields and custom roles) hear about it. Returns who was given Sign off. */
 async function notifyRoleChanges(
   tx: Tx,
   releaseId: string,
@@ -208,21 +213,23 @@ async function notifyRoleChanges(
   custom: { gained: { userId: string; label: string }[]; lost: { userId: string; label: string }[] } | null,
   actor: ReleaseActor,
 ) {
+  const asked = new Set<string>();
   const others = new Map<string, string[]>();
   const lost = new Map<string, string[]>();
   for (const r of RELEASE_ROLES) {
     const was = (before?.[r.field] as string | null | undefined) ?? null;
     const now = (after[r.field] as string | null | undefined) ?? null;
     if (now && now !== was) {
-      if (ASSIGN_EVENTS[r.key]) await tellPeople(tx, releaseId, [now], ASSIGN_EVENTS[r.key], {}, actor, true);
+      if (ASSIGN_EVENTS[r.key]) (await tellPeople(tx, releaseId, [now], ASSIGN_EVENTS[r.key], {}, actor, true)).forEach((id) => asked.add(id));
       else others.set(now, [...(others.get(now) ?? []), r.label]);
     }
     if (before && was && was !== now) lost.set(was, [...(lost.get(was) ?? []), r.label]);
   }
   for (const g of custom?.gained ?? []) others.set(g.userId, [...(others.get(g.userId) ?? []), g.label]);
   for (const l of custom?.lost ?? []) lost.set(l.userId, [...(lost.get(l.userId) ?? []), l.label]);
-  for (const [userId, labels] of others) await tellPeople(tx, releaseId, [userId], "release.role.assigned", { "release.roles": labels.join(", ") }, actor, true);
+  for (const [userId, labels] of others) (await tellPeople(tx, releaseId, [userId], "release.role.assigned", { "release.roles": labels.join(", ") }, actor, true)).forEach((id) => asked.add(id));
   for (const [userId, labels] of lost) await tellPeople(tx, releaseId, [userId], "release.role.removed", { "release.roles": labels.join(", ") }, actor);
+  return asked;
 }
 
 /**
@@ -297,8 +304,10 @@ export async function createRelease(input: ReleaseInput, actor: ReleaseActor, op
       await recordWork(tx, owner(release.id), actor, "task.created", { title: `${tasks.length} task(s) from the template` });
     }
     if (options.fromChangeId) await attachChange(tx, release.id, options.fromChangeId, actor);
-    await notify(tx, release.id, status, actor);
-    await notifyRoleChanges(tx, release.id, null, release as unknown as Record<string, unknown>, roleSync, actor);
+    const asked = await notify(tx, release.id, status, actor);
+    (await notifyRoleChanges(tx, release.id, null, release as unknown as Record<string, unknown>, roleSync, actor)).forEach((id) => asked.add(id));
+    // Phase 350: the first stage's approvers that neither mail gave Sign off.
+    await notifySignOffNeeded(tx, "RELEASE", release.id, actor, asked);
     return release;
   });
 }
@@ -501,7 +510,7 @@ export async function advanceRelease(id: string, comment: string | null, actor: 
       changes: [{ field: "stage", label: "Stage", from: RELEASE_STAGE_LABEL[current.stage], to: RELEASE_STAGE_LABEL[target] }],
       detail: comment ?? undefined,
     });
-    await notify(tx, id, status, actor, comment);
+    await notifySignOffNeeded(tx, "RELEASE", id, actor, await notify(tx, id, status, actor, comment), comment);
   });
 }
 
@@ -521,7 +530,7 @@ export async function sendBackRelease(id: string, target: string, comment: strin
       changes: [{ field: "stage", label: "Stage", from: RELEASE_STAGE_LABEL[current.stage], to: RELEASE_STAGE_LABEL[target] }],
       detail: comment,
     });
-    await notify(tx, id, status, actor, comment);
+    await notifySignOffNeeded(tx, "RELEASE", id, actor, await notify(tx, id, status, actor, comment), comment);
   });
 }
 

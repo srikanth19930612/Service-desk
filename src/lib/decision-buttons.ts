@@ -4,11 +4,17 @@
 // waiting on that record right now get the buttons, built from the record's kind and number alone. As
 // in Phases 343 and 348, a button only opens My approvals with that record first; nothing is recorded
 // until the person submits there.
+//
+// Phase 350: the people a stage's sign-off waits on hear when the record enters that stage, in a mail of
+// their own (notifySignOffNeeded) unless another mail of the same move already gave them Sign off.
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { approverIdsFor } from "@/lib/delegation";
+import { appUrl } from "@/lib/mail/outbox";
 import { pendingCabVoteWhere } from "@/lib/my-approvals";
+import { notifyEvent } from "@/lib/notify-event";
 import { recordButtonsHtml, recordButtonsText, recordFocusUrl, signOffButtonHtml, signOffButtonText } from "@/lib/requests/approval-links";
+import { getSetting } from "@/lib/settings";
 import { stageSignOff, type StageModuleKey } from "@/lib/stage-roles";
 
 type Tx = Prisma.TransactionClient | typeof db;
@@ -49,4 +55,50 @@ export function decisionButtons(kind: "change" | "release", number: number, what
   return what === "vote"
     ? { text: recordButtonsText(kind, number), html: recordButtonsHtml(kind, number), focusUrl: recordFocusUrl(kind, number) }
     : { text: signOffButtonText(kind, number), html: signOffButtonHtml(kind, number), focusUrl: recordFocusUrl(kind, number) };
+}
+
+/**
+ * Phase 350: the record has just entered a stage (created, moved on, sent back). When the stage needs a
+ * sign-off nobody has given yet, the people who may give it get "Stage sign-off needed" with the Sign off
+ * button: never the person who moved it, nobody inactive, and nobody in `asked` (the readers another mail
+ * of the same move already gave Sign off). Technicians get the record's link; others My approvals on it.
+ * Sign-offs are not delegated (approveStage takes the role holder only), so nobody covering hears of it.
+ */
+export async function notifySignOffNeeded(
+  tx: Tx,
+  module: StageModuleKey,
+  recordId: string,
+  actor: { id: string | null; name: string },
+  asked: ReadonlySet<string> = new Set(),
+  comment?: string | null,
+) {
+  const record =
+    module === "CHANGE"
+      ? await tx.change.findUnique({ where: { id: recordId }, select: { number: true, title: true, isDeleted: true, completedAt: true } })
+      : await tx.release.findUnique({ where: { id: recordId }, select: { number: true, title: true, isDeleted: true, completedAt: true } });
+  if (!record || record.isDeleted || record.completedAt) return;
+  const signOff = await stageSignOff(module, recordId, null, tx);
+  if (!signOff?.needed || signOff.given) return;
+  const ids = signOff.approverIds.filter((id) => id !== actor.id && !asked.has(id));
+  if (!ids.length) return;
+  const users = await tx.user.findMany({ where: { id: { in: ids }, isActive: true }, select: { email: true, userType: true } });
+  const kind = module === "CHANGE" ? "change" : "release";
+  const itsm = await getSetting("itsm", tx);
+  const values = {
+    [`${kind}.ref`]: `${module === "CHANGE" ? itsm.changePrefix : itsm.releasePrefix}${record.number}`,
+    [`${kind}.title`]: record.title,
+    [`${kind}.stage`]: signOff.label,
+    [`${kind}.comment`]: comment?.trim() ? `Comment: ${comment.trim()}` : "",
+    "actor.name": actor.name,
+  };
+  for (const tech of [true, false]) {
+    const to = users.filter((u) => (u.userType === "TECHNICIAN") === tech).map((u) => u.email);
+    if (!to.length) continue;
+    await notifyEvent(tx, `${kind}.signoff.needed`, values, to, {
+      entityType: module === "CHANGE" ? "Change" : "Release",
+      entityId: recordId,
+      link: tech ? { label: `Open the ${kind}`, url: `${appUrl()}/${kind}s/${record.number}` } : null,
+      buttons: decisionButtons(kind, record.number, "signoff"),
+    });
+  }
 }

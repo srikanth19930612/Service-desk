@@ -12,7 +12,7 @@ import { syncCis } from "@/lib/cmdb/links";
 import type { InvolvedWithin } from "@/lib/involved";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
-import { decisionButtons, waitingDecisions, type WaitingDecision } from "@/lib/decision-buttons";
+import { decisionButtons, notifySignOffNeeded, waitingDecisions, type WaitingDecision } from "@/lib/decision-buttons";
 import { diffFields, recordHistory } from "@/lib/requests/history";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
@@ -286,9 +286,11 @@ async function notifyApprovalAction(tx: Tx, changeId: string, what: string, comm
 /**
  * `ask`: the mail brings the change to its readers (it entered a status, they were given a role), so
  * those with a CAB vote or stage sign-off waiting on it get decision buttons (Phase 349).
+ * Returns who was sent the Sign off button (Phase 350: they get no "Stage sign-off needed" for the same move).
  */
 async function notifyRoles(tx: Tx, changeId: string, roles: string[], event: string, values: Record<string, string | null | undefined>, actor: ChangeActor, ask = false) {
-  if (!roles.length) return;
+  const askedToSignOff = new Set<string>();
+  if (!roles.length) return askedToSignOff;
   const change = await tx.change.findUniqueOrThrow({
     where: { id: changeId },
     include: { cab: { include: { members: { include: { user: { select: { id: true, email: true, isActive: true } } } } } } },
@@ -307,7 +309,7 @@ async function notifyRoles(tx: Tx, changeId: string, roles: string[], event: str
     for (const d of await delegatesOf(tx, members)) ids.add(d.id);
   }
   if (actor.id) ids.delete(actor.id);
-  if (!ids.size) return;
+  if (!ids.size) return askedToSignOff;
   const users = await tx.user.findMany({ where: { id: { in: [...ids] }, isActive: true }, select: { id: true, email: true, userType: true } });
   const ref = await changeRef(change.number);
   const waiting = ask ? await waitingDecisions(tx, "CHANGE", change.id, users.map((u) => u.id)) : new Map<string, WaitingDecision>();
@@ -322,18 +324,27 @@ async function notifyRoles(tx: Tx, changeId: string, roles: string[], event: str
     for (const what of [null, "vote", "signoff"] as const) {
       const to = users.filter((u) => (u.userType === "TECHNICIAN") === g.tech && (waiting.get(u.id) ?? null) === what);
       if (!to.length) continue;
-      await notifyEvent(tx, event, { "change.ref": ref, "change.title": change.title, "actor.name": actor.name, ...values }, to.map((u) => u.email), {
+      const sent = await notifyEvent(tx, event, { "change.ref": ref, "change.title": change.title, "actor.name": actor.name, ...values }, to.map((u) => u.email), {
         entityType: "Change",
         entityId: change.id,
         link: g.link,
         buttons: what ? decisionButtons("change", change.number, what) : null,
       });
+      if (sent && what === "signoff") to.forEach((u) => askedToSignOff.add(u.id));
     }
   }
+  return askedToSignOff;
 }
 
+/** The status's roles hear of it; returns who that mail gave Sign off. */
 async function enteredStatus(tx: Tx, changeId: string, status: { name: string; notifyRoles: string[] }, actor: ChangeActor, comment?: string | null) {
-  await notifyRoles(tx, changeId, status.notifyRoles, "change.status.roles", { "change.status": status.name, "change.comment": comment ? `Comment: ${comment}` : "" }, actor, true);
+  return notifyRoles(tx, changeId, status.notifyRoles, "change.status.roles", { "change.status": status.name, "change.comment": comment ? `Comment: ${comment}` : "" }, actor, true);
+}
+
+/** Phase 350: the change entered a stage; its status mail went out, then the stage's approvers it did not ask. */
+async function enteredStage(tx: Tx, changeId: string, status: { name: string; notifyRoles: string[] }, actor: ChangeActor, comment?: string | null) {
+  const asked = await enteredStatus(tx, changeId, status, actor, comment);
+  await notifySignOffNeeded(tx, "CHANGE", changeId, actor, asked, comment);
 }
 
 // Create and update -----------------------------------------------------------------
@@ -425,7 +436,7 @@ export async function createChange(input: ChangeInput, actor: ChangeActor, optio
       });
     }
     if (options.fromRequestId) await attachRequest(tx, change, options.fromRequestId, "INITIATED", actor);
-    await enteredStatus(tx, change.id, status, actor);
+    await enteredStage(tx, change.id, status, actor);
     await notifyPickedTechnicians(tx, "change.created.picked", change.id, actor);
     if ((change.downtimeStart || change.downtimeEnd) && ciIds?.length) await notifyCiOwners(tx, change.id, true, actor);
     return { change, conflicts };
@@ -720,7 +731,7 @@ export async function advanceStage(id: string, comment: string | null, actor: Ch
       changes: [{ field: "stage", label: "Stage", from: CHANGE_STAGE_LABEL[current.stage], to: CHANGE_STAGE_LABEL[target] }],
       detail: comment ?? undefined,
     });
-    await enteredStatus(tx, id, status, actor, comment);
+    await enteredStage(tx, id, status, actor, comment);
   });
 }
 
@@ -746,7 +757,7 @@ export async function sendBack(id: string, target: string, comment: string, acto
       changes: [{ field: "stage", label: "Stage", from: CHANGE_STAGE_LABEL[current.stage], to: CHANGE_STAGE_LABEL[target] }],
       detail: comment,
     });
-    await enteredStatus(tx, id, status, actor, comment);
+    await enteredStage(tx, id, status, actor, comment);
   });
 }
 

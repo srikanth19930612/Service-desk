@@ -5,8 +5,8 @@
 // their groups; else the active default page; else the standard home, unchanged.
 //
 // A page only picks and orders widgets: what a widget may show is still decided by the portal's
-// own settings (the tab a widget belongs to, the knowledge base being on). A layout never widens
-// what a requester sees.
+// own settings (the tab a widget belongs to, the knowledge base being on, the satisfaction survey
+// being on). A layout never widens what a requester sees.
 import { db } from "@/lib/db";
 
 export const PORTAL_WIDGETS = {
@@ -16,6 +16,9 @@ export const PORTAL_WIDGETS = {
   assets: "My assets",
   // Phase 352: the requester's own satisfaction surveys still waiting for an answer.
   surveys: "My pending surveys",
+  // Phase 353: the consumables issued to the requester, under the name the Assets tab gives that
+  // view (ASSET_VIEWS.consumables in portal-assets.ts; a test keeps the two alike).
+  consumables: "Consumables given to me",
 } as const;
 export type PortalWidget = keyof typeof PORTAL_WIDGETS;
 export const PORTAL_WIDGET_KEYS = Object.keys(PORTAL_WIDGETS) as PortalWidget[];
@@ -24,7 +27,7 @@ export const PORTAL_WIDGET_KEYS = Object.keys(PORTAL_WIDGETS) as PortalWidget[];
  * The standard home's widgets, in its order. A widget added later goes last, so the others keep
  * their places; a stored page lists its own widgets and gets a new one only when an admin adds it.
  */
-export const STANDARD_WIDGETS: PortalWidget[] = ["summary", "announcements", "popular", "assets", "surveys"];
+export const STANDARD_WIDGETS: PortalWidget[] = ["summary", "announcements", "popular", "assets", "surveys", "consumables"];
 
 export const PAGE_COLUMNS = [1, 2, 3, 4] as const;
 export type PageColumns = (typeof PAGE_COLUMNS)[number];
@@ -99,7 +102,7 @@ export function layoutOf(page: PageRow | null): HomeLayout {
 /**
  * The widgets of a layout that the portal's settings allow, in the layout's order. `allowed` says,
  * per widget, whether the portal would show it at all (its tab on, the knowledge base on, the
- * satisfaction survey on). Pure.
+ * satisfaction survey on; the consumables widget goes with the Assets tab). Pure.
  */
 export function shownWidgets(layout: HomeLayout, allowed: Record<PortalWidget, boolean>): PortalWidget[] {
   return layout.widgets.filter((w) => allowed[w]);

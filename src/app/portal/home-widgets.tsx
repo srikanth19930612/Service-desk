@@ -1,12 +1,13 @@
-// The portal home's widgets under the hero: My summary, Announcements, Popular solutions, My assets
-// and My pending surveys.
+// The portal home's widgets under the hero: My summary, Announcements, Popular solutions, My assets,
+// My pending surveys and Consumables given to me.
 import { Box, Cpu, HardDrive, Laptop, Monitor, Printer, Router, Server, Smartphone, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { FollowButton } from "@/components/announcement-discussion";
 import { typeIcon } from "@/lib/assets/tree";
 import { SUMMARY_FILTERS, type SummaryFilter } from "@/lib/portal";
-import { formatDateTime } from "@/lib/time";
+import { PORTAL_WIDGETS } from "@/lib/portal-pages";
+import { formatDate, formatDateTime } from "@/lib/time";
 
 /** A white card with a title row; the body scrolls inside a fixed height. */
 export function HomeWidget({ id, title, href, children }: { id: string; title: string; href?: string; children: ReactNode }) {
@@ -157,6 +158,56 @@ export function PendingSurveysWidget({ items }: { items: { id: string; reference
         </ul>
       ) : (
         <p className="px-4 py-3 text-[0.8125rem] text-sd-muted">No surveys are waiting for you.</p>
+      )}
+    </HomeWidget>
+  );
+}
+
+export type HomeConsumable = { id: string; name: string; unit: string; quantity: number; issuedAt: Date; request: { number: number; reference: string } | null };
+
+/**
+ * Phase 353, the reference's consumables widget: what the Assets tab's "Consumables given to me"
+ * view lists, newest first, each at the amount it gives now, with the day it was given and the
+ * person's own request it was given for. The title opens that view; when the view holds more than
+ * the widget lists, a last row says how many.
+ */
+export function ConsumablesWidget({ items, total }: { items: HomeConsumable[]; total: number }) {
+  const all = "/portal/assets?view=consumables";
+  return (
+    <HomeWidget id="home-consumables" title={PORTAL_WIDGETS.consumables} href={all}>
+      {items.length ? (
+        <ul>
+          {items.map((c) => (
+            <li key={c.id} className="flex items-center gap-3 border-b border-sd-border px-4 py-2.5 last:border-b-0">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[0.875rem] font-medium text-sd-title">{c.name}</p>
+                <p className="text-[0.75rem] text-sd-muted">
+                  Given on {formatDate(c.issuedAt)}
+                  {c.request ? (
+                    <>
+                      {" · For "}
+                      <Link href={`/portal/requests/${c.request.number}`} className="text-sd-ref hover:underline">
+                        {c.request.reference}
+                      </Link>
+                    </>
+                  ) : null}
+                </p>
+              </div>
+              <span className="shrink-0 whitespace-nowrap text-[0.8125rem] tabular-nums text-sd-text">
+                {c.quantity} {c.unit}
+              </span>
+            </li>
+          ))}
+          {total > items.length ? (
+            <li className="px-4 py-2.5 text-[0.8125rem]">
+              <Link href={all} className="font-medium text-indigo-700 hover:underline">
+                View all {total}
+              </Link>
+            </li>
+          ) : null}
+        </ul>
+      ) : (
+        <p className="px-4 py-3 text-[0.8125rem] text-sd-muted">No consumables were given to you.</p>
       )}
     </HomeWidget>
   );

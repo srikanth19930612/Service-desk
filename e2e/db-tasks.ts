@@ -1925,6 +1925,60 @@ async function p352(what: string | undefined, arg: string | undefined) {
 }
 
 /**
+ * Phase 353's consumables widget. "make": a toner given to the E2E requester (5, later changed to
+ * 3), a keyboard given to them for a request of their own, and a cable given to the colleague, each
+ * named with this run's tag. Prints the names, the request's number and the tag after "P353 ".
+ * "tab off": hides the portal's Assets tab (the portal setting is kept aside first). "tab on": puts
+ * the setting back. "off <tag>": puts the setting back and removes the run's consumables and request.
+ */
+async function p353(what: string | undefined, arg: string | undefined) {
+  const SAVED = "e2e.p353.portal";
+  const restore = async () => {
+    const saved = await db.setting.findUnique({ where: { key: SAVED } });
+    if (!saved) return;
+    const value = (saved.value as { value?: unknown }).value;
+    if (value === undefined) await db.setting.deleteMany({ where: { key: "portal" } });
+    else await db.setting.upsert({ where: { key: "portal" }, create: { key: "portal", value: value as never }, update: { value: value as never } });
+    await db.setting.delete({ where: { key: SAVED } });
+  };
+  if (what === "tab") {
+    if (arg !== "off") return restore();
+    const row = await db.setting.findUnique({ where: { key: "portal" } });
+    if (!(await db.setting.findUnique({ where: { key: SAVED } }))) await db.setting.create({ data: { key: SAVED, value: { value: (row?.value ?? undefined) as never } } });
+    const stored = (row?.value as { navTabs?: unknown } | null)?.navTabs;
+    const navTabs = (Array.isArray(stored) ? stored : ["catalog", "requests", "assets", "solutions", "announcements", "reminders", "approvals"]).filter((t) => t !== "assets");
+    const value = { ...((row?.value as object | null) ?? {}), navTabs };
+    await db.setting.upsert({ where: { key: "portal" }, create: { key: "portal", value }, update: { value } });
+    return;
+  }
+  if (what === "off") {
+    await restore();
+    const prefix = `E2E P353 ${arg ?? "-"}`;
+    await db.consumable.deleteMany({ where: { name: { startsWith: prefix } } });
+    const ids = (await db.request.findMany({ where: { subject: { startsWith: prefix } }, select: { id: true } })).map((r) => r.id);
+    await db.auditLog.deleteMany({ where: { entityType: "Request", entityId: { in: ids } } });
+    await db.request.deleteMany({ where: { id: { in: ids } } });
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p353 make | tab off|on | off TAG");
+  const [requester, colleague] = await Promise.all([db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } }), db.user.findUniqueOrThrow({ where: { email: E2E_OTHER_EMAIL } })]);
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const tag = Date.now().toString(36);
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+  const request = await db.request.create({
+    data: { number: Number(nextval), kind: "INCIDENT", subject: `E2E P353 ${tag} broken keyboard`, requesterId: requester.id, createdById: requester.id, statusId: open.id },
+  });
+  const toner = await db.consumable.create({ data: { name: `E2E P353 ${tag} Toner`, unit: "cartridge", quantity: 20 } });
+  const issue = await db.consumableMovement.create({ data: { consumableId: toner.id, kind: "ISSUE", quantity: -5, balance: 15, userId: requester.id } });
+  await db.consumableMovement.create({ data: { consumableId: toner.id, kind: "ISSUE", quantity: 2, balance: 17, userId: requester.id, correctsId: issue.id } });
+  const keyboard = await db.consumable.create({ data: { name: `E2E P353 ${tag} Keyboard`, quantity: 5 } });
+  await db.consumableMovement.create({ data: { consumableId: keyboard.id, kind: "ISSUE", quantity: -1, balance: 4, userId: requester.id, requestId: request.id } });
+  const cable = await db.consumable.create({ data: { name: `E2E P353 ${tag} Cable`, unit: "m", quantity: 50 } });
+  await db.consumableMovement.create({ data: { consumableId: cable.id, kind: "ISSUE", quantity: -4, balance: 46, userId: colleague.id } });
+  console.log(`P353 ${JSON.stringify({ tag, toner: toner.name, keyboard: keyboard.name, cable: cable.name, number: request.number })}`);
+}
+
+/**
  * Phase 350: "make": a normal change at Planning whose change approver is the E2E technician (Submission
  * signed off before, so nothing waits on them until it is sent back). Prints its number, title and tag
  * after "P350 ". "link <change>": the path of the Sign off button in the newest "Sign-off needed" mail to
@@ -2220,6 +2274,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                   ? baseCurrencyOrder(process.argv[3] === "read" ? process.argv[4] : undefined)
                                                                                                                   : task === "stale-assignment"
                                                                                                                     ? staleAssignment(process.argv[3], process.argv[4], process.argv[5])
+                                                                                                                    : task === "p353"
+                                                                                                                    ? p353(process.argv[3], process.argv[4])
                                                                                                                     : task === "p352"
                                                                                                                     ? p352(process.argv[3], process.argv[4])
                                                                                                                     : task === "p350"

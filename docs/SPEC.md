@@ -7517,7 +7517,7 @@ From a comparison of the two self-service portals on 2026-12-09. The reference's
 - **Saving:** the emailed link and the portal page share one saving, so they check the same things: every rating and yes/no question answered, and a survey answered once only. On the portal page the thanks stay on screen, and Home drops the row at once, also when the person returns with the browser's Back button.
 - **Whose:** a requester sees and answers only their own surveys. The page and the saving each look the survey up by its id together with the signed-in person, so somebody else's survey id gives a 404 and a forged save stores nothing, exactly as for an id that does not exist.
 - **Among the home's widgets (Phase 344):** it is a fifth widget in the same list. On the standard home it is on and comes last, as Popular solutions was added in Phase 339; with five widgets the standard home lays them out three to a row. Portal home pages give it a position like the others. A page saved before this phase lists its own widgets, so it shows the new one only once an admin gives it a position; a new page starts with all five.
-- **Follows the survey's switch:** the widget shows only while the satisfaction survey is switched on (Portal settings), as Popular solutions follows the knowledge base. The survey is off until an admin switches it on, so a desk that sends no surveys keeps its four-widget home.
+- **Follows the survey's switch:** the widget shows only while the satisfaction survey is switched on (Portal settings), as Popular solutions follows the knowledge base. The survey is off until an admin switches it on, so a desk that sends no surveys keeps its four-widget home. (Phase 353 adds a sixth widget after this one, which gives that home five.)
 - **Assumptions:**
   - "Sent to the requester" means the request's requester: the survey email goes to that person alone. Someone who only raised the request for another person does not get the survey.
   - The widget's title is not a link: there is no page listing surveys.
@@ -7537,6 +7537,36 @@ From a comparison of the two self-service portals on 2026-12-09. The reference's
     - They open the survey from the row, answer it and see the thanks. The browser's Back button shows Home without the row, and the survey's address then gives the already-answered message with nothing to send.
     - Setup offers the widget to portal home pages, in the fifth position on a new page. With the survey switched off, Home has no such widget.
     - Removing the survey-switch check or the refresh of Home after saving each fails the test. So does showing the already-answered message in place of the form once the answers are saved.
+
+## Phase 353 — My consumables on the portal home
+
+From a comparison of the two self-service portals on 2026-12-09. The reference's portal home can show a widget with the consumables issued to the signed-in requester. Ours listed them only on the Assets tab, in its "Consumables given to me" view (Phase 341); the home page showed nothing of them. The reference's widget is known from its published help only, not seen live, so this is the plain reading of it. No migration and no new setting.
+
+- **Home page:** a Consumables given to me widget lists the consumables issued to the signed-in person, newest first (the 20 newest). Each row shows the item's name, the amount it gives now with its unit, the day it was given, and a link to the request it was given for when that request is the person's own. With none it reads "No consumables were given to you.", the Assets tab's own words.
+- **The same list as the Assets tab:** the widget and the tab's view are read by one function, so they always agree. An issue changed later counts at its new amount, an issue taken back to nothing is left out, and issues to a department are not listed.
+- **View all:** the widget's title opens the Assets tab's Consumables given to me view, as the other widgets' titles open their pages. When the person has more than 20, a last row "View all N" opens it too.
+- **Whose:** a requester sees only their own consumables. The widget reads for the signed-in person and takes nothing from the address, so there is no request to forge.
+- **Among the home's widgets (Phase 344):** it is a sixth widget in the same list. On the standard home it is on and comes last, after My pending surveys, as each widget added later does. Portal home pages give it a position like the others. A page saved before this phase lists its own widgets, so it shows the new one only once an admin gives it a position; a new page starts with all six.
+- **Follows the Assets tab:** the widget shows only while the portal's Assets tab is on (Portal settings), as My assets does. The tab's consumables view has no condition of its own (everyone who has the tab has the view), so the widget has none either. The hint on a portal home page's form says so.
+- **The standard home changes:** a desk that has the Assets tab now has one more widget on the standard home, also for people who were given nothing. With the survey off that makes five widgets, laid out three to a row where four stood in one row on wide screens.
+- **Assumptions:**
+  - The reference's widget is taken to list what its Assets tab lists as consumables. Which columns it shows is not known; ours shows the name, quantity, date and request of the Assets tab's view.
+  - The widget carries the Assets tab's name for the same list, "Consumables given to me", not "My consumables", so the title and the page it opens read alike.
+  - It shows when the person has no consumables too, with its empty text, as My assets and My pending surveys do.
+  - A technician who opens the portal sees the consumables issued to them.
+- **Not built:** hiding the widget for someone with no consumables; one row per item with the amounts added up (each issue is its own row, as on the Assets tab); asking for more or handing an item back from the widget; a department's consumables for its head.
+- **Tests:**
+  - **Integration tests:**
+    - The list holds the person's own issues, newest first, at the amount each gives now, with the request only when it is their own. An issue taken back whole, another person's, a department's and stock received are left out.
+    - The widget's list equals the Assets tab's view. Cut to the newest, it still says how many there are.
+    - Each person gets their own only, and someone with none gets an empty list.
+    - The widget carries the Assets tab's name, is last on the standard home, may be listed or left out by a page, and never shows while the Assets tab is hidden.
+    - Removing the cut to the newest or moving the widget up the standard home each fails a test.
+  - **Browser test:**
+    - A requester sees their toner at its changed amount with its unit and day, and their keyboard with the link to their own request. Nothing of a colleague's cable is on the page.
+    - The title opens the Assets tab's view, which lists the same two rows. The colleague's home has the cable and neither of the requester's items.
+    - Setup offers the widget to portal home pages, in the sixth position on a new page. With the Assets tab hidden, Home has no such widget; switched back on, it returns.
+    - Removing the Assets-tab check fails the test.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

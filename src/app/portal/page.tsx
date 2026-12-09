@@ -6,14 +6,14 @@ import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { approverIdsFor } from "@/lib/delegation";
 import { pendingApprovalCount } from "@/lib/my-approvals";
-import { incidentTemplate, loadPortalProfile, ownTabWhere, SUMMARY_FILTERS, visibleTemplates, type SummaryFilter } from "@/lib/portal";
+import { frequentTemplates, incidentTemplate, loadPortalProfile, ownTabWhere, SUMMARY_FILTERS, visibleTemplates, type SummaryFilter } from "@/lib/portal";
 import { homeConsumables } from "@/lib/portal-assets";
 import { homeLayoutFor, previewLayout, shownWidgets, widgetGridClass, type PortalWidget } from "@/lib/portal-pages";
 import { formatRef } from "@/lib/requests/ref";
 import { pendingSurveysFor } from "@/lib/requests/survey";
 import { getSetting } from "@/lib/settings";
 import { searchSolutions, solutionRef } from "@/lib/solutions/service";
-import { AnnouncementsWidget, AssetsWidget, ConsumablesWidget, PendingSurveysWidget, PopularSolutionsWidget, SummaryWidget } from "./home-widgets";
+import { AnnouncementsWidget, AssetsWidget, ConsumablesWidget, FrequentTemplatesWidget, PendingSurveysWidget, PopularSolutionsWidget, SummaryWidget } from "./home-widgets";
 
 const SUMMARY_KEYS = Object.keys(SUMMARY_FILTERS) as SummaryFilter[];
 
@@ -64,6 +64,8 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
   // follows the knowledge base's.
   // Phase 353: Consumables given to me is a view of the Assets tab, open to everyone who has the
   // tab, so the widget goes with the tab, as My assets does.
+  // Phase 354: Frequently used templates is a shortcut into the Catalog, so it goes with the Catalog
+  // tab, as the Service request shortcut card does.
   const show = new Set(
     shownWidgets(layout, {
       summary: tabs.has("requests"),
@@ -72,9 +74,10 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
       assets: tabs.has("assets"),
       surveys: survey.enabled,
       consumables: tabs.has("assets"),
+      frequent: tabs.has("catalog"),
     }),
   );
-  const [summary, announcements, assets, popular, surveys, consumables] = await Promise.all([
+  const [summary, announcements, assets, popular, surveys, consumables, frequent] = await Promise.all([
     show.has("summary") ? loadSummary(user.id) : null,
     show.has("announcements")
       ? listPortalAnnouncements(user, { take: 10 })
@@ -93,6 +96,9 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
     show.has("surveys") ? pendingSurveysFor(user.id) : null,
     // Phase 353: the signed-in person's own consumables, as the Assets tab lists them.
     show.has("consumables") ? homeConsumables(user.id) : null,
+    // Phase 354: the templates the person raises most, out of those the Catalog offers them now
+    // (`templates` is the Catalog's own list).
+    show.has("frequent") ? frequentTemplates(user.id, templates) : null,
   ]);
   const widgets = layout.widgets.filter((w) => show.has(w));
 
@@ -134,6 +140,9 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
         total={consumables.total}
         items={consumables.items.map((c) => ({ ...c, request: c.request ? { number: c.request.number, reference: formatRef(c.request, prefixes) } : null }))}
       />
+    ) : null,
+    frequent: frequent ? (
+      <FrequentTemplatesWidget key="frequent" items={frequent.map((f) => ({ id: f.template.id, name: f.template.name, kind: f.template.kind, count: f.count, lastUsedAt: f.lastUsedAt }))} />
     ) : null,
   };
 

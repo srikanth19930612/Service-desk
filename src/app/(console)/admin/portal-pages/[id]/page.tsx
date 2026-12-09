@@ -62,7 +62,8 @@ export default async function PortalPageEdit({ params }: PageProps<"/admin/porta
           <legend className="text-[0.8125rem] font-semibold text-sd-text">Widgets</legend>
           <p className="mt-1 text-xs text-sd-muted">
             Give each widget you want a position. A widget whose portal tab is hidden (Portal settings) still does not show: Consumables given
-            to me goes with the Assets tab, as My assets does. My pending surveys shows only while the satisfaction survey is switched on.
+            to me goes with the Assets tab, as My assets does, and Frequently used templates with the Catalog tab. My pending surveys shows
+            only while the satisfaction survey is switched on.
           </p>
           <div className="mt-2 grid gap-3 sm:grid-cols-2">
             {PORTAL_WIDGET_KEYS.map((k) => {

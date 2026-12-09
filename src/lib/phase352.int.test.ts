@@ -160,9 +160,9 @@ describe("the widget among the home's widgets", () => {
   });
 
   it("shows only while the satisfaction survey is switched on, and only on a page that lists it", () => {
-    const on = { summary: true, announcements: true, popular: true, assets: true, surveys: true, consumables: true };
+    const on = { summary: true, announcements: true, popular: true, assets: true, surveys: true, consumables: true, frequent: true };
     expect(shownWidgets(STANDARD_LAYOUT, on)).toContain("surveys");
-    expect(shownWidgets(STANDARD_LAYOUT, { ...on, surveys: false })).toEqual(["summary", "announcements", "popular", "assets", "consumables"]);
+    expect(shownWidgets(STANDARD_LAYOUT, { ...on, surveys: false })).toEqual(["summary", "announcements", "popular", "assets", "consumables", "frequent"]);
     // A page stored before the widget existed does not list it, so it stays off that page.
     expect(shownWidgets({ ...STANDARD_LAYOUT, widgets: cleanWidgets(["summary", "assets"]) }, on)).toEqual(["summary", "assets"]);
   });

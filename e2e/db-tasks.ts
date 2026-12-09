@@ -1979,6 +1979,72 @@ async function p353(what: string | undefined, arg: string | undefined) {
 }
 
 /**
+ * Phase 354's frequently used templates widget. "make <email>": a requester of the run's own domain
+ * (password from E2E_TMP_PASSWORD) whom no other spec signs in as, so the widget holds this spec's
+ * templates alone; four templates named with this run's tag (a service one and an incident one, each
+ * raised twice by that person, the incident one last; one switched off that they raised four times;
+ * one only the E2E colleague raised). Prints the tag and the templates' ids and names after "P354 ".
+ * "tab off": hides the portal's Catalog tab (the portal setting is kept aside first). "tab on": puts
+ * the setting back. "off <tag>": puts the setting back and removes the run's requests and templates
+ * (the person goes with the run's other users).
+ */
+async function p354(what: string | undefined, arg: string | undefined) {
+  const SAVED = "e2e.p354.portal";
+  const restore = async () => {
+    const saved = await db.setting.findUnique({ where: { key: SAVED } });
+    if (!saved) return;
+    const value = (saved.value as { value?: unknown }).value;
+    if (value === undefined) await db.setting.deleteMany({ where: { key: "portal" } });
+    else await db.setting.upsert({ where: { key: "portal" }, create: { key: "portal", value: value as never }, update: { value: value as never } });
+    await db.setting.delete({ where: { key: SAVED } });
+  };
+  if (what === "tab") {
+    if (arg !== "off") return restore();
+    const row = await db.setting.findUnique({ where: { key: "portal" } });
+    if (!(await db.setting.findUnique({ where: { key: SAVED } }))) await db.setting.create({ data: { key: SAVED, value: { value: (row?.value ?? undefined) as never } } });
+    const stored = (row?.value as { navTabs?: unknown } | null)?.navTabs;
+    const navTabs = (Array.isArray(stored) ? stored : ["catalog", "requests", "assets", "solutions", "announcements", "reminders", "approvals"]).filter((t) => t !== "catalog");
+    const value = { ...((row?.value as object | null) ?? {}), navTabs };
+    await db.setting.upsert({ where: { key: "portal" }, create: { key: "portal", value }, update: { value } });
+    return;
+  }
+  if (what === "off") {
+    await restore();
+    const prefix = `E2E P354 ${arg ?? "-"}`;
+    const ids = (await db.request.findMany({ where: { subject: { startsWith: prefix } }, select: { id: true } })).map((r) => r.id);
+    await db.auditLog.deleteMany({ where: { entityType: "Request", entityId: { in: ids } } });
+    await db.emailMessage.deleteMany({ where: { entityType: "Request", entityId: { in: ids } } });
+    await db.request.deleteMany({ where: { id: { in: ids } } });
+    await db.requestTemplate.deleteMany({ where: { name: { startsWith: prefix } } });
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p354 make EMAIL | tab off|on | off TAG");
+  await throwawayUser(arg);
+  const [person, colleague] = await Promise.all([db.user.findUniqueOrThrow({ where: { email: arg } }), db.user.findUniqueOrThrow({ where: { email: E2E_OTHER_EMAIL } })]);
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const tag = Date.now().toString(36);
+  const template = (name: string, more: { kind?: "INCIDENT" | "SERVICE_REQUEST"; isActive?: boolean } = {}) =>
+    db.requestTemplate.create({ data: { name: `E2E P354 ${tag} ${name}`, kind: more.kind ?? "SERVICE_REQUEST", isActive: more.isActive }, select: { id: true, name: true, kind: true } });
+  const raise = async (t: { id: string; name: string; kind: "INCIDENT" | "SERVICE_REQUEST" }, requesterId: string, daysAgo: number[]) => {
+    for (const d of daysAgo) {
+      const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+      await db.request.create({
+        data: { number: Number(nextval), kind: t.kind, subject: `${t.name} earlier`, requesterId, createdById: requesterId, statusId: open.id, templateId: t.id, createdAt: new Date(Date.now() - d * 86_400_000) },
+      });
+    }
+  };
+  const laptop = await template("Laptop loan");
+  const wifi = await template("Wifi problem", { kind: "INCIDENT" });
+  const retired = await template("Old form", { isActive: false });
+  const parking = await template("Parking permit");
+  await raise(laptop, person.id, [10, 12]);
+  await raise(wifi, person.id, [1, 2]);
+  await raise(retired, person.id, [3, 4, 5, 6]);
+  await raise(parking, colleague.id, [1]);
+  console.log(`P354 ${JSON.stringify({ tag, laptop: { id: laptop.id, name: laptop.name }, wifi: { id: wifi.id, name: wifi.name }, retired: retired.name, parking: parking.name })}`);
+}
+
+/**
  * Phase 350: "make": a normal change at Planning whose change approver is the E2E technician (Submission
  * signed off before, so nothing waits on them until it is sent back). Prints its number, title and tag
  * after "P350 ". "link <change>": the path of the Sign off button in the newest "Sign-off needed" mail to
@@ -2274,6 +2340,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                   ? baseCurrencyOrder(process.argv[3] === "read" ? process.argv[4] : undefined)
                                                                                                                   : task === "stale-assignment"
                                                                                                                     ? staleAssignment(process.argv[3], process.argv[4], process.argv[5])
+                                                                                                                    : task === "p354"
+                                                                                                                    ? p354(process.argv[3], process.argv[4])
                                                                                                                     : task === "p353"
                                                                                                                     ? p353(process.argv[3], process.argv[4])
                                                                                                                     : task === "p352"

@@ -7568,6 +7568,42 @@ From a comparison of the two self-service portals on 2026-12-09. The reference's
     - Setup offers the widget to portal home pages, in the sixth position on a new page. With the Assets tab hidden, Home has no such widget; switched back on, it returns.
     - Removing the Assets-tab check fails the test.
 
+## Phase 354 — Frequently used templates on the portal home
+
+From a comparison of the two self-service portals on 2026-12-09. The reference's portal home can show a widget with the request templates (service requests and incidents) the signed-in requester uses most, so a frequent request is one click away. Ours reached templates only through the Catalog tab (`/portal/catalog`, then the template's form at `/portal/new/<id>`); the home page had no shortcut to the ones a person raises often. The reference's widget is known from its published help only, not seen live, so this is the plain reading of it. No migration and no new setting.
+
+- **Home page:** a Frequently used templates widget lists up to five request templates, most used first. Each row has the template's name, its kind as an icon (incident or service request), how often the person used it and the day they last did ("Used 3 times · Last on 9 Dec 2026"). The name opens that template's request form, at the address the Catalog's own row has. The title opens the Catalog, as the other widgets' titles open their pages.
+- **Most used:** the requests the signed-in person is the requester of, outside the trash, are counted per template. The most used comes first; a tie is broken by the most recent use, then by name. Requests raised without a template count for nothing.
+- **Only what the Catalog offers now:** the widget ranks the list the Catalog itself is built from (one function reads both), so it never shows a template the Catalog would hide: one that is switched off, kept from requesters, meant for another user group, site or department, or the default template while Portal settings hide it. A template switched back on returns with its old count. Incident and service templates are both listed, as the Catalog lists both.
+- **One query:** the counts and last days come from one grouped query over the person's own requests, one row per template they ever used, however many templates the desk has.
+- **Whose:** each person sees their own counts only. The widget reads for the signed-in person and takes nothing from the address, so there is no request to forge; the form a row opens checks the template again, as it does from the Catalog.
+- **Among the home's widgets (Phase 344):** it is a seventh widget in the same list. On the standard home it is on and comes last, after Consumables given to me, as each widget added later does, so the others keep their places. Portal home pages give it a position like the others, so a desk that wants the shortcut at the top puts it first on a page. A page saved before this phase lists its own widgets, so it shows the new one only once an admin gives it a position; a new page starts with all seven.
+- **Follows the Catalog tab:** the widget shows only while the portal's Catalog tab is on (Portal settings), as the Service request shortcut card does. The hint on a portal home page's form says so.
+- **The standard home changes:** a desk with the Catalog tab now has one more widget on the standard home. With the satisfaction survey off (as it is until an admin switches it on) that makes six, two full rows of three on wide screens. With the survey on it makes seven, the last one alone on a third row.
+- **Assumptions:**
+  - "Uses" are the requests the person is the requester of. A request a technician or a colleague raised for them counts for them; one they raised for somebody else counts for that person.
+  - Someone with no history sees the widget with its empty text, "The templates you use most will be listed here.", and the title still opens the Catalog. It does not fall back to the templates most used across the desk: the neighbouring personal widgets (My assets, My pending surveys, Consumables given to me) show their empty text, a desk-wide list under the same title would mean something else, and counting every request of the desk on each home page load would need an index the Request table does not have. The same text shows when every template the person used has since been hidden.
+  - Requests of any age and any status count, archived ones included; only the trash is left out, as the portal leaves it out everywhere.
+  - Seven widgets on the standard home (with the survey on) is accepted rather than leaving the new one off: a widget that only shows on pages an admin builds would not close the gap for a desk that uses the standard home. A desk that finds seven too many lays out a portal home page.
+  - The widget is called "Frequently used templates": the request form already calls them templates ("Select template"). What the reference calls its widget, how many rows it shows and what each row says are not known.
+  - A technician who opens the portal sees the templates of the requests raised for them.
+- **Not built:** a fallback to the desk's most used templates; a choice of how many rows; counting only recent requests (the last 90 days, say); the template's cost or category on the row; pinning a template by hand; hiding the widget for someone with no history; moving the widget up the standard home.
+- **Tests:**
+  - **Integration tests:**
+    - The list holds the person's most used templates of both kinds, most used first, a tie broken by the most recent use, with each count and last day. It is cut to five.
+    - Requests in the trash and requests without a template are not counted.
+    - A template that is switched off, kept from requesters or meant for another user group is never listed, however often the person used it; one offered to their department is. Every listed template is in the Catalog's list for that person. Switched off, a template leaves the list; switched on, it returns with its count.
+    - A request raised for somebody else counts for that person. Someone who raised nothing gets an empty list.
+    - The ranking alone: uses, then the most recent use, then the name; a use of a template that is not offered is dropped.
+    - The widget is last on the standard home, may be listed or left out by a page, never shows while the Catalog tab is hidden, and makes six on a standard home without the survey.
+    - Removing the trash condition, counting for the person who raised the request, removing the most-recent tie-break or removing the cut to five each fails a test.
+  - **Browser tests:**
+    - A requester of the run's own sees their two templates on Home, the one used last first, each with its count and kind. A switched-off template they used more and a template only a colleague used are not on the page.
+    - The title opens the Catalog, whose row for the template has the widget row's address. From Home, the row opens the template's form; one more request sent from it puts that template first with its new count.
+    - Setup offers the widget to portal home pages, in the seventh position on a new page. With the Catalog tab hidden, Home has no such widget; switched back on, it returns.
+    - Someone who has raised nothing sees the widget's empty text.
+    - Removing the Catalog-tab check fails the test.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

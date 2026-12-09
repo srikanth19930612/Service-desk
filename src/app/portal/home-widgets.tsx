@@ -1,9 +1,10 @@
 // The portal home's widgets under the hero: My summary, Announcements, Popular solutions, My assets,
-// My pending surveys and Consumables given to me.
+// My pending surveys, Consumables given to me and Frequently used templates.
 import { Box, Cpu, HardDrive, Laptop, Monitor, Printer, Router, Server, Smartphone, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { FollowButton } from "@/components/announcement-discussion";
+import { ModuleIcon } from "@/components/screens";
 import { typeIcon } from "@/lib/assets/tree";
 import { SUMMARY_FILTERS, type SummaryFilter } from "@/lib/portal";
 import { PORTAL_WIDGETS } from "@/lib/portal-pages";
@@ -208,6 +209,39 @@ export function ConsumablesWidget({ items, total }: { items: HomeConsumable[]; t
         </ul>
       ) : (
         <p className="px-4 py-3 text-[0.8125rem] text-sd-muted">No consumables were given to you.</p>
+      )}
+    </HomeWidget>
+  );
+}
+
+export type HomeTemplate = { id: string; name: string; kind: "INCIDENT" | "SERVICE_REQUEST"; count: number; lastUsedAt: Date };
+
+/**
+ * Phase 354, the reference's frequently used templates: the request templates the person raises
+ * most, most used first, each opening its request form at the Catalog's own address. Only templates
+ * the Catalog offers them now are listed. The title opens the Catalog.
+ */
+export function FrequentTemplatesWidget({ items }: { items: HomeTemplate[] }) {
+  return (
+    <HomeWidget id="home-frequent" title={PORTAL_WIDGETS.frequent} href="/portal/catalog">
+      {items.length ? (
+        <ul>
+          {items.map((t) => (
+            <li key={t.id} className="flex items-center gap-3 border-b border-sd-border px-4 py-2.5 last:border-b-0">
+              <ModuleIcon module={t.kind === "INCIDENT" ? "incident" : "service"} />
+              <div className="min-w-0 flex-1">
+                <Link href={`/portal/new/${t.id}`} className="block truncate text-[0.875rem] font-medium text-sd-title hover:text-indigo-700 hover:underline">
+                  {t.name}
+                </Link>
+                <span className="block text-[0.75rem] text-sd-muted">
+                  Used {t.count} time{t.count === 1 ? "" : "s"} · Last on {formatDate(t.lastUsedAt)}
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="px-4 py-3 text-[0.8125rem] text-sd-muted">The templates you use most will be listed here.</p>
       )}
     </HomeWidget>
   );

@@ -48,6 +48,50 @@ export async function visibleTemplates(profile: PortalProfile) {
   return templates.filter((t) => isVisibleTo(parseVisibility(t.visibility), profile));
 }
 
+/** Phase 354: how many templates the home's Frequently used templates widget lists. */
+export const HOME_TEMPLATES = 5;
+
+/**
+ * Phase 354, pure: the templates of `visible` that were used, most used first, a tie broken by the
+ * most recent use (then by name, so the order never depends on the database's). A use of a template
+ * that is not in `visible` is dropped: the widget offers only what the Catalog offers.
+ */
+export function rankFrequent<T extends { id: string; name: string }>(
+  visible: readonly T[],
+  used: readonly { templateId: string | null; count: number; lastAt: Date | null }[],
+  take = HOME_TEMPLATES,
+): { template: T; count: number; lastUsedAt: Date }[] {
+  const byId = new Map(visible.map((t) => [t.id, t]));
+  return used
+    .flatMap((u) => {
+      const template = u.templateId ? byId.get(u.templateId) : undefined;
+      return template && u.count > 0 && u.lastAt ? [{ template, count: u.count, lastUsedAt: u.lastAt }] : [];
+    })
+    .sort((a, b) => b.count - a.count || b.lastUsedAt.getTime() - a.lastUsedAt.getTime() || a.template.name.localeCompare(b.template.name))
+    .slice(0, take);
+}
+
+/**
+ * Phase 354: the templates this person raises most, for the home's widget. `visible` is what
+ * visibleTemplates gives for the person (the Catalog's own list), so a template the Catalog hides
+ * is never offered here, however often it was used. Counted are the requests the person is the
+ * requester of, outside the trash, in one grouped query (one row per template they ever used).
+ */
+export async function frequentTemplates<T extends { id: string; name: string }>(userId: string, visible: readonly T[], take = HOME_TEMPLATES) {
+  if (!visible.length) return [];
+  const used = await db.request.groupBy({
+    by: ["templateId"],
+    where: { requesterId: userId, isDeleted: false, templateId: { not: null } },
+    _count: { _all: true },
+    _max: { createdAt: true },
+  });
+  return rankFrequent(
+    visible,
+    used.map((u) => ({ templateId: u.templateId, count: u._count._all, lastAt: u._max.createdAt })),
+    take,
+  );
+}
+
 /**
  * A requester's own requests: raised by them or for them. Replying, closing and cancelling
  * are limited to these.

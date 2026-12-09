@@ -105,17 +105,18 @@ describe("the widget among the home's widgets", () => {
   });
 
   it("is on the standard home, last, and a page may list it or leave it out", () => {
-    expect(STANDARD_WIDGETS).toEqual(["summary", "announcements", "popular", "assets", "surveys", "consumables"]);
-    expect(PORTAL_WIDGET_KEYS[PORTAL_WIDGET_KEYS.length - 1]).toBe("consumables");
+    // Phase 354 added the frequently used templates widget after it.
+    expect(STANDARD_WIDGETS.slice(0, 6)).toEqual(["summary", "announcements", "popular", "assets", "surveys", "consumables"]);
+    expect(PORTAL_WIDGET_KEYS[5]).toBe("consumables");
     expect(cleanWidgets(["consumables", "summary", "consumables"])).toEqual(["consumables", "summary"]);
     expect(widgetsFromPositions({ pos_assets: "2", pos_consumables: "1" })).toEqual(["consumables", "assets"]);
     expect(widgetsFromPositions({ pos_assets: "1", pos_consumables: "" })).toEqual(["assets"]);
   });
 
   it("goes with the Assets tab, and shows only on a page that lists it", () => {
-    const on = { summary: true, announcements: true, popular: true, assets: true, surveys: true, consumables: true };
+    const on = { summary: true, announcements: true, popular: true, assets: true, surveys: true, consumables: true, frequent: true };
     expect(shownWidgets(STANDARD_LAYOUT, on)).toContain("consumables");
-    expect(shownWidgets(STANDARD_LAYOUT, { ...on, assets: false, consumables: false })).toEqual(["summary", "announcements", "popular", "surveys"]);
+    expect(shownWidgets(STANDARD_LAYOUT, { ...on, assets: false, consumables: false })).toEqual(["summary", "announcements", "popular", "surveys", "frequent"]);
     // A page stored before the widget existed does not list it, so it stays off that page.
     expect(shownWidgets({ ...STANDARD_LAYOUT, widgets: cleanWidgets(["summary", "assets"]) }, on)).toEqual(["summary", "assets"]);
   });

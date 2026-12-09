@@ -1761,6 +1761,279 @@ async function p341(what: string | undefined, arg: string | undefined) {
   console.log(`P341 ${JSON.stringify({ tag, asset: asset.name, toner: toner.name, software: software.name, licence: lic.name, key: lic.licenseKey })}`);
 }
 
+/**
+ * Phase 343's approval email buttons. "make": a request of the E2E requester waiting for the
+ * colleague's approval. "read N": the colleague's approval status on it. "off N": removes the
+ * approval and the request, so the colleague has nothing left to approve. Each prints after "P343 ".
+ */
+/**
+ * Phase 344: `make` puts the E2E requester (alone) in a temporary user group and shares a home page
+ * with it: Announcements only, one column, no shortcut cards. Prints the page and group ids after
+ * "P344 ". `off` deletes every "E2E P344" page and group.
+ */
+async function p344(what: string | undefined) {
+  const off = async () => {
+    await db.portalPage.deleteMany({ where: { name: { startsWith: "E2E P344" } } });
+    await db.userGroup.deleteMany({ where: { name: { startsWith: "E2E P344" } } });
+  };
+  if (what === "off") return off();
+  if (what !== "make") throw new Error("Usage: p344 make | off");
+  await off();
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  const group = await db.userGroup.create({ data: { name: "E2E P344 group", members: { create: { userId: requester.id } } } });
+  const page = await db.portalPage.create({
+    data: { name: "E2E P344 page", userGroupIds: [group.id], widgets: ["announcements"], columns: 1, showTiles: false, sortOrder: 0 },
+  });
+  console.log(`P344 ${JSON.stringify({ pageId: page.id, groupId: group.id })}`);
+}
+
+/**
+ * Phase 345: `on` switches live chat on with the E2E technician as its only representative (offline,
+ * no teams); `off` switches it back off (the dev default) and deletes the "E2E P345" chats and the
+ * requests raised from them. Both start from a clean slate.
+ */
+async function p345(what: string | undefined) {
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL } });
+  const clear = async () => {
+    await clearChats("E2E P345");
+    await db.user.update({ where: { id: tech.id }, data: { chatOnline: false, chatSeenAt: null } });
+  };
+  if (what === "off") {
+    await clear();
+    await setChat({ enabled: false, placement: "docked", representativeIds: [], groupIds: [] });
+    return;
+  }
+  if (what !== "on") throw new Error("Usage: p345 on | off");
+  await clear();
+  await setChat({ enabled: true, placement: "docked", representativeIds: [tech.id], groupIds: [] });
+}
+
+const setChat = (value: object) => db.setting.upsert({ where: { key: "chat" }, create: { key: "chat", value }, update: { value } });
+
+/**
+ * Deletes the chats whose topic starts with `prefix`, the requests raised from them or that they
+ * were added to, and (Phase 347) the files of both on disk.
+ */
+async function clearChats(prefix: string) {
+  const chats = await db.chatSession.findMany({ where: { topic: { startsWith: prefix } }, select: { id: true, requestId: true } });
+  const reqIds = chats.map((c) => c.requestId).filter((x): x is string => !!x);
+  const files = await db.attachment.findMany({ where: { OR: [{ chatMessage: { sessionId: { in: chats.map((c) => c.id) } } }, { requestId: { in: reqIds } }] }, select: { storageKey: true } });
+  const root = path.resolve(process.env.STORAGE_DIR || "./storage");
+  for (const f of files) await rm(path.join(root, f.storageKey), { force: true });
+  await db.chatSession.deleteMany({ where: { id: { in: chats.map((c) => c.id) } } });
+  await db.auditLog.deleteMany({ where: { entityType: "Request", entityId: { in: reqIds } } });
+  await db.emailMessage.deleteMany({ where: { entityType: "Request", entityId: { in: reqIds } } });
+  await db.request.deleteMany({ where: { id: { in: reqIds } } });
+}
+
+/**
+ * Phase 347: `on` switches live chat on as `p345 on` does and adds a live chat reply template
+ * ("E2E P347 greeting", open to every technician); `off` removes the "E2E P347" chats, the requests
+ * raised from them and their files, and the template, and switches chat back off.
+ */
+async function p347(what: string | undefined) {
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL } });
+  const clear = async () => {
+    await clearChats("E2E P347");
+    await db.responseTemplate.deleteMany({ where: { name: { startsWith: "E2E P347" } } });
+    await db.user.update({ where: { id: tech.id }, data: { chatOnline: false, chatSeenAt: null } });
+  };
+  if (what === "off") {
+    await clear();
+    await setChat({ enabled: false, placement: "docked", representativeIds: [], groupIds: [] });
+    return;
+  }
+  if (what !== "on") throw new Error("Usage: p347 on | off");
+  await clear();
+  await db.responseTemplate.create({ data: { name: "E2E P347 greeting", kind: "CHAT", body: "Hello {{requester.name}}, this is {{me.name}}." } });
+  await setChat({ enabled: true, placement: "docked", representativeIds: [tech.id], groupIds: [] });
+}
+
+/**
+ * Phase 348's problem approval buttons. "make": an open problem whose approval level is sent to the
+ * E2E technician, printing its number and title. "read N": that approval's status. "off N": removes
+ * the problem. Each prints its JSON after "P348 ".
+ */
+/**
+ * Phase 350: "make": a normal change at Planning whose change approver is the E2E technician (Submission
+ * signed off before, so nothing waits on them until it is sent back). Prints its number, title and tag
+ * after "P350 ". "link <change>": the path of the Sign off button in the newest "Sign-off needed" mail to
+ * the technician. "signed <change>": whether Submission is signed off. "off <tag>": removes it.
+ */
+async function p350(what: string | undefined, arg: string | undefined) {
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL } });
+  const mine = (n: string | undefined) => db.change.findFirstOrThrow({ where: { number: Number(n), title: { startsWith: "E2E P350 " } }, select: { id: true } });
+  if (what === "link") {
+    const mail = await db.emailMessage.findFirst({ where: { entityId: (await mine(arg)).id, toAddresses: { has: tech.email }, subject: { contains: "Sign-off needed" } }, orderBy: { sendAfter: "desc" } });
+    const url = mail?.textBody?.match(/^Sign off: (\S+)$/m)?.[1] ?? null;
+    console.log(`P350 ${JSON.stringify({ path: url ? new URL(url).pathname + new URL(url).search : null })}`);
+    return;
+  }
+  if (what === "signed") {
+    console.log(`P350 ${JSON.stringify({ signed: (await db.stageApproval.count({ where: { changeId: (await mine(arg)).id, stage: "submission" } })) > 0 })}`);
+    return;
+  }
+  if (what === "off") {
+    if (!arg) throw new Error("Usage: p350 off <tag>");
+    const ids = (await db.change.findMany({ where: { title: { startsWith: `E2E P350 ${arg} ` } }, select: { id: true } })).map((c) => c.id);
+    await db.emailMessage.deleteMany({ where: { entityId: { in: ids } } });
+    await db.notification.deleteMany({ where: { entityId: { in: ids } } });
+    const removed = await db.change.deleteMany({ where: { id: { in: ids } } });
+    console.log(`P350 ${JSON.stringify({ removed: removed.count })}`);
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p350 make | link N | signed N | off TAG");
+  const tag = Date.now().toString(36);
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const workflow = await db.changeWorkflow.findUniqueOrThrow({ where: { name: "Normal change" } });
+  const status = await db.stageStatus.findUniqueOrThrow({ where: { module_systemKey: { module: "CHANGE", systemKey: "planning.default" } } });
+  const number = Number((await db.$queryRawUnsafe<{ nextval: bigint }[]>(`SELECT nextval('change_number_seq')`))[0].nextval);
+  const change = await db.change.create({
+    data: { number, title: `E2E P350 ${tag} storage move`, workflowId: workflow.id, stage: "planning", statusId: status.id, approverId: tech.id, requesterId: admin.id, createdById: admin.id, stageApprovals: { create: { stage: "submission", userId: tech.id } } },
+  });
+  console.log(`P350 ${JSON.stringify({ tag, change: change.number, title: change.title })}`);
+}
+
+/**
+ * Phase 349: "make": a change at its CAB stage with the E2E technician's vote waiting in its current
+ * round; another change with a change approval level waiting on them (without an email, My approvals
+ * lists CAB votes and sign-offs before change approvals); and a release at Development with them as its
+ * development lead, so its sign-off waits on them. Prints the numbers, titles and tag after "P349 ".
+ * "vote <change>": their vote's decision. "signed <release>": whether its Development sign-off is given.
+ * "off <tag>": removes all three.
+ */
+async function p349(what: string | undefined, arg: string | undefined) {
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL } });
+  if (what === "vote") {
+    const v = await db.cabVote.findFirst({ where: { approverId: tech.id, round: { isCurrent: true, change: { number: Number(arg), title: { startsWith: "E2E P349 " } } } }, select: { decision: true } });
+    console.log(`P349 ${JSON.stringify({ decision: v?.decision ?? null })}`);
+    return;
+  }
+  if (what === "signed") {
+    const n = await db.stageApproval.count({ where: { stage: "development", release: { number: Number(arg), title: { startsWith: "E2E P349 " } } } });
+    console.log(`P349 ${JSON.stringify({ signed: n > 0 })}`);
+    return;
+  }
+  if (what === "off") {
+    if (!arg) throw new Error("Usage: p349 off <tag>");
+    const changes = await db.change.deleteMany({ where: { title: { startsWith: `E2E P349 ${arg} ` } } });
+    const releases = await db.release.deleteMany({ where: { title: { startsWith: `E2E P349 ${arg} ` } } });
+    console.log(`P349 ${JSON.stringify({ removed: changes.count + releases.count })}`);
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p349 make | vote N | signed N | off TAG");
+  const tag = Date.now().toString(36);
+  const workflow = await db.changeWorkflow.findUniqueOrThrow({ where: { name: "Normal change" } });
+  const status = (module: "CHANGE" | "RELEASE", systemKey: string) => db.stageStatus.findUniqueOrThrow({ where: { module_systemKey: { module, systemKey } } });
+  const next = async (seq: "change_number_seq" | "release_number_seq") => Number((await db.$queryRawUnsafe<{ nextval: bigint }[]>(`SELECT nextval('${seq}')`))[0].nextval);
+  const voting = await db.change.create({
+    data: { number: await next("change_number_seq"), title: `E2E P349 ${tag} core switch`, workflowId: workflow.id, stage: "cab", cabStatus: "PENDING", statusId: (await status("CHANGE", "cab.pending")).id, createdById: tech.id },
+  });
+  await db.cabRound.create({ data: { changeId: voting.id, round: 1, cabName: "E2E P349 CAB", rule: "ALL", votes: { create: [{ approverId: tech.id }] } } });
+  // Another change whose approval level waits on the technician, a card that would come first if
+  // the email's kind (changes) went first rather than the section holding the focused card.
+  await db.change.create({
+    data: {
+      number: await next("change_number_seq"),
+      title: `E2E P349 ${tag} other change`,
+      workflowId: workflow.id,
+      stage: "submission",
+      statusId: (await status("CHANGE", "submission.default")).id,
+      createdById: tech.id,
+      approvalLevels: { create: { stage: "submission", position: 1, name: "Go-ahead", rule: "ANYONE", isActive: true, sentAt: new Date(), approvals: { create: { approverId: tech.id } } } },
+    },
+  });
+  const release = await db.release.create({
+    data: { number: await next("release_number_seq"), title: `E2E P349 ${tag} payroll release`, stage: "development", statusId: (await status("RELEASE", "development.default")).id, devHeadId: tech.id, createdById: tech.id },
+  });
+  console.log(`P349 ${JSON.stringify({ tag, change: voting.number, changeTitle: voting.title, release: release.number, releaseTitle: release.title })}`);
+}
+
+async function p348(what: string | undefined, arg: string | undefined) {
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL } });
+  if (what === "read") {
+    const a = await db.problemApproval.findFirst({ where: { approverId: tech.id, level: { problem: { number: Number(arg) } } }, select: { status: true } });
+    console.log(`P348 ${JSON.stringify({ status: a?.status ?? null })}`);
+    return;
+  }
+  if (what === "off") {
+    const tag = (await db.problem.findUnique({ where: { number: Number(arg) }, select: { title: true } }))?.title.split(" ")[2];
+    await db.problem.deleteMany({ where: { number: Number(arg), title: { startsWith: "E2E P348 " } } });
+    // The release made alongside it, which My approvals lists before problems.
+    if (tag) await db.release.deleteMany({ where: { title: `E2E P348 ${tag} release` } });
+    console.log(`P348 ${JSON.stringify({ removed: Number(arg) })}`);
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p348 make | read N | off N");
+  const tag = Date.now().toString(36);
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('problem_number_seq')`;
+  const p = await db.problem.create({ data: { number: Number(nextval), title: `E2E P348 ${tag} printer driver crashes`, approvalStatus: "PENDING" } });
+  await db.problemApprovalLevel.create({
+    data: { problemId: p.id, position: 1, name: "Lead review", rule: "ANYONE", isActive: true, sentAt: new Date(), approvals: { create: { approverId: tech.id } } },
+  });
+  // A release approval waiting on the same technician: without the email, My approvals lists it first.
+  const releaseStatus = await db.stageStatus.findUniqueOrThrow({ where: { module_systemKey: { module: "RELEASE", systemKey: "submission.default" } } });
+  const [{ nextval: rn }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('release_number_seq')`;
+  await db.release.create({
+    data: {
+      number: Number(rn),
+      title: `E2E P348 ${tag} release`,
+      stage: "submission",
+      statusId: releaseStatus.id,
+      createdById: tech.id,
+      approvalLevels: { create: { stage: "submission", position: 1, name: "Go-ahead", rule: "ANYONE", isActive: true, sentAt: new Date(), approvals: { create: { approverId: tech.id } } } },
+    },
+  });
+  console.log(`P348 ${JSON.stringify({ number: p.number, title: p.title })}`);
+}
+
+async function p343(what: string | undefined, arg: string | undefined) {
+  const [requester, colleague] = await Promise.all([db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } }), db.user.findUniqueOrThrow({ where: { email: E2E_OTHER_EMAIL } })]);
+  if (what === "read") {
+    const a = await db.approval.findFirst({ where: { approverId: colleague.id, stage: { request: { number: Number(arg) } } }, select: { status: true } });
+    console.log(`P343 ${JSON.stringify({ status: a?.status ?? null })}`);
+    return;
+  }
+  if (what === "off") {
+    await db.approvalStage.deleteMany({ where: { request: { number: Number(arg) } } });
+    await db.request.updateMany({ where: { number: Number(arg), subject: { startsWith: "E2E P343 " } }, data: { isDeleted: true } });
+    console.log(`P343 ${JSON.stringify({ removed: Number(arg) })}`);
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p343 make | read N | off N");
+  const status = await db.status.findFirstOrThrow({ where: { systemKey: "open" } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+  const r = await db.request.create({
+    data: { number: Number(nextval), kind: "SERVICE_REQUEST", subject: `E2E P343 ${Date.now().toString(36)} new monitor`, requesterId: requester.id, createdById: requester.id, statusId: status.id, approvalStatus: "PENDING" },
+  });
+  await db.approvalStage.create({ data: { requestId: r.id, stage: 1, isActive: true, activatedAt: new Date(), approvals: { create: { approverId: colleague.id } } } });
+  console.log(`P343 ${JSON.stringify({ number: r.number, subject: r.subject })}`);
+}
+
+/**
+ * Phase 342's department view. "make": a department headed by the E2E requester, a printer assigned
+ * to it and a projector lent to it (due in a week). "off <tag>": removes them, so the requester heads
+ * nothing again. Each prints its JSON after "P342 ".
+ */
+async function p342(what: string | undefined, arg: string | undefined) {
+  if (what === "off") {
+    const prefix = `E2E P342 ${arg ?? "-"}`;
+    await db.asset.deleteMany({ where: { name: { startsWith: prefix } } });
+    await db.department.deleteMany({ where: { name: { startsWith: prefix } } });
+    console.log(`P342 ${JSON.stringify({ removed: prefix })}`);
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p342 make | off TAG");
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  const tag = Date.now().toString(36);
+  const [product, inUse] = await Promise.all([db.product.findFirstOrThrow(), db.assetState.findFirstOrThrow({ where: { systemKey: "in_use" } })]);
+  const dept = await db.department.create({ data: { name: `E2E P342 ${tag} Finance`, headId: requester.id } });
+  const printer = await db.asset.create({ data: { name: `E2E P342 ${tag} Printer`, tag: `P342P-${tag}`, productId: product.id, stateId: inUse.id, departmentId: dept.id } });
+  const projector = await db.asset.create({ data: { name: `E2E P342 ${tag} Projector`, tag: `P342J-${tag}`, productId: product.id, stateId: inUse.id } });
+  await db.assetLoan.create({ data: { assetId: projector.id, departmentId: dept.id, dueAt: new Date(Date.now() + 7 * 864e5) } });
+  console.log(`P342 ${JSON.stringify({ tag, department: dept.name, printer: printer.name, projector: projector.name })}`);
+}
+
 const task = process.argv[2];(task === "setup"
   ? setup()
   : task === "user"
@@ -1877,6 +2150,22 @@ const task = process.argv[2];(task === "setup"
                                                                                                                   ? baseCurrencyOrder(process.argv[3] === "read" ? process.argv[4] : undefined)
                                                                                                                   : task === "stale-assignment"
                                                                                                                     ? staleAssignment(process.argv[3], process.argv[4], process.argv[5])
+                                                                                                                    : task === "p350"
+                                                                                                                    ? p350(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p349"
+                                                                                                                    ? p349(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p348"
+                                                                                                                    ? p348(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p347"
+                                                                                                                    ? p347(process.argv[3])
+                                                                                                                    : task === "p345"
+                                                                                                                    ? p345(process.argv[3])
+                                                                                                                    : task === "p344"
+                                                                                                                    ? p344(process.argv[3])
+                                                                                                                  : task === "p343"
+                                                                                                                      ? p343(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p342"
+                                                                                                                      ? p342(process.argv[3], process.argv[4])
                                                                                                                     : task === "p341"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p340"

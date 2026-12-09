@@ -144,6 +144,15 @@ model User {
   requestBackupsTaken        RequestDelegation[]        @relation("RequestBackup")
   approvalsDelegatedTo       Approval[]                 @relation("ApprovalAdHocDelegate")
   dataExports                DataExport[]               @relation("DataExportCreator")
+  /// Phase 345: live chats they started, picked up or ended, and their chat messages.
+  chatsStarted               ChatSession[]              @relation("ChatRequester")
+  chatsAnswered              ChatSession[]              @relation("ChatAgent")
+  chatsEnded                 ChatSession[]              @relation("ChatEndedBy")
+  chatMessages               ChatMessage[]
+  /// Phase 345: a chat representative switched themself to Online on the Live chat page.
+  chatOnline                 Boolean                    @default(false)
+  /// Phase 345: when their chat page last checked in; they count as online only shortly after.
+  chatSeenAt                 DateTime?
   /// Availability the technician set themself ("Mark me available / unavailable"); whether it
   /// counts depends on the request settings' availability mode. Null: not set.
   markedAvailable            Boolean?
@@ -412,6 +421,7 @@ model UserRole {
 /// Support queue that requests are assigned to.
 model TechnicianGroup {
   workTasksG           WorkTask[]              @relation("WorkTaskGroup")
+  chatSessions         ChatSession[]
   projectTasksG        ProjectTask[]           @relation("ProjectTaskGroup")
   taskTemplates        TaskTemplate[]
   activities           Activity[]
@@ -469,6 +479,88 @@ model UserGroup {
   announcementShares AnnouncementShare[]
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
+}
+
+/// Phase 344: a portal home page layout (the reference's Requester Portal Customization). A
+/// requester gets the first active page, in sortOrder, shared with one of their user groups; else
+/// the active default page; else the standard home. A page that is neither default nor shared with
+/// a group reaches nobody (the reference's "No access").
+model PortalPage {
+  id           String   @id @default(cuid())
+  name         String   @unique
+  description  String?
+  /// User groups who get this page (ids of UserGroup; a removed group's id simply never matches).
+  userGroupIds String[] @default([])
+  /// The page for everyone a group page does not match. At most one (kept so by the admin actions).
+  isDefault    Boolean  @default(false)
+  isActive     Boolean  @default(true)
+  sortOrder    Int      @default(0)
+  /// Widget columns on wide screens, 1 to 4.
+  columns      Int      @default(3)
+  /// Home widgets in display order (keys of PORTAL_WIDGETS in src/lib/portal-pages.ts).
+  widgets      String[] @default([])
+  /// The welcome card with the big search.
+  showBanner   Boolean  @default(true)
+  /// The shortcut cards (Report an issue, Service request, Knowledge base, My devices).
+  showTiles    Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+}
+
+enum ChatStatus {
+  WAITING
+  ACTIVE
+  ENDED
+}
+
+/// Phase 345: a live chat a requester started from the portal (the reference's Live Chat add-on).
+/// It waits until a chat representative picks it up, then the two write to each other until one
+/// ends it. It may be raised as a request, or added to one of the requester's own.
+model ChatSession {
+  id          String           @id @default(cuid())
+  requesterId String
+  requester   User             @relation("ChatRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  /// The representative who picked it up.
+  agentId     String?
+  agent       User?            @relation("ChatAgent", fields: [agentId], references: [id], onDelete: SetNull)
+  /// The team the requester chose; only that technician group's representatives see the chat.
+  groupId     String?
+  group       TechnicianGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  /// What the requester needs (also their first message).
+  topic       String
+  /// The request the chat is about (a follow-up), was raised as, or was added to.
+  requestId   String?
+  request     Request?         @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  status      ChatStatus       @default(WAITING)
+  acceptedAt  DateTime?
+  endedAt     DateTime?
+  endedById   String?
+  endedBy     User?            @relation("ChatEndedBy", fields: [endedById], references: [id], onDelete: SetNull)
+  messages    ChatMessage[]
+  createdAt   DateTime         @default(now())
+
+  @@index([status, createdAt])
+  @@index([requesterId, status])
+  @@index([agentId, status])
+}
+
+/// Phase 345: one message in a live chat. `seq` orders messages and is what the chat pages poll
+/// after (ids are not ordered and times can tie).
+model ChatMessage {
+  id        String      @id @default(cuid())
+  seq       Int         @unique @default(autoincrement())
+  sessionId String
+  session   ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  authorId  String?
+  author    User?       @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  body      String
+  /// Phase 347: files sent with the message.
+  attachments Attachment[]
+  createdAt DateTime    @default(now())
+
+  @@index([sessionId, seq])
 }
 
 model UserGroupMember {
@@ -890,6 +982,8 @@ model Request {
   checklists              RequestChecklist[]
   timers                  RequestTimer[]
   shares                  RequestShare[]
+  /// Phase 345: live chats raised as, or added to, this request.
+  chatSessions            ChatSession[]
   /// Set when a closed request is moved out of the working lists (see the archive setting).
   archivedAt              DateTime?
   projectLinks            ProjectRequest[]
@@ -1114,6 +1208,9 @@ model Attachment {
   requestTask   RequestTask?      @relation(fields: [requestTaskId], references: [id], onDelete: Cascade)
   workTaskId    String?
   workTask      WorkTask?         @relation(fields: [workTaskId], references: [id], onDelete: Cascade)
+  /// Phase 347: a file sent in a live chat message (only the chat's people download it).
+  chatMessageId String?
+  chatMessage   ChatMessage?      @relation(fields: [chatMessageId], references: [id], onDelete: Cascade)
   /// Phase 203: the box a release file sits in, such as "testing.testCases" (src/lib/releases/file-boxes.ts);
   /// null for the release's own Attachments and for every other record's files.
   slot          String?
@@ -1131,6 +1228,7 @@ model Attachment {
   @@index([changeId])
   @@index([releaseId])
   @@index([releaseId, slot])
+  @@index([chatMessageId])
   @@index([projectId])
   @@index([milestoneId])
   @@index([projectTaskId])
@@ -4071,6 +4169,8 @@ model ProjectTask {
 enum ResponseKind {
   REPLY
   RESOLUTION
+  /// Phase 347: canned replies in live chat (filled with the chat's own placeholders).
+  CHAT
 }
 
 /// Canned text a technician can drop into a reply or a resolution. Placeholders are the

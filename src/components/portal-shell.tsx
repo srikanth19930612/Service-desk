@@ -1,3 +1,4 @@
+import { MessageCircle } from "lucide-react";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { AnnouncementBanner } from "@/components/announcement-banner";
@@ -24,7 +25,7 @@ const when = (on: boolean, item: RailItem): RailItem[] => (on ? [item] : []);
  * reachable by their address.
  */
 export async function PortalShell({ user, children }: { user: CurrentUser; children: ReactNode }) {
-  const [kb, portal, instance] = await Promise.all([getSetting("solutions"), getSetting("portal"), instanceSettings()]);
+  const [kb, portal, instance, chat] = await Promise.all([getSetting("solutions"), getSetting("portal"), instanceSettings(), getSetting("chat")]);
   // Phase 339: the portal's own title (Setup > Portal settings), else the instance name, beside the instance's logo.
   const title = portal.title || instance.name;
   const pending = await pendingApprovalCount(user.id);
@@ -56,14 +57,18 @@ export async function PortalShell({ user, children }: { user: CurrentUser; child
           <HeaderTools createItems={[]} searchAction="/portal/search" />
           <div className="flex shrink-0 items-center gap-1.5">
             <NotificationBell href="/portal/notifications" unread={unread} />
-            <UserMenu name={user.name} email={user.email} links={user.userType === "TECHNICIAN" ? [{ href: "/", label: "Technician console" }] : undefined} />
+            <UserMenu
+              name={user.name}
+              email={user.email}
+              links={[...(user.userType === "TECHNICIAN" ? [{ href: "/", label: "Technician console" }] : []), { href: "/portal/install", label: "Install the app" }]}
+            />
           </div>
         </header>
         <PortalNav items={main} />
       </div>
       <AnnouncementBanner audience="portal" viewer={user} />
       <main className="mx-auto w-full min-w-0 max-w-[90rem] flex-1 px-4 pb-8 pt-3 md:px-6">{children}</main>
-      {portal.footerText || footerLinks.length ? (
+      {portal.footerText || footerLinks.length || (chat.enabled && chat.placement === "footer") ? (
         <footer className="px-4 py-5 text-[0.8125rem] text-sd-muted md:px-6">
           <div className="mx-auto flex max-w-[90rem] flex-wrap items-center gap-x-4 gap-y-1">
             {portal.footerText ? <span>{portal.footerText}</span> : null}
@@ -72,8 +77,23 @@ export async function PortalShell({ user, children }: { user: CurrentUser; child
                 {l.label}
               </Link>
             ))}
+            {chat.enabled && chat.placement === "footer" ? (
+              <Link href="/portal/chat" className="font-semibold text-indigo-700 hover:underline">
+                Chat with us
+              </Link>
+            ) : null}
           </div>
         </footer>
+      ) : null}
+      {/* Phase 345: live chat's floating button (Setup › Live chat › Docked). */}
+      {chat.enabled && chat.placement === "docked" ? (
+        <Link
+          href="/portal/chat"
+          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full bg-indigo-600 px-4 py-3 text-[0.875rem] font-bold text-white shadow-pop hover:bg-indigo-700"
+        >
+          <MessageCircle className="h-5 w-5" aria-hidden />
+          Chat with us
+        </Link>
       ) : null}
       {/* Closes the <details data-menu> drop-downs on a choice, Escape, a click outside or a navigation. */}
       <Suspense fallback={null}>

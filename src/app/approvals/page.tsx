@@ -14,6 +14,7 @@ import { pendingApprovalWhereIn, pendingCabVoteWhere } from "@/lib/my-approvals"
 import { pendingProblemApprovalWhereIn, RULE_LABEL } from "@/lib/problems/approvals";
 import { pendingSignOffs } from "@/lib/stage-roles";
 import { formatRef } from "@/lib/requests/ref";
+import { EMAIL_RECORD_LABEL, focusApprovals, focusOn, focusSignOffs, parseRecordFocus, sectionOrder } from "@/lib/requests/approval-links";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { approveChangeStageAction, castVoteAction } from "../(console)/changes/actions";
@@ -30,8 +31,11 @@ import { delegateLevelApprovalAction, takeBackLevelApprovalAction } from "./dele
 
 // Open to every signed-in user: approvers are often managers without console access. The
 // layout puts it in the console for technicians and in the portal for everyone else.
-export default async function MyApprovalsPage() {
+export default async function MyApprovalsPage({ searchParams }: PageProps<"/approvals">) {
   const user = await requireUser();
+  // Phase 343: opened from an approval email's Approve or Reject button. Opening it decides nothing.
+  // Phase 348: from a problem, change or release approval email too.
+  const emailFocus = parseRecordFocus(await searchParams);
   const isTechnician = user.userType === "TECHNICIAN";
   // Approvals of people who delegated theirs to this person are shown too, marked as such.
   const delegators = await delegatorsOf(db, user.id);
@@ -116,21 +120,48 @@ export default async function MyApprovalsPage() {
   const waiting = pending.length + cabVotes.length + signOffs.length + problemApprovals.length + releaseApprovals.length + changeApprovals.length;
   const shown = new Set([...pending, ...problemApprovals, ...releaseApprovals, ...changeApprovals].map((a) => a.id));
   const handed = (await handedOn(user.id, { ...settings, ...itsm }, isTechnician)).filter((h) => !shown.has(h.id));
+  // Only the person's own pending approvals are looked at: a number that is not among them says nothing
+  // about that record. Phase 348: problems, changes and releases too, each matched by its own kind.
+  const { list: requestApprovals, focused } = focusApprovals(pending, emailFocus);
+  const changeFocus = focusOn(changeApprovals, emailFocus, "change", (a) => a.level.change.number);
+  const releaseFocus = focusOn(releaseApprovals, emailFocus, "release", (a) => a.level.release.number);
+  const problemFocus = focusOn(problemApprovals, emailFocus, "problem", (a) => a.level.problem.number);
+  // Phase 349: a change's CAB vote and a change's or release's stage sign-off, from the buttons in their mails.
+  const cabFocus = focusOn(cabVotes, emailFocus, "change", (v) => v.round.change.number);
+  const signOffFocus = focusSignOffs(signOffs, emailFocus);
+  const prefix = { change: itsm.changePrefix, release: itsm.releasePrefix, problem: itsm.problemPrefix };
+  /** Focused cards decided with Submit decision (approvals and votes), and focused sign-offs. */
+  const decisionHits = changeFocus.focused.size + releaseFocus.focused.size + problemFocus.focused.size + cabFocus.focused.size;
+  const signOffHits = signOffFocus.focused.size;
+  const focusedRef = !emailFocus
+    ? null
+    : emailFocus.kind === "request"
+      ? requestApprovals[0] && focused.has(requestApprovals[0])
+        ? formatRef(requestApprovals[0].stage.request, settings)
+        : null
+      : decisionHits + signOffHits
+        ? `${prefix[emailFocus.kind]}${emailFocus.number}`
+        : null;
+  // A sign-off has no decision to choose: the email's decision is named only when something focused takes one.
+  const takesDecision = emailFocus?.kind === "request" || decisionHits > 0;
+  const verb = !takesDecision ? "" : emailFocus?.decision === "APPROVED" ? " to approve it" : emailFocus?.decision === "REJECTED" ? " to reject it" : "";
+  const press = takesDecision ? (signOffHits ? "Submit decision, or Sign off stage for its stage sign-off" : "Submit decision") : "Sign off stage";
+  /** The decision a card starts with: the email's on the focused card, else Approve. */
+  const startWith = (fromEmail: boolean) => (fromEmail && emailFocus?.decision) || "APPROVED";
+  const ring = (fromEmail: boolean) => (fromEmail ? "p-4 ring-2 ring-indigo-400" : "p-4");
 
-  return (
-    <ListScreen selector={<ViewSelector title="My pending approvals" label="Approval views" count={`${waiting} waiting for your decision`} />}>
-      <div className="space-y-3.5 px-4 pb-6 md:px-6">
-        {waiting === 0 ? <p className="text-[0.8667rem] text-sd-muted">Nothing to approve right now.</p> : null}
-        {cabVotes.map((v) => {
+  const sections = {
+    cab: cabFocus.list.map((v) => {
           const c = v.round.change;
           const behalf = onBehalf(v.approverId);
+          const fromEmail = cabFocus.focused.has(v);
           const plan = [
             ["Impact", c.impactDetails],
             ["Rollout plan", c.rolloutPlan],
             ["Backout plan", c.backoutPlan],
           ] as const;
           return (
-            <Card key={v.id} className="p-4">
+            <Card key={v.id} className={ring(fromEmail)} data-from-email={fromEmail ? "" : undefined}>
               <CardHead
                 module="change"
                 reference={`${itsm.changePrefix}${c.number}`}
@@ -172,7 +203,7 @@ export default async function MyApprovalsPage() {
                       { value: "APPROVED", label: "Approve" },
                       { value: "REJECTED", label: "Reject" },
                     ]}
-                    defaultValue="APPROVED"
+                    defaultValue={startWith(fromEmail)}
                   />
                 </Field>
                 <Field label="Comment" name="comment" id={`comment-${v.id}`} hint="Required when you reject.">
@@ -182,9 +213,9 @@ export default async function MyApprovalsPage() {
               </ActionForm>
             </Card>
           );
-        })}
-        {signOffs.map((s) => (
-          <Card key={`${s.module}-${s.id}`} className="p-4">
+        }),
+    signOffs: signOffFocus.list.map((s) => (
+          <Card key={`${s.module}-${s.id}`} className={ring(signOffFocus.focused.has(s))} data-from-email={signOffFocus.focused.has(s) ? "" : undefined}>
             <CardHead
               module={s.module === "CHANGE" ? "change" : "release"}
               reference={`${s.module === "CHANGE" ? itsm.changePrefix : itsm.releasePrefix}${s.number}`}
@@ -202,12 +233,13 @@ export default async function MyApprovalsPage() {
               </Field>
             </ActionForm>
           </Card>
-        ))}
-        {changeApprovals.map((a) => {
+        )),
+    change: changeFocus.list.map((a) => {
           const c = a.level.change;
           const behalf = behalfOf(a);
+          const fromEmail = changeFocus.focused.has(a);
           return (
-            <Card key={a.id} className="p-4">
+            <Card key={a.id} className={ring(fromEmail)} data-from-email={fromEmail ? "" : undefined}>
               <CardHead module="change" reference={`${itsm.changePrefix}${c.number}`} title={c.title} href={isTechnician ? `/changes/${c.number}?tab=stages` : null} />
               <Facts
                 items={[
@@ -231,7 +263,7 @@ export default async function MyApprovalsPage() {
                       { value: "APPROVED", label: "Approve" },
                       { value: "REJECTED", label: "Reject" },
                     ]}
-                    defaultValue="APPROVED"
+                    defaultValue={startWith(fromEmail)}
                   />
                 </Field>
                 <Field label="Comment" name="comment" id={`ccomment-${a.id}`}>
@@ -242,12 +274,13 @@ export default async function MyApprovalsPage() {
               <LevelDelegation kind="change" approval={a} userId={user.id} adHoc={adHoc} />
             </Card>
           );
-        })}
-        {releaseApprovals.map((a) => {
+        }),
+    release: releaseFocus.list.map((a) => {
           const r = a.level.release;
           const behalf = behalfOf(a);
+          const fromEmail = releaseFocus.focused.has(a);
           return (
-            <Card key={a.id} className="p-4">
+            <Card key={a.id} className={ring(fromEmail)} data-from-email={fromEmail ? "" : undefined}>
               <CardHead module="release" reference={`${itsm.releasePrefix}${r.number}`} title={r.title} href={isTechnician ? `/releases/${r.number}?tab=stages` : null} />
               <Facts
                 items={[
@@ -271,7 +304,7 @@ export default async function MyApprovalsPage() {
                       { value: "APPROVED", label: "Approve" },
                       { value: "REJECTED", label: "Reject" },
                     ]}
-                    defaultValue="APPROVED"
+                    defaultValue={startWith(fromEmail)}
                   />
                 </Field>
                 <Field label="Comment" name="comment" id={`rcomment-${a.id}`}>
@@ -282,12 +315,13 @@ export default async function MyApprovalsPage() {
               <LevelDelegation kind="release" approval={a} userId={user.id} adHoc={adHoc} />
             </Card>
           );
-        })}
-        {problemApprovals.map((a) => {
+        }),
+    problem: problemFocus.list.map((a) => {
           const p = a.level.problem;
           const behalf = behalfOf(a);
+          const fromEmail = problemFocus.focused.has(a);
           return (
-            <Card key={a.id} className="p-4">
+            <Card key={a.id} className={ring(fromEmail)} data-from-email={fromEmail ? "" : undefined}>
               <CardHead module="problem" reference={`${itsm.problemPrefix}${p.number}`} title={p.title} href={isTechnician ? `/problems/${p.number}?tab=approvals` : null} />
               <Facts
                 items={[
@@ -310,7 +344,7 @@ export default async function MyApprovalsPage() {
                       { value: "APPROVED", label: "Approve" },
                       { value: "REJECTED", label: "Reject" },
                     ]}
-                    defaultValue="APPROVED"
+                    defaultValue={startWith(fromEmail)}
                   />
                 </Field>
                 <Field label="Comment" name="comment" id={`comment-${a.id}`}>
@@ -321,14 +355,15 @@ export default async function MyApprovalsPage() {
               <LevelDelegation kind="problem" approval={a} userId={user.id} adHoc={adHoc} />
             </Card>
           );
-        })}
-        {pending.map((a) => {
+        }),
+    request: requestApprovals.map((a) => {
           const r = a.stage.request;
           // Phase 261: delegated to this person ad hoc, it is on the approver's behalf.
           const behalf = a.delegatedToId === user.id && a.approverId !== user.id ? a.approver.name : onBehalf(a.approverId);
           const mine = a.approverId === user.id;
+          const fromEmail = focused.has(a);
           return (
-            <Card key={a.id} className="p-4">
+            <Card key={a.id} className={ring(fromEmail)} data-from-email={fromEmail ? "" : undefined}>
               <CardHead
                 module={r.kind === "INCIDENT" ? "incident" : "service"}
                 reference={formatRef(r, settings)}
@@ -364,7 +399,7 @@ export default async function MyApprovalsPage() {
                       { value: "REJECTED", label: "Reject" },
                       { value: "NEED_INFO", label: "Need more info" },
                     ]}
-                    defaultValue="APPROVED"
+                    defaultValue={startWith(fromEmail)}
                   />
                 </Field>
                 <Field label="Comment" name="comment" id={`comment-${a.id}`}>
@@ -388,7 +423,28 @@ export default async function MyApprovalsPage() {
               ) : null}
             </Card>
           );
-        })}
+        }),
+  };
+  // Sections holding a card the email focused come first, so that card is right under the status line
+  // (Phase 349); with none, the kind the email was about comes first (Phase 348).
+  const order: (keyof typeof sections)[] = ["cab", "signOffs", "change", "release", "problem", "request"];
+  const hits: Record<keyof typeof sections, number> = { cab: cabFocus.focused.size, signOffs: signOffHits, change: changeFocus.focused.size, release: releaseFocus.focused.size, problem: problemFocus.focused.size, request: focused.size };
+  const ordered = sectionOrder(order, new Set(order.filter((k) => hits[k] > 0)), emailFocus?.kind ?? null);
+
+  return (
+    <ListScreen selector={<ViewSelector title="My pending approvals" label="Approval views" count={`${waiting} waiting for your decision`} />}>
+      <div className="space-y-3.5 px-4 pb-6 md:px-6">
+        {emailFocus ? (
+          <p role="status" className="rounded-md border border-indigo-200 bg-indigo-50 px-3 py-2 text-[0.8667rem] text-sd-text">
+            {focusedRef
+              ? `You opened ${focusedRef} from your email${verb}. Check it below and press ${press}; nothing is recorded until you do.`
+              : `${EMAIL_RECORD_LABEL[emailFocus.kind]} ${emailFocus.number} has nothing waiting for your decision. It may already be decided, or the approval was not sent to you.`}
+          </p>
+        ) : null}
+        {waiting === 0 ? <p className="text-[0.8667rem] text-sd-muted">Nothing to approve right now.</p> : null}
+        {ordered.map((k) => (
+          <Fragment key={k}>{sections[k]}</Fragment>
+        ))}
         {handed.length ? (
           <section aria-label="Your delegated approvals" className="space-y-3.5">
             <h2 className="pt-2 text-[0.8667rem] font-semibold text-sd-title">Your delegated approvals</h2>

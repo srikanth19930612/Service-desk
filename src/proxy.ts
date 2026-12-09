@@ -1,7 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 // Optimistic check only: real session validation happens in getCurrentUser().
-const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password", "/survey", "/instance-logo", "/auth/entra"];
+// The app manifest, its icons and the service worker (Phase 346) are fetched by the browser itself,
+// without the sign-in cookie; they show only the desk's name and logo, as the sign-in page does.
+const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password", "/survey", "/instance-logo", "/auth/entra", "/manifest.webmanifest", "/app-icon", "/sw.js"];
 
 /**
  * Content Security Policy with a fresh nonce per request. Next.js adds the nonce to its own
@@ -19,6 +21,9 @@ function contentSecurityPolicy(nonce: string, https: boolean) {
     "img-src 'self' data: blob:",
     "font-src 'self'",
     "connect-src 'self'",
+    // The service worker (/sw.js): 'strict-dynamic' above would not cover it.
+    "worker-src 'self'",
+    "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

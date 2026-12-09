@@ -250,7 +250,7 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
         <Card className="mt-8 max-w-3xl border-red-200 p-4">
           <h2 className="mb-1 text-sm font-semibold">Anonymize this person</h2>
           <p className="mb-3 text-[0.8125rem] text-slate-600">
-            Their name is replaced, their email address and other details are cleared, they can no longer sign in, and the PII fields ticked in Privacy settings are erased from them and their requests. This cannot be undone.
+            Their name is replaced, their email address and other details are cleared, they can no longer sign in, and the PII fields ticked in Privacy settings are erased from them and their requests. Their live chats are deleted with the files sent in them. This cannot be undone.
           </p>
           <ActionForm action={anonymizePerson.bind(null, user.id)} submitLabel="Anonymize">
             <Field label="Replace the name with" name="anonymizedName" id="anonymizedName">

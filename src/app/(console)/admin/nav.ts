@@ -148,6 +148,8 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
     module: "admin.portal",
     links: [
       { href: "/admin/portal-settings", label: "Portal and survey settings" },
+      { href: "/admin/portal-pages", label: "Portal home pages" },
+      { href: "/admin/chat-settings", label: "Live chat" },
       { href: "/admin/announcements", label: "Announcements" },
       { href: "/admin/lookups/announcement-types", label: "Announcement types" },
       { href: "/admin/lookups/announcement-templates", label: "Announcement templates" },

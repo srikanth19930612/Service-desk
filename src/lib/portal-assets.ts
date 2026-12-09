@@ -10,6 +10,9 @@ export const ASSET_VIEWS = {
   loans: "Loaned to me",
   consumables: "Consumables given to me",
   licences: "My software licences",
+  // Phase 342: only for a department head, and for a manager allowed to see their team's things.
+  department: "My department's assets",
+  team: "My team's assets",
 } as const;
 export type AssetView = keyof typeof ASSET_VIEWS;
 export const parseAssetView = (v: unknown): AssetView => (typeof v === "string" && Object.hasOwn(ASSET_VIEWS, v) ? (v as AssetView) : "assets");
@@ -98,4 +101,82 @@ export async function myLicences(userId: string) {
     },
   });
   return rows.map((r) => ({ id: r.id, software: r.license.software.name, licence: r.license.name, expiresAt: r.license.expiresAt, allocatedAt: r.createdAt }));
+}
+
+/**
+ * Phase 342: the reference's extra filters for department heads and reporting managers. Who may see
+ * which: the departments the person heads (Setup > Departments), and their direct reports when they
+ * may see their reports' requests (the rule of Phase 339's team view). Empty when neither.
+ */
+export async function oversight(userId: string): Promise<{ departments: { id: string; name: string }[]; reports: string[] }> {
+  const [departments, me] = await Promise.all([
+    db.department.findMany({ where: { headId: userId }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.user.findUnique({ where: { id: userId }, select: { seesReporteeRequests: true, directReports: { select: { id: true } } } }),
+  ]);
+  return { departments, reports: me?.seesReporteeRequests ? me.directReports.map((r) => r.id) : [] };
+}
+
+/** The views a person gets on the Assets tab: their own four, and the department and team ones they qualify for. */
+export const assetViewsFor = (o: { departments: unknown[]; reports: unknown[] }): AssetView[] => [
+  "assets",
+  "loans",
+  "consumables",
+  "licences",
+  ...(o.departments.length ? (["department"] as const) : []),
+  ...(o.reports.length ? (["team"] as const) : []),
+];
+
+/** Who has an asset, as the department and team views show it (never the serial number or receipts' comments). */
+const OTHERS_SELECT = {
+  id: true,
+  name: true,
+  tag: true,
+  userId: true,
+  product: { select: { name: true } },
+  user: { select: { name: true } },
+  department: { select: { name: true } },
+  loans: { where: { returnedAt: null }, select: { dueAt: true, department: { select: { name: true } } }, take: 1 },
+  acknowledgements: { orderBy: { requestedAt: "desc" }, take: 1, select: { status: true, userId: true } },
+} as const;
+
+type OthersRow = { id: string; name: string; tag: string; userId: string | null; product: { name: string }; user: { name: string } | null; department: { name: string } | null; loans: { dueAt: Date; department: { name: string } | null }[]; acknowledgements: { status: string; userId: string }[] };
+
+const toOthers = (a: OthersRow) => {
+  const loan = a.loans[0] ?? null;
+  return {
+    id: a.id,
+    name: a.name,
+    tag: a.tag,
+    product: a.product.name,
+    // Lending to a person makes them the holder; a department loan leaves the holder as it was, but the department has it.
+    heldBy: loan?.department ? `${loan.department.name} (department)` : (a.user?.name ?? null),
+    department: a.department?.name ?? null,
+    dueAt: loan?.dueAt ?? null,
+    // Only the current holder's answer: an earlier holder's confirmation says nothing about now.
+    receipt: a.acknowledgements[0] && a.acknowledgements[0].userId === a.userId ? a.acknowledgements[0].status : null,
+  };
+};
+
+/**
+ * Phase 342: the assets of the departments a person heads: assigned to the department, held by
+ * its members, or on loan to it. Read only.
+ */
+export async function departmentAssets(departmentIds: string[]) {
+  if (!departmentIds.length) return [];
+  const rows = await db.asset.findMany({
+    where: {
+      isDeleted: false,
+      OR: [{ departmentId: { in: departmentIds } }, { user: { departmentId: { in: departmentIds } } }, { loans: { some: { returnedAt: null, departmentId: { in: departmentIds } } } }],
+    },
+    orderBy: { name: "asc" },
+    select: OTHERS_SELECT,
+  });
+  return rows.map(toOthers);
+}
+
+/** Phase 342: the assets the person's direct reports hold (when they may see their team's things). Read only. */
+export async function teamAssets(reportIds: string[]) {
+  if (!reportIds.length) return [];
+  const rows = await db.asset.findMany({ where: { isDeleted: false, userId: { in: reportIds } }, orderBy: { name: "asc" }, select: OTHERS_SELECT });
+  return rows.map(toOthers);
 }

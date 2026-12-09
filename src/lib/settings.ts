@@ -228,6 +228,16 @@ export const SETTINGS = {
     /** Footer links, one per line as "Label | https://…". */
     footerLinks: z.string().max(2000).default(""),
   }),
+  /** Phase 345: live chat in the portal (Setup › Live chat). Off by default; chat sends no email. */
+  chat: z.object({
+    enabled: z.boolean().default(false),
+    /** Where the portal's chat button sits: a floating button, or a link in the footer. */
+    placement: z.enum(["docked", "footer"]).default("docked"),
+    /** The technicians who answer chats. */
+    representativeIds: z.array(z.string()).max(500).default([]),
+    /** Technician groups requesters choose between; empty: every representative sees every chat. */
+    groupIds: z.array(z.string()).max(100).default([]),
+  }),
   solutions: z.object({
     /** New and changed articles need approval before they are published. */
     requireApproval: z.boolean().default(true),

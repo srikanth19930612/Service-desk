@@ -4,7 +4,22 @@ import { ListScreen, ModuleIcon, Paging, ViewSelector } from "@/components/scree
 import { cx, Field, Input, Table, Td } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { incidentTemplate, loadPortalProfile, visibleTemplates } from "@/lib/portal";
-import { ASSET_VIEWS, matchesReceipt, myAssets, myConsumables, myLicences, parseAssetView, parseReceipt, RECEIPT_FILTERS, type AssetView, type ReceiptFilter } from "@/lib/portal-assets";
+import {
+  ASSET_VIEWS,
+  assetViewsFor,
+  departmentAssets,
+  matchesReceipt,
+  myAssets,
+  myConsumables,
+  myLicences,
+  oversight,
+  parseAssetView,
+  parseReceipt,
+  RECEIPT_FILTERS,
+  teamAssets,
+  type AssetView,
+  type ReceiptFilter,
+} from "@/lib/portal-assets";
 import { getSetting } from "@/lib/settings";
 import { formatRef } from "@/lib/requests/ref";
 import { formatDate } from "@/lib/time";
@@ -23,14 +38,20 @@ const EMPTY: Record<AssetView, string> = {
   loans: "Nothing is on loan to you.",
   consumables: "No consumables were given to you.",
   licences: "No software licence is allocated to you.",
+  department: "Nothing is assigned to your department or its people.",
+  team: "Nothing is assigned to the people who report to you.",
 };
 
-const NOTE: Record<AssetView, string> = {
+const NOTE: Record<Exclude<AssetView, "department">, string> = {
   assets: "Equipment the IT team has given you. If something here is not with you, tell us.",
   loans: "Equipment lent to you, and when it is due back.",
   consumables: "Supplies the IT team has given you, such as toner or cables.",
   licences: "Software licences allocated to you by name.",
+  team: "Equipment held by the people who report to you. To change anything, raise a request.",
 };
+
+// Phase 342: someone else's answer to "do you have it?", as a head or manager reads it.
+const THEIR_RECEIPT: Record<string, string> = { ACCEPTED: "Confirmed", REJECTED: "Says they do not have it", PENDING: "Not answered yet" };
 
 const href = (view: AssetView, receipt: ReceiptFilter = "all") => `/portal/assets${view === "assets" ? (receipt === "all" ? "" : `?receipt=${receipt}`) : `?view=${view}`}`;
 
@@ -39,8 +60,13 @@ const href = (view: AssetView, receipt: ReceiptFilter = "all") => `/portal/asset
 export default async function MyAssetsPage({ searchParams }: PageProps<"/portal/assets">) {
   const user = await requireUser();
   const sp = await searchParams;
-  const view = parseAssetView(sp.view);
+  // Phase 342: the department and team views only for those who head a department or may see their reports' things.
+  const scope = await oversight(user.id);
+  const allowed = assetViewsFor(scope);
+  const asked = parseAssetView(sp.view);
+  const view: AssetView = allowed.includes(asked) ? asked : "assets";
   const receipt = view === "assets" ? parseReceipt(sp.receipt) : "all";
+  const others = view === "department" ? await departmentAssets(scope.departments.map((d) => d.id)) : view === "team" ? await teamAssets(scope.reports) : [];
   const [assets, consumables, licences, incident, settings] = await Promise.all([
     myAssets(user.id),
     myConsumables(user.id),
@@ -53,8 +79,12 @@ export default async function MyAssetsPage({ searchParams }: PageProps<"/portal/
   ]);
   const shown = view === "loans" ? assets.filter((a) => a.loan) : assets.filter((a) => matchesReceipt(a.receipt?.status, receipt));
   const pending = view === "assets" && (receipt === "all" || receipt === "waiting") ? assets.filter((a) => a.receipt?.status === "PENDING") : [];
-  const total = view === "consumables" ? consumables.length : view === "licences" ? licences.length : shown.length;
-  const views = (Object.keys(ASSET_VIEWS) as AssetView[]).map((v) => ({ key: v, label: ASSET_VIEWS[v], href: href(v) }));
+  const total = view === "consumables" ? consumables.length : view === "licences" ? licences.length : view === "department" || view === "team" ? others.length : shown.length;
+  const views = allowed.map((v) => ({ key: v, label: ASSET_VIEWS[v], href: href(v) }));
+  const note =
+    view === "department"
+      ? `Equipment assigned to ${scope.departments.map((d) => d.name).join(", ")}, held by its people, or lent to it. To change anything, raise a request.`
+      : NOTE[view];
 
   return (
     <ListScreen
@@ -79,7 +109,7 @@ export default async function MyAssetsPage({ searchParams }: PageProps<"/portal/
         ) : null
       }
       paging={<Paging total={total} page={1} size={Math.max(1, total)} hrefFor={() => href(view, receipt)} />}
-      below={<p className="text-[0.8rem] text-sd-muted">{NOTE[view]}</p>}
+      below={<p className="text-[0.8rem] text-sd-muted">{note}</p>}
     >
       {pending.length ? (
         <div className="space-y-2 px-4 pb-3 md:px-6">
@@ -107,7 +137,27 @@ export default async function MyAssetsPage({ searchParams }: PageProps<"/portal/
           ))}
         </div>
       ) : null}
-      {view === "consumables" ? (
+      {view === "department" || view === "team" ? (
+        // Read only: no receipt buttons and no "Report an issue" for someone else's equipment.
+        <Table flush head={["Asset", "Product", "Held by", ...(view === "department" ? ["Department"] : []), "Return by", "Receipt"]} empty={EMPTY[view]}>
+          {others.map((a) => (
+            <tr key={a.id}>
+              <Td>
+                <div className="flex items-center gap-2">
+                  <ModuleIcon module="asset" />
+                  <span className="text-[0.8667rem] text-sd-text">{a.name}</span>
+                  <span className="text-[0.8rem] text-sd-ref">{a.tag}</span>
+                </div>
+              </Td>
+              <Td>{a.product}</Td>
+              <Td>{a.heldBy ?? "—"}</Td>
+              {view === "department" ? <Td>{a.department ?? "—"}</Td> : null}
+              <Td className="whitespace-nowrap">{day(a.dueAt)}</Td>
+              <Td>{(a.receipt && THEIR_RECEIPT[a.receipt]) ?? "—"}</Td>
+            </tr>
+          ))}
+        </Table>
+      ) : view === "consumables" ? (
         <Table flush head={["Item", "Quantity", "Given on", "For request"]} empty={EMPTY.consumables}>
           {consumables.map((c) => (
             <tr key={c.id}>

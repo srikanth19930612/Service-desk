@@ -6603,7 +6603,7 @@ Switching a technician off leaves their open requests, tasks and approvals where
   - **Open work:** open requests assigned to them (linked to the request list's Open view filtered to them), open request tasks they own, open problems assigned, open changes they own or manage, open releases they manage or engineer, and approvals of requests, problems, changes and releases waiting on them (theirs and not delegated, or delegated to them). Requesters, who can be manager approvers, see the approvals line only.
   - **Named in setup:** SLA escalations that notify or reassign to them, business rules that set them as technician, custom actions that name them (approvers, task owner, a field update), categories with them as default technician, maintenance schedules (as technician or a task's owner), and organization roles they hold, each linked to its page.
 - **Once they are switched off** the panel says so and that automation no longer gives them work, but what is listed stays with them until handed on.
-- **Not built:** a one-step "hand on their open requests" (the reference's behaviour when a technician is switched off or deleted was not checked; to be built to match it). CAB membership and votes, and purchase order approvals, are not listed (CAB membership and purchase approvals came in Phase 308). The counts other than open requests are not linked, as their lists have no filter by person yet (Phase 302 links the problem, change and release counts; Phase 314 lists the tasks and approvals).
+- **Not built:** a one-step "hand on their open requests" (the reference's behaviour when a technician is switched off or deleted was not checked; to be built to match it). (Phase 301 builds it as the reference does: switching off leaves the work in place, and "Change to requester" unassigns their unfinished requests, problems and changes.) CAB membership and votes, and purchase order approvals, are not listed (CAB membership and purchase approvals came in Phase 308). The counts other than open requests are not linked, as their lists have no filter by person yet (Phase 302 links the problem, change and release counts; Phase 314 lists the tasks and approvals).
 - **No migration and no new setting.**
 - **Tests:**
   - **Integration tests:** a technician switched off with an open and a closed request, a task, an approval, an SLA escalation, a business rule, a custom action, a category default and an organization role gets the right counts and links (the closed request and an unrelated action left out); a requester gets the approvals line only, and someone with nothing gets nothing.
@@ -7303,10 +7303,189 @@ The reference's Assets tab is one place for everything allocated to the person: 
 - **Loaned to me:** only the lent assets, with the day each was lent and when it is due back.
 - **Consumables given to me:** each issue at the amount it gives now (a later change to the issue counts; an issue taken back to nothing is left out), the day it was given, and the request it was given for when that request is the person's own. Issues to a department are not listed.
 - **My software licences:** the software, the licence, when it was allocated and when it expires. Only licences allocated to the person by name; a licence allocated to a computer they hold is not listed. The licence key is never read for this page.
-- **Not built yet:** the reference's extra filters for department heads and reporting managers (their department's or team's items). They show other people's equipment, so they come as a separate phase with their own checks.
+- **Department and team views:** built in Phase 342.
 - **Tests:**
   - **Integration tests:** the person's assets only, lent ones with their return date, each receipt filter; consumable issues with increases and decreases, taken-back ones left out, and other people's and departments' issues left out; the request link only for the person's own request; licences by name only, never the key (fails when the loader returns the licence row whole), not a computer's.
   - **Browser test:** the receipt filter, the consumable at its changed amount, and the licence without its key.
+
+## Phase 342 — Department and team assets on the portal's Assets tab
+
+The reference's Assets tab has extra filters for department heads and reporting managers: the items of their department or team. No migration.
+
+- **Who gets them:** "My department's assets" only for the head of a department (Setup > Departments > Head); "My team's assets" only for someone with direct reports who may see their reports' requests (the Phase 339 rule). Nobody else sees the views, and asking for one in the address shows the person's own assets instead.
+- **My department's assets:** for each department the person heads, the assets assigned to it, the assets its members hold, and the assets lent to it and not yet returned (the department is shown as the holder, with the return date).
+- **My team's assets:** the assets the person's direct reports hold. The manager's own are on My assets.
+- **Read only:** asset, product, holder, department (department view), return date and receipt. The receipt is the current holder's answer only; a former holder's confirmation is not shown. No serial number, no confirm buttons and no Report an issue; changes go through a request.
+- **Tests:**
+  - **Integration tests:** the department view only for the head (not for a member or the head of another department), the team view only with the permission; the department's assigned, members' and lent assets, without someone else's, a returned loan or a deleted asset; only the current holder's receipt; the reports' assets without the manager's own. Each of the four checks (head, permission, holder's receipt, loan returned) was removed in turn and a test failed.
+  - **Browser test:** a department head opens the view and sees the assigned printer and the lent projector with no confirm or report buttons; after the headship ends, the address falls back to My assets.
+## Phase 343 — Approve and Reject buttons in approval emails
+
+The reference's request approval emails can carry Approve and Reject buttons instead of only a link to the approvals list. Ours linked to My approvals. One migration (upgrades stored templates; no schema change).
+
+- **The buttons:** the "Approval requested", "Approval reminder" and "Requester answered" emails to approvers show Approve and Reject buttons (in the plain-text mail, the two links), then a link to all the approver's approvals. Admins can place them in any request email template with `{{approval.buttons}}`, or use `{{approval.approveLink}}` and `{{approval.rejectLink}}` on their own.
+- **What a button does:** it opens My approvals with that request's approval first, highlighted, and the decision chosen. The approver signs in if needed (the form or Microsoft sign-in returns to the same address) and presses Submit decision, with a comment if they like. Opening the link records nothing: mail scanners open every link in an email.
+- **No authority in the link:** the page lists only the signed-in person's own pending approvals (their own, those they cover, those delegated to them). Someone else who opens a forwarded link sees only "Request N has nothing waiting for your decision"; the page never looks the request up by number. Our choice over the reference, whose forums report that a forwarded approval email let someone else decide.
+- **Stored templates:** the migration gives the three emails the new wording only where the stored text is still exactly the old default; a template an admin changed is left alone (add `{{approval.buttons}}` to it by hand).
+- **Not built:** buttons in problem, change and release approval emails (they still link to the record), and approving by replying to the email. (Phase 348 adds the buttons to problem, change and release approval emails.)
+- **Tests:**
+  - **Integration tests:** the approval email's text has both links and its HTML both buttons, and sending it decides nothing; the buttons come from the request number only, whatever values the template is given; the three default templates; the migration upgrades the old default and leaves a changed template alone; the address gives only a request number and a known decision; the request's approval goes first and a request not among the person's approvals is found nowhere. Removing the button path, the migration's "still the old default" check, or the decision check each fails a test.
+  - **Browser tests:** signed out, the Reject link goes through sign-in to the approval with Reject chosen, still pending until Submit decision, then rejected; a person who is not the approver opens the link and sees nothing of the request, and it stays pending.
+## Phase 344 — Portal home pages per user group
+
+The reference's Requester Portal Customization lets an admin build portal home pages and give each user group its own. Our portal had one home for everyone, its widgets following the portal tabs. One migration (the PortalPage table).
+
+- **Setup › Self-service portal › Portal home pages:** a list of pages with who gets each, its widgets, its order and whether it is on, with Preview, Switch on/off, Set as default (or Not default), Copy and Delete. New page and Edit set the name, description, user groups, a position (or Not shown) for each widget (My summary, Announcements, Popular solutions, My assets), 1 to 4 widget columns, the order number, and whether the welcome card with the search and the shortcut cards show.
+- **Who gets which page:** a requester gets the first switched-on page, lowest order number first (then by name), shared with one of their user groups; otherwise the switched-on default page; otherwise the standard home, exactly as before. A page that is neither the default nor shared with a group reaches no one. Setting a page as the default clears its user groups and takes the default from any other page; a switched-off default falls back to the standard home. A copy starts switched off and not the default.
+- **Layouts never widen access:** a page only chooses and orders widgets. A widget still shows only when the portal would show it anyway (its tab on in Portal settings; for Popular solutions, the knowledge base on in the portal), and its content is the same as on the standard home.
+- **Preview:** someone who may manage the portal opens /portal?page=<id> to see any page, on or off, with a note that widgets follow their own access. Anyone else's ?page= is ignored.
+- **Removed user groups:** a deleted group's id stays on the page and never matches; the list shows it as "(removed group)", and the next save drops it.
+- **Not built:** the reference's drag-and-drop (GUI-based) builder with panels, buttons, lists and snippets; its HTML code editor and visual templates; URL widgets (pages embedded from other sites, which the app's content security policy blocks); pages for customers (the reference's ESM customers).
+- **Fixed alongside:** the Phase 343 integration test used a regular-expression flag the project's TypeScript target rejects, which would have stopped a production build.
+- **Tests:**
+  - **Integration tests:** a group page beats the default and the order number (then the name) decides between two; switched-off pages are skipped and a switched-off default gives the standard home; the access level shown; widget keys cleaned (unknown ones dropped, each once), columns kept to 1–4, positions turned into the widget order and the column classes; a widget the portal settings hide is never shown; from the database, a group member gets their page, others the default, the standard home once the default is off, preview of a switched-off page, and a removed group that no longer matches. Removing the switched-off check or the settings gate each fails a test.
+  - **Browser test:** the requester in the page's group sees Announcements alone in one column, no shortcut cards, the search still there; another requester keeps the standard home; the admin swaps Announcements for My summary and the requester's home follows; switched off, the requester is back on the standard home.
+
+## Phase 345 — Live chat
+
+The reference sells live chat as an add-on: requesters chat from the portal with chat representatives, routed to technician groups, and a chat can become a request. Our desk had no chat. One migration (the ChatSession and ChatMessage tables, and two columns on users: whether a representative is online and when their chat page last checked in). Live chat is off until an admin switches it on. Chatting sends no email; a request raised from a chat sends the usual new-request notifications (Setup › Notification templates), as when a technician logs one for a requester.
+
+- **Setup › Self-service portal › Live chat:** switch chat on or off, put the chat button docked in the portal's corner or as a link in its footer, choose the representatives (active technicians) and, optionally, the technician groups requesters choose between. Chat cannot be switched on with no representatives; people who are no longer active technicians and groups that no longer exist are dropped on save.
+- **Representatives:** a representative gets a Live chat button in the console header with the number of chats waiting for them, and the /chats page: Go online or Go offline, the chats waiting (Accept) and their own chats. Someone counts as online only while they are switched to Online and a chat page of theirs checked in within the last 90 seconds, so a closed tab stops offering chats. A chat for a team waits for that team's representatives; a chat with no team, for every representative.
+- **Requesters:** Chat with us (/portal/chat) starts a chat with a topic, the team when teams are offered, and optionally one of their open requests it is about. With nobody online, the page says so and points to raising a request. A requester has one chat going at a time; starting again returns to it. A chat that ended in the last half hour stays readable on the page, and the page points to the request the last chat went on.
+- **The chat:** both sides see new messages within about three seconds (the page asks the server for messages after the last one it has, while the tab is in view; sending does not wait for it). Two representatives who press Accept together cannot both get the chat: one is told someone else picked it up. Once picked up, only the requester and the representative who accepted it write; other representatives who may see it read. The requester, the representative in it, or (while it waits) any representative who may see it ends it, and nobody writes after that.
+- **Onto a request:** the representative in the chat raises an incident from it (the topic as the subject, the conversation as the description, assigned to them, mode Chat), once; or adds the conversation to one of the requester's own requests that they may edit, as an internal note that emails nobody. The chat shows the request's number on both sides.
+- **Who sees a chat:** its requester, and representatives of its team (any representative when it has no team). Anyone else gets a 404 from the page and the polling address.
+- **Not built:** files in chat; the reference's chatbot, its chat window embedded in other web pages, supervisor and associate roles, canned replies and chat reports; a separate chat transcript tab on requests. The privacy setting that anonymises a removed requester does not yet scrub their chat messages.
+- **Tests:**
+  - **Integration tests:** starting is refused while chat is off, while nobody is online, when the only representative's page went quiet, and when the only one online is not a representative; a second start returns the same chat; a follow-up must be the requester's own request; another requester, a technician who is not a representative (with and without a team) and a representative of another team cannot read; only the agent writes once picked up, nobody after the end; of two simultaneous Accepts exactly one wins; polling returns only messages after the one asked for; the request raised from a chat has the requester, the agent, the Chat mode and the conversation, and is raised once, by the agent only; a chat goes onto the requester's own request as an internal note and never onto someone else's. Removing the representative check, the team check, the waiting condition on Accept or the message cursor each fails a test.
+  - **Browser test:** with nobody online the requester is told to raise a request; the technician goes online; the requester starts a chat and waits; the technician accepts it from the queue; a message goes each way; the technician raises a request from the chat (via Chat, with the conversation) and the requester's chat shows its number; the technician ends the chat and the requester's side closes, still readable, with a link to the request.
+
+## Phase 346 — The portal as an installable app
+
+The reference offers requesters iOS and Android apps and Teams and Slack bots; our portal could not even be installed. This phase makes the desk installable from the browser on phones, tablets and computers, with no app store and no setup. No migration.
+
+- **The app:** a web app manifest names it after the portal's title (Portal settings), or the instance's name when there is none, with a short name of at most 12 characters for the home screen. It opens at the desk's address, which takes requesters to the portal and technicians to the console, in its own window, in the accent colour (Appearance). iPhones and iPads get the same name and icon.
+- **Icons:** 180, 192 and 512 pixel PNGs drawn from the instance's logo on white when it is a PNG or JPEG, else its first letter on the accent colour; a maskable 512 pixel icon keeps the mark inside the middle of the square for launchers that crop it.
+- **Offline page:** a service worker answers a page load that fails for lack of a connection with a plain "You are offline" page with Try again. It stores nothing: pages hold people's requests, so every page still comes from the server, and nothing but page loads passes through it.
+- **Install the app** (account menu, portal and console; /portal/install): an Install button when the browser offers one (Chrome and Edge), else the steps for the device: Safari's Add to Home Screen on iPhone and iPad, the browser menu on Android, the address bar or menu on a computer. Once installed, the page says so.
+- **Public:** the manifest, the icons and the service worker load without signing in (browsers fetch them without the session cookie). They show only the desk's name and logo, as the sign-in page does. The content security policy allows workers and manifests from the desk itself.
+- **Install needs HTTPS** (browsers refuse to install a site over plain http, localhost apart).
+- **Fixed alongside:** on a phone, the portal scrolled sideways whenever a requester had approvals waiting: the hidden screen-reader count on the Approvals tab escaped the scrolling tab row. Each tab now holds it.
+- **Not built:** native iOS and Android apps in the app stores; Teams and Slack bots (each needs an app registration in the organisation's Microsoft 365 or Slack); push notifications; pages kept for reading offline.
+- **Tests:**
+  - **Integration tests:** the app is named after the portal title, else the instance, and shortened at a word; only 180, 192 and 512 pixel icons are served (100, 0192 and others get a 404); the offline page and /sw.js escape the name; the worker is valid script that handles only page loads and uses no cache; the manifest opens at / standalone with its three icons and follows a cleared title; icons are PNGs, the logo changes the icon and a WebP logo falls back to the letter; the manifest, icons and worker pass the sign-in check while /portal/install and look-alike paths do not; the policy allows worker and manifest sources from the desk. Escaping, the size list, the public worker path, the logo types and the worker source in the policy each fail a test when removed.
+  - **Browser tests:** the manifest, an icon and the worker load signed out; on the portal the worker controls the page; with the connection off a reload shows the offline page and Try again, back online, brings the portal back; the account menu opens Install the app with the desktop steps; an iPhone gets the Safari steps, and the portal home, requests, catalog and install pages fit a 375 pixel screen without scrolling sideways.
+
+## Phase 347 — Live chat follow-ups: privacy, files and canned replies
+
+Phase 345's live chat left three gaps: anonymizing a requester (Privacy settings) did not touch their chats, nobody could send a screenshot or a log in a chat, and representatives typed every greeting by hand. Migration `20261225090000_phase347_chat_files` (a chat message's files; a third kind of reply template).
+
+- **Privacy:** anonymizing a person deletes the chats they asked for, with every message and file in them; the files leave storage once the change is saved. Chats they answered as a representative stay, under their new name. Where a chat was copied onto a request (the description of a request raised from a chat, or the internal note that added a chat to a request), the lines the person wrote ("[time] Name: …") show the new name, in a formatted description's text too; only that chat text is changed. The anonymize panel on the person's page says their chats will be deleted. The PII log says how many chats were deleted and how many chat copies were changed. Running it again changes nothing.
+- **Files in a chat:** the requester and the representative in the chat attach files to a message (Attach), or send files alone, while the chat is open: at most 10 files, 10 MB each and 25 MB in all a message, and the types blocked everywhere else (programs, scripts, web pages, disk images) are refused. Each file shows in the chat with its size and downloads through the usual download route, but only for the people who may read the chat: its requester, and the chat representatives who may see it (any, or those of the team it was routed to). A file in a chat belongs to no request or other record, so no record's permission reaches it.
+- **Files onto the request:** raising a request from the chat gives the request a copy of every file, and adding the chat to a request puts copies on the internal note. The copies count as added by the representative, who put the chat on the request; the transcript says who sent each file ("[Files: …]" after their message). The chat keeps its own files.
+- **Canned replies:** reply templates (Setup › Reply and resolution templates) gain a third use, Live chat, with the placeholders {{requester.name}}, {{chat.topic}} and {{me.name}}, and the same groups as the other templates. The representative writing in a chat picks one from Canned reply under the messages: it is filled in and put in the message box to be edited, and nothing is sent until Send. Requesters and representatives only reading a chat get none.
+- **Not built:** pasting or dragging an image straight into the chat (Attach only); canned replies for requesters; deleting one message or file.
+- **Tests:**
+  - **Integration tests:** a message carries files or is files alone, its update lists them with sizes and the transcript names them; an empty message, a blocked type, another requester, a representative not in the chat and any file once the chat ended are refused with no file kept; a chat file has no record owner, alone or beside a request or project; raising a request copies the files onto it and the copy is readable while the chat keeps its own; adding the chat to a request puts copies on the internal note; a representative gets the active Live chat templates open to them, filled in, and no reply templates, while one outside the team gets only the open template; anonymizing a requester deletes their chat, messages, file rows and stored files, keeps the request's copy, shows the new name in the description and logs one deletion, and a second run logs nothing more; anonymizing a representative keeps the chat they answered and puts the new name in the chat note, the requester's lines unchanged. Deleting the chats, the new name in copies, the write check, the template scope, the record-owner rule, the copies on the request and the blocked types each fail a test when removed.
+  - **Browser tests:** a representative picks the canned reply, which fills the message box with the requester's and their own name and sends nothing until Send; the requester has no canned replies; the requester attaches a file and sends it alone; both the requester and the representative download it, while another requester and a technician who is not a representative get a 404 (fails when the chat check is removed from the download route); the request raised from the chat names the file and holds its own copy; once the chat ends the requester can attach nothing.
+
+## Phase 348 — Approve and Reject buttons in problem, change and release approval emails
+
+Phase 343 put Approve and Reject buttons in request approval emails; the emails asking for a problem, change or release approval still carried only a link to the record. No migration and no new setting: these emails have fixed wording, not templates.
+
+- **Which emails:** "Approval needed" when a problem's approval level, or a change's or release's stage level, is sent to its approvers (and to the people standing in for them); "Approval needed" to the person an approval was delegated to (Phase 262); and "Approval back with you" when a change or release manager takes a delegation back (Phase 263). Each now shows Approve and Reject buttons (in the plain-text mail, the two links), then links to the record and to all the reader's approvals. Mails that only report something (approved, rejected, delegated away from the approver) have no buttons.
+- **What a button does:** as for requests, it opens My approvals with that record's approval at the top of the page, highlighted, and the decision chosen. The approver signs in if needed and presses Submit decision. Opening the link records nothing.
+- **One address per kind:** the links read `/approvals?problem=N`, `?change=N` or `?release=N` (with `&decision=approve` or `reject`), beside Phase 343's `?request=N`. Each module numbers its own records, so a problem and a request with the same number are never confused: an address names exactly one kind, and two kinds at once focus nothing.
+- **No authority in the link:** the page looks only among the signed-in person's own pending approvals (their own, those they cover, those delegated to them). Anyone else sees only "Problem N has nothing waiting for your decision", never the record's title.
+- **The bell:** the in-app notice made from an "Approval needed" email when a level is sent still opens the record, as before. The notices of the delegate's email and of "Approval back with you" now open the record too; they used to open My approvals, which the email's buttons now open instead.
+- **Not built:** buttons for CAB votes and for change and release stage sign-offs (My approvals lists them as before, without an email focus); approving by replying to the email. A change level's button opened after the level was decided says the change has nothing waiting, even when its CAB vote is listed further down. (Phase 349 adds the CAB vote and sign-off buttons, and a change's button now finds its CAB vote.)
+- **Tests:**
+  - **Integration tests:** for a problem, a change and a release, the "Approval needed" email has both links and both buttons for that record, keeps the record and all-approvals links, its bell notice still opens the record, and sending it decides nothing; the delegate's email and the "Approval back with you" email carry the buttons, the "Approval delegated" notice does not; the buttons come from the kind and number only and the rest of the email is escaped; the address gives exactly one kind, a number and a known decision (none, two kinds or a bad number give nothing; Phase 343's request reading is unchanged); a problem address focuses problem 12 and never request 12, and the other way round. Removing the kind check, the "exactly one kind" check, the buttons, the record link coming first, or the buttons from any of the mails fails a test.
+  - **Browser tests:** signed out, a problem's Reject link goes through sign-in to My approvals, where the problem's card comes straight after the notice, ahead of a release approval also waiting on the technician, with Reject chosen; it stays pending until Submit decision, then is rejected. Someone who is not the approver opens the link and sees "Problem N has nothing waiting for your decision" and nothing of the problem. Without the reordering, or without the problem focus, the first test fails.
+
+## Phase 349 — Decision buttons for CAB votes and stage sign-offs
+
+Phases 343 and 348 put Approve and Reject buttons in the emails that ask for a request, problem, change or release approval. A CAB member voting on a change, or someone who signs off a change's or release's stage, still got only a link to the record or to My approvals. No migration, no new setting, and no new email: the buttons go into mails these people already get.
+
+- **Which emails:** a change's or release's status mail (the roles a status emails, set per status; "Waiting for CAB" tells the CAB, the owner and the manager by default), and the mail telling someone they were given a role on a change or release. Their wording stays the admin's (Admin > Notification templates), and a template that is switched off still sends nothing.
+- **Who gets buttons:** only the readers with a decision waiting on that record when the mail goes out, as their My approvals lists it:
+  - A vote in the change's current CAB round, not cast yet, gets **Approve** and **Reject**. This covers their own vote and one they decide for an away voter they cover. The away voter then gets none, since their page does not list it either.
+  - The sign-off of the record's current stage gets one **Sign off** button, when a role they hold may give it and nobody has yet. A sign-off has nothing to choose.
+  - The owner, the manager and anyone else reading the same news get the mail as before, without buttons, in a mail of their own.
+  - Nothing waits on a record in the trash or closed.
+- **Links and the bell:**
+  - Approve and Reject open `/approvals?change=N&decision=approve` or `reject`. Sign off opens `/approvals?change=N` or `?release=N`.
+  - The buttons come after the mail's own link, so the bell notice opens what it did before: the record for technicians, My approvals for a CAB member who is not one.
+  - A mail that had no link (a release mail to someone who is not a technician) now links to My approvals on that record, and its bell notice opens that.
+- **My approvals:**
+  - The same addresses also pick out the change's CAB vote and the change's or release's stage sign-off. They match the kind as well as the number: `?change=12` never picks release 12's sign-off.
+  - Sections holding a picked card come first, so that card sits right under the notice even when other approvals wait on the person.
+  - A CAB vote's card starts with the email's decision.
+  - For a sign-off, the notice names its own button: "Check it below and press Sign off stage". Nothing is recorded until the person presses it.
+  - Phase 348's open point is closed: a change level's button opened after the level was decided now finds the change's CAB vote when one waits on the person.
+- **Not built:**
+  - A mail of its own telling sign-off approvers that a stage waits on them. They hear of it only through the status mails their role is on, as before; an approver whose role no status emails gets no mail. (Built in Phase 350.)
+  - Buttons in mails that only report something, such as an approval action on a change or an edit after CAB.
+  - Approving by replying to the email.
+- **Tests:**
+  - **Integration tests:**
+    - A change entering CAB evaluation: a technician voter's status mail has the change's link, then Approve and Reject for that change. A voter who is not a technician gets My approvals, then the buttons.
+    - Delegation: the person covering an away voter gets the buttons and the away voter does not. The owner's mail has none, and the bell notices open what they did before. Sending decides nothing.
+    - A voter who has voted gets no buttons in a later role mail. A rejected round, sent back and voted on again, brings them back.
+    - With the template switched off, no mail is sent.
+    - Sign-offs: a technician given a change's approver role gets one Sign off and no Reject, and none once they have signed off.
+    - A requester holding a release role that signs off Submission gets Sign off in the role mail and in the status mail, with My approvals on that release as the mail's link and the bell's. None comes once they have signed off, and none on a cancelled release.
+    - The focus: a sign-off is matched by kind as well as number, a CAB vote by its change's number, and sections holding a focused card come first.
+    - Removing any of the following fails a test: the vote buttons; matching votes as the page does (delegation); the "not yet signed off" check; the "closed records wait on nobody" check; the link coming before the buttons; My approvals as the link of a mail without one; the "ask" on the change status mail, the change role mail or the release role mail; the release status mail's split; the sign-off kind match; or putting focused sections first.
+  - **Browser tests:**
+    - A CAB vote's Reject link opens My approvals with the vote straight after the notice, ahead of another change's approval waiting on the technician, with Reject chosen. The vote stays pending until Submit decision, then is rejected.
+    - A release's Sign off link opens its Development sign-off straight after the notice, ahead of a CAB vote, and the notice names Sign off stage. The release is signed off only when the button on the page is pressed.
+    - Removing any of the following fails a test: focused sections first, the CAB vote focus, the email's decision on the vote's card, the sign-off focus, or the notice's wording.
+
+## Phase 350 — Stage sign-off needed
+
+Phase 349 put a Sign off button in the change and release mails that already reach a stage's approvers. An approver whose role no status emails still heard nothing. By default that is a change's approver when the change is raised (Submission's status mails only the manager) and its owner when it reaches Implementation (that status mails the implementer). No migration and no new setting.
+
+- **The new rule:** "Stage sign-off needed", one for changes and one for releases (Admin > Notification templates). It is on by default, its wording is the admin's, and it can be switched off like any other. The mail names the stage ({{change.stage}} / {{release.stage}}), carries the move's comment when there is one, and has the Sign off button.
+- **When:** the record enters a stage that needs a sign-off nobody has given. That happens when it is created, moved on to the next stage, or sent back (going back clears the sign-offs it passes, so they are asked again). A status change within a stage, a CAB decision and a cancellation send none, and neither does a record in the trash or closed.
+- **Who:**
+  - The people holding a role that may sign off the stage, as the stage's sign-off and My approvals list them. The CAB role keeps its votes.
+  - Never the person who moved it, and nobody inactive.
+  - Sign-offs are not delegated, so nobody covering an away approver gets it.
+- **One Sign off per move:** someone another mail of the same move already gave Sign off is left out. That other mail is the status mail their role is on, or, for a new release, the mail saying they were given a role. A mail that was switched off gave nobody anything, so they get this one instead.
+- **Links:**
+  - Technicians get the record's link, then Sign off. Others, who cannot open the record, get My approvals on it as the link.
+  - The bell opens the same.
+  - Sign off opens `/approvals?change=N` or `?release=N`, as in Phase 349. Nothing is signed off until the person presses Sign off stage there.
+- **Not built:**
+  - Asking again when a role is given mid-stage while its own mail (the role mail) is switched off.
+  - Asking again when Setup's role grid changes, so that a stage a record already sits in needs a sign-off.
+  - Reminders while a sign-off stays waiting.
+- **Tests:**
+  - **Integration tests:**
+    - A change raised with an approver: the approver gets the mail with the change's link and Sign off, and the bell opens the change. The manager gets only the status mail, without a button. The mover gets nothing, and nothing is signed off.
+    - Nobody is asked when the mover is the approver, or when nobody holds an approving role.
+    - The owner who also implements is asked by the status mail alone. Another implementer leaves the owner this mail. With the status mail switched off, the owner gets this one.
+    - Sent back to Submission, the approver is asked again, with the comment.
+    - With this rule switched off, nothing is sent.
+    - Releases:
+      - A technician given Planning's role while the release sits in Submission is asked when it moves on.
+      - A requester given a Submission role on creation is asked by the role mail alone. When the release is later sent back, they get this mail, with My approvals as the link and the bell's.
+      - With the role mail switched off, they get this mail on creation.
+    - Removing any of the following fails a test:
+      - the ask on a change's creation, move on or send-back;
+      - the same three on releases;
+      - counting the status mail's Sign off, and only a mail that was sent;
+      - counting the release role mail's Sign off;
+      - leaving the mover out;
+      - no record link for those who cannot open it;
+      - the Sign off button;
+      - the stage's name in the mail.
+  - **Browser tests:**
+    - An admin sends a change back to Submission from its page. Its approver's bell shows "Sign-off needed: Submission stage of …" and opens the change. The mail's Sign off address opens My approvals with that sign-off right under the notice, and the stage is signed off only when Sign off stage is pressed.
+    - Setup lists the rule for changes and releases, with the stage placeholder.
+    - Removing any of the following fails a test: the ask when a change is sent back, the technician's link to the change, or the stage placeholder in Setup.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

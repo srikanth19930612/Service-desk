@@ -6,6 +6,7 @@
 // Approvers decide while the release is open and in the level's stage; delegates may decide for them.
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
+import { levelApprovalMail } from "@/lib/approval-mail";
 import { levelOutcome, RULE_LABEL } from "@/lib/approval-rule";
 import { db } from "@/lib/db";
 import { actingForApproval, delegatesOf, type ApprovalScope } from "@/lib/delegation";
@@ -34,7 +35,7 @@ const owner = (releaseId: string) => ({ kind: "release" as const, id: releaseId 
 
 export async function releaseLink(tx: Tx, releaseId: string) {
   const [r, itsm] = await Promise.all([tx.release.findUniqueOrThrow({ where: { id: releaseId }, select: { number: true, title: true } }), getSetting("itsm", tx)]);
-  return { ref: `${itsm.releasePrefix}${r.number}`, title: r.title, url: `${appUrl()}/releases/${r.number}?tab=stages` };
+  return { number: r.number, ref: `${itsm.releasePrefix}${r.number}`, title: r.title, url: `${appUrl()}/releases/${r.number}?tab=stages` };
 }
 
 /**
@@ -60,16 +61,16 @@ export async function settleReleaseApprovals(tx: Tx, releaseId: string, actor: R
   const delegates = await delegatesOf(tx, approvers.map((a) => a.id));
   const to = [...new Set([...approvers.map((a) => a.email), ...delegates.map((d) => d.email)])];
   if (to.length) {
-    await enqueueEmail(
-      {
-        to,
-        subject: `Approval needed: ${link.ref} ${link.title}`.slice(0, 250),
-        text: `${actor.name ?? "Someone"} asks for your approval of ${link.ref} "${link.title}" at the ${RELEASE_STAGE_LABEL[waiting.stage]} stage (${waiting.name}, ${RULE_LABEL[waiting.rule].toLowerCase()}).\n\n${link.url}`,
-        entityType: "Release",
-        entityId: releaseId,
-      },
-      tx,
-    );
+    // Phase 348: with Approve and Reject buttons, as request approval emails (Phase 343).
+    const mail = levelApprovalMail({
+      kind: "release",
+      number: link.number,
+      ref: link.ref,
+      recordUrl: link.url,
+      subject: `Approval needed: ${link.ref} ${link.title}`.slice(0, 250),
+      lead: `${actor.name ?? "Someone"} asks for your approval of ${link.ref} "${link.title}" at the ${RELEASE_STAGE_LABEL[waiting.stage]} stage (${waiting.name}, ${RULE_LABEL[waiting.rule].toLowerCase()}).`,
+    });
+    await enqueueEmail({ to, ...mail, entityType: "Release", entityId: releaseId }, tx);
   }
 }
 

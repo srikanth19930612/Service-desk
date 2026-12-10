@@ -8119,6 +8119,76 @@ From a comparison of the two self-service portals on 2026-12-09 (gap 11). On the
     - After the audit is closed the requester's Assets tab has the laptop and no audit column.
   - **Older tests run with this phase:** the integration tests of Phases 15, 74, 341, 342, 352 and 353 with this one (7 files, 50). Browser tests of the audits, the assets and the portal with this one (8 files, 22): 18 passed in the first run; three of `e2e/assets.spec.ts` were slow on a first load there and passed in a second run; one of `e2e/phase37.spec.ts` (the Solutions tab in the portal's module row) fails in this database, where that tab is switched off in the stored settings, which this phase does not touch.
 
+## Phase 364 — Raising changes in the portal
+
+From a comparison of the two self-service portals on 2026-12-09 (gap 12, first half). On the reference a requester who holds a change role can raise a change from the self-service portal and follow the changes they raised. This is known from its published help only; it was not seen live. Ours let a requester meet changes only as an approver (My approvals, `/approvals`): raising and reading changes was the console's alone. This phase gives a requester the right through a role, a short form in the portal, a list of the changes they raised and a read-only page for each. No migration: the schema is unchanged. What is new is a system role, "Change requester", a value `changes` in the existing setting `portal.navTabs` (no new setting), and three routes: `/portal/changes`, `/portal/changes/new` and `/portal/changes/[number]`. Projects in the portal are the second half of the gap (Phase 365) and are not part of this phase.
+
+- **Who may raise a change:** a person whose roles grant the permission `changes.create` (`mayRaiseChanges`, `src/lib/portal-changes.ts`). A technician who visits the portal follows the same rule.
+- **How a requester gets the right:** a box on their own form in Setup > Users, "May raise changes in the portal", with the other boxes at the foot of the form.
+  - Before this phase an administrator could give a requester no role at all: every save of a requester's form put their roles back to "Requester" alone, and the roles list on the form is the technicians'.
+  - Ticked, the save gives the person the system role "Change requester" beside "Requester" (a `UserRole` row, as every role is held); unticked, it takes the role away. A requester never holds any other role: role ids a requester's form carries are not read.
+  - The role grants one permission, `changes.create` (scope: own), and nothing else. It is defined with the other system roles (`SYSTEM_ROLES`, `src/lib/permissions.ts`), so the seed creates it on a new desk. A desk that was already running gets it the first time an administrator ticks the box (`changeRequesterRoleId`): production runs migrations and not the seed, and this way no migration has to carry rows.
+  - Setup > Roles lists it as a system role, which cannot be changed or deleted. It is not offered among a technician's roles.
+  - A requester made a technician gets the roles picked on the technician's form; a technician changed to a requester is left with "Requester" alone, so the box is ticked again if they should raise changes. The user import leaves an existing requester's roles as they are.
+- **The console stays closed to them.** Three things keep it so:
+  - The console's layout sends everyone who is not a technician to the portal, whatever their roles grant (unchanged, `src/app/(console)/layout.tsx`). That covers every console page: the change list, the calendar, a change's page and its edit page, the new-change form.
+  - The console's server actions check permissions and not the kind of user. Until now no requester held a change permission, so that was enough. With `changes.create` in a requester's hands, the console's own create action (`saveChange`) would have taken the full form from them, with an owner, a template, a workflow and roles. It now refuses anyone who is not a technician, and the new-change page (`/changes/new`) checks the same for itself.
+  - Everything else in the console asks for `view`, `edit`, `delete`, `assign`, `close` or `approve` on the change, none of which the role grants: the list, the calendar and the change's page read nothing for them, and editing, copying, moving, cancelling and deleting refuse as before. No other module reads `changes.create`, and the role grants nothing in any other module.
+  - Unchanged: a requester named in a change role or sitting on a CAB still signs off and votes from My approvals, as before this phase.
+- **The form** (`/portal/changes/new`, "Raise a change"): Title, Description, Change type (the active types), Reason for change (the active reasons), Planned start and Planned end. Only the title is required, as on the console's form. The two dates are the change's scheduled start and end, read in the person's own time zone.
+  - The action (`raisePortalChange`, `src/app/portal/changes/actions.ts`) reads these six fields and nothing else that is posted, and creates the change through the same function the console uses (`createChange`), so the number, the history entry, the notifications and the rules are those of any change.
+  - The person is recorded as the change's requester, in the field the console uses (`requesterId`), and as the one who created it.
+  - Everything else is what a technician's new change of that type starts with: the type's default workflow (the general one without a type), its first stage and that stage's default status. No owner, group, template, priority, risk, approver, CAB or role is set.
+  - The checks are the console's (a title, at most 250 characters; the end after the start; whatever else `createChange` refuses comes back with its message), plus two of the portal's own: a type or a reason that is not among the choices offered is refused, and so is a date that cannot be read. Each error shows beside its field and what was typed stays.
+  - Without the right the page sends the person to "You don't have access to this page", also by its address, and the action answers "You cannot raise changes.".
+- **The list** (`/portal/changes`, "My changes"): the changes the signed-in person is the requester of, newest first, 25 to a page: reference, title (the link to its page), type, status, stage and the day it was raised. Someone who may raise changes has a "Raise a change" button there.
+- **The page** (`/portal/changes/[number]`): the reference, title, status, stage and the day it was raised, then the description, the change type, the reason, and the planned start and end. It is to read: there is nothing to press or fill in. None of the desk's own work shows: no notes, work log, tasks, roles, CAB votes, linked records, attachments or history.
+- **Read on the server by "requested by me"** (`myChangesWhere`): the list and the page both ask for changes whose requester is the signed-in person and that are not in the trash. Another person's change, opened by a guessed address, is "not found", exactly as a number that does not exist.
+- **Reading follows authorship, raising follows the right.** Someone whose right was taken away still has the changes they raised in their list and can open each; the button is gone and the form refuses them. A change a technician logged in the console with the person as its requester is in the person's list too, since it is the same field.
+- **The tab:** "Changes" is a new value of `portal.navTabs`, a box in Setup > Portal settings under "Portal navigation", as Dashboard was in Phase 358. It is not among the defaults, and a stored list from before has no such key, so the tab is off on every desk until an administrator ticks it. Ticked, it shows only to people who may raise changes or are the requester of at least one change (`showsChangesTab`); to everyone else the tab row is as before. It sits after Catalog. As with the other tabs, the box hides only the tab: the list answers by its address (it is the person's own), and the form still needs the right.
+- **Assumptions** (the reference's behaviour is read from its published help; it was not seen live):
+  - "A change role" is read as our permission `changes.create`, held through a role. The help does not say which of its roles is meant.
+  - The fields of the form are our reading of what a requester can say about a change: what, why and when. The help does not list them.
+  - The change type is optional, as on the console's form, and every active type is offered, the emergency ones too: the type picks the workflow exactly as it does for a technician, and nobody in the portal can pick a workflow.
+  - Reading follows authorship and not the right, so losing the right hides nothing a person raised.
+  - Form rules and additional fields set up for changes are not applied to the portal's form: they speak of fields the short form does not have. A mandatory additional field is therefore not asked for in the portal.
+  - Mail about a change to its requester is what it was: a requester's copy carries no link, because the console's page is not theirs to open.
+- **Not built:**
+  - Editing, cancelling or commenting on a change from the portal, and attaching files to one.
+  - The change's notes, tasks, approvals, linked records and history on the portal's page.
+  - Search, filters and sorting on the list; changes in the portal's search; a widget on the portal's home page.
+  - Giving the right to many requesters at once: a column in the user import, a rule by department or site, or the directory sync. It is ticked per person.
+  - A link to the portal's page in the mail a requester gets about their change.
+  - Change templates, form rules and additional fields on the portal's form.
+  - Projects in the portal (Phase 365).
+- **Tests:**
+  - **Integration tests** (`src/lib/phase364.int.test.ts`, 14; the actions and pages run with a real session):
+    - The role is defined as granting `changes.create` and nothing else, and the Requester role grants nothing on changes.
+    - A requester without the right is refused by the action and by the form's page, creates nothing and has no tab.
+    - An administrator's save of the requester's form with the box ticked gives them "Change requester" beside "Requester"; the role is a system role with the one permission, and a second save leaves one role, held once.
+    - Their permissions are the Requester's plus `changes.create`: for every module and action in the catalogue, nothing else appears.
+    - Role ids posted with a requester's form give them no role.
+    - With the right the change is created with them as requester and creator, with the type, reason and dates from the form, and with the workflow, stage and status a technician's new change of that type gets; an owner, another requester, a priority, a workflow and a template posted with the form are not read; the history holds one "created" entry by them.
+    - Errors come back per field and nothing is created: an empty title, a type that does not exist, a reason that is switched off, two unreadable dates, the end before the start, a title that is too long. A title alone is enough.
+    - Each person lists and opens only their own changes; another requester and one with neither right nor change get nothing, and the page answers "not found" for someone else's number and for a number that is not one.
+    - A change a technician logged in the person's name is in their list and gives them the tab; in the trash it leaves both.
+    - A signed-out caller is sent to sign in by the action and both pages.
+    - A requester who holds the right: the console's layout sends them to the portal; nothing is readable for them under any change permission; the new-change page refuses; the console's create, edit, copy, advance, cancel and delete actions refuse, and nothing changes. A technician passes the same layout and creates through the same action.
+    - After the box is unticked the person raises nothing more, still lists and opens what they raised, and keeps the tab while it is ticked in Setup.
+    - The tab's value is accepted by the setting and is not among its defaults.
+    - Removing the technician-only check from the console's create action fails 2 of them, and from its new-change page 1. Removing the right from the portal's raise fails 3, from its form's page 2. Removing "requested by me" from what the list and page read fails 3, the trash condition 1. Ignoring the box when the requester's form is saved fails 8. Removing the check of the reason against the choices fails 1. Showing the tab without its key fails 2, without the right or a change 3. A second permission on the role fails 1.
+  - **Browser test** (`e2e/phase364.spec.ts`, 1; two requesters and the change are named per run):
+    - Before anything is ticked the requester has no Changes tab and the form's address says they have no access.
+    - An administrator ticks "Changes" in Setup > Portal settings: still no tab. They tick "May raise changes in the portal" on the requester's form: the box stays ticked when the form is opened again, and a new technician's form offers neither the box nor the role.
+    - The requester has the tab, an empty list and the button. The form has none of the console's fields; sent empty it asks for a title, and with the end before the start it says so and keeps what was typed.
+    - Raised, the change opens on its own page with its reference, title, description, type, reason and stage, with no button and no field, and none of the desk's sections; it is in the list with its reference, type and stage, and the link opens the page again.
+    - The change's console page, the change list, the new-change form and the change's edit page all send the requester to the portal.
+    - A technician opens the change in the console and sees it was requested by the requester.
+    - Another requester has no tab, gets "not found" (404) for the change's portal address, and has an empty list without the button.
+    - The administrator unticks the box: the requester still has the tab, the change in their list and its page, no button, and no access to the form. On a phone the page is no wider than the screen.
+    - The run's task (`p364` in `e2e/db-tasks.ts`) keeps the portal's tabs aside and puts them back, and removes the run's changes.
+  - **Older tests run with this phase:** the integration tests of the change service and of Phases 8, 139, 274, 282, 301, 334, 349, 350, 357, 358 and 363 with this one (13 files, 140), and the unit tests of the permission catalogue (1 file, 4). Browser tests of the changes, the portal, Setup, the Requesters tab and Phases 37, 301, 339, 357, 358 and 363 with this one (11 files, 56): all passed in one run.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

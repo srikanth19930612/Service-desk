@@ -78,6 +78,7 @@ export type RailIcon =
   | "check"
   | "megaphone"
   | "alarm"
+  | "repeat"
   | "link";
 const RAIL_ICON: Record<RailIcon, Icon> = {
   house: House,
@@ -89,6 +90,7 @@ const RAIL_ICON: Record<RailIcon, Icon> = {
   check: CircleCheck,
   megaphone: Megaphone,
   alarm: AlarmClock,
+  repeat: Repeat,
   link: Link2,
 };
 
@@ -138,6 +140,7 @@ const MODULE_COLOUR: Record<string, string> = {
   check: "oklch(64% 0.16 155)",
   megaphone: "oklch(66% 0.2 350)",
   alarm: "oklch(72% 0.17 65)",
+  repeat: "oklch(58% 0.23 300)",
   link: "oklch(56% 0.03 292)",
 };
 export const railColour = (item: RailItem) =>

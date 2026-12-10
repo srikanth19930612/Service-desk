@@ -2557,6 +2557,52 @@ async function p363(what: string | undefined, tag: string | undefined) {
   );
 }
 
+/**
+ * Phase 364's changes in the portal. "start A B": two requesters of the run alone (addresses A and
+ * B, the password in E2E_TMP_PASSWORD), each named with their address's tag, and the portal's tabs
+ * kept aside with Changes unticked. "revoke A": takes the Change requester role from A again.
+ * "off": puts the portal's tabs back and removes the run's changes. Each prints its JSON after "P364 ".
+ */
+async function p364(what: string | undefined, a: string | undefined, b: string | undefined) {
+  const SAVED = "e2e.p364.portal";
+  if (what === "revoke") {
+    if (!a?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+    const { count } = await db.userRole.deleteMany({ where: { user: { email: a }, role: { name: "Change requester" } } });
+    console.log(`P364 ${JSON.stringify({ revoked: count })}`);
+    return;
+  }
+  if (what === "off") {
+    const saved = await db.setting.findUnique({ where: { key: SAVED } });
+    if (saved) {
+      const value = (saved.value as { value?: unknown }).value;
+      if (value === undefined) await db.setting.deleteMany({ where: { key: "portal" } });
+      else await db.setting.upsert({ where: { key: "portal" }, create: { key: "portal", value: value as never }, update: { value: value as never } });
+      await db.setting.delete({ where: { key: SAVED } });
+    }
+    const ids = (await db.change.findMany({ where: { title: { startsWith: "E2E P364 " } }, select: { id: true } })).map((c) => c.id);
+    await db.auditLog.deleteMany({ where: { entityType: "Change", entityId: { in: ids } } });
+    await db.emailMessage.deleteMany({ where: { entityType: "Change", entityId: { in: ids } } });
+    await db.notification.deleteMany({ where: { entityType: "Change", entityId: { in: ids } } });
+    await db.change.deleteMany({ where: { id: { in: ids } } });
+    console.log(`P364 ${JSON.stringify({ reset: true, changes: ids.length })}`);
+    return;
+  }
+  if (what !== "start" || !a || !b) throw new Error("Usage: p364 start A B | revoke A | off");
+  const people = [];
+  for (const [email, who] of [[a, "Raiser"], [b, "Onlooker"]] as const) {
+    await throwawayUser(email);
+    const tag = email.split("@")[0].split("-").pop();
+    people.push(await db.user.update({ where: { email }, data: { name: `E2E P364 ${who} ${tag}` }, select: { id: true, name: true } }));
+  }
+  const row = await db.setting.findUnique({ where: { key: "portal" } });
+  if (!(await db.setting.findUnique({ where: { key: SAVED } }))) await db.setting.create({ data: { key: SAVED, value: { value: (row?.value ?? undefined) as never } } });
+  const stored = (row?.value as { navTabs?: unknown } | null)?.navTabs;
+  const navTabs = (Array.isArray(stored) ? stored : ["catalog", "requests", "assets", "solutions", "announcements", "reminders", "approvals"]).filter((t) => t !== "changes");
+  const value = { ...((row?.value as object | null) ?? {}), navTabs };
+  await db.setting.upsert({ where: { key: "portal" }, create: { key: "portal", value }, update: { value } });
+  console.log(`P364 ${JSON.stringify({ raiser: people[0], onlooker: people[1] })}`);
+}
+
 const task = process.argv[2];(task === "setup"
   ? setup()
   : task === "user"
@@ -2703,6 +2749,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p357"
                                                                                                                       ? p357(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p364"
+                                                                                                                      ? p364(process.argv[3], process.argv[4], process.argv[5])
                                                                                                                     : task === "p363"
                                                                                                                       ? p363(process.argv[3], process.argv[4])
                                                                                                                     : task === "p362"

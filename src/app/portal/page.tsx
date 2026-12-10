@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { approverIdsFor } from "@/lib/delegation";
 import { pendingApprovalCount } from "@/lib/my-approvals";
 import { frequentTemplates, incidentTemplate, loadPortalProfile, ownTabWhere, SUMMARY_FILTERS, visibleTemplates, type SummaryFilter } from "@/lib/portal";
-import { homeConsumables } from "@/lib/portal-assets";
+import { auditsWaiting, homeConsumables, myAuditQuestions } from "@/lib/portal-assets";
 import { homeLayoutFor, previewLayout, shownWidgets, widgetGridClass, type PortalWidget } from "@/lib/portal-pages";
 import { formatRef } from "@/lib/requests/ref";
 import { pendingSurveysFor } from "@/lib/requests/survey";
@@ -77,7 +77,7 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
       frequent: tabs.has("catalog"),
     }),
   );
-  const [summary, announcements, assets, popular, surveys, consumables, frequent] = await Promise.all([
+  const [summary, announcements, assets, popular, surveys, consumables, frequent, auditWaiting] = await Promise.all([
     show.has("summary") ? loadSummary(user.id) : null,
     show.has("announcements")
       ? listPortalAnnouncements(user, { take: 10 })
@@ -99,6 +99,8 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
     // Phase 354: the templates the person raises most, out of those the Catalog offers them now
     // (`templates` is the Catalog's own list).
     show.has("frequent") ? frequentTemplates(user.id, templates) : null,
+    // Phase 363: how many of the person's assets an open audit is asking them about (My assets' one extra line).
+    show.has("assets") ? myAuditQuestions(user.id).then(auditsWaiting) : 0,
   ]);
   const widgets = layout.widgets.filter((w) => show.has(w));
 
@@ -127,7 +129,7 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
     popular: popular ? (
       <PopularSolutionsWidget key="popular" items={popular.map((s) => ({ number: s.number, title: s.title, reference: solutionRef(s.number, kb.prefix), views: s.views }))} />
     ) : null,
-    assets: assets ? <AssetsWidget key="assets" assets={assets} incidentId={incident?.id ?? null} /> : null,
+    assets: assets ? <AssetsWidget key="assets" assets={assets} incidentId={incident?.id ?? null} auditWaiting={auditWaiting} /> : null,
     surveys: surveys ? (
       <PendingSurveysWidget
         key="surveys"

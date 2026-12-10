@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { AuditError, closeAudit, markFound, setItemStatus, startAudit } from "@/lib/assets/audits";
+import { AuditError, closeAudit, markFound, setAskHolders, setItemStatus, startAudit } from "@/lib/assets/audits";
 import type { AssetActor } from "@/lib/assets/service";
 import { requireUser, type CurrentUser } from "@/lib/auth/session";
 import type { FormState } from "@/lib/form";
@@ -18,7 +18,7 @@ export async function startAuditAction(_: FormState, formData: FormData): Promis
   const s = (k: string) => String(formData.get(k) ?? "").trim() || null;
   let id: string;
   try {
-    id = (await startAudit(user, { name: s("name") ?? "", siteId: s("siteId"), groupId: s("groupId"), notes: s("notes") }, actorOf(user))).id;
+    id = (await startAudit(user, { name: s("name") ?? "", siteId: s("siteId"), groupId: s("groupId"), notes: s("notes"), askHolders: formData.get("askHolders") === "on" }, actorOf(user))).id;
   } catch (err) {
     return fail(err);
   }
@@ -46,6 +46,21 @@ export async function itemStatusAction(auditId: string, itemId: string, status: 
   }
   revalidatePath(`/assets/audits/${auditId}`);
   return { ok: true, message: "Updated." };
+}
+
+/** Phase 363: asks the people who hold the audit's assets to confirm them in the portal, or stops asking. */
+export async function askHoldersAction(auditId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const on = formData.get("askHolders") === "on";
+  try {
+    const r = await setAskHolders(user, auditId, on, actorOf(user));
+    revalidatePath(`/assets/audits/${auditId}`);
+    revalidatePath("/portal/assets");
+    if (!r.changed) return { ok: true, message: "Saved." };
+    return { ok: true, message: on ? `The holders are asked in the portal${r.told ? `; ${r.told} ${r.told === 1 ? "person was" : "people were"} told` : ""}.` : "The holders are no longer asked." };
+  } catch (err) {
+    return fail(err);
+  }
 }
 
 export async function closeAuditAction(auditId: string): Promise<FormState> {

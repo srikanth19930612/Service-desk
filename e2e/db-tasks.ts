@@ -2523,6 +2523,40 @@ async function p362(what: string | undefined, tag: string | undefined) {
   console.log(`P362 ${JSON.stringify({ open: { id: open.id, name: open.name, description: open.description }, hidden: { id: hidden.id, name: hidden.name }, gadgets: { id: gadgets.id, name: gadgets.name, description: gadgets.description }, secret: { id: secret.id, name: secret.name } })}`);
 }
 
+/**
+ * Phase 363's asset self-audit. "make <tag>": a site holding a laptop assigned to the E2E requester
+ * and a dock assigned to the second requester, all named with the tag. "off <tag>": removes the
+ * tag's audits (with their notices), assets and site. Each prints its JSON after "P363 ".
+ */
+async function p363(what: string | undefined, tag: string | undefined) {
+  if (!tag || !/^[a-z0-9]{1,16}$/.test(tag) || (what !== "make" && what !== "off")) throw new Error("Usage: p363 make <tag> | off <tag>");
+  const prefix = `E2E P363 ${tag} `;
+  if (what === "off") {
+    const audits = (await db.assetAudit.findMany({ where: { name: { startsWith: prefix } }, select: { id: true } })).map((a) => a.id);
+    const assets = (await db.asset.findMany({ where: { name: { startsWith: prefix } }, select: { id: true } })).map((a) => a.id);
+    await db.notification.deleteMany({ where: { entityType: "AssetAudit", entityId: { in: audits } } });
+    await db.auditLog.deleteMany({ where: { OR: [{ entityType: "AssetAudit", entityId: { in: audits } }, { entityType: "Asset", entityId: { in: assets } }] } });
+    await db.assetAudit.deleteMany({ where: { id: { in: audits } } });
+    await db.asset.deleteMany({ where: { id: { in: assets } } });
+    await db.site.deleteMany({ where: { name: { startsWith: prefix } } });
+    console.log(`P363 ${JSON.stringify({ removed: prefix })}`);
+    return;
+  }
+  const [requester, other, product, inUse] = await Promise.all([
+    db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } }),
+    db.user.findUniqueOrThrow({ where: { email: E2E_OTHER_EMAIL } }),
+    db.product.findFirstOrThrow(),
+    db.assetState.findFirstOrThrow({ where: { systemKey: "in_use" } }),
+  ]);
+  const site = await db.site.create({ data: { name: `${prefix}Branch` } });
+  const asset = (name: string, code: string, userId: string) =>
+    db.asset.create({ data: { name: `${prefix}${name}`, tag: `P363${code}-${tag}`, productId: product.id, stateId: inUse.id, siteId: site.id, userId, assignedAt: new Date() } });
+  const [laptop, dock] = await Promise.all([asset("Laptop", "L", requester.id), asset("Dock", "D", other.id)]);
+  console.log(
+    `P363 ${JSON.stringify({ audit: `${prefix}audit`, site: site.name, requester: requester.name, laptop: { name: laptop.name, tag: laptop.tag }, dock: { name: dock.name, tag: dock.tag } })}`,
+  );
+}
+
 const task = process.argv[2];(task === "setup"
   ? setup()
   : task === "user"
@@ -2669,6 +2703,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p357"
                                                                                                                       ? p357(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p363"
+                                                                                                                      ? p363(process.argv[3], process.argv[4])
                                                                                                                     : task === "p362"
                                                                                                                       ? p362(process.argv[3], process.argv[4])
                                                                                                                     : task === "p356"

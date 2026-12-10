@@ -169,6 +169,7 @@ model User {
   uiAccent                   String?
   auditsCreated              AssetAudit[]               @relation("AuditCreator")
   auditsFound                AssetAuditItem[]           @relation("AuditFoundBy")
+  auditsAnswered             AssetAuditItem[]           @relation("AuditHolderAnswer")
   purchaseDecisions          PurchaseApproval[]         @relation("PurchaseDecider")
   /// Home dashboard: widget keys and sizes in order (null: the standard layout).
   dashboardLayout            Json?
@@ -4966,6 +4967,8 @@ model AssetAudit {
   createdById String?
   createdBy   User?            @relation("AuditCreator", fields: [createdById], references: [id], onDelete: SetNull)
   closedAt    DateTime?
+  /// Phase 363: the people who hold the audit's assets are asked to confirm them in the portal.
+  askHolders  Boolean          @default(false)
   items       AssetAuditItem[]
   createdAt   DateTime         @default(now())
 
@@ -4986,9 +4989,16 @@ model AssetAuditItem {
   foundById     String?
   foundBy       User?           @relation("AuditFoundBy", fields: [foundById], references: [id], onDelete: SetNull)
   note          String?
+  /// Phase 363: set while the status is the holder's own answer from the portal: who answered and
+  /// when. Empty for a technician's mark and for an item nobody has answered.
+  holderId         String?
+  holder           User?     @relation("AuditHolderAnswer", fields: [holderId], references: [id], onDelete: SetNull)
+  holderAnsweredAt DateTime?
 
   @@unique([auditId, assetId])
   @@index([auditId, status])
+  /// Phase 363: the portal reads a person's open audit items by their assets on every visit to the Assets tab.
+  @@index([assetId])
 }
 
 /// A level in the purchase approval chain: orders of at least `minTotal` need it.

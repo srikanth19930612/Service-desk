@@ -8049,6 +8049,76 @@ From a comparison of the two self-service portals on 2026-12-09 (second half of 
     - The last layout is there after a reload and in a second browser signed in as the same requester at phone width, where the control and the cards stay inside the screen; another person's catalog is still List.
   - **Older tests run with this phase:** the Phase 356 integration test with this one (2 files, 27); browser tests of the portal, the frequently used templates and the portal's request list with this one (4 files, 17).
 
+## Phase 363 — Asset self-audit in the portal
+
+From a comparison of the two self-service portals on 2026-12-09 (gap 11). On the reference a technician who runs an asset audit can leave part of it to the people who hold the assets: a requester sees, among the assets assigned to them, the ones being audited, and marks each Audited (they have it) or Missing. This is known from its published help only; it was not seen live. Ours had the physical audit of Phase 15, which only technicians could answer: by scanning a tag or marking an item by hand. This phase adds a switch per audit, "Ask the people who hold these assets to confirm them", and the two answers on the portal's Assets tab (`/portal/assets`, the "My assets" view). Migration `20261230090000_phase363_audit_holder_answers` is additive: `AssetAudit.askHolders` (boolean, off for every existing audit), `AssetAuditItem.holderId` and `holderAnsweredAt`, and an index on `AssetAuditItem.assetId`. No new setting and no new route.
+
+- **The switch** is per audit and off unless ticked, so an audit is the technicians' own as before. It is a checkbox on the "Start an audit" form (`/assets/audits`) and, with a Save button, on an open audit's page (`/assets/audits/[id]`). Turning it on or off needs what running an audit needs (edit access to assets) and an open audit (`setAskHolders`, `src/lib/assets/audits.ts`). Off, the portal stops asking at once and takes no more answers; the answers already given stay on their items. The list of audits shows "Holders are asked" under an open audit that asks.
+- **What the requester sees** (`myAuditQuestions`, `src/lib/portal-assets.ts`): while an open audit with the switch on holds an item for an asset assigned to the signed-in person, that asset's row on "My assets" gets an "Audit" column with "Being audited:" and the audit's name, and two buttons, "Audited" and "Missing", with an optional note. The column is there only while some audit asks the person something. Above the list a short notice says how many of their assets wait for an answer ("2 assets are waiting for your answer in an asset audit."), counted once per asset however many audits ask.
+- **Answering:** "Audited" records the item as found, by the holder, at that moment; "Missing" records it as missing. The note (up to 300 characters) is kept with the answer. Afterwards the row shows "Audited" or "Missing", "(your answer, date)" and their note, and the same two buttons under "Change to:", for as long as the audit is open and no technician has recorded the item.
+- **The buttons** are real submit buttons in a form per item, reached with Tab and pressed with Enter or Space. Every row has the same two words, so each button's accessible name carries the asset: "Mark Laptop (TAG-1) as Audited", "Report Laptop (TAG-1) as Missing". The note field is labelled "Note for Laptop (optional)".
+- **The checks are on the server** (`answerAsHolder`, called by `answerAudit` in `src/app/portal/assets/actions.ts`); the item named in the form is only a claim:
+  - Someone must be signed in; nobody signed in is sent to sign in.
+  - The item must belong to an audit that is open and has the switch on.
+  - The item's asset must be assigned to the signed-in person at that moment, by the rule the "My assets" view lists by. Both use one function (`myAssetsWhere`), so there is no second rule: an asset reassigned or handed in after the audit started is no longer its former holder's to answer, and a deleted asset is nobody's.
+  - The answer must be one of the two values the form posts; anything else, none, two at once or a file is refused with "Choose Audited or Missing.".
+  - A note over 300 characters is refused beside the field, not cut.
+  - The item must be waiting or hold a holder's answer; one a technician has recorded is settled.
+  - Every reason an item is not the person's to answer gives the same refusal, "This asset is not waiting for your answer.", so the answer tells a stranger nothing about audits or other people's assets.
+  - The write repeats the same conditions, so a technician's mark or a closing audit that lands between the check and the write wins.
+- **Only the holder answers.** A department head or a manager who sees other people's assets in the portal (the department and team views of Phase 342) is asked nothing about them and is refused if they post an answer for one. Those views show no audit column.
+- **What the requester does not see:** the questions carry the audit's name and the person's own item, nothing else. There is no list of audits, no other item and no other person's asset in the portal, and the audit's console page is not theirs to open. When an asset moves to a new holder during the audit, the new holder is asked afresh: they do not see the former holder's answer or note, and their answer replaces it.
+- **The technician's mark wins.** A technician can still record any item as before, and doing so takes the holder's answer, and the holder's note, off the item:
+  - Scanning the tag of an asset its holder reported missing, or confirmed, records it as found by the technician. (Scanning an asset a technician already found still answers "was already found".)
+  - "Missing" on an item the holder confirmed, or "Confirm missing" on one the holder reported, records it as missing with nobody as its finder.
+  - The holder's row then shows the result only, "Audited (recorded by the IT team)" or "Missing (recorded by the IT team)", with no buttons and no note field.
+  - "Undo" puts the item back to not checked, and the holder is asked again.
+- **What the technician sees** on the audit's page:
+  - A card "Answers from the people who hold the assets" with the switch and a line of counts (`holderCounts`): how many items stand as reported missing by their holder, how many as confirmed by their holder, and, while the audit asks, how many held assets nobody has checked yet. The first two are links to the Missing and Found lists narrowed to holders' answers (`?show=MISSING&by=holder`, `?show=FOUND&by=holder`), so what holders reported missing is one click away.
+  - On each item whose status is a holder's answer: "Marked Missing by the holder: name · date and time" (or "Marked Audited"), and their note as "Holder's note:".
+  - A holder's answers count in the audit's Found, Missing and Progress figures like any other mark.
+- **Closing** is as before: whatever nobody checked, holder or technician, is recorded as missing, and the answers given stay. A closed audit leaves the requester's Assets tab.
+- **Asset history:** a holder's answer writes the same "Physical audit" entry (`asset.audited`) a technician's mark writes, with the requester as the one who did it and wording that says so: `Confirmed by the holder in audit "name"` or `Reported missing by the holder in audit "name"`, with the note under it. Each change of answer writes its own entry.
+- **Telling the holders:** when an audit starts asking, each person who holds an asset the audit has not checked yet gets one in-app notice, "Asset audit: please confirm the assets you hold", naming the audit and linking to `/portal/assets`. One per person however many of the audit's assets they hold, and only the first time the audit starts asking: turning the switch off and on again tells nobody twice, also after they deleted the notice (the audit's log keeps that it asked, `audit.holders_asked`). People who are inactive or on "do not disturb" get none, as with every notice; they are still asked on the Assets tab. No e-mail.
+- **Portal home:** the "My assets" widget gets one line while something waits, "1 asset is waiting for your answer in an asset audit.", linking to the Assets tab. Nothing else on the home page changes.
+- **Why two columns on the item:** an item already has who found it and when, but a holder's "Missing" has nobody as its finder, so a yes/no flag alone could not say who reported it or when. `holderId` and `holderAnsweredAt` are set together by a holder's answer and cleared together by a technician's mark; empty means a technician's mark or no answer. The index on `assetId` is for the Assets tab, which looks a person's audit items up by their assets on every visit.
+- **Assumptions** (the reference's behaviour is read from its published help):
+  - The words are the help's: "Audited" and "Missing". The console keeps its own "Found" for the same status.
+  - The help reads as a choice made for an audit, not for the whole organisation, so the switch is per audit and off by default.
+  - Only the person an asset is assigned to answers for it. The help speaks of users auditing the assets assigned to them, and says nothing of a head or a manager answering for others.
+  - The help does not say what happens when a technician and a holder both record the same item. Ours: the technician's mark wins and the holder can no longer change it, because the technician is the one who answers for the audit.
+  - A holder may change their answer while the audit is open (an asset found again the next day), and each change is in the asset's history.
+  - The note is optional for both answers.
+- **Not built:**
+  - E-mail to the holders, a reminder for those who have not answered, and a notice to someone who receives an asset after the audit started asking (they are asked on the Assets tab all the same).
+  - A head or a manager answering for their people, and audit status in the department and team views.
+  - A page of audits, past answers or closed audits for the requester.
+  - A default for the switch in Setup.
+  - Anything that follows from a holder's "Missing" by itself: no request is raised and the asset's state does not change, as with a technician's "Missing".
+  - A notice to the holder when a technician replaces their answer.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase363.int.test.ts`, 17):
+    - The words are Audited and Missing; a question waits, is answered or is recorded, and an earlier holder's answer leaves the new holder waiting; each waiting asset is counted once.
+    - With the switch off nothing is offered, nobody is told and the answer is refused; an audit switched off again stops asking and keeps the answers given; only someone who may run audits turns the switch, and only while the audit is open.
+    - With the switch on the holder is asked about their own assets only, confirms one (found by them, at that moment, note kept, history entry by them), reports one missing, and changes the answer back and forth with a history entry each time.
+    - An answer that is not one of the two, none, two at once or a file is refused; a note one character over the limit or a file as a note is refused; a note exactly at the limit is kept whole.
+    - Another requester, the head of the holder's department and the holder's manager (who both see the asset in the portal) are refused and asked nothing; nobody signed in is sent to sign in; an asset nobody holds and an item that does not exist give the same refusal.
+    - After the asset moves to someone else the former holder is refused and no longer asked; the new holder is asked without the former holder's answer or note, and their answer replaces it; a handed-in or deleted asset is nobody's.
+    - A closed audit refuses every answer and asks nothing.
+    - A technician's scan replaces a holder's "Missing" and a holder's "Audited" (not "already found"), a technician's "Missing" replaces a holder's "Audited" and leaves nobody as finder; the holder then sees the result and is refused; "Undo" asks the holder again.
+    - The counts of the audit and of the holders' answers are right at each step; closing turns what nobody checked into missing and keeps the answers; an audit nobody answered closes as before.
+    - Each holder gets one notice when an audit starts with the switch on, also when they hold two of its assets; off and on again tells nobody twice, also after the notice was deleted; turned on later, it tells only people with something left to answer who are active and not on do-not-disturb.
+    - Removing the "assigned to the signed-in person" condition from the answer fails 2 of them, the "open and asking" condition 3, the "not recorded by a technician" condition 1; so do removing the note limit (1), the once-per-audit check of the notices (1), the clearing of the holder's answer by a technician's "Missing" or "Undo" (2), the replacing of a holder's "Audited" by a scan (1), the "open and asking" condition from what the Assets tab asks (3), and the hiding of a former holder's note (1).
+  - **Browser test** (`e2e/phase363.spec.ts`, 1; the site, assets and audit are named per run):
+    - An administrator starts an audit of the run's site with the switch ticked (it is unticked at first); the audit's page shows the switch on and two held assets not answered yet.
+    - The requester has the notice in their notifications and the line on the home page's "My assets" widget, which leads to the Assets tab; there the notice says 1 asset waits, and their laptop's row names the audit and has the two buttons named with the asset.
+    - "Audited" is pressed from the keyboard (focus, Enter): the row shows their answer and the notice is gone. They fill in a note and press "Missing": the row shows Missing and the note.
+    - The administrator follows "1 reported missing by their holder" to the narrowed list and sees who answered, when, and the note; scanning the tag records the asset as found, and the item is no longer a holder's answer and has no note.
+    - The requester's row then reads "Audited (recorded by the IT team)" with no buttons, no note field and no note; the audit's console page is not theirs to open.
+    - The other requester's dock, in the same audit, is on none of the requester's pages at any step.
+    - After the audit is closed the requester's Assets tab has the laptop and no audit column.
+  - **Older tests run with this phase:** the integration tests of Phases 15, 74, 341, 342, 352 and 353 with this one (7 files, 50). Browser tests of the audits, the assets and the portal with this one (8 files, 22): 18 passed in the first run; three of `e2e/assets.spec.ts` were slow on a first load there and passed in a second run; one of `e2e/phase37.spec.ts` (the Solutions tab in the portal's module row) fails in this database, where that tab is switched off in the stored settings, which this phase does not touch.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -2466,6 +2466,63 @@ async function p342(what: string | undefined, arg: string | undefined) {
   console.log(`P342 ${JSON.stringify({ tag, department: dept.name, printer: printer.name, projector: projector.name })}`);
 }
 
+/**
+ * Phase 362's catalog layouts. "make <tag>": a service category with a description holding one
+ * template every requester may use (described, with a cost), and a second category holding a
+ * template only a department the E2E requester is not in may use; all named with the tag.
+ * "costs on" / "costs off": the portal's "show costs" setting (the setting is kept aside first).
+ * "off": puts the setting back, removes the records and takes the E2E requester's catalog layout
+ * away again. Each prints its JSON after "P362 ".
+ */
+async function p362(what: string | undefined, tag: string | undefined) {
+  const SAVED = "e2e.p362.portal";
+  const restore = async () => {
+    const saved = await db.setting.findUnique({ where: { key: SAVED } });
+    if (!saved) return;
+    const value = (saved.value as { value?: unknown }).value;
+    if (value === undefined) await db.setting.deleteMany({ where: { key: "portal" } });
+    else await db.setting.upsert({ where: { key: "portal" }, create: { key: "portal", value: value as never }, update: { value: value as never } });
+    await db.setting.delete({ where: { key: SAVED } });
+  };
+  if (what === "costs") {
+    if (tag !== "on" && tag !== "off") throw new Error("Usage: p362 costs on | off");
+    const row = await db.setting.findUnique({ where: { key: "portal" } });
+    if (!(await db.setting.findUnique({ where: { key: SAVED } }))) await db.setting.create({ data: { key: SAVED, value: { value: (row?.value ?? undefined) as never } } });
+    const value = { ...((row?.value as object | null) ?? {}), showCosts: tag === "on" };
+    await db.setting.upsert({ where: { key: "portal" }, create: { key: "portal", value }, update: { value } });
+    console.log(`P362 ${JSON.stringify({ showCosts: tag === "on" })}`);
+    return;
+  }
+  const prefix = "E2E P362 ";
+  await db.requestTemplate.deleteMany({ where: { name: { startsWith: prefix } } });
+  await db.serviceCategory.deleteMany({ where: { name: { startsWith: prefix } } });
+  await db.department.deleteMany({ where: { name: { startsWith: prefix } } });
+  if (what === "off") {
+    await restore();
+    const requester = await db.user.findUnique({ where: { email: E2E_REQUESTER_EMAIL } });
+    if (requester) {
+      const rest = { ...(requester.listDensity && typeof requester.listDensity === "object" && !Array.isArray(requester.listDensity) ? (requester.listDensity as Record<string, unknown>) : {}) };
+      delete rest.portalCatalog;
+      await db.user.update({ where: { id: requester.id }, data: { listDensity: rest as object } });
+    }
+    console.log(`P362 ${JSON.stringify({ reset: true })}`);
+    return;
+  }
+  if (what !== "make" || !tag || !/^[a-z0-9]{1,16}$/.test(tag)) throw new Error("Usage: p362 make <tag> | costs on | costs off | off");
+  const dept = await db.department.create({ data: { name: `${prefix}Vault ${tag}` } });
+  const [gadgets, secret] = await Promise.all([
+    db.serviceCategory.create({ data: { name: `${prefix}Gadgets ${tag}`, icon: "laptop", description: `${prefix}things to hold ${tag}` } }),
+    db.serviceCategory.create({ data: { name: `${prefix}Secret ${tag}`, icon: "key" } }),
+  ]);
+  const open = await db.requestTemplate.create({
+    data: { name: `${prefix}Tablet ${tag}`, kind: "SERVICE_REQUEST", serviceCategoryId: gadgets.id, description: `${prefix}a small device ${tag}`, cost: 12.5, costNote: "per month" },
+  });
+  const hidden = await db.requestTemplate.create({
+    data: { name: `${prefix}Hidden ${tag}`, kind: "SERVICE_REQUEST", serviceCategoryId: secret.id, description: `${prefix}not for everyone ${tag}`, visibility: { userGroupIds: [], siteIds: [], departmentIds: [dept.id] } },
+  });
+  console.log(`P362 ${JSON.stringify({ open: { id: open.id, name: open.name, description: open.description }, hidden: { id: hidden.id, name: hidden.name }, gadgets: { id: gadgets.id, name: gadgets.name, description: gadgets.description }, secret: { id: secret.id, name: secret.name } })}`);
+}
+
 const task = process.argv[2];(task === "setup"
   ? setup()
   : task === "user"
@@ -2612,6 +2669,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p357"
                                                                                                                       ? p357(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p362"
+                                                                                                                      ? p362(process.argv[3], process.argv[4])
                                                                                                                     : task === "p356"
                                                                                                                       ? p356(process.argv[3])
                                                                                                                     : task === "p340"

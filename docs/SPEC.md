@@ -8009,6 +8009,46 @@ From a comparison of the two self-service portals on 2026-12-09 (first half of g
     - Tried: drawing a block's text as HTML, dropping a block's line breaks, leaving blocks out of the form, the card closed when the page loads, dropping the card's line breaks, no `aria-expanded` on the card's button, keeping the card's text on screen when collapsed, the same key for the card and the form, and no card on the portal's form each fail a test.
   - **Older tests run with this phase:** unit tests of the layouts, the carry-over and the form rules (4 files, 26); integration tests of the requester view, the portal's forms and the template carry-over, with the two phases before this (9 files, 67); browser tests of the template designers, form rules, the portal's forms and the request forms (23 files, 137).
 
+## Phase 362 — The service catalog as panels, cards or a list
+
+From a comparison of the two self-service portals on 2026-12-09 (second half of gap 10; the form's text blocks and help card are Phase 361). On the reference the requester can look at the catalog of request templates in three layouts and switch between them on the catalog page: a panel view (each category a panel holding its templates), a card view (one card per template) and a list view (compact rows). This is known from its published help only; it was not seen live. Ours had one layout, the rows. This phase adds a view control to the portal's catalog (`/portal/catalog`) with Panel, Card and List, each person's own choice, kept across visits and devices. No migration and no new setting: the choice is kept in a column the user record already has.
+
+- **The view control** (`CatalogViewSwitch`, `src/app/portal/catalog/view-switch.tsx`): three joined buttons in the catalog's toolbar, drawn like the request list's layout toggle, in a group named "Layout". Each is a real button named Panel, Card or List; the current one carries `aria-pressed="true"`. Tab reaches each and Enter or Space picks it. A click saves the layout and the page comes back in it, in the category and search the person was on.
+- **The three layouts** draw one set of templates:
+  - **List** is the catalog as it was before this phase: one row per template with its name as the link to its form, its category (when all services or a search is shown), its cost where costs show, and two lines of its description.
+  - **Card:** a grid of cards (one column on a phone, two, then three on a wide screen). A card has the template's kind icon, its name, its category (as in List), three lines of its description and its cost where costs show. The name is the card's one link, and the link covers the whole card.
+  - **Panel:** each group of the tree is a panel with its name as a heading, its icon and its count of services, the category's description when all services are shown, and its templates as links with two lines of description and the cost where costs show. The groups and their order are the tree's: "Report a problem" (incident templates without a category), the service categories in their Setup order and then by name, "Other requests". Two panels to a row on a wide screen. Inside a category of the tree, the panels are that one panel.
+- **The default is List,** so nobody's catalog changes until they choose.
+- **One set of templates for every layout.** The page loads what it loaded before (`visibleTemplates` for the signed-in person's portal profile, `src/lib/portal.ts`), narrows it to the category and search in the address (`catalogMatches`), and each layout only draws that set; the panels are the same templates grouped (`catalogGroups`). No layout has a query of its own, so a template or a category the person may not use is in none of them, a search finds it in none, and a category outside the person's tree still shows all services. The tree, the search box and the count are as before. Grouping, matching and the labels moved from the page into `src/lib/portal-catalog-view.ts` so the page and the tests share them.
+- **Costs** show in a layout only when the portal's "show costs" setting is on and the template has a cost, worded the same in all three.
+- **Where the choice is kept:** in `User.listDensity`, the JSON value that holds a person's display density per list, under a key of its own, `portalCatalog` (for example `{ "requests": "compact", "portalCatalog": "card" }`). The default is stored as nothing. Saving a list's density keeps the catalog's layout (`withDensity`, `src/lib/list-density.ts`), and saving the layout keeps the densities (`withCatalogView`); the save reads and writes under the user row's lock (`saveCatalogView`, `src/lib/portal-catalog-view-store.ts`), so two saves at the same moment both stay.
+- **The save** (`saveCatalogViewAction`, `src/app/portal/catalog/actions.ts`) needs someone signed in and writes only that person's own choice: the form names no person, and a person named in a forged form is ignored. Only one of the three layouts is accepted; an unknown value, no value, two values or a file is refused with "Choose Panel, Card or List." and nothing is written. A stored value that is not one of the three reads as the default.
+- **Assumptions:**
+  - The reference's three views are known from its published help. This is the plain reading: the same catalog drawn three ways, switched on the page, the choice the requester's own.
+  - The help does not say which view a new requester gets. Ours is List, the layout the catalog had, so the phase changes nothing for anyone who does not touch the control.
+  - A card shows the template's kind icon. Templates have no picture of their own in this application, so there is none to show.
+  - The choice follows the person, not the device: it is on their user record, as their lists' columns and densities are.
+- **Not built:**
+  - An organisation-wide default layout, or a layout per requester group.
+  - A `?view=` address parameter for one visit.
+  - A picture per template or per category.
+  - The three layouts on the portal home's "Frequently used templates" widget or in the template picker of the new-request form.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase362.int.test.ts`, 15):
+    - The layouts are Panel, Card and List, and List is the default; a stored value reads as the default unless one of the three is there.
+    - The layout is stored beside the densities, which stay as they were; the default is stored as nothing; a list's density saved over the same value keeps the layout.
+    - A person's layout is the list until they choose; it is saved for them and leaves another person's alone; anything but the three is refused and nothing is written; the layout and the densities do not disturb each other.
+    - The view control's save writes the signed-in person's own choice whatever else the form names; it refuses an unknown layout, none, two at once and a file, and saves nothing; it needs someone signed in.
+    - What the layouts draw is the templates the person may use, the same set for all three; a template hidden from the person is in none; the groups are the tree's (incidents, the categories in their Setup order, the rest); the category and the search narrow every layout the same way.
+  - **Browser test** (`e2e/phase362.spec.ts`, 1; the categories and templates are named per run):
+    - A requester opens the catalog in List with List pressed and finds the run's template with its category, description and link to its form; a template only another department may use, and its category, are nowhere on the page.
+    - With the portal's costs off and then on, the template's cost is absent and then present in each of the three layouts.
+    - Card: one card for the template with one link; a click anywhere on the card opens its form. Panel: the category is a panel named by a heading with its description, holding the template's link; inside the category the panels are that one panel.
+    - The search stays in the address when the layout changes and narrows every layout; a search for the hidden template finds nothing in any layout, and its category's own address shows all services without it.
+    - By keyboard: a focused button is picked with Enter, the next with Space.
+    - The last layout is there after a reload and in a second browser signed in as the same requester at phone width, where the control and the cards stay inside the screen; another person's catalog is still List.
+  - **Older tests run with this phase:** the Phase 356 integration test with this one (2 files, 27); browser tests of the portal, the frequently used templates and the portal's request list with this one (4 files, 17).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

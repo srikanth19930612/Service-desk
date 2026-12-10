@@ -7931,6 +7931,84 @@ From a comparison of the two self-service portals on 2026-12-09 (second half of 
     - The two fixture people are left without a picture when the file ends.
     - Tried: initials in the portal header, in the console header, or beside comments when there is a picture; stretching the picture instead of cropping it; not refreshing the header after a save; serving without the sign-in check; and the proxy putting the pages' policy on the picture each fail a test.
 
+## Phase 361 — Help on request forms: text blocks and a help card
+
+From a comparison of the two self-service portals on 2026-12-09 (first half of gap 10; the catalog layouts are the second half, Phase 362). On the reference a request template's form can carry text blocks placed among its fields (a heading or a note the requester reads while filling in the form, not a field that stores a value) and a help card for the template: a titled block of guidance shown with the form in the portal, which the requester can collapse and open again. Both are known from its published help only; neither was seen live. Ours showed only the template's description. This phase adds both: an administrator places text blocks in a template's form layout and in its requester view, and writes a help card on the template; the portal's form for the template shows the card above the form, open, with its title as the button that collapses it. One additive migration (`20261229090000_phase361_template_help`): two nullable columns on `RequestTemplate`. No new setting. No new route.
+
+- **Text blocks**
+  - **What one is:** an optional heading (one line, 120 characters at most) and an optional text (2000 characters at most, line breaks kept); at least one of the two. It is no field: it has no value, no "hide" or "required" setting, no default, and nothing is stored for it on a request.
+  - **Where an administrator sets them:** the template's page (Setup > Templates > Request templates), in both designers: "Form layout" (the technicians' form) and "Requester view" (the portal's form). Each designer's table lists its blocks as rows among the fields' rows ("Text block 1", "Text block 2", numbered as they come on the form), each with its heading, its text and a "Remove" tick box, and the same section, column and order controls and drag handle as a field.
+  - **Add:** each designer ends with two rows "New text block 1" and "New text block 2", set to "Not on the form". Typing words into one and choosing its section adds the block on Save; the page then offers two fresh rows. A new row left empty is nothing. A layout holds at most 10 blocks; a full one offers no new rows.
+  - **Edit and move:** change the words in the row; change its section, column or order, or drag the row, as for a field. A block with the same order number as a field comes after the field.
+  - **Remove:** tick "Remove", or clear both the heading and the text. "Back to the standard form" and "Back to the usual portal form" put the layout back as a whole, so they take its blocks with it.
+  - **Refused, with the message beside the row, nothing saved and nothing typed lost:** a heading over 120 characters, a text over 2000, a new block with words but no section ("Choose a section for this text block, or clear its text."), and an eleventh block. Nothing is cut short. The limits are checked by the save action; the fields' `maxlength` is only a convenience.
+  - **The two layouts are separate.** A block in the technicians' form is not in the requester view, and the other way round, as their fields already are.
+  - **Stored** inside the layout JSON the template already has (`formLayout`, `requesterLayout`): the block is an item of a section's column like a field, written `text.<id>` (the id is up to 12 lower-case letters and digits; the page gives `t1`, `t2`, …), and the layout gains a `texts` map from id to `{ heading, body }`. A layout without blocks is stored exactly as before, with no `texts`. A template whose designer is arranged as the standard form but holds a block is stored as a layout of its own, since the standard form has none.
+  - **Read safely** (`parseFormLayout`, `parseRequesterLayout` in `src/lib/requests/form-layout.ts`): a block is kept only when a section places it and `texts` has words for it; each once; 10 at most. A key with no words, words no section places, a block that is not two strings, an over-long one, a heading of several lines and an id of another shape are all dropped, and the fields around them are untouched. The parsers already dropped any item they did not know, so code that reads a layout by field name (`requesterShown`, `requesterEditable`, the additional-field helpers, the Phase 287 carry-over) never sees a block: the two lists of a view's fields leave blocks out.
+  - **Shown** by the one component that draws every request form (`RequestFields`, `src/app/(console)/requests/request-fields.tsx`), at the block's place among the fields, as a bordered note: the heading as a heading, the text under it. So a requester view's blocks show on the portal's new-request form and on the portal's edit form, and a form layout's blocks on the technicians' new-request and edit forms.
+  - **Not shown** on a request's own page, in the portal or in the console: those pages do not use the form layouts.
+  - **Validation is as before.** A block posts nothing, and anything posted under a block's name is read by nobody. Required fields are checked from the list of the view's fields, which has no blocks. Form rules act on fields; a block has no wrapper for a rule to show, hide or make mandatory, and no rule can name one.
+- **The help card**
+  - **What it is:** a title (one line, 120 characters at most) and a text (4000 at most, line breaks kept). Both or neither: a title without a text, or a text without a title, is refused with the message beside the empty one.
+  - **Where an administrator sets it:** a group "Help card" on the template's page, between the two designers: "Help card title" and "Help card text". Clearing both removes the card.
+  - **Stored** in two nullable columns of `RequestTemplate`, `helpTitle` and `helpBody` (`src/lib/requests/template-help.ts`). Not in the layout JSON: that column is null for every template on the standard form, and "Back to the usual portal form" clears it as a whole, which would take the card with it. The template's other JSON columns are keyed by field. A save from a page that posts neither field leaves the stored card alone.
+  - **Shown** on the portal's new-request form for the template (`/portal/new/<template>`), above the form and under the page's heading (`TemplateHelpCard`, `src/components/template-help-card.tsx`): the title on a button, the text under it. Open when the page loads.
+  - **Collapse and open:** the title is a real button with `aria-expanded` and `aria-controls`; a click, Enter or Space closes the text and opens it again. Collapsed, only the title's row shows. It is reached with Tab like any button and shows the usual focus ring.
+  - **Not remembered:** every visit to the form starts with the card open. Nothing is kept on the device or on the server.
+  - **Not shown** to technicians, on the portal's edit form, on a request's page, in the catalog's list of templates, or in e-mail.
+- **Plain text only.** Headings, titles and texts are drawn as text: React escapes them, and nothing in them is read as HTML, as formatting or as a link. `<b>` typed into a text shows as `<b>`. Line breaks show because the text is drawn with `white-space: pre-line`; runs of spaces collapse. Text is stored with its line breaks as single line feeds and without space at either end; a line break typed into a heading or a title becomes a space.
+- **Who may save:** the same people as before. Blocks and card are read inside `saveTemplate` (`src/app/(console)/admin/templates/actions.ts`), after its existing check that the person may manage request templates (`admin.templates`); there is no second way to write either.
+- **Audit log:** the template's entry gains the card's title and text when the page posted them. The layouts are not in the entry, as before.
+- **Copying a template:** there is no copy, duplicate, export or import of request templates in this application; templates are made on the template page or by the seed. So nothing had to be taught to carry blocks or card. The seed's templates have neither.
+- **Assumptions:**
+  - The reference's two features are known from its published help. This is the plain reading of both: text among the fields that stores nothing, and one card of guidance per template that the requester can fold away.
+  - The help says the card is shown "beside or above" the form. Ours is above: the portal's form is one column as wide as the page, and above is where it is read before the first field at every width.
+  - Blocks are added through rows the page already offers, two at a time, and not by a button that adds a row at once: the designers are plain form fields sent with Save, and stay usable without scripts.
+  - The limits (10 blocks to a layout; 120, 2000 and 4000 characters) are ours. A note longer than 2000 characters belongs in the card or in a solution.
+  - The technicians' form gets blocks too, since the same component draws both forms. The card is for requesters only, as on the reference.
+  - A block shows whatever form rules do to the fields around it.
+  - A block sits in one column of its section, as a field does. In a section whose other column is empty it takes the full width.
+- **Not built:**
+  - Remembering that a requester collapsed the card.
+  - Formatting in a block or the card: bold, lists, links, pictures. They are plain text.
+  - Form rules that show or hide a text block.
+  - The card on the technicians' forms, on the portal's edit form, or beside the form in a second column.
+  - Text blocks on other forms: problems, changes, releases and tasks.
+  - Adding more than two blocks in one save, and a block that spans both columns of a two-column section.
+  - Copying or exporting templates (there is none; see above).
+  - The catalog's layouts (panel, card, list): Phase 362.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase361.int.test.ts`, 17):
+    - A stored layout keeps its blocks where they were placed, with their words trimmed and their line breaks kept, in both layouts; a block no section places is dropped; every field is still on the technicians' form once.
+    - Blocks are no fields: the lists of a view's shown and editable fields, the additional-field helpers and the reader of a posted portal form never name one.
+    - A layout without blocks parses exactly as before, with no `texts`; a key with no words and words with no key come to nothing.
+    - Over-long and malformed blocks are dropped (a heading or a text one character too long, empty, a number, an object, a list, a string, null, a heading of two lines, ids of another shape) while a block at exactly the limits stays and the fields keep their order.
+    - Odd column contents (objects, numbers, null, lists) and odd `texts` values crash neither parser.
+    - At most 10 blocks to a layout; the ids offered for new rows are the first free ones, and none once the layout is full.
+    - The Phase 287 carry-over of an unlisted additional field keeps the layout's blocks.
+    - What the page posts is read with its words; removed and empty blocks are left out; a heading typed over two lines becomes one.
+    - Too long, no section (empty, 0, 7, a word, 1.5) and an eleventh block are errors against their own field; exactly at the limits is not; a line break counts once however the browser sent it.
+    - A posted block takes its place among the fields, and makes the standard form a layout of its own; without the block the same page stores no layout.
+    - The help card is both parts or none, each within its limit, and a page that posts neither field changes nothing.
+    - `saveTemplate` stores the blocks in the two layouts and the card in its columns.
+    - It refuses a text that is too long, a block with no section and half a card, naming the field, and the stored template is unchanged (its time of last change included).
+    - A technician without the template right, a requester and nobody signed in are refused (through the real session and permission check), for an existing template and a new one; nothing changes and nothing is created.
+    - A block is edited and moved to another section and column, a second is added before the fields, both are removed (tick box, cleared words), "Back to the usual portal form" drops the blocks even when one is too long to save, the card stays through saves that do not post it, and posting both fields empty removes it.
+    - A requester raises a request in the portal from the template: a mandatory description is still asked for, a blank subject is still refused, the request is created, and what was posted under the block's name is stored nowhere.
+    - A technician raises one from the template's form: the mandatory description is still asked for, the request is created with no additional values, and the template's form rules load without naming a block.
+    - Tried: listing blocks among a view's fields, taking stored blocks of any length, no limit of ten when reading, keeping words no section places, saving a text or a heading that is too long, dropping a new block with no section without a word, an eleventh block, ignoring the "Remove" tick box, saving without the template right, not storing the card, not passing the blocks to the requester view or to the form layout, reading the blocks of a layout being put back, saving despite the errors, half a card, a card of any length, and clearing the card when the page does not post it each fail a test.
+  - **Browser test** (`e2e/phase361.spec.ts`, 1; the template is named per run):
+    - An administrator fills a new block in the requester view (a heading, two lines of text holding `<b>`), one in the form layout, and the help card. A second new block with words but no section is refused with its message and nothing typed is lost; cleared, the template saves.
+    - Reopened, the blocks are rows of their designers with their words, and the card's fields hold what was typed.
+    - A requester opens the portal's form: the card is above the form, open, its text on two lines; the block is in the form after the subject and before the description, its heading a heading, its `<b>` shown as typed and not drawn; the technicians' block is not there; the browser reports no duplicate keys and no redrawn page.
+    - The card collapses on a click (the title stays, the text is hidden, `aria-expanded` is false), opens with Enter, collapses with Space, opens with a click.
+    - The requester fills in the subject and the description and submits: the request's page opens with the subject, and shows neither block nor card.
+    - The administrator's new-request form for the template shows the technicians' block and no card; so does the edit form of the request raised; the request's page in the console shows no block.
+    - The block's heading is changed and it is moved below the description; the portal's form follows.
+    - The block is removed and the card cleared; the portal's form shows neither.
+    - Tried: drawing a block's text as HTML, dropping a block's line breaks, leaving blocks out of the form, the card closed when the page loads, dropping the card's line breaks, no `aria-expanded` on the card's button, keeping the card's text on screen when collapsed, the same key for the card and the form, and no card on the portal's form each fail a test.
+  - **Older tests run with this phase:** unit tests of the layouts, the carry-over and the form rules (4 files, 26); integration tests of the requester view, the portal's forms and the template carry-over, with the two phases before this (9 files, 67); browser tests of the template designers, form rules, the portal's forms and the request forms (23 files, 137).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

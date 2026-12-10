@@ -5,6 +5,7 @@ import { FormRulesRunner } from "@/components/form-rules-runner";
 import { QuestionFields } from "@/components/question-fields";
 import { FormFooter, FormScreen } from "@/components/screens";
 import { SolutionSuggestions } from "@/components/solution-suggestions";
+import { TemplateHelpCard } from "@/components/template-help-card";
 import { ButtonLink } from "@/components/ui";
 import { RequestFields } from "@/app/(console)/requests/request-fields";
 import { requesterEditable, requesterLayoutOf, requesterShown } from "@/lib/requests/form-layout";
@@ -16,6 +17,7 @@ import { parseApprovalConfig, parseQuestions } from "@/lib/requests/catalog";
 import { formFieldProps, formFieldsFor, templateOverrides } from "@/lib/requests/custom-fields";
 import { formRulesForPage } from "@/lib/requests/form-rules-page";
 import { parseDefaults, parseFieldConfig } from "@/lib/requests/form-fields";
+import { helpCardOf } from "@/lib/requests/template-help";
 import { getSetting } from "@/lib/settings";
 import { submitPortalRequest } from "../../actions";
 
@@ -67,6 +69,7 @@ export default async function PortalNewRequest({ params, searchParams }: PagePro
     needsApproval ? "This request needs approval before work starts. We will email you when it is approved." : null,
     portal.showCosts && template.cost ? `Cost: ${money(template.cost)}${template.costNote ? ` · ${template.costNote}` : ""}` : null,
   ].filter((line): line is string => Boolean(line));
+  const helpCard = helpCardOf(template);
   const hint = hintLines.length ? (
     <>
       {hintLines.map((line, i) => (
@@ -83,6 +86,8 @@ export default async function PortalNewRequest({ params, searchParams }: PagePro
       back="/portal/catalog"
       template={{ options: visible.map((t) => ({ id: t.id, name: t.name })), current: template.id, keep: asset ? { asset: asset.id } : undefined, hint }}
     >
+      {/* Phase 361: the template's help card, above the form; keyed so another template's card starts open. */}
+      {helpCard ? <TemplateHelpCard key={`help-${template.id}`} title={helpCard.title} body={helpCard.body} /> : null}
       <ActionForm key={template.id} action={submitPortalRequest.bind(null, template.id)} className="sd-form space-y-6" hideSubmit hideMessages>
         <RequestFields
           options={options}

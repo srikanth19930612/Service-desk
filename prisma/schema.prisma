@@ -972,6 +972,9 @@ model RequestTemplate {
   /// The form's arrangement (sections of two columns, see requests/form-layout.ts); null: the standard form.
   formLayout           Json?
   requesterLayout      Json?
+  /// Phase 361: the help card shown with the portal's new-request form (plain text; see requests/template-help.ts). Both null: no card.
+  helpTitle            String?
+  helpBody             String?
   /// Service catalog category (service request templates).
   serviceCategoryId    String?
   serviceCategory      ServiceCategory?      @relation(fields: [serviceCategoryId], references: [id], onDelete: SetNull)

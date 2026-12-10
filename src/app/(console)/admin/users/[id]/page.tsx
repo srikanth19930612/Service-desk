@@ -11,11 +11,14 @@ import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
 import { userFormGroup } from "@/lib/group-members";
 import { workWithPerson } from "@/lib/users/work-with-person";
 import { WorkWithPersonPanel } from "@/components/work-with-person";
+import { REQUEST_VIEW_SCOPE_KEYS, REQUEST_VIEW_SCOPES, storedViewScope } from "@/lib/portal-view-scope";
 import { randomName } from "@/lib/privacy/anonymize";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { anonymizePerson } from "../../privacy/actions";
-import { changeToRequesterAction, resetTwoFactor, saveUser, sendInvite } from "../actions";
+import { changeToRequesterAction, removeUserPicture, resetTwoFactor, saveUser, sendInvite } from "../actions";
+import { Avatar } from "@/components/avatar";
+import { avatarSrc } from "@/lib/avatar";
 
 export default async function UserEdit({ params, searchParams }: PageProps<"/admin/users/[id]">) {
   const admin = await requireAdmin("admin.users");
@@ -124,6 +127,17 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
           instead.
         </p>
       ) : null}
+      {/* Phase 360: the person's own profile picture; an administrator can only take it away. Outside the form below: it has a form of its own. */}
+      {user?.avatarVersion ? (
+        <section aria-label="Profile picture" className="mb-6 flex max-w-3xl flex-wrap items-center gap-4 rounded-lg border border-slate-200 p-3">
+          <Avatar name={user.name} src={avatarSrc(user)} className="h-16 w-16 bg-slate-100 text-lg font-medium text-slate-600" />
+          <div className="min-w-0 flex-1 text-[0.8125rem] text-slate-600">
+            <p className="font-medium text-sd-title">Profile picture</p>
+            <p>{user.name} uploaded this picture in My account. Removing it shows their initials again; they can upload another.</p>
+          </div>
+          <ConfirmButton action={removeUserPicture.bind(null, user.id)} label="Remove profile picture" confirm={`Remove ${user.name}'s profile picture? Their initials show instead.`} />
+        </section>
+      ) : null}
       <ActionForm action={saveUser.bind(null, isNew ? null : id)} className="max-w-3xl space-y-6">
         <input type="hidden" name="userType" value={userType} />
         <div className="grid gap-4 sm:grid-cols-2">
@@ -176,6 +190,22 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
             />
             <FieldError name="reportingToId" />
           </Field>
+          {/* Phase 357: the reference's per-requester choice of the requests they may view. */}
+          {userType === "REQUESTER" ? (
+            <Field
+              label="Requests they may view in the portal"
+              name="requestViewScope"
+              hint="Besides their own; they can read these, not reply to, close or cancel them. A choice here takes the place of the portal setting for this person. A department or site choice needs their Department or Site above; without it they see only their own."
+            >
+              <Select
+                name="requestViewScope"
+                options={REQUEST_VIEW_SCOPE_KEYS.map((k) => ({ value: k, label: REQUEST_VIEW_SCOPES[k] }))}
+                placeholder="Follow the portal setting"
+                defaultValue={storedViewScope(user?.requestViewScope) ?? ""}
+              />
+              <FieldError name="requestViewScope" />
+            </Field>
+          ) : null}
         </div>
 
         {userType === "TECHNICIAN" ? (

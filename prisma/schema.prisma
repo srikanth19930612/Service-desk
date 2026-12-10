@@ -192,6 +192,15 @@ model User {
   importRuns                 ImportRun[]
   /// Text size preference: small, normal or large.
   uiFontSize                 String?
+  /// Phase 359: the person's accessibility options (My account), the ones switched on only
+  /// ({ underlineLinks, strongFocus, moreContrast, reduceMotion, readingMask, messages }); null: all off.
+  accessibility              Json?
+  /// Phase 360: the profile picture (My account). Where the stored file is, its type as checked from
+  /// the file's own bytes (image/png, image/jpeg or image/webp), and a token that changes with every
+  /// upload and sits in the picture's address, so a new picture shows at once. All null: no picture.
+  avatarKey                  String?
+  avatarType                 String?
+  avatarVersion              String?
   /// Navigation menu (sidebar, lite, topbar) and its background (charcoal, white); null follows the organisation.
   uiNav                      String?
   uiNavBg                    String?
@@ -357,6 +366,10 @@ model User {
   isVip                      Boolean                    @default(false)
   /// A requester who may also read the requests of the people reporting to them.
   seesReporteeRequests       Boolean                    @default(false)
+  /// Phase 357: which requests besides their own a requester may read in the portal: "own",
+  /// "department_site", "department" or "site" (src/lib/portal-view-scope.ts). Null: the portal
+  /// setting decides (Setup > Portal settings, requests raised in their department).
+  requestViewScope           String?
   /// Address of the SMS gateway for this technician (e.g. number@carrier).
   smsEmail                   String?
   /// Privacy settings: when the person's personal data was anonymized (they stay, inactive, under another name).
@@ -959,6 +972,9 @@ model RequestTemplate {
   /// The form's arrangement (sections of two columns, see requests/form-layout.ts); null: the standard form.
   formLayout           Json?
   requesterLayout      Json?
+  /// Phase 361: the help card shown with the portal's new-request form (plain text; see requests/template-help.ts). Both null: no card.
+  helpTitle            String?
+  helpBody             String?
   /// Service catalog category (service request templates).
   serviceCategoryId    String?
   serviceCategory      ServiceCategory?      @relation(fields: [serviceCategoryId], references: [id], onDelete: SetNull)

@@ -1,9 +1,9 @@
 "use client";
 
-import { AlarmClock, ArrowDown, ArrowUp, ChevronDown, Eye, Mail, Pause, Pencil, Search, Shield, StickyNote, Timer } from "lucide-react";
+import { AlarmClock, ChevronDown, Eye, Mail, Pause, Pencil, Search, Shield, StickyNote, Timer } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useState, type MouseEvent, type ReactNode } from "react";
-import { ListToolbar, ModuleIcon } from "@/components/screens";
+import { ListToolbar, ModuleIcon, SortHead } from "@/components/screens";
 import { Badge, Button, compactRows, cx, listToolButton, pillStyle, rowIconLink } from "@/components/ui";
 import type { ColumnKey } from "@/lib/requests/list-columns";
 import type { RequestFieldSortKey, RequestSortKey } from "@/lib/requests/sort";
@@ -79,16 +79,6 @@ const NEED_TWO = "Select at least two requests.";
 
 /** The arrow of a sortable head: down for descending, up for ascending, none when another column sorts. */
 const arrowFor = (sort: { current: RequestSortKey | RequestFieldSortKey | null; dir: "asc" | "desc" }, key: RequestSortKey) => (sort.current === key ? (sort.dir === "desc" ? "down" : "up") : null);
-
-/** A column head that sorts the list, with an arrow on the active sort. */
-function SortHead({ label, href, arrow }: { label: string; href: string; arrow: "down" | "up" | null }) {
-  return (
-    <Link href={href} className="inline-flex items-center gap-1 hover:text-indigo-700">
-      {label}
-      {arrow === "down" ? <ArrowDown className="h-3 w-3" aria-hidden /> : arrow === "up" ? <ArrowUp className="h-3 w-3" aria-hidden /> : null}
-    </Link>
-  );
-}
 
 /**
  * The request list: a toolbar of actions on the selected rows (as the reference's), the

@@ -6,11 +6,14 @@ import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { approverIdsFor } from "@/lib/delegation";
 import { pendingApprovalCount } from "@/lib/my-approvals";
-import { incidentTemplate, loadPortalProfile, ownTabWhere, SUMMARY_FILTERS, visibleTemplates, type SummaryFilter } from "@/lib/portal";
+import { frequentTemplates, incidentTemplate, loadPortalProfile, ownTabWhere, SUMMARY_FILTERS, visibleTemplates, type SummaryFilter } from "@/lib/portal";
+import { homeConsumables } from "@/lib/portal-assets";
 import { homeLayoutFor, previewLayout, shownWidgets, widgetGridClass, type PortalWidget } from "@/lib/portal-pages";
+import { formatRef } from "@/lib/requests/ref";
+import { pendingSurveysFor } from "@/lib/requests/survey";
 import { getSetting } from "@/lib/settings";
 import { searchSolutions, solutionRef } from "@/lib/solutions/service";
-import { AnnouncementsWidget, AssetsWidget, PopularSolutionsWidget, SummaryWidget } from "./home-widgets";
+import { AnnouncementsWidget, AssetsWidget, ConsumablesWidget, FrequentTemplatesWidget, PendingSurveysWidget, PopularSolutionsWidget, SummaryWidget } from "./home-widgets";
 
 const SUMMARY_KEYS = Object.keys(SUMMARY_FILTERS) as SummaryFilter[];
 
@@ -40,7 +43,13 @@ type Tile = { href: string; Icon: LucideIcon; question: string; label: string; t
 export default async function PortalHome({ searchParams }: PageProps<"/portal">) {
   const user = await requireUser();
   const profile = await loadPortalProfile(user.id);
-  const [portal, kb, templates] = await Promise.all([getSetting("portal"), getSetting("solutions"), visibleTemplates(profile)]);
+  const [portal, kb, survey, prefixes, templates] = await Promise.all([
+    getSetting("portal"),
+    getSetting("solutions"),
+    getSetting("survey"),
+    getSetting("requests"),
+    visibleTemplates(profile),
+  ]);
   const tabs = new Set(portal.navTabs);
   const incident = incidentTemplate(templates);
   const kbTab = kb.portalSearch && tabs.has("solutions");
@@ -51,8 +60,24 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
   const preview = previewId ? await previewLayout(previewId) : null;
   const layout = preview ?? (await homeLayoutFor(profile.userGroupIds));
   // A layout only picks and orders: each widget still needs what the portal itself requires.
-  const show = new Set(shownWidgets(layout, { summary: tabs.has("requests"), announcements: tabs.has("announcements"), popular: kbTab, assets: tabs.has("assets") }));
-  const [summary, announcements, assets, popular] = await Promise.all([
+  // Phase 352: My pending surveys follows the satisfaction survey's own switch, as Popular solutions
+  // follows the knowledge base's.
+  // Phase 353: Consumables given to me is a view of the Assets tab, open to everyone who has the
+  // tab, so the widget goes with the tab, as My assets does.
+  // Phase 354: Frequently used templates is a shortcut into the Catalog, so it goes with the Catalog
+  // tab, as the Service request shortcut card does.
+  const show = new Set(
+    shownWidgets(layout, {
+      summary: tabs.has("requests"),
+      announcements: tabs.has("announcements"),
+      popular: kbTab,
+      assets: tabs.has("assets"),
+      surveys: survey.enabled,
+      consumables: tabs.has("assets"),
+      frequent: tabs.has("catalog"),
+    }),
+  );
+  const [summary, announcements, assets, popular, surveys, consumables, frequent] = await Promise.all([
     show.has("summary") ? loadSummary(user.id) : null,
     show.has("announcements")
       ? listPortalAnnouncements(user, { take: 10 })
@@ -67,6 +92,13 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
       : null,
     // Phase 339: the five most read articles the person may open, while the knowledge base is on.
     show.has("popular") ? searchSolutions({ publicOnly: true, viewerGroupIds: profile.userGroupIds, order: "popular", limit: 5 }).then((r) => r.hits) : null,
+    // Phase 352: the person's own surveys still open, newest first.
+    show.has("surveys") ? pendingSurveysFor(user.id) : null,
+    // Phase 353: the signed-in person's own consumables, as the Assets tab lists them.
+    show.has("consumables") ? homeConsumables(user.id) : null,
+    // Phase 354: the templates the person raises most, out of those the Catalog offers them now
+    // (`templates` is the Catalog's own list).
+    show.has("frequent") ? frequentTemplates(user.id, templates) : null,
   ]);
   const widgets = layout.widgets.filter((w) => show.has(w));
 
@@ -91,11 +123,27 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
 
   const widgetNodes: Record<PortalWidget, ReactNode> = {
     summary: summary ? <SummaryWidget key="summary" counts={summary.counts} waiting={summary.waiting} /> : null,
-    announcements: announcements ? <AnnouncementsWidget key="announcements" items={announcements} /> : null,
+    announcements: announcements ? <AnnouncementsWidget key="announcements" items={announcements.map((a) => ({ id: a.id, title: a.title, startsAt: a.startsAt, following: a.followers.length > 0 }))} /> : null,
     popular: popular ? (
       <PopularSolutionsWidget key="popular" items={popular.map((s) => ({ number: s.number, title: s.title, reference: solutionRef(s.number, kb.prefix), views: s.views }))} />
     ) : null,
     assets: assets ? <AssetsWidget key="assets" assets={assets} incidentId={incident?.id ?? null} /> : null,
+    surveys: surveys ? (
+      <PendingSurveysWidget
+        key="surveys"
+        items={surveys.map((s) => ({ id: s.id, reference: formatRef(s.request, prefixes), subject: s.request.subject, sentAt: s.sentAt }))}
+      />
+    ) : null,
+    consumables: consumables ? (
+      <ConsumablesWidget
+        key="consumables"
+        total={consumables.total}
+        items={consumables.items.map((c) => ({ ...c, request: c.request ? { number: c.request.number, reference: formatRef(c.request, prefixes) } : null }))}
+      />
+    ) : null,
+    frequent: frequent ? (
+      <FrequentTemplatesWidget key="frequent" items={frequent.map((f) => ({ id: f.template.id, name: f.template.name, kind: f.template.kind, count: f.count, lastUsedAt: f.lastUsedAt }))} />
+    ) : null,
   };
 
   return (

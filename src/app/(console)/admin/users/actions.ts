@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as z from "zod";
 import { audit } from "@/lib/audit";
+import { removeAvatar } from "@/lib/avatar-store";
 import { sendPasswordLink } from "@/lib/auth/reset";
 import { requireAdmin } from "@/lib/auth/session";
 import { clientIp } from "@/lib/auth/throttle";
@@ -12,6 +13,7 @@ import { turnOff } from "@/lib/auth/two-factor";
 import { headers } from "next/headers";
 import { db } from "@/lib/db";
 import { removedKept, saveUserGroups } from "@/lib/group-members";
+import { REQUEST_VIEW_SCOPE_KEYS, viewScopeToStore } from "@/lib/portal-view-scope";
 import { changeToRequester, ToRequesterError, type ToRequesterResult } from "@/lib/users/to-requester";
 import { dbErrorToState, parseForm, zCheckbox, zIdList, zOptionalId, zOptionalText, zText, type FormState } from "@/lib/form";
 
@@ -34,6 +36,11 @@ const UserSchema = z.object({
   isVip: zCheckbox,
   /** Requesters: may read their direct reports' requests too. */
   seesReporteeRequests: zCheckbox,
+  /** Phase 357, requesters: the requests besides their own they may read in the portal; empty: the portal setting decides. */
+  requestViewScope: z
+    .union([z.literal(""), z.enum(REQUEST_VIEW_SCOPE_KEYS, { error: "Pick one of the choices." })])
+    .optional()
+    .transform((v) => v || null),
   siteId: zOptionalId,
   departmentId: zOptionalId,
   reportingToId: zOptionalId,
@@ -82,8 +89,13 @@ export async function saveUser(id: string | null, _: FormState, formData: FormDa
   if (!parsed.ok) return parsed.state;
   const { roleIds, groupIds, sendInvite, poApprovalLimitKind, poApprovalLimit, ...rest } = parsed.data;
   if (poApprovalLimitKind === "LIMITED" && poApprovalLimit === null) return { fieldErrors: { poApprovalLimit: ["Enter the order total they may approve up to."] } };
-  // Only technicians approve orders; for others the limit is cleared.
-  const data = { ...rest, poApprovalLimit: rest.userType === "TECHNICIAN" && poApprovalLimitKind === "LIMITED" ? poApprovalLimit : null };
+  // Only technicians approve orders; for others the limit is cleared. Only requesters have a view
+  // scope of their own (Phase 357); a technician follows the portal setting, so theirs is cleared.
+  const data = {
+    ...rest,
+    poApprovalLimit: rest.userType === "TECHNICIAN" && poApprovalLimitKind === "LIMITED" ? poApprovalLimit : null,
+    requestViewScope: viewScopeToStore(rest.userType, rest.requestViewScope),
+  };
   if (id && data.reportingToId === id) return { fieldErrors: { reportingToId: ["A user cannot report to themselves."] } };
   if (id === admin.id && (!data.isActive || !data.loginEnabled)) {
     return { error: "You cannot deactivate your own account." };
@@ -152,6 +164,20 @@ export async function changeToRequesterAction(id: string): Promise<FormState> {
   }
   revalidatePath("/admin/users");
   redirect(`/admin/users/${id}?changed=requester&requests=${result.requests}&problems=${result.problems}&changes=${result.changes}&releases=${result.releases}&tasks=${result.tasks}&ptasks=${result.projectTasks}&milestones=${result.milestones}&projects=${result.projects}`);
+}
+
+/**
+ * Phase 360: an administrator takes a person's profile picture away (moderation). The file leaves
+ * storage and their initials show again; the person can upload another. Nobody but the person
+ * themself sets a picture.
+ */
+export async function removeUserPicture(id: string): Promise<FormState> {
+  const admin = await requireAdmin("admin.users");
+  if (!(await removeAvatar(id))) return { error: "This person has no profile picture." };
+  await audit({ actorId: admin.id, action: "update", entityType: "User", entityId: id, changes: { profilePicture: "removed" } });
+  // Their picture shows in headers and comment threads everywhere.
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Profile picture removed." };
 }
 
 export async function sendInvite(id: string): Promise<FormState> {

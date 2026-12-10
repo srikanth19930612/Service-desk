@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/session";
 import { CustomViewError } from "@/lib/custom-views";
 import type { FormState } from "@/lib/form";
+import { portalListKeepOf } from "@/lib/portal-request-list";
 import { deletePortalView, portalViewFields, savePortalView } from "@/lib/portal-views";
 import { parseCriteria } from "@/lib/record-criteria";
 
@@ -23,7 +24,8 @@ export async function savePortalViewAction(id: string | null, _: FormState, form
     throw err;
   }
   revalidatePath("/portal/requests");
-  redirect(`/portal/requests?saved=${encodeURIComponent(viewId)}`);
+  // Phase 356: the list's sort and rows per page stay as they were when the view was saved.
+  redirect(`/portal/requests?${new URLSearchParams({ saved: viewId, ...portalListKeepOf(formData.get("keep")) })}`);
 }
 
 /** Deletes one of the person's own views and goes back to their open requests. */

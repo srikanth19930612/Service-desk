@@ -7,6 +7,7 @@ import { HeaderTools, NotificationBell, SetupGear } from "@/components/header-to
 import { MenuCloser } from "@/components/menu-closer";
 import { RecentMenu } from "@/components/recent-menu";
 import { UserMenu } from "@/components/user-menu";
+import { avatarSrc } from "@/lib/avatar";
 import { availabilityFor } from "@/lib/availability";
 import { can, type CurrentUser } from "@/lib/auth/session";
 import { isRepresentative, representativeWhere } from "@/lib/chat/service";
@@ -107,7 +108,7 @@ export async function ConsoleShell({ user, children }: { user: CurrentUser; chil
             ) : null}
             <NotificationBell href="/notifications" unread={unread} />
             {isAdmin ? <SetupGear /> : null}
-            <UserMenu name={user.name} email={user.email} availability={availability} links={[{ href: "/portal/install", label: "Install the app" }]} />
+            <UserMenu name={user.name} email={user.email} picture={avatarSrc(user)} availability={availability} links={[{ href: "/portal/install", label: "Install the app" }]} />
           </div>
         </header>
         {nav.style === "topbar" ? <div aria-hidden className="hidden h-[4.5rem] shrink-0 md:block" /> : null}

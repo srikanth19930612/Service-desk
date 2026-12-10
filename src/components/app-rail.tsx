@@ -70,6 +70,7 @@ const GROUP_OF: Record<string, string> = {
 
 export type RailIcon =
   | "house"
+  | "chart"
   | "ticket"
   | "cart"
   | "book"
@@ -80,6 +81,7 @@ export type RailIcon =
   | "link";
 const RAIL_ICON: Record<RailIcon, Icon> = {
   house: House,
+  chart: ChartColumn,
   ticket: Ticket,
   cart: ShoppingCart,
   book: BookOpen,

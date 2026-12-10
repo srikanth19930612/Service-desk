@@ -5,7 +5,9 @@
 // column on the right.
 // Server-safe: no hooks, and no server-only imports (client components import from here too).
 import {
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   BookOpen,
   Boxes,
   Bug,
@@ -221,6 +223,19 @@ export function Paging({ total, page, size, hrefFor, noun }: { total: number; pa
         </span>
       )}
     </div>
+  );
+}
+
+/**
+ * A column head that sorts the list, with an arrow on the active sort: down for descending, up for
+ * ascending, none when another column sorts (the console's request list; Phase 356: the portal's).
+ */
+export function SortHead({ label, href, arrow }: { label: string; href: string; arrow: "down" | "up" | null }) {
+  return (
+    <Link href={href} className="inline-flex items-center gap-1 hover:text-indigo-700">
+      {label}
+      {arrow === "down" ? <ArrowDown className="h-3 w-3" aria-hidden /> : arrow === "up" ? <ArrowUp className="h-3 w-3" aria-hidden /> : null}
+    </Link>
   );
 }
 

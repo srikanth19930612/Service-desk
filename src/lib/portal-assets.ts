@@ -89,6 +89,19 @@ export async function myConsumables(userId: string) {
     .filter((i) => i.quantity > 0);
 }
 
+/** How many issues the home's widget lists before it points to the Assets tab for the rest. */
+export const HOME_CONSUMABLES = 20;
+
+/**
+ * Phase 353: the home widget's share of the Assets tab's consumables view: the newest issues, and
+ * how many the view holds in all. Read through myConsumables, so the widget and the view agree on
+ * whose issues count, on their amounts and on the request each may name.
+ */
+export async function homeConsumables(userId: string, take = HOME_CONSUMABLES) {
+  const all = await myConsumables(userId);
+  return { items: all.slice(0, take), total: all.length };
+}
+
 /** Software licences allocated to the person themself (not to a computer they hold). Never the key. */
 export async function myLicences(userId: string) {
   const rows = await db.licenseAllocation.findMany({

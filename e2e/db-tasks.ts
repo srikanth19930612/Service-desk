@@ -1733,6 +1733,87 @@ async function p340(what: string | undefined) {
 }
 
 /**
+ * Phase 356's list controls. "make": twelve open requests of the E2E requester under one tag, named
+ * so their subjects sort ("01 alpha" … "12 lima"), the second with the E2E technician. "off": takes
+ * the requester's own columns and density of the portal's request list away again. Each prints its
+ * JSON after "P356 ".
+ */
+async function p356(what: string | undefined) {
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  if (what === "off") {
+    const strip = (json: unknown) => {
+      const rest = { ...(json && typeof json === "object" && !Array.isArray(json) ? (json as Record<string, unknown>) : {}) };
+      delete rest.portalRequests;
+      return rest as object;
+    };
+    await db.user.update({ where: { id: requester.id }, data: { listColumns: strip(requester.listColumns), listDensity: strip(requester.listDensity) } });
+    console.log(`P356 ${JSON.stringify({ reset: true })}`);
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p356 make | off");
+  const [status, tech] = await Promise.all([db.status.findFirstOrThrow({ where: { systemKey: "open" } }), db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL } })]);
+  const tag = Date.now().toString(36);
+  const words = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliet", "kilo", "lima"];
+  const made: string[] = [];
+  for (const [i, word] of words.entries()) {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    const r = await db.request.create({
+      data: { number: Number(nextval), kind: "INCIDENT", subject: `E2E P356 ${tag} ${String(i + 1).padStart(2, "0")} ${word}`, requesterId: requester.id, createdById: requester.id, statusId: status.id, technicianId: i === 1 ? tech.id : null },
+    });
+    made.push(r.subject);
+  }
+  console.log(`P356 ${JSON.stringify({ tag, subjects: made, technician: tech.name })}`);
+}
+
+/**
+ * Phase 357's per-requester view scope. "make": a site the E2E requester is put at, a neighbour at
+ * that site in another department with one request (holding an internal note), and one request of
+ * the E2E colleague in the requester's department at no site. "state": the requester's stored scope
+ * and what the last audit entry of their record holds for it. "off <tag>": the requester back at no
+ * site with no scope of their own, and the run's records removed. Each prints its JSON after "P357 ".
+ */
+async function p357(what: string | undefined, arg: string | undefined) {
+  if (what === "off") {
+    await db.user.updateMany({ where: { email: E2E_REQUESTER_EMAIL }, data: { siteId: null, requestViewScope: null } });
+    const prefix = `E2E P357 ${arg ?? ""}`;
+    const reqs = (await db.request.findMany({ where: { subject: { startsWith: prefix } }, select: { id: true } })).map((r) => r.id);
+    await db.auditLog.deleteMany({ where: { entityType: "Request", entityId: { in: reqs } } });
+    await db.request.deleteMany({ where: { id: { in: reqs } } });
+    await db.user.deleteMany({ where: { email: { startsWith: "e2e-p357-" }, name: { startsWith: prefix } } });
+    await db.department.deleteMany({ where: { name: { startsWith: prefix } } });
+    await db.site.deleteMany({ where: { name: { startsWith: prefix } } });
+    console.log(`P357 ${JSON.stringify({ removed: reqs.length })}`);
+    return;
+  }
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  if (what === "state") {
+    const last = await db.auditLog.findFirst({ where: { entityType: "User", entityId: requester.id }, orderBy: { createdAt: "desc" }, select: { action: true, changes: true } });
+    const changes = (last?.changes ?? {}) as Record<string, unknown>;
+    console.log(`P357 ${JSON.stringify({ scope: requester.requestViewScope, audited: "requestViewScope" in changes ? changes.requestViewScope : "missing", action: last?.action ?? null })}`);
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p357 make | state | off TAG");
+  const [status, colleague, admin] = await Promise.all([
+    db.status.findFirstOrThrow({ where: { systemKey: "open" } }),
+    db.user.findUniqueOrThrow({ where: { email: E2E_OTHER_EMAIL } }),
+    db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } }),
+  ]);
+  const tag = Date.now().toString(36);
+  const site = await db.site.create({ data: { name: `E2E P357 ${tag} Site` } });
+  const dept = await db.department.create({ data: { name: `E2E P357 ${tag} Dept` } });
+  await db.user.update({ where: { id: requester.id }, data: { siteId: site.id, requestViewScope: null } });
+  const neighbour = await db.user.create({ data: { email: `e2e-p357-${tag}${E2E_DOMAIN}`, name: `E2E P357 ${tag} Neighbour`, userType: "REQUESTER", siteId: site.id, departmentId: dept.id } });
+  const request = async (subject: string, by: { id: string }, departmentId: string | null, siteId: string | null) => {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    return db.request.create({ data: { number: Number(nextval), kind: "INCIDENT", subject, requesterId: by.id, createdById: by.id, statusId: status.id, departmentId, siteId } });
+  };
+  const atSite = await request(`E2E P357 ${tag} projector`, neighbour, dept.id, site.id);
+  await db.requestComment.create({ data: { requestId: atSite.id, authorId: admin.id, kind: "NOTE", isPublic: false, body: `E2E P357 ${tag} internal note` } });
+  const inDept = await request(`E2E P357 ${tag} badge`, colleague, colleague.departmentId, null);
+  console.log(`P357 ${JSON.stringify({ tag, requesterId: requester.id, neighbour: neighbour.name, site: { number: atSite.number, subject: atSite.subject }, dept: { number: inDept.number, subject: inDept.subject }, note: `E2E P357 ${tag} internal note` })}`);
+}
+
+/**
  * Phase 341's Assets tab. "make": for the E2E requester, an asset they confirmed, a consumable
  * given to them (5, later changed to 3) and a software licence allocated to them. "off <tag>":
  * removes them. Each prints its JSON after "P341 ".
@@ -1854,6 +1935,357 @@ async function p347(what: string | undefined) {
  * E2E technician, printing its number and title. "read N": that approval's status. "off N": removes
  * the problem. Each prints its JSON after "P348 ".
  */
+/**
+ * Phase 352's pending surveys. "make": switches the satisfaction survey on (the setting is kept
+ * aside to put back) and gives the E2E requester a resolved request with a survey waiting, and the
+ * colleague another, so there is somebody else's survey to ask for. Surveys the requester still had
+ * waiting from earlier specs of the run are removed, so the widget holds this one alone. Prints the
+ * survey ids, the requester's request number and subject, and the survey's Success and Failure
+ * messages after "P352 ". "answered <id>": whether that survey has been answered. "switch on|off":
+ * the survey's own switch. "off": puts the setting back and removes the "E2E P352" requests (their
+ * surveys go with them).
+ */
+async function p352(what: string | undefined, arg: string | undefined) {
+  const SAVED = "e2e.p352.survey";
+  const off = async () => {
+    const saved = await db.setting.findUnique({ where: { key: SAVED } });
+    if (saved) {
+      const value = (saved.value as { value?: unknown }).value;
+      if (value === undefined) await db.setting.deleteMany({ where: { key: "survey" } });
+      else await db.setting.upsert({ where: { key: "survey" }, create: { key: "survey", value: value as never }, update: { value: value as never } });
+      await db.setting.delete({ where: { key: SAVED } });
+    }
+    const ids = (await db.request.findMany({ where: { subject: { startsWith: "E2E P352 " } }, select: { id: true } })).map((r) => r.id);
+    await db.auditLog.deleteMany({ where: { entityType: "Request", entityId: { in: ids } } });
+    await db.request.deleteMany({ where: { id: { in: ids } } });
+  };
+  if (what === "off") return off();
+  if (what === "answered") {
+    const row = await db.surveyResponse.findUniqueOrThrow({ where: { id: arg ?? "" }, select: { respondedAt: true, request: { select: { subject: true } } } });
+    if (!row.request.subject.startsWith("E2E P352 ")) throw new Error("Only the run's own surveys.");
+    console.log(`P352 ${JSON.stringify({ answered: row.respondedAt !== null })}`);
+    return;
+  }
+  const enable = async (enabled: boolean) => {
+    const row = await db.setting.findUnique({ where: { key: "survey" } });
+    const value = { ...((row?.value as object | null) ?? {}), enabled };
+    await db.setting.upsert({ where: { key: "survey" }, create: { key: "survey", value }, update: { value } });
+  };
+  if (what === "switch") return enable(arg === "on");
+  if (what !== "make") throw new Error("Usage: p352 make | answered ID | switch on|off | off");
+  await off();
+  const survey = await db.setting.findUnique({ where: { key: "survey" } });
+  await db.setting.create({ data: { key: SAVED, value: { value: (survey?.value ?? undefined) as never } } });
+  await enable(true);
+  const texts = (survey?.value ?? {}) as { thanks?: string; failure?: string };
+  const [requester, colleague] = await Promise.all([db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } }), db.user.findUniqueOrThrow({ where: { email: E2E_OTHER_EMAIL } })]);
+  const status = await db.status.findUniqueOrThrow({ where: { systemKey: "resolved" } });
+  const tag = Date.now().toString(36);
+  await db.surveyResponse.deleteMany({ where: { respondedAt: null, request: { requesterId: requester.id } } });
+  const make = async (userId: string, subject: string) => {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    // The token is never used: the portal opens the survey by its id, for its own requester only.
+    return db.request.create({
+      data: { number: Number(nextval), kind: "INCIDENT", subject, requesterId: userId, createdById: userId, statusId: status.id, survey: { create: { tokenHash: `e2e-p352-${tag}-${userId}`, expiresAt: new Date(Date.now() + 7 * 86_400_000) } } },
+      select: { number: true, subject: true, survey: { select: { id: true } } },
+    });
+  };
+  const mine = await make(requester.id, `E2E P352 ${tag} projector lamp`);
+  const theirs = await make(colleague.id, `E2E P352 ${tag} colleague badge`);
+  console.log(
+    `P352 ${JSON.stringify({
+      id: mine.survey!.id,
+      otherId: theirs.survey!.id,
+      number: mine.number,
+      subject: mine.subject,
+      otherSubject: theirs.subject,
+      thanks: texts.thanks ?? "Thank you for your feedback.",
+      answered: texts.failure?.trim() || "Thanks, we already have your answers for this request.",
+    })}`,
+  );
+}
+
+/**
+ * Phase 353's consumables widget. "make": a toner given to the E2E requester (5, later changed to
+ * 3), a keyboard given to them for a request of their own, and a cable given to the colleague, each
+ * named with this run's tag. Prints the names, the request's number and the tag after "P353 ".
+ * "tab off": hides the portal's Assets tab (the portal setting is kept aside first). "tab on": puts
+ * the setting back. "off <tag>": puts the setting back and removes the run's consumables and request.
+ */
+async function p353(what: string | undefined, arg: string | undefined) {
+  const SAVED = "e2e.p353.portal";
+  const restore = async () => {
+    const saved = await db.setting.findUnique({ where: { key: SAVED } });
+    if (!saved) return;
+    const value = (saved.value as { value?: unknown }).value;
+    if (value === undefined) await db.setting.deleteMany({ where: { key: "portal" } });
+    else await db.setting.upsert({ where: { key: "portal" }, create: { key: "portal", value: value as never }, update: { value: value as never } });
+    await db.setting.delete({ where: { key: SAVED } });
+  };
+  if (what === "tab") {
+    if (arg !== "off") return restore();
+    const row = await db.setting.findUnique({ where: { key: "portal" } });
+    if (!(await db.setting.findUnique({ where: { key: SAVED } }))) await db.setting.create({ data: { key: SAVED, value: { value: (row?.value ?? undefined) as never } } });
+    const stored = (row?.value as { navTabs?: unknown } | null)?.navTabs;
+    const navTabs = (Array.isArray(stored) ? stored : ["catalog", "requests", "assets", "solutions", "announcements", "reminders", "approvals"]).filter((t) => t !== "assets");
+    const value = { ...((row?.value as object | null) ?? {}), navTabs };
+    await db.setting.upsert({ where: { key: "portal" }, create: { key: "portal", value }, update: { value } });
+    return;
+  }
+  if (what === "off") {
+    await restore();
+    const prefix = `E2E P353 ${arg ?? "-"}`;
+    await db.consumable.deleteMany({ where: { name: { startsWith: prefix } } });
+    const ids = (await db.request.findMany({ where: { subject: { startsWith: prefix } }, select: { id: true } })).map((r) => r.id);
+    await db.auditLog.deleteMany({ where: { entityType: "Request", entityId: { in: ids } } });
+    await db.request.deleteMany({ where: { id: { in: ids } } });
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p353 make | tab off|on | off TAG");
+  const [requester, colleague] = await Promise.all([db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } }), db.user.findUniqueOrThrow({ where: { email: E2E_OTHER_EMAIL } })]);
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const tag = Date.now().toString(36);
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+  const request = await db.request.create({
+    data: { number: Number(nextval), kind: "INCIDENT", subject: `E2E P353 ${tag} broken keyboard`, requesterId: requester.id, createdById: requester.id, statusId: open.id },
+  });
+  const toner = await db.consumable.create({ data: { name: `E2E P353 ${tag} Toner`, unit: "cartridge", quantity: 20 } });
+  const issue = await db.consumableMovement.create({ data: { consumableId: toner.id, kind: "ISSUE", quantity: -5, balance: 15, userId: requester.id } });
+  await db.consumableMovement.create({ data: { consumableId: toner.id, kind: "ISSUE", quantity: 2, balance: 17, userId: requester.id, correctsId: issue.id } });
+  const keyboard = await db.consumable.create({ data: { name: `E2E P353 ${tag} Keyboard`, quantity: 5 } });
+  await db.consumableMovement.create({ data: { consumableId: keyboard.id, kind: "ISSUE", quantity: -1, balance: 4, userId: requester.id, requestId: request.id } });
+  const cable = await db.consumable.create({ data: { name: `E2E P353 ${tag} Cable`, unit: "m", quantity: 50 } });
+  await db.consumableMovement.create({ data: { consumableId: cable.id, kind: "ISSUE", quantity: -4, balance: 46, userId: colleague.id } });
+  console.log(`P353 ${JSON.stringify({ tag, toner: toner.name, keyboard: keyboard.name, cable: cable.name, number: request.number })}`);
+}
+
+/**
+ * Phase 354's frequently used templates widget. "make <email>": a requester of the run's own domain
+ * (password from E2E_TMP_PASSWORD) whom no other spec signs in as, so the widget holds this spec's
+ * templates alone; four templates named with this run's tag (a service one and an incident one, each
+ * raised twice by that person, the incident one last; one switched off that they raised four times;
+ * one only the E2E colleague raised). Prints the tag and the templates' ids and names after "P354 ".
+ * "tab off": hides the portal's Catalog tab (the portal setting is kept aside first). "tab on": puts
+ * the setting back. "off <tag>": puts the setting back and removes the run's requests and templates
+ * (the person goes with the run's other users).
+ */
+async function p354(what: string | undefined, arg: string | undefined) {
+  const SAVED = "e2e.p354.portal";
+  const restore = async () => {
+    const saved = await db.setting.findUnique({ where: { key: SAVED } });
+    if (!saved) return;
+    const value = (saved.value as { value?: unknown }).value;
+    if (value === undefined) await db.setting.deleteMany({ where: { key: "portal" } });
+    else await db.setting.upsert({ where: { key: "portal" }, create: { key: "portal", value: value as never }, update: { value: value as never } });
+    await db.setting.delete({ where: { key: SAVED } });
+  };
+  if (what === "tab") {
+    if (arg !== "off") return restore();
+    const row = await db.setting.findUnique({ where: { key: "portal" } });
+    if (!(await db.setting.findUnique({ where: { key: SAVED } }))) await db.setting.create({ data: { key: SAVED, value: { value: (row?.value ?? undefined) as never } } });
+    const stored = (row?.value as { navTabs?: unknown } | null)?.navTabs;
+    const navTabs = (Array.isArray(stored) ? stored : ["catalog", "requests", "assets", "solutions", "announcements", "reminders", "approvals"]).filter((t) => t !== "catalog");
+    const value = { ...((row?.value as object | null) ?? {}), navTabs };
+    await db.setting.upsert({ where: { key: "portal" }, create: { key: "portal", value }, update: { value } });
+    return;
+  }
+  if (what === "off") {
+    await restore();
+    const prefix = `E2E P354 ${arg ?? "-"}`;
+    const ids = (await db.request.findMany({ where: { subject: { startsWith: prefix } }, select: { id: true } })).map((r) => r.id);
+    await db.auditLog.deleteMany({ where: { entityType: "Request", entityId: { in: ids } } });
+    await db.emailMessage.deleteMany({ where: { entityType: "Request", entityId: { in: ids } } });
+    await db.request.deleteMany({ where: { id: { in: ids } } });
+    await db.requestTemplate.deleteMany({ where: { name: { startsWith: prefix } } });
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p354 make EMAIL | tab off|on | off TAG");
+  await throwawayUser(arg);
+  const [person, colleague] = await Promise.all([db.user.findUniqueOrThrow({ where: { email: arg } }), db.user.findUniqueOrThrow({ where: { email: E2E_OTHER_EMAIL } })]);
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const tag = Date.now().toString(36);
+  const template = (name: string, more: { kind?: "INCIDENT" | "SERVICE_REQUEST"; isActive?: boolean } = {}) =>
+    db.requestTemplate.create({ data: { name: `E2E P354 ${tag} ${name}`, kind: more.kind ?? "SERVICE_REQUEST", isActive: more.isActive }, select: { id: true, name: true, kind: true } });
+  const raise = async (t: { id: string; name: string; kind: "INCIDENT" | "SERVICE_REQUEST" }, requesterId: string, daysAgo: number[]) => {
+    for (const d of daysAgo) {
+      const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+      await db.request.create({
+        data: { number: Number(nextval), kind: t.kind, subject: `${t.name} earlier`, requesterId, createdById: requesterId, statusId: open.id, templateId: t.id, createdAt: new Date(Date.now() - d * 86_400_000) },
+      });
+    }
+  };
+  const laptop = await template("Laptop loan");
+  const wifi = await template("Wifi problem", { kind: "INCIDENT" });
+  const retired = await template("Old form", { isActive: false });
+  const parking = await template("Parking permit");
+  await raise(laptop, person.id, [10, 12]);
+  await raise(wifi, person.id, [1, 2]);
+  await raise(retired, person.id, [3, 4, 5, 6]);
+  await raise(parking, colleague.id, [1]);
+  console.log(`P354 ${JSON.stringify({ tag, laptop: { id: laptop.id, name: laptop.name }, wifi: { id: wifi.id, name: wifi.name }, retired: retired.name, parking: parking.name })}`);
+}
+
+/**
+ * Phase 358's portal dashboard. "make EMAIL": a requester of this run alone with two open requests
+ * (one past its due date), one to confirm, one closed four days after it was raised, and one they
+ * raised for the E2E colleague; two categories named with the run's tag. Prints the tag, the
+ * subjects and the category names after "P358 ". "tab on|off": ticks or unticks the Dashboard tab
+ * (the portal's settings are kept aside first). "layout plain|full": the requester layout without,
+ * or with, the due date and the category (kept aside first). "off TAG": puts both settings back and
+ * removes the run's requests and categories.
+ */
+async function p358(what: string | undefined, arg: string | undefined) {
+  const keep = async (key: "portal" | "portalRequestPage") => {
+    const saved = `e2e.p358.${key}`;
+    const row = await db.setting.findUnique({ where: { key } });
+    if (!(await db.setting.findUnique({ where: { key: saved } }))) await db.setting.create({ data: { key: saved, value: { value: (row?.value ?? undefined) as never } } });
+    return row;
+  };
+  const restore = async (key: "portal" | "portalRequestPage") => {
+    const saved = await db.setting.findUnique({ where: { key: `e2e.p358.${key}` } });
+    if (!saved) return;
+    const value = (saved.value as { value?: unknown }).value;
+    if (value === undefined) await db.setting.deleteMany({ where: { key } });
+    else await db.setting.upsert({ where: { key }, create: { key, value: value as never }, update: { value: value as never } });
+    await db.setting.delete({ where: { key: saved.key } });
+  };
+  if (what === "tab") {
+    const row = await keep("portal");
+    const stored = (row?.value as { navTabs?: unknown } | null)?.navTabs;
+    const others = (Array.isArray(stored) ? stored : ["catalog", "requests", "assets", "solutions", "announcements", "reminders", "approvals"]).filter((t) => t !== "dashboard");
+    const value = { ...((row?.value as object | null) ?? {}), navTabs: arg === "on" ? ["dashboard", ...others] : others };
+    await db.setting.upsert({ where: { key: "portal" }, create: { key: "portal", value }, update: { value } });
+    return;
+  }
+  if (what === "layout") {
+    const row = await keep("portalRequestPage");
+    const properties = ["requestId", "status", "kind", "technician", "requester", "createdAt", "lastActivityAt", "approvalStatus", "attachments", ...(arg === "full" ? ["dueBy", "category"] : [])];
+    const value = { ...((row?.value as object | null) ?? {}), layout: { properties, cards: ["properties", "requester"], requesterCard: false } };
+    await db.setting.upsert({ where: { key: "portalRequestPage" }, create: { key: "portalRequestPage", value }, update: { value } });
+    return;
+  }
+  if (what === "off") {
+    await restore("portal");
+    await restore("portalRequestPage");
+    const prefix = `E2E P358 ${arg ?? "-"}`;
+    const ids = (await db.request.findMany({ where: { subject: { startsWith: prefix } }, select: { id: true } })).map((r) => r.id);
+    await db.auditLog.deleteMany({ where: { entityType: "Request", entityId: { in: ids } } });
+    await db.emailMessage.deleteMany({ where: { entityType: "Request", entityId: { in: ids } } });
+    await db.request.deleteMany({ where: { id: { in: ids } } });
+    await db.category.deleteMany({ where: { name: { startsWith: prefix } } });
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p358 make EMAIL | tab on|off | layout plain|full | off TAG");
+  await throwawayUser(arg);
+  const [person, colleague] = await Promise.all([db.user.findUniqueOrThrow({ where: { email: arg } }), db.user.findUniqueOrThrow({ where: { email: E2E_OTHER_EMAIL } })]);
+  const status = async (systemKey: string) => (await db.status.findUniqueOrThrow({ where: { systemKey } })).id;
+  const [open, resolved, closed] = [await status("open"), await status("resolved"), await status("closed")];
+  const tag = Date.now().toString(36);
+  const hardware = await db.category.create({ data: { name: `E2E P358 ${tag} Hardware` } });
+  const access = await db.category.create({ data: { name: `E2E P358 ${tag} Access` } });
+  const HOUR = 3_600_000;
+  const ago = (hours: number) => new Date(Date.now() - hours * HOUR);
+  const raise = async (name: string, data: { statusId: string; categoryId?: string; requesterId?: string; createdAt: Date; resolutionDueAt?: Date; resolvedAt?: Date; closedAt?: Date }) => {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    const subject = `E2E P358 ${tag} ${name}`;
+    await db.request.create({ data: { number: Number(nextval), subject, requesterId: person.id, createdById: person.id, ...data } });
+    return subject;
+  };
+  // All raised within the last two hours (this month, but for the first hours of a month); the
+  // closed one was resolved an hour after it was raised.
+  const subjects = {
+    open: await raise("Monitor flickers", { statusId: open, categoryId: hardware.id, createdAt: ago(1), resolutionDueAt: new Date(Date.now() + 48 * HOUR) }),
+    late: await raise("Laptop will not start", { statusId: open, categoryId: hardware.id, createdAt: ago(1.5), resolutionDueAt: ago(0.5) }),
+    confirm: await raise("Shared drive access", { statusId: resolved, categoryId: access.id, createdAt: ago(1.5), resolvedAt: ago(0.5) }),
+    closed: await raise("Keyboard replaced", { statusId: closed, categoryId: hardware.id, createdAt: ago(2), resolvedAt: ago(1), closedAt: ago(0.5) }),
+    forColleague: await raise("Badge for a colleague", { statusId: open, requesterId: colleague.id, createdAt: ago(1), resolutionDueAt: ago(0.5) }),
+  };
+  console.log(`P358 ${JSON.stringify({ tag, subjects, hardware: hardware.name, access: access.name })}`);
+}
+
+/**
+ * Phase 355's printable solution. "make": a topic and four articles named with this run's tag: a
+ * published public one with a formatted text, two file rows, keywords and an internal comment; a
+ * draft; a published one kept internal; and a published public one meant for a user group the E2E
+ * requester is not in. Prints their numbers, the names and the reference after "P355 ".
+ * "views <number>": how often the run's article was read. "kb off": hides the knowledge base from
+ * requesters (the setting is kept aside first). "kb on": puts the setting back. "off <tag>": puts the
+ * setting back and removes the run's articles, topic and group.
+ */
+async function p355(what: string | undefined, arg: string | undefined) {
+  const SAVED = "e2e.p355.solutions";
+  const restore = async () => {
+    const saved = await db.setting.findUnique({ where: { key: SAVED } });
+    if (!saved) return;
+    const value = (saved.value as { value?: unknown }).value;
+    if (value === undefined) await db.setting.deleteMany({ where: { key: "solutions" } });
+    else await db.setting.upsert({ where: { key: "solutions" }, create: { key: "solutions", value: value as never }, update: { value: value as never } });
+    await db.setting.delete({ where: { key: SAVED } });
+  };
+  if (what === "kb") {
+    if (arg !== "off") return restore();
+    const row = await db.setting.findUnique({ where: { key: "solutions" } });
+    if (!(await db.setting.findUnique({ where: { key: SAVED } }))) await db.setting.create({ data: { key: SAVED, value: { value: (row?.value ?? undefined) as never } } });
+    const value = { ...((row?.value as object | null) ?? {}), portalSearch: false };
+    await db.setting.upsert({ where: { key: "solutions" }, create: { key: "solutions", value }, update: { value } });
+    return;
+  }
+  if (what === "views") {
+    const s = await db.solution.findFirstOrThrow({ where: { number: Number(arg), title: { startsWith: "E2E P355 " } }, select: { views: true } });
+    console.log(`P355 ${JSON.stringify({ views: s.views })}`);
+    return;
+  }
+  if (what === "off") {
+    await restore();
+    const prefix = `E2E P355 ${arg ?? "-"}`;
+    await db.solution.deleteMany({ where: { title: { startsWith: prefix } } });
+    await db.solutionTopic.deleteMany({ where: { name: { startsWith: prefix } } });
+    await db.userGroup.deleteMany({ where: { name: { startsWith: prefix } } });
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p355 make | views N | kb off|on | off TAG");
+  const author = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const tag = Date.now().toString(36);
+  const name = (rest: string) => `E2E P355 ${tag} ${rest}`;
+  const topic = await db.solutionTopic.create({ data: { name: name("Printing") } });
+  const group = await db.userGroup.create({ data: { name: name("Finance") } });
+  const make = async (title: string, more: { status?: "DRAFT" | "APPROVED"; isPublic?: boolean; userGroupIds?: string[]; full?: boolean } = {}) => {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('solution_number_seq')`;
+    return db.solution.create({
+      data: {
+        number: Number(nextval),
+        title: name(title),
+        content: more.full ? "Open tray 2 and pull the sheet out." : `${title} text`,
+        contentHtml: more.full ? "<p>Open <strong>tray 2</strong> and pull the sheet out.</p>" : null,
+        authorId: author.id,
+        status: more.status ?? "APPROVED",
+        isPublic: more.isPublic ?? true,
+        userGroupIds: more.userGroupIds ?? [],
+        ...(more.full
+          ? {
+              topicId: topic.id,
+              keywords: [`p355kw${tag}`],
+              internalComments: `E2E P355 ${tag} vendor note`,
+              approvedById: author.id,
+              attachments: {
+                create: ["tray-diagram.pdf", "model-list.txt"].map((fileName) => ({ fileName, mimeType: "text/plain", size: 20, storageKey: `e2e/p355-${tag}-${fileName}`, uploadedById: author.id })),
+              },
+            }
+          : {}),
+      },
+      select: { number: true, title: true },
+    });
+  };
+  const jam = await make("Clear a paper jam", { full: true });
+  const draft = await make("Draft article", { status: "DRAFT" });
+  const internal = await make("Internal article", { isPublic: false });
+  const finance = await make("Finance only", { userGroupIds: [group.id] });
+  const prefix = ((await db.setting.findUnique({ where: { key: "solutions" } }))?.value as { prefix?: string } | null)?.prefix ?? "SOL-";
+  console.log(
+    `P355 ${JSON.stringify({ tag, number: jam.number, title: jam.title, reference: `${prefix}${jam.number}`, topic: topic.name, keyword: `p355kw${tag}`, note: `E2E P355 ${tag} vendor note`, author: author.name, draft: draft.number, internal: internal.number, finance: finance.number })}`,
+  );
+}
+
 /**
  * Phase 350: "make": a normal change at Planning whose change approver is the E2E technician (Submission
  * signed off before, so nothing waits on them until it is sent back). Prints its number, title and tag
@@ -2034,6 +2466,63 @@ async function p342(what: string | undefined, arg: string | undefined) {
   console.log(`P342 ${JSON.stringify({ tag, department: dept.name, printer: printer.name, projector: projector.name })}`);
 }
 
+/**
+ * Phase 362's catalog layouts. "make <tag>": a service category with a description holding one
+ * template every requester may use (described, with a cost), and a second category holding a
+ * template only a department the E2E requester is not in may use; all named with the tag.
+ * "costs on" / "costs off": the portal's "show costs" setting (the setting is kept aside first).
+ * "off": puts the setting back, removes the records and takes the E2E requester's catalog layout
+ * away again. Each prints its JSON after "P362 ".
+ */
+async function p362(what: string | undefined, tag: string | undefined) {
+  const SAVED = "e2e.p362.portal";
+  const restore = async () => {
+    const saved = await db.setting.findUnique({ where: { key: SAVED } });
+    if (!saved) return;
+    const value = (saved.value as { value?: unknown }).value;
+    if (value === undefined) await db.setting.deleteMany({ where: { key: "portal" } });
+    else await db.setting.upsert({ where: { key: "portal" }, create: { key: "portal", value: value as never }, update: { value: value as never } });
+    await db.setting.delete({ where: { key: SAVED } });
+  };
+  if (what === "costs") {
+    if (tag !== "on" && tag !== "off") throw new Error("Usage: p362 costs on | off");
+    const row = await db.setting.findUnique({ where: { key: "portal" } });
+    if (!(await db.setting.findUnique({ where: { key: SAVED } }))) await db.setting.create({ data: { key: SAVED, value: { value: (row?.value ?? undefined) as never } } });
+    const value = { ...((row?.value as object | null) ?? {}), showCosts: tag === "on" };
+    await db.setting.upsert({ where: { key: "portal" }, create: { key: "portal", value }, update: { value } });
+    console.log(`P362 ${JSON.stringify({ showCosts: tag === "on" })}`);
+    return;
+  }
+  const prefix = "E2E P362 ";
+  await db.requestTemplate.deleteMany({ where: { name: { startsWith: prefix } } });
+  await db.serviceCategory.deleteMany({ where: { name: { startsWith: prefix } } });
+  await db.department.deleteMany({ where: { name: { startsWith: prefix } } });
+  if (what === "off") {
+    await restore();
+    const requester = await db.user.findUnique({ where: { email: E2E_REQUESTER_EMAIL } });
+    if (requester) {
+      const rest = { ...(requester.listDensity && typeof requester.listDensity === "object" && !Array.isArray(requester.listDensity) ? (requester.listDensity as Record<string, unknown>) : {}) };
+      delete rest.portalCatalog;
+      await db.user.update({ where: { id: requester.id }, data: { listDensity: rest as object } });
+    }
+    console.log(`P362 ${JSON.stringify({ reset: true })}`);
+    return;
+  }
+  if (what !== "make" || !tag || !/^[a-z0-9]{1,16}$/.test(tag)) throw new Error("Usage: p362 make <tag> | costs on | costs off | off");
+  const dept = await db.department.create({ data: { name: `${prefix}Vault ${tag}` } });
+  const [gadgets, secret] = await Promise.all([
+    db.serviceCategory.create({ data: { name: `${prefix}Gadgets ${tag}`, icon: "laptop", description: `${prefix}things to hold ${tag}` } }),
+    db.serviceCategory.create({ data: { name: `${prefix}Secret ${tag}`, icon: "key" } }),
+  ]);
+  const open = await db.requestTemplate.create({
+    data: { name: `${prefix}Tablet ${tag}`, kind: "SERVICE_REQUEST", serviceCategoryId: gadgets.id, description: `${prefix}a small device ${tag}`, cost: 12.5, costNote: "per month" },
+  });
+  const hidden = await db.requestTemplate.create({
+    data: { name: `${prefix}Hidden ${tag}`, kind: "SERVICE_REQUEST", serviceCategoryId: secret.id, description: `${prefix}not for everyone ${tag}`, visibility: { userGroupIds: [], siteIds: [], departmentIds: [dept.id] } },
+  });
+  console.log(`P362 ${JSON.stringify({ open: { id: open.id, name: open.name, description: open.description }, hidden: { id: hidden.id, name: hidden.name }, gadgets: { id: gadgets.id, name: gadgets.name, description: gadgets.description }, secret: { id: secret.id, name: secret.name } })}`);
+}
+
 const task = process.argv[2];(task === "setup"
   ? setup()
   : task === "user"
@@ -2150,6 +2639,16 @@ const task = process.argv[2];(task === "setup"
                                                                                                                   ? baseCurrencyOrder(process.argv[3] === "read" ? process.argv[4] : undefined)
                                                                                                                   : task === "stale-assignment"
                                                                                                                     ? staleAssignment(process.argv[3], process.argv[4], process.argv[5])
+                                                                                                                    : task === "p355"
+                                                                                                                    ? p355(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p358"
+                                                                                                                    ? p358(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p354"
+                                                                                                                    ? p354(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p353"
+                                                                                                                    ? p353(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p352"
+                                                                                                                    ? p352(process.argv[3], process.argv[4])
                                                                                                                     : task === "p350"
                                                                                                                     ? p350(process.argv[3], process.argv[4])
                                                                                                                     : task === "p349"
@@ -2168,6 +2667,12 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p342(process.argv[3], process.argv[4])
                                                                                                                     : task === "p341"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p357"
+                                                                                                                      ? p357(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p362"
+                                                                                                                      ? p362(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p356"
+                                                                                                                      ? p356(process.argv[3])
                                                                                                                     : task === "p340"
                                                                                                                       ? p340(process.argv[3])
                                                                                                                     : task === "p339"

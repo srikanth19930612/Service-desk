@@ -4,7 +4,7 @@
 // reloads itself while it is open, a choice kept for the person (their own form beside it).
 import { SlidersHorizontal } from "lucide-react";
 import { saveListDensityAction, saveListRefreshAction } from "@/app/(console)/list-refresh-actions";
-import { DENSITIES, type ListDensity } from "@/lib/list-density";
+import { DENSITIES, type DensityList, type ListDensity } from "@/lib/list-density";
 import { ActionForm } from "@/components/action-form";
 import { ListRefresher } from "@/components/list-refresher";
 import { listToolButton } from "@/components/screens";
@@ -27,6 +27,8 @@ export function TableSettings({
   defaultSize = 25,
   refresh,
   density,
+  densityList,
+  sizes = PAGE_SIZES,
 }: {
   /** The list's path. */
   action: string;
@@ -44,9 +46,14 @@ export function TableSettings({
   defaultSize?: number;
   /** Phase 193: the list's key and how often this person has it reload itself (0: never). */
   refresh?: { list: RefreshList; minutes: number };
-  /** Phase 214: this person's row spacing for the list (needs `refresh` for the list's key). */
+  /** Phase 214: this person's row spacing for the list (needs `refresh` for the list's key, or `densityList`). */
   density?: ListDensity;
+  /** Phase 356: the list's key for the density, on a list without a refresh frequency (the portal's requests). */
+  densityList?: DensityList;
+  /** Phase 356: the rows-per-page choices, when they are not the console's. */
+  sizes?: readonly number[];
 }) {
+  const densityOf = densityList ?? refresh?.list;
   const active = Boolean(sort) || size !== defaultSize || Boolean(refresh?.minutes) || density === "compact";
   const id = `table-settings${action.replace(/[^a-z0-9]+/gi, "-")}`;
   return (
@@ -89,7 +96,7 @@ export function TableSettings({
               Records per page
             </label>
             <select id={`${id}-size`} name={names.size} defaultValue={String(size)} className={field}>
-              {PAGE_SIZES.map((n) => (
+              {sizes.map((n) => (
                 <option key={n} value={n}>
                   {n}
                 </option>
@@ -122,10 +129,10 @@ export function TableSettings({
             </ActionForm>
           </div>
         ) : null}
-        {refresh && density ? (
+        {densityOf && density ? (
           // Phase 214: the reference's Display density, also the person's own choice for the list.
           <div className="border-t border-sd-border pt-2">
-            <ActionForm action={saveListDensityAction.bind(null, refresh.list)} hideSubmit className="space-y-2">
+            <ActionForm action={saveListDensityAction.bind(null, densityOf)} hideSubmit className="space-y-2">
               <div>
                 <label htmlFor={`${id}-density`} className="block text-sd-muted">
                   Display density

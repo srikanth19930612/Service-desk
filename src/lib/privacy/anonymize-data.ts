@@ -9,6 +9,7 @@ import { parseQuestions } from "@/lib/requests/catalog";
 import { CUSTOM_PREFIX } from "@/lib/requests/custom-fields";
 import { recordHistory } from "@/lib/requests/history";
 import { getSetting, saveSetting } from "@/lib/settings";
+import { removeAvatarFile } from "@/lib/avatar-store";
 import { removeFiles, type StoredFile } from "@/lib/storage";
 import { logPii, listOf } from "./pii-log";
 import { anonymizedEmail, CLEARED_DETAILS, eraseAnswers, randomName, scrubFieldChanges, scrubUserChanges, withoutKeys } from "./anonymize";
@@ -221,10 +222,12 @@ export async function anonymizeUser(userId: string, actor: { id: string }, name?
   const newEmail = anonymizedEmail(userId);
   const actorRef = { id: actor.id, type: "user" as const };
   let chatFiles: StoredFile[] = [];
+  let pictureKey: string | null = null;
 
   // 1. The person, their sign-in, their own audit entries and their address in stored mail.
   await db.$transaction(async (tx) => {
-    const current = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true, customFields: true, anonymizedAt: true } });
+    const current = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true, customFields: true, anonymizedAt: true, avatarKey: true } });
+    pictureKey = current.avatarKey;
     const fields = withoutKeys(current.customFields, userKeys);
     shownAs = current.anonymizedAt ? current.name : (name?.trim() || randomName()).slice(0, 120);
     await tx.user.update({
@@ -264,6 +267,8 @@ export async function anonymizeUser(userId: string, actor: { id: string }, name?
   });
   // The chat files leave storage only once their rows are gone for good.
   if (chatFiles.length) await removeFiles(chatFiles);
+  // Phase 360: so does their profile picture (the row no longer points at it).
+  await removeAvatarFile(pictureKey);
 
   // 2. Their requests, a page at a time so one with thousands of requests is no single transaction.
   const keys = requestFields.map((f) => f.key);

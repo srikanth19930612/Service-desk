@@ -3,10 +3,13 @@
 
 export const PAGE_SIZES = [10, 25, 50, 75, 100] as const;
 
-/** A rows-per-page value from the address, or `fallback` when it is not one of PAGE_SIZES. */
-export function pageSizeOf(raw: unknown, fallback = 25): number {
+/**
+ * A rows-per-page value from the address, or `fallback` when it is not one of the list's choices
+ * (PAGE_SIZES; Phase 356: the portal's request list has its own, with its 20).
+ */
+export function pageSizeOf(raw: unknown, fallback = 25, sizes: readonly number[] = PAGE_SIZES): number {
   const n = typeof raw === "string" && /^\d{1,3}$/.test(raw) ? Number(raw) : NaN;
-  return (PAGE_SIZES as readonly number[]).includes(n) ? n : fallback;
+  return sizes.includes(n) ? n : fallback;
 }
 
 export type SortDir = "asc" | "desc";

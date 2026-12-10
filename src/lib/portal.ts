@@ -3,6 +3,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { approvalScopeFor } from "@/lib/delegation";
+import { VIEW_SCOPE_SELECT, widerRequests, type WiderScope } from "@/lib/portal-view-scope";
 import { isVisibleTo, parseVisibility } from "@/lib/requests/catalog";
 import { getSetting } from "@/lib/settings";
 import { isPortalVisible } from "@/lib/solutions/service";
@@ -46,6 +47,50 @@ export async function visibleTemplates(profile: PortalProfile) {
     include: { serviceCategory: true },
   });
   return templates.filter((t) => isVisibleTo(parseVisibility(t.visibility), profile));
+}
+
+/** Phase 354: how many templates the home's Frequently used templates widget lists. */
+export const HOME_TEMPLATES = 5;
+
+/**
+ * Phase 354, pure: the templates of `visible` that were used, most used first, a tie broken by the
+ * most recent use (then by name, so the order never depends on the database's). A use of a template
+ * that is not in `visible` is dropped: the widget offers only what the Catalog offers.
+ */
+export function rankFrequent<T extends { id: string; name: string }>(
+  visible: readonly T[],
+  used: readonly { templateId: string | null; count: number; lastAt: Date | null }[],
+  take = HOME_TEMPLATES,
+): { template: T; count: number; lastUsedAt: Date }[] {
+  const byId = new Map(visible.map((t) => [t.id, t]));
+  return used
+    .flatMap((u) => {
+      const template = u.templateId ? byId.get(u.templateId) : undefined;
+      return template && u.count > 0 && u.lastAt ? [{ template, count: u.count, lastUsedAt: u.lastAt }] : [];
+    })
+    .sort((a, b) => b.count - a.count || b.lastUsedAt.getTime() - a.lastUsedAt.getTime() || a.template.name.localeCompare(b.template.name))
+    .slice(0, take);
+}
+
+/**
+ * Phase 354: the templates this person raises most, for the home's widget. `visible` is what
+ * visibleTemplates gives for the person (the Catalog's own list), so a template the Catalog hides
+ * is never offered here, however often it was used. Counted are the requests the person is the
+ * requester of, outside the trash, in one grouped query (one row per template they ever used).
+ */
+export async function frequentTemplates<T extends { id: string; name: string }>(userId: string, visible: readonly T[], take = HOME_TEMPLATES) {
+  if (!visible.length) return [];
+  const used = await db.request.groupBy({
+    by: ["templateId"],
+    where: { requesterId: userId, isDeleted: false, templateId: { not: null } },
+    _count: { _all: true },
+    _max: { createdAt: true },
+  });
+  return rankFrequent(
+    visible,
+    used.map((u) => ({ templateId: u.templateId, count: u._count._all, lastAt: u._max.createdAt })),
+    take,
+  );
 }
 
 /**
@@ -99,14 +144,15 @@ export function ownTabWhere(userId: string, tab: "open" | "closed", filter?: Sum
 }
 
 /**
- * Requests a requester may read: their own, plus their department's when the portal setting
- * allows it. The portal list, detail page and attachment downloads all use this, so they always
- * agree.
+ * Requests a requester may read: their own, plus their colleagues' as far as their scope goes
+ * (Phase 357: the person's own setting, else the portal setting for their department's requests;
+ * see widerRequests). The portal list, its custom views, search, the detail page and attachment
+ * downloads all use this, so they always agree. Nothing in the trash, whatever the scope.
  */
 export async function portalVisibleWhere(userId: string): Promise<Prisma.RequestWhereInput> {
   const [portal, user] = await Promise.all([
     getSetting("portal"),
-    db.user.findUnique({ where: { id: userId }, select: { departmentId: true, seesReporteeRequests: true, directReports: { select: { id: true } } } }),
+    db.user.findUnique({ where: { id: userId }, select: { ...VIEW_SCOPE_SELECT, seesReporteeRequests: true, directReports: { select: { id: true } } } }),
   ]);
   // Requests shared with the person are readable too (acting on them stays with the requester).
   // So is a request the person was named to fill in details for (its editor).
@@ -116,7 +162,8 @@ export async function portalVisibleWhere(userId: string): Promise<Prisma.Request
   readable.push(await approverOfWhere(userId));
   // A manager allowed to see their direct reports' requests reads those as well.
   if (user?.seesReporteeRequests && user.directReports.length) readable.push({ requesterId: { in: user.directReports.map((r) => r.id) } });
-  if (portal.showDepartmentRequests && user?.departmentId) readable.push({ departmentId: user.departmentId });
+  const wider = user ? widerRequests(user, portal.showDepartmentRequests) : null;
+  if (wider) readable.push(wider.where);
   return { isDeleted: false, OR: readable };
 }
 
@@ -140,25 +187,37 @@ export async function reporteeOnlyWhere(userId: string): Promise<Prisma.RequestW
   return { isDeleted: false, requesterId: { in: user.directReports.map((r) => r.id) } };
 }
 
-export type ReadReason = "editor" | "approver" | "shared" | "reportee" | "department";
+export type ReadReason = "editor" | "approver" | "shared" | "reportee" | WiderScope;
 
 /**
  * Why someone who is neither the requester nor who raised it can read a request, for the note on
  * its page (Phase 339; before, every such note said "your department"). Pure; the first that holds.
+ * The last is the person's scope (Phase 357): their department, their department at their site, or
+ * their site.
  */
-export function readReason(r: { editorId: string | null; approver: boolean; sharedWith: string[]; reporteeOf: string | null }, userId: string): ReadReason {
+export function readReason(
+  r: { editorId: string | null; approver: boolean; sharedWith: string[]; reporteeOf: string | null },
+  userId: string,
+  scope: WiderScope = "department",
+): ReadReason {
   if (r.editorId === userId) return "editor";
   if (r.approver) return "approver";
   if (r.sharedWith.includes(userId)) return "shared";
   if (r.reporteeOf === userId) return "reportee";
-  return "department";
+  return scope;
 }
 
-/** The department's requests that are not the requester's own (for the Department tab), or null when off. */
-export async function departmentOnlyWhere(userId: string): Promise<Prisma.RequestWhereInput | null> {
-  const [portal, user] = await Promise.all([getSetting("portal"), db.user.findUnique({ where: { id: userId }, select: { departmentId: true } })]);
-  if (!portal.showDepartmentRequests || !user?.departmentId) return null;
-  return { isDeleted: false, departmentId: user.departmentId, NOT: { OR: [{ requesterId: userId }, { createdById: userId }] } };
+/**
+ * The colleagues' requests a person's scope lets them read, without their own: the request list's
+ * department or site view. Null when their scope adds none (see widerRequests). `scope` names the
+ * view, so a person with the site scope never reads "department" (Phase 357; before, the
+ * department's requests under the portal setting only).
+ */
+export async function colleagueRequests(userId: string): Promise<{ scope: WiderScope; where: Prisma.RequestWhereInput } | null> {
+  const [portal, user] = await Promise.all([getSetting("portal"), db.user.findUnique({ where: { id: userId }, select: VIEW_SCOPE_SELECT })]);
+  const wider = user ? widerRequests(user, portal.showDepartmentRequests) : null;
+  if (!wider) return null;
+  return { scope: wider.scope, where: { isDeleted: false, ...wider.where, NOT: { OR: [{ requesterId: userId }, { createdById: userId }] } } };
 }
 
 /** Conversation entries a requester may see (no internal notes). */

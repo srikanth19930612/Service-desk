@@ -8373,6 +8373,21 @@ Asked for on 2026-12-11: an administrator should be able to set a dashboard for 
   - **Browser test** (`e2e/phase369.spec.ts`, 1): the administrator sets the Helpdesk dashboard for everyone without "Requests approaching SLA violation", then for a technician group, starting from everyone's, with "My reminders" and that widget added; the technician in the group sees both and Customise names the group; the editor (not in it) sees neither and Customise says everyone's; the editor's own layout comes first and "Back to the standard layout" returns to everyone's; once the group's layout is removed the technician gets everyone's. The run's task (`p369` in `e2e/db-tasks.ts`) keeps the Helpdesk's standard layouts aside and puts them back.
   - **Older tests run with this phase:** `src/lib/phase367.int.test.ts`; `e2e/phase14.spec.ts`, `phase91`, `phase367`, `phase368` and `auth` (14, all passed), as Home now draws its widgets through the shared function.
 
+## Phase 370 — Wall screen
+
+Asked for on 2026-12-11: a dashboard for a team's TV, full screen without the console around it, refreshing on its own at a chosen interval. The reference has nothing like it on Home (help only): its dashboards refresh when the page is reloaded.
+
+- **Opening it.** A "Wall screen" button (a monitor icon) beside "Arrange widgets" on Home opens `/wall` with the same dashboard, site and group. The address carries them (`dashboard`, `site`, `group`) and the refresh (`refresh`, seconds), so a TV's bookmark keeps the whole screen.
+- **What it shows.** No menus, sidebar or header of the console: a dark band with the dashboard's name, its filter ("All sites", a site, "No site", the group), when the numbers were last read ("Updated 3:09:01 pm"), the controls and "Leave the wall screen" (back to Home with the same dashboard and filter); below it the person's layout for that dashboard (their own, else the standard one of Phase 369), widgets at half or full width as on Home. Each counter, bar and slice still opens its list.
+- **Refresh.** Off, every 30 seconds, 1, 2, 5 (the default), 10, 15 or 30 minutes. The page reads its numbers again in place, without reloading or flashing; "Refresh now" does it at once. While the tab is hidden it waits, and catches up when shown. Each reading counts within the signed-in person's scope again, so a change in what they may see shows at the next refresh.
+- **Full screen.** "Full screen" asks the browser for full screen; "Leave full screen" (or Esc) ends it. The button says which (`aria-pressed`).
+- **When the session ends.** The next reading finds no session and goes to sign in, then straight back to the same wall screen, refresh included. A requester gets the portal; a person who may see no dashboard gets Home.
+- **Code:** `src/app/wall/` (outside the console's layout), `src/lib/wall.ts` (refresh choices, address).
+- **Not built:** a screen that needs no sign-in (a TV still signs in as a person, whose scope it shows); rotating through several dashboards; a dark theme for the widgets.
+- **Tests:**
+  - **Unit tests** (`src/lib/wall.test.ts`, 2): only the offered refresh choices are read (5 minutes otherwise); the address keeps the dashboard, the site, the group only where the dashboard has one, a refresh other than the default, and drops values that are not ids.
+  - **Browser test** (`e2e/phase370.spec.ts`, 1): from Home's Problems dashboard with "No site", "Wall screen" opens it with that dashboard and filter and without the console's "Raise a request"; choosing "Every 30 seconds" puts it in the address, and 31 seconds on the page's clock it reads its numbers again; full screen on and off; with the session cookie replaced by an ended one, a reload goes to sign in and, once signed in, back to the same wall screen with the same refresh; "Leave the wall screen" returns to Home's Problems dashboard with "No site".
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

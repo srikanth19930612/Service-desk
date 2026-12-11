@@ -1,5 +1,5 @@
 import { DateTime } from "luxon";
-import { ChevronDown, LayoutGrid, MapPin, Plus, Settings, Users } from "lucide-react";
+import { ChevronDown, LayoutGrid, MapPin, Monitor, Plus, Settings, Users } from "lucide-react";
 import Form from "next/form";
 import Link from "next/link";
 import { HomeTabs } from "@/components/home-tabs";
@@ -10,6 +10,7 @@ import { DASHBOARD_KEYS, DASHBOARDS, isDashboardKey, type DashboardKey } from "@
 import { db } from "@/lib/db";
 import { appTimeZone } from "@/lib/time";
 import { layoutFor } from "@/lib/dashboard-defaults";
+import { wallHref } from "@/lib/wall";
 import { arrangeDashboardAction } from "./dashboard/arrange-actions";
 import { dashboardScopes, widgetNodes } from "./dashboard-nodes";
 import { DashboardArranger } from "./dashboard-arranger";
@@ -170,6 +171,16 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
               </button>
             </noscript>
           </Form>
+          {arranging ? null : (
+            <Link
+              href={wallHref(dashboard, { site: siteId, group: groupId })}
+              aria-label="Wall screen"
+              title="Wall screen: full screen for a team TV, refreshed on its own"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-[0.75rem] bg-white text-sd-muted shadow-card hover:text-indigo-700"
+            >
+              <Monitor className="h-4 w-4" aria-hidden />
+            </Link>
+          )}
           {arranging ? null : (
             <Link
               href={hrefOf(dashboard, { arrange: "1" })}

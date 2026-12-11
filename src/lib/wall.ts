@@ -1,0 +1,34 @@
+// Phase 370: the wall screen's address and refresh choices (pure, shared by the page and the tests).
+import { DASHBOARDS, type DashboardKey } from "@/lib/dashboard-layout";
+
+/** How often the wall screen reloads its numbers, in seconds (0: never). */
+export const REFRESH_CHOICES = [
+  { seconds: 0, label: "Off" },
+  { seconds: 30, label: "Every 30 seconds" },
+  { seconds: 60, label: "Every minute" },
+  { seconds: 120, label: "Every 2 minutes" },
+  { seconds: 300, label: "Every 5 minutes" },
+  { seconds: 600, label: "Every 10 minutes" },
+  { seconds: 900, label: "Every 15 minutes" },
+  { seconds: 1800, label: "Every 30 minutes" },
+] as const;
+export const DEFAULT_REFRESH = 300;
+
+/** The refresh asked for in the address, or the default when absent or not one of the choices. */
+export function parseRefresh(raw: unknown): number {
+  const n = typeof raw === "string" && /^\d{1,4}$/.test(raw) ? Number(raw) : NaN;
+  return REFRESH_CHOICES.some((c) => c.seconds === n) ? n : DEFAULT_REFRESH;
+}
+
+const ID = /^[A-Za-z0-9_-]{1,40}$/;
+
+/** The wall screen of a dashboard with its site and group (the group only where the dashboard has one). */
+export function wallHref(dashboard: DashboardKey, opts: { site?: string; group?: string; refresh?: number } = {}): string {
+  const q = new URLSearchParams({
+    ...(dashboard === "helpdesk" ? {} : { dashboard }),
+    ...(opts.site && ID.test(opts.site) ? { site: opts.site } : {}),
+    ...(opts.group && DASHBOARDS[dashboard].group && ID.test(opts.group) ? { group: opts.group } : {}),
+    ...(opts.refresh !== undefined && opts.refresh !== DEFAULT_REFRESH ? { refresh: String(opts.refresh) } : {}),
+  }).toString();
+  return q ? `/wall?${q}` : "/wall";
+}

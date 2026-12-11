@@ -18,6 +18,7 @@ import { problemWhereFor } from "@/lib/problems/scope";
 import { onlineTechnicians } from "@/lib/presence";
 import { myReminders } from "@/lib/reminders";
 import { formatRef } from "@/lib/requests/ref";
+import { completedInWhere } from "@/lib/requests/sla-bands";
 import { appTimeZone, formatDateTime } from "@/lib/time";
 
 type Settings = { incidentPrefix: string; servicePrefix: string };
@@ -47,6 +48,17 @@ export function dashboardCtx(user: CurrentUser, scope: Prisma.RequestWhereInput,
     overdue: { OR: [{ isOverdue: true }, { slaPausedAt: null, resolutionDueAt: { lt: now } }] },
   };
 }
+
+/**
+ * Phase 371: the request list showing what a number counts, with the dashboard's site and group.
+ * "All" time is pinned, so the person's own Time Filter on the list cannot narrow it.
+ */
+export function listHref(ctx: Pick<WidgetCtx, "filters">, params: Record<string, string> = {}) {
+  return `/requests?${new URLSearchParams({ ...params, ...ctx.filters, range: "all" }).toString()}`;
+}
+
+/** Phase 371: an advanced-filter condition for the list (fields the list has no own filter for). */
+const advOf = (field: string, value: string) => JSON.stringify({ match: "all", conditions: [value === "none" ? { field, operator: "isEmpty" } : { field, operator: "is", value }] });
 
 /** Renders one widget; each one loads only its own data. */
 export function Widget({ k, ctx }: { k: HelpdeskWidgetKey; ctx: WidgetCtx }) {
@@ -103,15 +115,16 @@ async function Tiles({ ctx }: { ctx: WidgetCtx }) {
     db.request.count({ where: { AND: [open, { technicianId: user.id, awaitingSince: { not: null } }] } }),
   ]);
   return (
-    // Fixed hues (not the accent): white text keeps 4.5:1 or better on every stop.
+    // Fixed hues (not the accent): white text keeps 4.5:1 or better on every stop. My approvals
+    // opens the approvals page, which has no site or group: it counts every pending approval.
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-      <Tile label="My open" value={mine} href="/requests?view=mine" from="oklch(52% 0.2 262)" to="oklch(62% 0.17 255)" Icon={Ticket} />
-      <Tile label="My overdue" value={myOverdue} href={`/requests?view=overdue&technician=${user.id}`} from="oklch(52% 0.21 25)" to="oklch(60% 0.19 32)" Icon={AlarmClock} />
-      <Tile label="My due today" value={today} href={`/requests?view=due_today&technician=${user.id}`} from="oklch(54% 0.16 50)" to="oklch(60% 0.15 60)" Icon={CalendarClock} />
-      <Tile label="Unassigned" value={unassigned} href="/requests?view=unassigned" from="oklch(48% 0.24 285)" to="oklch(57% 0.22 295)" Icon={Inbox} />
-      <Tile label="On hold" value={onHold} href="/requests?view=on_hold" from="oklch(45% 0.05 292)" to="oklch(53% 0.05 292)" Icon={CirclePause} />
+      <Tile label="My open" value={mine} href={listHref(ctx, { view: "mine" })} from="oklch(52% 0.2 262)" to="oklch(62% 0.17 255)" Icon={Ticket} />
+      <Tile label="My overdue" value={myOverdue} href={listHref(ctx, { view: "overdue", technician: user.id })} from="oklch(52% 0.21 25)" to="oklch(60% 0.19 32)" Icon={AlarmClock} />
+      <Tile label="My due today" value={today} href={listHref(ctx, { view: "due_today", technician: user.id })} from="oklch(54% 0.16 50)" to="oklch(60% 0.15 60)" Icon={CalendarClock} />
+      <Tile label="Unassigned" value={unassigned} href={listHref(ctx, { view: "unassigned" })} from="oklch(48% 0.24 285)" to="oklch(57% 0.22 295)" Icon={Inbox} />
+      <Tile label="On hold" value={onHold} href={listHref(ctx, { view: "on_hold" })} from="oklch(45% 0.05 292)" to="oklch(53% 0.05 292)" Icon={CirclePause} />
       <Tile label="My approvals" value={approvals} href="/approvals" from="oklch(48% 0.13 160)" to="oklch(55% 0.13 165)" Icon={CircleCheck} />
-      <Tile label="Awaiting my update" value={awaiting} href={`/requests?view=awaiting&technician=${user.id}`} from="oklch(50% 0.2 350)" to="oklch(57% 0.19 0)" Icon={MessageSquareReply} />
+      <Tile label="Awaiting my update" value={awaiting} href={listHref(ctx, { view: "awaiting", technician: user.id })} from="oklch(50% 0.2 350)" to="oklch(57% 0.19 0)" Icon={MessageSquareReply} />
     </div>
   );
 }
@@ -150,13 +163,26 @@ async function ByTechnician({ ctx }: { ctx: WidgetCtx }) {
           {rows.map((r) => (
             <tr key={r.id ?? "none"}>
               <td className="px-2 py-1.5">
-                <Link href={`/requests?technician=${r.id ?? "none"}`} className="text-sd-text hover:text-indigo-700 hover:underline">
+                <Link href={listHref(ctx, { technician: r.id ?? "none" })} className="text-sd-text hover:text-indigo-700 hover:underline">
                   {r.name}
                 </Link>
               </td>
-              <td className="px-2 py-1.5 text-center tabular-nums">{r.open}</td>
-              <td className="px-2 py-1.5 text-center tabular-nums">{r.onHold}</td>
-              <td className={cx("px-2 py-1.5 text-center tabular-nums", r.overdue ? "text-red-600" : "text-sd-muted")}>{r.overdue}</td>
+              {/* Phase 371: each number opens the requests it counts. */}
+              <td className="px-2 py-1.5 text-center tabular-nums">
+                <Link href={listHref(ctx, { technician: r.id ?? "none" })} aria-label={`${r.name}, open: ${r.open}`} className="hover:text-indigo-700 hover:underline">
+                  {r.open}
+                </Link>
+              </td>
+              <td className="px-2 py-1.5 text-center tabular-nums">
+                <Link href={listHref(ctx, { view: "on_hold", technician: r.id ?? "none" })} aria-label={`${r.name}, on hold: ${r.onHold}`} className="hover:text-indigo-700 hover:underline">
+                  {r.onHold}
+                </Link>
+              </td>
+              <td className={cx("px-2 py-1.5 text-center tabular-nums", r.overdue ? "text-red-600" : "text-sd-muted")}>
+                <Link href={listHref(ctx, { view: "overdue", technician: r.id ?? "none" })} aria-label={`${r.name}, overdue: ${r.overdue}`} className="hover:underline">
+                  {r.overdue}
+                </Link>
+              </td>
             </tr>
           ))}
           {rows.length === 0 ? (
@@ -183,7 +209,7 @@ async function ByPriority({ ctx }: { ctx: WidgetCtx }) {
   ];
   return (
     <Frame title="Open requests by priority">
-      <Bars label="Open requests by priority" rows={rows} href={(k) => (k === "none" ? "/requests" : `/requests?priority=${k}`)} />
+      <Bars label="Open requests by priority" rows={rows} href={(k) => listHref(ctx, { priority: k })} />
     </Frame>
   );
 }
@@ -196,7 +222,7 @@ async function ByMode({ ctx }: { ctx: WidgetCtx }) {
   ].filter((r) => r.value);
   return (
     <Frame title="Open requests by mode">
-      <Donut rows={rows} label="Open requests by mode" />
+      <Donut rows={rows} label="Open requests by mode" href={(k) => listHref(ctx, { adv: advOf("modeId", k) })} />
     </Frame>
   );
 }
@@ -213,7 +239,7 @@ async function Received({ ctx }: { ctx: WidgetCtx }) {
   });
   return (
     <Frame title={`Requests received in the last 20 days (${rows.length})`}>
-      {rows.length ? <Columns label="Requests received per day" rows={bars} tone="indigo" /> : <p className="text-[0.8125rem] text-sd-muted">No requests in the last 20 days.</p>}
+      {rows.length ? <Columns label="Requests received per day" rows={bars} tone="indigo" href={(day) => listHref(ctx, { view: "all", created: day })} /> : <p className="text-[0.8125rem] text-sd-muted">No requests in the last 20 days.</p>}
     </Frame>
   );
 }
@@ -257,7 +283,9 @@ async function Completed({ ctx }: { ctx: WidgetCtx }) {
   const today = DateTime.fromJSDate(ctx.now, { zone }).startOf("day");
   const from = today.minus({ days: 19 });
   const rows = await db.request.findMany({
-    where: { AND: [ctx.scope, { status: { statusType: "COMPLETED" } }, { OR: [{ resolvedAt: { gte: from.toJSDate() } }, { closedAt: { gte: from.toJSDate() } }] }] },
+    // Phase 371: dated as the list's "completed on" filter dates it (resolved, else closed), so the
+    // title's total is the sum of the bars.
+    where: { AND: [ctx.scope, { status: { statusType: "COMPLETED" } }, completedInWhere({ gte: from.toJSDate(), lt: today.plus({ days: 1 }).toJSDate() })] },
     select: { resolvedAt: true, closedAt: true },
     take: 20_000,
   });
@@ -270,7 +298,7 @@ async function Completed({ ctx }: { ctx: WidgetCtx }) {
   }));
   return (
     <Frame title={`Requests completed in the last 20 days (${rows.length})`}>
-      <Bars label="Requests completed per day" rows={bars} />
+      <Bars label="Requests completed per day" rows={bars} href={(day) => listHref(ctx, { view: "completed", completed: day })} />
     </Frame>
   );
 }
@@ -298,7 +326,18 @@ async function Trend({ ctx }: { ctx: WidgetCtx }) {
         </Link>
       ))}
     >
-      <Lines label={`${title}: received, overdue and completed per day`} days={days} series={series} />
+      <Lines
+        label={`${title}: received, overdue and completed per day`}
+        days={days}
+        series={series}
+        href={(key, day) =>
+          key === "inbound"
+            ? listHref(ctx, { view: "all", created: day })
+            : key === "overdue"
+              ? listHref(ctx, { view: "all", due: day, missed: "1" })
+              : listHref(ctx, { view: "completed", completed: day })
+        }
+      />
     </Frame>
   );
 }
@@ -313,7 +352,7 @@ async function ApproachingSla({ ctx }: { ctx: WidgetCtx }) {
   }));
   return (
     <Frame title="Requests approaching SLA violation">
-      <Columns label="Open requests due within 60, 60 to 120 and 120 to 180 minutes" rows={rows} tone="indigo" />
+      <Columns label="Open requests due within 60, 60 to 120 and 120 to 180 minutes" rows={rows} tone="indigo" href={(k) => listHref(ctx, { approaching: k })} />
     </Frame>
   );
 }
@@ -328,7 +367,7 @@ async function SlaViolated({ ctx }: { ctx: WidgetCtx }) {
           { key: "overdue", label: "SLA violated", value: violated },
           { key: "open", label: "Open", value: open },
         ]}
-        href={(k) => `/requests?view=${k}`}
+        href={(k) => listHref(ctx, { view: k })}
       />
     </Frame>
   );
@@ -344,7 +383,7 @@ async function UnassignedOpen({ ctx }: { ctx: WidgetCtx }) {
           { key: "unassigned", label: "Unassigned", value: unassigned },
           { key: "open", label: "Open", value: open },
         ]}
-        href={(k) => `/requests?view=${k}`}
+        href={(k) => listHref(ctx, { view: k })}
       />
     </Frame>
   );
@@ -387,7 +426,14 @@ async function DueSoon({ ctx }: { ctx: WidgetCtx }) {
 async function Overdue({ ctx }: { ctx: WidgetCtx }) {
   const rows = await db.request.findMany({ where: { AND: [ctx.open, ctx.overdue] }, orderBy: { resolutionDueAt: "asc" }, take: 8, include: listInclude });
   return (
-    <Frame title="Overdue">
+    <Frame
+      title="Overdue"
+      action={
+        <Link href={listHref(ctx, { view: "overdue" })} className="text-sm text-indigo-700 hover:underline">
+          All
+        </Link>
+      }
+    >
       <RequestList rows={rows} settings={ctx.settings} empty="Nothing overdue." />
     </Frame>
   );
@@ -428,7 +474,7 @@ async function Unassigned({ ctx }: { ctx: WidgetCtx }) {
     <Frame
       title="Unassigned requests"
       action={
-        <Link href="/requests?view=unassigned" className="text-sm text-indigo-700 hover:underline">
+        <Link href={listHref(ctx, { view: "unassigned" })} className="text-sm text-indigo-700 hover:underline">
           All
         </Link>
       }

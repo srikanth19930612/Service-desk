@@ -8388,6 +8388,35 @@ Asked for on 2026-12-11: a dashboard for a team's TV, full screen without the co
   - **Unit tests** (`src/lib/wall.test.ts`, 2): only the offered refresh choices are read (5 minutes otherwise); the address keeps the dashboard, the site, the group only where the dashboard has one, a refresh other than the default, and drops values that are not ids.
   - **Browser test** (`e2e/phase370.spec.ts`, 1): from Home's Problems dashboard with "No site", "Wall screen" opens it with that dashboard and filter and without the console's "Raise a request"; choosing "Every 30 seconds" puts it in the address, and 31 seconds on the page's clock it reads its numbers again; full screen on and off; with the session cookie replaced by an ended one, a reload goes to sign in and, once signed in, back to the same wall screen with the same refresh; "Leave the wall screen" returns to Home's Problems dashboard with "No site".
 
+## Phase 371 — Dashboard numbers open their requests
+
+Asked for on 2026-12-11: every bar, slice, line point and counter of the Helpdesk dashboard opens the matching list, keeping the dashboard's site and group, where a matching list exists. The reference opens a list from some of its widgets only (help only).
+
+- **Every link opens the requests the number counts**, with the dashboard's site (`site`) and group (`group`), and with "All" time (`range=all`): the person's own Time Filter on the list (Phase 238) no longer narrows what a dashboard number opens.
+  - **Counters:** My open, My overdue, My due today, Unassigned, On hold and Awaiting my update open their views as before, now with the site and group. My approvals opens the approvals page as before (it counts every pending approval of the person, with no site or group).
+  - **Open requests by technician:** the name and the Open number open that technician's open requests; On hold and Overdue open those of theirs ("Unassigned" for none).
+  - **Open requests by priority:** each bar opens its priority; "Not set" now opens the requests without one (it opened all requests before).
+  - **Open requests by mode:** each slice and legend entry opens the open requests of that mode, or with none ("Not recorded"), through the list's advanced filter.
+  - **Requests received in the last 20 days:** each day opens the requests received that day, whatever their status.
+  - **Requests completed in the last 20 days:** each day opens the requests completed that day (resolved then, or closed then without a resolution time).
+  - **The trend (Requests last week and the other periods):** each point opens its requests: Inbound those received that day, Overdue those due that day and past their target, Completed those completed that day.
+  - **Requests approaching SLA violation:** each column opens the open requests due within its band (up to 60, 60–120, 120–180 minutes from now), on the clock and not yet overdue.
+  - **SLA violated requests, Unassigned and open requests:** as before, now with the site and group. **Unassigned requests** and **Overdue** get an "All" link with the site and group.
+- **The request list** reads the new filters from the address, shows each as a chip that removes it ("Received on 9 Dec 2026 ×", "Completed on …", "Past the resolution target ×", "Due within 60 minutes ×"), and keeps them in saved views. Site joins the list's filters (with "No site"), and Priority gets "Not set".
+- **Counting changes so the numbers match their lists:**
+  - The Helpdesk dashboard leaves archived requests out, as the request list does. Received, Completed and the trend no longer count them.
+  - "Requests completed in the last 20 days" dates a request by its resolution time, else its closing time, in both its fetch and its days, so the title's total is the sum of the bars.
+  - A Helpdesk address with `site=none` (the wall screen's "No site") counts the requests without a site; it counted none before.
+- **Code:** `src/lib/requests/sla-bands.ts` (the bands, "past target" and "completed on", shared by the widgets and the list); `listHref` in `src/app/(console)/dashboard-widgets.tsx`.
+- **Not built:**
+  - "SLA violations by technician (30 days)" stays without links: it counts either target missed over a rolling 30 days, and no list reads that.
+  - The "Problems and changes" counters keep their links and count every site, as before.
+  - "Due in the next 4 hours" has no list of its own: its rows open their requests.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase371.int.test.ts`, 5): every counting widget is rendered as Home renders it, and every linked number is checked against the list it opens, read as the list page reads it (its address, the person's Time Filter, its query): with a site; with a site and a group; with a site and no group; without a site; and across the whole help desk (each run checks more than 30 linked numbers). The fixtures include an archived request, one closed without a resolution time after missing its target, requests due in each band, and requests quiet for 12 days under the person's Last 24 hours. Without "All" time the list would hide two of them. The new filters read only days, the offered bands and "1". Leaving archived requests on the dashboard, or dating completed requests by resolution alone, fails 3 of them.
+  - **Browser test** (`e2e/phase371.spec.ts`, 1): with the administrator's Time Filter at Last 24 hours, Home narrowed to the run's site: the Unassigned counter opens the one unassigned request; Not set in Open requests by priority opens both open requests; the 60-minute column opens the request due in half an hour, shows "Due within 60 minutes ×", and the chip widens the list again; yesterday's Completed point opens the request resolved yesterday; the list's Site filter holds the site.
+  - **Older tests run with this phase:** `e2e/phase91.spec.ts` now expects `/requests?view=overdue&range=all` for "SLA violated". Integration tests touching the request list, the trend and the dashboards (`phase17`, `19`, `27`, `33`, `34`, `62`, `77`, `79`, `80`, `91`, `221`, `222`, `234`, `238`, `242`, `367`, `369`) and the list's unit tests all pass.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

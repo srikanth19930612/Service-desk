@@ -223,7 +223,18 @@ export function Bars({ label, rows, href }: { label: string; rows: { key: string
  * Lines over days, one per series, with a dot on every day and the day's values on hover. The
  * colours follow the categorical order; the legend names each series with its total.
  */
-export function Lines({ label, days, series }: { label: string; days: DateTime[]; series: { key: string; label: string; values: number[] }[] }) {
+export function Lines({
+  label,
+  days,
+  series,
+  href,
+}: {
+  label: string;
+  days: DateTime[];
+  series: { key: string; label: string; values: number[] }[];
+  /** Phase 371: the list a point opens, by series and day (yyyy-mm-dd). */
+  href?: (series: string, day: string) => string;
+}) {
   const W = 520;
   const H = 210;
   const left = 30;
@@ -252,18 +263,9 @@ export function Lines({ label, days, series }: { label: string; days: DateTime[]
             </text>
           </g>
         ))}
-        {series.map((s, si) => (
-          <g key={s.key}>
-            <polyline points={s.values.map((v, i) => `${x(i)},${y(v)}`).join(" ")} fill="none" stroke={`var(--viz-${si + 1})`} strokeWidth={2} strokeLinejoin="round" />
-            {s.values.map((v, i) => (
-              // A ring in the card colour keeps overlapping dots apart.
-              <circle key={i} cx={x(i)} cy={y(v)} r={4} fill={`var(--viz-${si + 1})`} stroke="var(--viz-ring)" strokeWidth={2} />
-            ))}
-          </g>
-        ))}
         {days.map((d, i) => (
           <g key={d.toISODate()}>
-            {/* A full-height target per day: hovering anywhere over the day shows all its values. */}
+            {/* A full-height target per day, under the dots: hovering anywhere over the day shows all its values. */}
             <rect x={x(i) - slot / 2} y={top} width={slot} height={plotH} fill="transparent">
               <title>{`${d.toFormat("cccc d LLL")}: ${series.map((s) => `${s.label} ${s.values[i]}`).join(", ")}`}</title>
             </rect>
@@ -272,6 +274,22 @@ export function Lines({ label, days, series }: { label: string; days: DateTime[]
                 {dayLabel(d)}
               </text>
             ) : null}
+          </g>
+        ))}
+        {series.map((s, si) => (
+          <g key={s.key}>
+            <polyline points={s.values.map((v, i) => `${x(i)},${y(v)}`).join(" ")} fill="none" stroke={`var(--viz-${si + 1})`} strokeWidth={2} strokeLinejoin="round" />
+            {s.values.map((v, i) => {
+              // A ring in the card colour keeps overlapping dots apart.
+              const dot = <circle cx={x(i)} cy={y(v)} r={4} fill={`var(--viz-${si + 1})`} stroke="var(--viz-ring)" strokeWidth={2} />;
+              return href ? (
+                <Link key={i} href={href(s.key, days[i].toISODate()!)} aria-label={`${days[i].toFormat("cccc d LLL")}: ${v} ${s.label.toLowerCase()}`} className="cursor-pointer hover:opacity-80 focus-visible:opacity-80">
+                  {dot}
+                </Link>
+              ) : (
+                <g key={i}>{dot}</g>
+              );
+            })}
           </g>
         ))}
       </svg>

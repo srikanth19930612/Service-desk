@@ -178,20 +178,22 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   // the layout and the columns ride along as hidden inputs.
   const filters = (
     <>
-      <FilterPanel active={Boolean(p.statusId || p.priorityId || p.groupId || p.technicianId || p.serviceCategoryId || p.kind)}>
+      <FilterPanel active={Boolean(p.statusId || p.priorityId || p.groupId || p.technicianId || p.serviceCategoryId || p.kind || p.siteId)}>
         <form className="flex flex-wrap items-center gap-2">
-          {hiddenFor(currentQuery, ["status", "priority", "group", "technician", "service", "kind"])}
+          {hiddenFor(currentQuery, ["status", "priority", "group", "technician", "service", "kind", "site"])}
           {filterSelect("status", p.statusId, "Status", options.status)}
-          {filterSelect("priority", p.priorityId, "Priority", options.priority)}
+          {filterSelect("priority", p.priorityId, "Priority", options.priority, { value: "none", label: "Not set" })}
           {filterSelect("group", p.groupId, "Group", options.group, { value: "none", label: "No group" })}
           {filterSelect("technician", p.technicianId, "Technician", options.technician, { value: "none", label: "Unassigned" })}
+          {/* Phase 371: the Home dashboard's site filter carries over here. */}
+          {filterSelect("site", p.siteId, "Site", options.site, { value: "none", label: "No site" })}
           {filterSelect("service", p.serviceCategoryId, "Service category", serviceCategories)}
           {filterSelect("kind", p.kind, "Kind", [
             { value: "INCIDENT", label: "Incidents" },
             { value: "SERVICE_REQUEST", label: "Service requests" },
           ])}
           <button className={listToolButton}>Apply</button>
-          <Link href={`/requests${qs({ statusId: "", priorityId: "", groupId: "", technicianId: "", serviceCategoryId: "", kind: "", page: 1 })}`} className="px-2 text-[0.8667rem] text-sd-muted hover:underline">
+          <Link href={`/requests${qs({ statusId: "", priorityId: "", groupId: "", technicianId: "", serviceCategoryId: "", kind: "", siteId: "", page: 1 })}`} className="px-2 text-[0.8667rem] text-sd-muted hover:underline">
             Clear
           </Link>
         </form>
@@ -225,6 +227,19 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
           Due on {DateTime.fromISO(p.due).toFormat("d LLL yyyy")} ×
         </Link>
       ) : null}
+      {/* Phase 371: what a Home dashboard link narrowed the list to, each removable. */}
+      {[
+        p.created ? { label: `Received on ${DateTime.fromISO(p.created).toFormat("d LLL yyyy")}`, what: "received day", patch: { created: "" } } : null,
+        p.completed ? { label: `Completed on ${DateTime.fromISO(p.completed).toFormat("d LLL yyyy")}`, what: "completed day", patch: { completed: "" } } : null,
+        p.missed ? { label: "Past the resolution target", what: "past target", patch: { missed: false } } : null,
+        p.approaching ? { label: `Due within ${p.approaching === 60 ? "60" : `${p.approaching - 60}–${p.approaching}`} minutes`, what: "approaching target", patch: { approaching: 0 } } : null,
+      ]
+        .filter((c) => c !== null)
+        .map((c) => (
+          <Link key={c.what} href={`/requests${qs({ ...c.patch, page: 1 })}`} className="inline-flex h-6 items-center rounded-full border border-indigo-300 bg-indigo-50 px-3 text-[0.8rem] text-indigo-800 hover:bg-indigo-100" aria-label={`Clear the ${c.what} filter`}>
+            {c.label} ×
+          </Link>
+        ))}
     </>
   );
 

@@ -2604,6 +2604,50 @@ async function p364(what: string | undefined, a: string | undefined, b: string |
 }
 
 /**
+ * Phase 371: the Helpdesk dashboard's links. "on RUN": a site "E2E P371 RUN" with three requests
+ * (open and unassigned, due in half an hour, received two days ago; open with the E2E technician,
+ * due in two and a half hours; resolved yesterday), and the administrator's own Time Filter on the
+ * request list set to Last 24 hours (their choice kept aside). Prints the site after "P371 ".
+ * "off": removes the run's requests and site and puts the Time Filter back.
+ */
+async function p371(what: string | undefined, run: string | undefined) {
+  const NAME = "E2E P371";
+  const SAVED = "e2e.p371";
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL }, select: { id: true, listTimeFilter: true } });
+  if (what === "off") {
+    const reqs = await db.request.findMany({ where: { subject: { startsWith: NAME } }, select: { id: true } });
+    await db.auditLog.deleteMany({ where: { entityId: { in: reqs.map((r) => r.id) } } });
+    await db.request.deleteMany({ where: { id: { in: reqs.map((r) => r.id) } } });
+    await db.site.deleteMany({ where: { name: { startsWith: NAME } } });
+    const kept = await db.setting.findUnique({ where: { key: SAVED } });
+    if (kept) await db.user.update({ where: { id: admin.id }, data: { listTimeFilter: (kept.value as { v: unknown }).v ?? Prisma.DbNull } });
+    await db.setting.deleteMany({ where: { key: SAVED } });
+    return;
+  }
+  if (what !== "on" || !run) throw new Error("Usage: p371 on RUN | off");
+  if (!(await db.setting.findUnique({ where: { key: SAVED } }))) await db.setting.create({ data: { key: SAVED, value: { v: admin.listTimeFilter } as never } });
+  await db.user.update({ where: { id: admin.id }, data: { listTimeFilter: { requests: "last_24_hours" } } });
+  const label = `${NAME} ${run}`;
+  const site = await db.site.create({ data: { name: label } });
+  const requester = await db.user.findFirstOrThrow({ where: { userType: "REQUESTER", isActive: true }, select: { id: true } });
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL }, select: { id: true } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const resolved = await db.status.findUniqueOrThrow({ where: { systemKey: "resolved" } });
+  const now = Date.now();
+  const day = 86_400_000;
+  const rows = [
+    { name: "soon", statusId: open.id, technicianId: null, createdAt: new Date(now - 2 * day), resolutionDueAt: new Date(now + 30 * 60_000), lastActivityAt: new Date(now - 10 * day) },
+    { name: "later", statusId: open.id, technicianId: tech.id, createdAt: new Date(now - 3 * day), resolutionDueAt: new Date(now + 150 * 60_000), lastActivityAt: new Date(now - 10 * day) },
+    { name: "done", statusId: resolved.id, technicianId: tech.id, createdAt: new Date(now - 5 * day), resolvedAt: new Date(now - day), resolutionDueAt: null, lastActivityAt: new Date(now - 10 * day) },
+  ];
+  for (const { name, ...r } of rows) {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    await db.request.create({ data: { ...r, number: Number(nextval), subject: `${label} ${name}`, requesterId: requester.id, siteId: site.id, priorityId: null, isOverdue: false } });
+  }
+  console.log(`P371 ${JSON.stringify({ site: site.id, name: label })}`);
+}
+
+/**
  * Phase 369: standard dashboard layouts. "on RUN": a technician group "E2E P369 RUN" with the E2E
  * technician in it (not the editor); the Helpdesk's standard layouts set before are kept aside.
  * Prints the group's id after "P369 ". "off": removes the run's group (its layouts go with it) and
@@ -2952,6 +2996,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p357"
                                                                                                                       ? p357(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p371"
+                                                                                                                      ? p371(process.argv[3], process.argv[4])
                                                                                                                     : task === "p369"
                                                                                                                       ? p369(process.argv[3], process.argv[4])
                                                                                                                     : task === "p367"

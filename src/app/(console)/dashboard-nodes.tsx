@@ -30,8 +30,11 @@ export async function widgetNodes(user: CurrentUser, dashboard: DashboardKey, op
   const { siteId, groupId } = opts;
   if (dashboard === "helpdesk") {
     if (!scopes.requests) return () => null;
-    // Widgets show requests in the person's scope, narrowed to one site and/or group if chosen.
-    const scope = { AND: [scopes.requests, ...(siteId ? [{ siteId }] : []), ...(groupId ? [{ groupId: groupId === "none" ? null : groupId }] : [])] };
+    // Widgets show requests in the person's scope, narrowed to one site and/or group if chosen
+    // ("none": without one). Phase 371: archived requests stay out, as on the request list.
+    const scope = {
+      AND: [scopes.requests, { archivedAt: null }, ...(siteId ? [{ siteId: siteId === "none" ? null : siteId }] : []), ...(groupId ? [{ groupId: groupId === "none" ? null : groupId }] : [])],
+    };
     const filters = { ...(siteId ? { site: siteId } : {}), ...(groupId ? { group: groupId } : {}) };
     const ctx = dashboardCtx(user, scope, await getSetting("requests"), { trend: trendPeriod(opts.trend), filters });
     return function helpdeskWidget(key: string) {

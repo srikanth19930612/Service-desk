@@ -12,7 +12,7 @@ test("the standard dashboard has the trend and SLA widgets, and the trend switch
     await expect(page.getByRole("heading", { name })).toBeVisible();
   }
   await expect(page.getByRole("img", { name: "Requests last week: received, overdue and completed per day" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "SLA violated" })).toHaveAttribute("href", "/requests?view=overdue");
+  await expect(page.getByRole("link", { name: "SLA violated" })).toHaveAttribute("href", "/requests?view=overdue&range=all");
 
   // The period menu keeps the dashboard's site filter.
   const site = page.getByLabel("Site");

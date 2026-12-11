@@ -5,7 +5,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "../src/generated/prisma/client";
+import { Prisma, PrismaClient } from "../src/generated/prisma/client";
 import { E2E_ADMIN_EMAIL, E2E_DOMAIN, E2E_EDITOR_EMAIL, E2E_OTHER_EMAIL, E2E_REQUESTER_EMAIL, E2E_TECH_EMAIL } from "./fixtures";
 
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
@@ -2604,6 +2604,133 @@ async function p364(what: string | undefined, a: string | undefined, b: string |
 }
 
 /**
+ * Phase 371: the Helpdesk dashboard's links. "on RUN": a site "E2E P371 RUN" with three requests
+ * (open and unassigned, due in half an hour, received two days ago; open with the E2E technician,
+ * due in two and a half hours; resolved yesterday), and the administrator's own Time Filter on the
+ * request list set to Last 24 hours (their choice kept aside). Prints the site after "P371 ".
+ * "off": removes the run's requests and site and puts the Time Filter back.
+ */
+async function p371(what: string | undefined, run: string | undefined) {
+  const NAME = "E2E P371";
+  const SAVED = "e2e.p371";
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL }, select: { id: true, listTimeFilter: true } });
+  if (what === "off") {
+    const reqs = await db.request.findMany({ where: { subject: { startsWith: NAME } }, select: { id: true } });
+    await db.auditLog.deleteMany({ where: { entityId: { in: reqs.map((r) => r.id) } } });
+    await db.request.deleteMany({ where: { id: { in: reqs.map((r) => r.id) } } });
+    await db.site.deleteMany({ where: { name: { startsWith: NAME } } });
+    const kept = await db.setting.findUnique({ where: { key: SAVED } });
+    if (kept) await db.user.update({ where: { id: admin.id }, data: { listTimeFilter: (kept.value as { v: unknown }).v ?? Prisma.DbNull } });
+    await db.setting.deleteMany({ where: { key: SAVED } });
+    return;
+  }
+  if (what !== "on" || !run) throw new Error("Usage: p371 on RUN | off");
+  if (!(await db.setting.findUnique({ where: { key: SAVED } }))) await db.setting.create({ data: { key: SAVED, value: { v: admin.listTimeFilter } as never } });
+  await db.user.update({ where: { id: admin.id }, data: { listTimeFilter: { requests: "last_24_hours" } } });
+  const label = `${NAME} ${run}`;
+  const site = await db.site.create({ data: { name: label } });
+  const requester = await db.user.findFirstOrThrow({ where: { userType: "REQUESTER", isActive: true }, select: { id: true } });
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL }, select: { id: true } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const resolved = await db.status.findUniqueOrThrow({ where: { systemKey: "resolved" } });
+  const now = Date.now();
+  const day = 86_400_000;
+  const rows = [
+    { name: "soon", statusId: open.id, technicianId: null, createdAt: new Date(now - 2 * day), resolutionDueAt: new Date(now + 30 * 60_000), lastActivityAt: new Date(now - 10 * day) },
+    { name: "later", statusId: open.id, technicianId: tech.id, createdAt: new Date(now - 3 * day), resolutionDueAt: new Date(now + 150 * 60_000), lastActivityAt: new Date(now - 10 * day) },
+    { name: "done", statusId: resolved.id, technicianId: tech.id, createdAt: new Date(now - 5 * day), resolvedAt: new Date(now - day), resolutionDueAt: null, lastActivityAt: new Date(now - 10 * day) },
+  ];
+  for (const { name, ...r } of rows) {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    await db.request.create({ data: { ...r, number: Number(nextval), subject: `${label} ${name}`, requesterId: requester.id, siteId: site.id, priorityId: null, isOverdue: false } });
+  }
+  console.log(`P371 ${JSON.stringify({ site: site.id, name: label })}`);
+}
+
+/**
+ * Phase 369: standard dashboard layouts. "on RUN": a technician group "E2E P369 RUN" with the E2E
+ * technician in it (not the editor); the Helpdesk's standard layouts set before are kept aside.
+ * Prints the group's id after "P369 ". "off": removes the run's group (its layouts go with it) and
+ * the Helpdesk's layout for everyone, and puts back what was kept aside.
+ */
+async function p369(what: string | undefined, run: string | undefined) {
+  const SAVED = "e2e.p369";
+  if (what === "off") {
+    await db.technicianGroup.deleteMany({ where: { name: { startsWith: "E2E P369" } } });
+    await db.dashboardDefault.deleteMany({ where: { dashboard: "helpdesk", target: "everyone" } });
+    const kept = await db.setting.findUnique({ where: { key: SAVED } });
+    for (const r of (kept?.value as { target: string; roleId: string | null; groupId: string | null; rank: number; layout: unknown }[] | undefined) ?? [])
+      await db.dashboardDefault.upsert({ where: { dashboard_target: { dashboard: "helpdesk", target: r.target } }, create: { ...r, dashboard: "helpdesk", layout: r.layout as never }, update: {} });
+    await db.setting.deleteMany({ where: { key: SAVED } });
+    return;
+  }
+  if (what !== "on" || !run) throw new Error("Usage: p369 on RUN | off");
+  const rows = await db.dashboardDefault.findMany({ where: { dashboard: "helpdesk" }, select: { target: true, roleId: true, groupId: true, rank: true, layout: true } });
+  await db.setting.upsert({ where: { key: SAVED }, create: { key: SAVED, value: rows as never }, update: { value: rows as never } });
+  await db.dashboardDefault.deleteMany({ where: { dashboard: "helpdesk" } });
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL }, select: { id: true } });
+  const group = await db.technicianGroup.create({ data: { name: `E2E P369 ${run}`, members: { create: { userId: tech.id } } } });
+  // The technician and the editor start from no layout of their own.
+  await db.user.updateMany({ where: { email: { in: [E2E_TECH_EMAIL, E2E_EDITOR_EMAIL] } }, data: { dashboardLayout: Prisma.DbNull } });
+  console.log(`P369 ${JSON.stringify({ group: group.id, name: group.name })}`);
+}
+
+/**
+ * Phase 367: the Problems, Changes, Assets and Projects dashboards. "on RUN": a site and a technician
+ * group named "E2E P367 RUN", in that site three open problems (two in the group, one of them
+ * assigned to the E2E technician), a closed one and one in no group; two open changes in the group,
+ * one waiting for the CAB; two assets and a pending project. Prints the site's and group's ids after
+ * "P367 ". "off": removes everything named "E2E P367" and the E2E administrator's own Projects layout.
+ */
+async function p367(what: string | undefined, run: string | undefined) {
+  const NAME = "E2E P367";
+  if (what === "off") {
+    await db.problem.deleteMany({ where: { title: { startsWith: NAME } } });
+    await db.change.deleteMany({ where: { title: { startsWith: NAME } } });
+    await db.project.deleteMany({ where: { title: { startsWith: NAME } } });
+    await db.asset.deleteMany({ where: { name: { startsWith: NAME } } });
+    await db.product.deleteMany({ where: { name: { startsWith: NAME } } });
+    await db.productType.deleteMany({ where: { name: { startsWith: NAME } } });
+    await db.technicianGroup.deleteMany({ where: { name: { startsWith: NAME } } });
+    await db.site.deleteMany({ where: { name: { startsWith: NAME } } });
+    const admin = await db.user.findUnique({ where: { email: E2E_ADMIN_EMAIL }, select: { id: true, dashboardLayout: true } });
+    const stored = admin?.dashboardLayout;
+    if (admin && stored && typeof stored === "object" && !Array.isArray(stored) && "projects" in stored) {
+      const rest = { ...(stored as Record<string, unknown>) };
+      delete rest.projects;
+      await db.user.update({ where: { id: admin.id }, data: { dashboardLayout: Object.keys(rest).length ? (rest as never) : Prisma.DbNull } });
+    }
+    return;
+  }
+  if (what !== "on" || !run) throw new Error("Usage: p367 on RUN | off");
+  const label = `${NAME} ${run}`;
+  const site = await db.site.create({ data: { name: label } });
+  const group = await db.technicianGroup.create({ data: { name: label } });
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL }, select: { id: true } });
+  const top = (await db.problem.aggregate({ _max: { number: true } }))._max.number ?? 0;
+  const problems = [
+    { status: "OPEN", groupId: group.id },
+    { status: "OPEN", groupId: group.id, technicianId: tech.id },
+    { status: "CLOSED", groupId: group.id },
+    { status: "OPEN", groupId: null },
+  ] as const;
+  for (const [i, p] of problems.entries()) await db.problem.create({ data: { ...p, siteId: site.id, number: top + 1 + i, title: `${label} problem ${i + 1}` } });
+  const workflow = await db.changeWorkflow.findFirstOrThrow();
+  const status = await db.stageStatus.findFirstOrThrow({ where: { module: "CHANGE" } });
+  const topChange = (await db.change.aggregate({ _max: { number: true } }))._max.number ?? 0;
+  for (const [i, cabStatus] of (["PENDING", "NOT_REQUESTED"] as const).entries())
+    await db.change.create({ data: { workflowId: workflow.id, stage: status.stage, statusId: status.id, siteId: site.id, groupId: group.id, cabStatus, number: topChange + 1 + i, title: `${label} change ${i + 1}` } });
+  const type = await db.productType.create({ data: { name: label, kind: "IT" } });
+  const product = await db.product.create({ data: { name: label, productTypeId: type.id } });
+  const state = await db.assetState.findFirstOrThrow({ where: { isActive: true }, orderBy: { sortOrder: "asc" } });
+  for (const i of [1, 2]) await db.asset.create({ data: { name: `${label} asset ${i}`, tag: `P367-${run}-${i}`, productId: product.id, stateId: state.id, siteId: site.id } });
+  const pending = await db.projectStatus.findFirstOrThrow({ where: { statusType: "PENDING" } });
+  const topProject = (await db.project.aggregate({ _max: { number: true } }))._max.number ?? 0;
+  await db.project.create({ data: { number: topProject + 1, title: `${label} project`, statusId: pending.id, siteId: site.id } });
+  console.log(`P367 ${JSON.stringify({ site: site.id, group: group.id, siteName: label })}`);
+}
+
+/**
  * Phase 366: Setup > Backups. "on": keeps the backup settings and the timer's check-in aside and
  * starts from the defaults. "timer": the server's backup timer checks in now. "finish DONE|FAILED":
  * the timer finishes the oldest backup waiting (a made-up name, or a reason). "off": removes the
@@ -2869,6 +2996,12 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p357"
                                                                                                                       ? p357(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p371"
+                                                                                                                      ? p371(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p369"
+                                                                                                                      ? p369(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p367"
+                                                                                                                      ? p367(process.argv[3], process.argv[4])
                                                                                                                     : task === "p366"
                                                                                                                       ? p366(process.argv[3], process.argv[4])
                                                                                                                     : task === "p365"

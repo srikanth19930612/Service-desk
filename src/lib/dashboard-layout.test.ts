@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_LAYOUT, layoutFromForm, parseLayout } from "./dashboard-layout";
+import { DASHBOARDS, DASHBOARD_KEYS, DEFAULT_LAYOUT, isDashboardKey, layoutFromForm, layoutFromJson, ownLayout, parseLayout, withLayout } from "./dashboard-layout";
 
 describe("dashboard layout", () => {
   it("keeps known widgets once and falls back to the standard layout", () => {
@@ -19,5 +19,53 @@ describe("dashboard layout", () => {
       { key: "received", size: "half" },
     ]);
     expect(layoutFromForm(() => null)).toEqual([]);
+  });
+
+  // Phase 367: one stored value holds a layout per dashboard; an older stored list is the Helpdesk's.
+  it("keeps a layout per dashboard, reading an older list as the Helpdesk's", () => {
+    const older = [{ key: "overdue", size: "full" }];
+    expect(parseLayout(older)).toEqual([{ key: "overdue", size: "full" }]);
+    expect(parseLayout(older, "problems")).toEqual(DASHBOARDS.problems.standard);
+    const stored = { helpdesk: older, problems: [{ key: "prb-by-priority" }, { key: "overdue" }, { key: "prb-by-priority" }] };
+    // A widget of another dashboard is not this one's.
+    expect(ownLayout(stored, "problems")).toEqual([{ key: "prb-by-priority", size: "half" }]);
+    expect(ownLayout(stored, "changes")).toBeNull();
+    expect(parseLayout({ problems: [{ key: "nope" }] }, "problems")).toEqual(DASHBOARDS.problems.standard);
+  });
+
+  it("saves and resets one dashboard, keeping the others", () => {
+    const older = [{ key: "overdue", size: "full" }];
+    const saved = withLayout(older, "assets", [{ key: "ast-by-site", size: "full" }]);
+    expect(saved).toEqual({ helpdesk: [{ key: "overdue", size: "full" }], assets: [{ key: "ast-by-site", size: "full" }] });
+    expect(withLayout(saved, "helpdesk", null)).toEqual({ assets: [{ key: "ast-by-site", size: "full" }] });
+    expect(withLayout(null, "projects", null)).toEqual({});
+  });
+
+  it("reads each dashboard's own widgets from the customise form", () => {
+    const form: Record<string, string> = { show_overdue: "on", "show_prj-by-type": "on", "order_prj-by-type": "1", "size_prj-by-type": "full" };
+    expect(layoutFromForm((n) => form[n] ?? null, "projects")).toEqual([{ key: "prj-by-type", size: "full" }]);
+  });
+
+  it("knows its dashboards, each with a standard layout of its own widgets", () => {
+    expect(DASHBOARD_KEYS).toEqual(["helpdesk", "problems", "changes", "assets", "projects"]);
+    expect(isDashboardKey("changes")).toBe(true);
+    expect(isDashboardKey("toString")).toBe(false);
+    for (const k of DASHBOARD_KEYS) {
+      const keys = new Set<string>(DASHBOARDS[k].widgets.map((w) => w.key));
+      expect(DASHBOARDS[k].standard.length).toBeGreaterThan(0);
+      expect(DASHBOARDS[k].standard.every((i) => keys.has(i.key))).toBe(true);
+    }
+  });
+
+  // Phase 368: the layout arranged on the dashboard arrives as JSON.
+  it("reads an arranged layout, dropping what is not the dashboard's", () => {
+    expect(layoutFromJson(JSON.stringify([{ key: "chg-by-type", size: "full" }, { key: "chg-overview" }, { key: "overdue" }, { key: "chg-by-type" }]), "changes")).toEqual([
+      { key: "chg-by-type", size: "full" },
+      { key: "chg-overview", size: "half" },
+    ]);
+    expect(layoutFromJson("[]", "changes")).toBeNull();
+    expect(layoutFromJson("not json", "helpdesk")).toBeNull();
+    expect(layoutFromJson(JSON.stringify({ key: "overdue" }), "helpdesk")).toBeNull();
+    expect(layoutFromJson(JSON.stringify([{ key: "overdue" }]) + " ".repeat(10_001), "helpdesk")).toBeNull();
   });
 });

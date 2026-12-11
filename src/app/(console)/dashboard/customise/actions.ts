@@ -4,22 +4,32 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@/generated/prisma/client";
 import { requireUser } from "@/lib/auth/session";
-import { layoutFromForm } from "@/lib/dashboard-layout";
+import { isDashboardKey, layoutFromForm, withLayout, type DashboardKey } from "@/lib/dashboard-layout";
 import { db } from "@/lib/db";
 import type { FormState } from "@/lib/form";
 
+const homeOf = (dashboard: DashboardKey) => (dashboard === "helpdesk" ? "/" : `/?dashboard=${dashboard}`);
+
+/** Saves one dashboard's layout; the person's layouts of the other dashboards are kept (Phase 367). */
 export async function saveDashboardAction(_: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  const layout = layoutFromForm((name) => (formData.has(name) ? String(formData.get(name)) : null));
+  const raw = formData.get("dashboard");
+  const dashboard: DashboardKey = isDashboardKey(raw) ? raw : "helpdesk";
+  const layout = layoutFromForm((name) => (formData.has(name) ? String(formData.get(name)) : null), dashboard);
   if (!layout.length) return { error: "Choose at least one widget." };
-  await db.user.update({ where: { id: user.id }, data: { dashboardLayout: layout } });
+  const row = await db.user.findUnique({ where: { id: user.id }, select: { dashboardLayout: true } });
+  await db.user.update({ where: { id: user.id }, data: { dashboardLayout: withLayout(row?.dashboardLayout, dashboard, layout) } });
   revalidatePath("/");
-  redirect("/");
+  redirect(homeOf(dashboard));
 }
 
-export async function resetDashboardAction(): Promise<FormState> {
+/** Back to the standard layout of one dashboard only. */
+export async function resetDashboardAction(raw: string): Promise<FormState> {
   const user = await requireUser();
-  await db.user.update({ where: { id: user.id }, data: { dashboardLayout: Prisma.DbNull } });
+  const dashboard: DashboardKey = isDashboardKey(raw) ? raw : "helpdesk";
+  const row = await db.user.findUnique({ where: { id: user.id }, select: { dashboardLayout: true } });
+  const rest = withLayout(row?.dashboardLayout, dashboard, null);
+  await db.user.update({ where: { id: user.id }, data: { dashboardLayout: Object.keys(rest).length ? rest : Prisma.DbNull } });
   revalidatePath("/");
-  redirect("/");
+  redirect(homeOf(dashboard));
 }

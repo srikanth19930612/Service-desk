@@ -306,7 +306,7 @@ Staff who sign in with Microsoft follow your Entra multi-factor rules instead.
    Look at Setup > System log on the first mornings. The System status alerts know about the
    backups on the server, not the copies.
    With backups on the schedule in Setup > Backups instead (docs/DEPLOYMENT.md, section 5), install
-   the backup timer and give the off-site copy its own line, an hour after the scheduled time (it
+   the backup timer and give the off-site copy its own line, an hour after the scheduled time (below, for backups at 02:15; it
    copies whatever the newest backup's folder holds; move it when the schedule moves):
    ```cron
    */5 * * * *  cd /opt/servicedesk && scripts/backup.sh --queue >> backups/backup.log 2>&1

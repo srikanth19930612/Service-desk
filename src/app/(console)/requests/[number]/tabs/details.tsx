@@ -194,7 +194,7 @@ export async function DetailsTab({
             </Field>
             <div className="grid gap-3 sm:grid-cols-2">
               {/* Phase 249: the reference's Request Status, from the statuses the life cycle allows. */}
-              <Field label="Request status" name="resolutionStatusId" hint="As now saves the resolution alone. Resolved lets the requester reopen; Closed does not.">
+              <Field label="Request status" name="resolutionStatusId" hint="As now saves the resolution alone. Which completed statuses a requester's reply reopens is set in Request settings (Replies to completed requests).">
                 <Select name="resolutionStatusId" options={statusChoice.options} defaultValue={statusChoice.defaultValue} />
                 <FieldError name="resolutionStatusId" />
               </Field>

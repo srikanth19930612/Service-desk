@@ -6,6 +6,9 @@ import type { RolePermissions } from "@/lib/projects/permissions";
 
 export type ScopedUser = { id: string; grants: Grant[]; groupIds: string[]; siteIds: string[]; reporteeIds?: string[]; projectWide?: RolePermissions | null };
 
+/** A request in no group and with no technician: the desk's unrouted queue. */
+export const UNROUTED: Prisma.RequestWhereInput = { groupId: null, technicianId: null };
+
 /** Prisma filter for requests the user may perform `action` on, or null for no access at all. */
 export function requestWhereFor(user: ScopedUser, action: string, options: { includeArchived?: boolean } = {}): Prisma.RequestWhereInput | null {
   const scope = scopeFor(user.grants, "requests", action);
@@ -27,7 +30,10 @@ export function requestWhereFor(user: ScopedUser, action: string, options: { inc
     case "SITE":
       return { ...base, OR: [...own, { siteId: { in: user.siteIds } }] };
     case "GROUP":
-      return { ...base, OR: [...own, { groupId: { in: user.groupIds } }] };
+      // Requests no one has routed yet (no group, no technician) are every group's to pick up, so a
+      // portal request without a template, category or rule group still reaches the desk. Deleting
+      // stays limited to the technician's own groups.
+      return { ...base, OR: [...own, { groupId: { in: user.groupIds } }, ...(action === "delete" ? [] : [UNROUTED])] };
     case "OWN":
       return { ...base, OR: own };
     default:

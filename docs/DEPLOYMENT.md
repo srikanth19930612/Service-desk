@@ -54,7 +54,7 @@ scripts/check-lockfile.sh
 docker compose --env-file .env.deploy -f docker-compose.prod.yml up -d --build
 docker compose --env-file .env.deploy -f docker-compose.prod.yml run --rm migrate npm run db:seed
 ```
-Sign in at `https://<DOMAIN>` and change the administrator's password under Account. Then
+Sign in at `https://<DOMAIN>` and change the administrator's password under My account (the menu behind your initials). Then
 remove `SEED_ADMIN_PASSWORD` from `.env.deploy`; the seed never changes an existing
 administrator's password, so it is not needed again. The app warns at every start while it is
 still there.
@@ -97,7 +97,7 @@ or change what a release needs; they are applied in order and recorded in the da
   the worker log say so.
 - **Incoming:** set `IMAP_*` to a mailbox used only by the service desk. New mail becomes a
   request; replies are threaded onto their request. Turn new requests from email off in
-  Admin → Request settings if you only want replies.
+  Setup > Helpdesk > Request settings if you only want replies.
 - **Check the settings** without sending anything:
   ```bash
   docker compose --env-file .env.deploy -f docker-compose.prod.yml run --rm migrate npm run mail:check
@@ -111,7 +111,8 @@ or change what a release needs; they are applied in order and recorded in the da
 [`scripts/backup.sh`](../scripts/backup.sh) writes two files into `./backups`: a database
 dump (`db-<time>.dump`) and the attachments (`storage-<time>.tar.gz`). It checks the dump can
 be read, records the backup in the database (Setup > System status lists the newest, and
-warns when it is more than 2 days old), and keeps 14 days (`KEEP_DAYS`).
+warns when it is more than 2 days old; with a schedule in Setup > Backups, when it is older than the
+longest gap between two scheduled backups plus a day), and keeps 14 days (`KEEP_DAYS`).
 It never deletes the two newest backups, nor any file it did not write.
 
 **Backups on the schedule set in Setup > Backups (recommended).** An administrator chooses
@@ -140,8 +141,8 @@ without `BACKUP_DIR`, use the folder of the newest backup. After the folder is c
 backups left in the old one are no longer deleted after their days: remove them by hand once the
 new folder holds enough.
 
-The off-site copy is not part of the schedule: on Azure run it from cron on its own line, after the
-scheduled time (`30 3 * * *  cd /opt/servicedesk && BACKUP_STORAGE_ACCOUNT=<account> scripts/backup-offsite.sh >> backups/backup.log 2>&1`).
+The off-site copy is not part of the schedule: on Azure run it from cron on its own line, an hour after the
+scheduled time (for backups at 02:15: `15 3 * * *  cd /opt/servicedesk && BACKUP_STORAGE_ACCOUNT=<account> scripts/backup-offsite.sh >> backups/backup.log 2>&1`).
 
 **Without the schedule**, run the script nightly from cron instead (do not use both):
 ```bash
@@ -241,7 +242,9 @@ Keep `.env.deploy` readable by root only, keep the server patched, and allow onl
   - outgoing mail (mail waiting more than 30 minutes, or given up on in the last 24 hours);
   - the incoming mailbox (3 failed reads in a row, or settings that cannot be used);
   - the Microsoft Entra sync (the last run failed, or the nightly run is 2 days late);
-  - backups (the newest older than 2 days; none recorded 2 days after this check started);
+  - backups (the newest older than 2 days, or with a schedule in Setup > Backups older than the longest gap
+    between two scheduled backups plus a day; none recorded 2 days after this check started; in
+    production, the backup timer not checked in for 15 minutes while a schedule is on);
   - the attachment storage disk (85% full or more).
 - **Alerts.** A problem seen on two checks in a row is announced once to everyone whose role
   may manage Setup > Data: in the bell and by mail. Outgoing mail problems go to the bell

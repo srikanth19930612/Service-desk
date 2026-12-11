@@ -1,5 +1,6 @@
 import { ActionForm, FieldError } from "@/components/action-form";
 import { ApprovalInfo } from "@/components/approval-info";
+import { MultiUserPicker } from "@/components/multi-user-picker";
 import { Badge, Card, Field, Select, Textarea } from "@/components/ui";
 import { db } from "@/lib/db";
 import { approvalScopeFor } from "@/lib/delegation";
@@ -26,20 +27,18 @@ export async function ApprovalsTab({
   decidable: boolean;
   timeZone?: string;
 }) {
-  const [stages, approvers, actFor] = await Promise.all([
+  const [stages, actFor] = await Promise.all([
     db.approvalStage.findMany({
       where: { requestId },
       orderBy: { stage: "asc" },
       include: { approvals: { include: { approver: { select: { name: true, email: true } }, delegatedTo: { select: { name: true } } } } },
     }),
-    db.user.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true }, take: 500 }),
     // The viewer decides the approvals in their scope (Phase 261): their own, those delegated to them,
     // ad hoc or by date, and those of approvers they cover; the same rule the server enforces.
     approvalScopeFor(db, userId).then((scope) =>
       db.approval.findMany({ where: { AND: [scope, { stage: { requestId } }] }, select: { id: true } }).then((rows) => rows.map((r) => r.id)),
     ),
   ]);
-  const approverOptions = approvers.map((a) => ({ value: a.id, label: `${a.name} (${a.email})` }));
 
   return (
     <div className="space-y-4">
@@ -101,13 +100,7 @@ export async function ApprovalsTab({
           <ActionForm action={requestApproval.bind(null, requestId)} submitLabel="Send for approval" className="grid gap-3 sm:grid-cols-3">
             {[1, 2, 3].map((n) => (
               <Field key={n} label={`Stage ${n} approvers${n > 1 ? " (optional)" : ""}`} name={`stage${n}`}>
-                <select id={`stage${n}`} name={`stage${n}`} multiple className="mt-1 block h-32 w-full rounded-md border border-slate-300 px-2 py-1 text-sm">
-                  {approverOptions.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
+                <MultiUserPicker name={`stage${n}`} label={`Stage ${n} approvers`} />
               </Field>
             ))}
             <div className="sm:col-span-3">

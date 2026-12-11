@@ -8543,6 +8543,33 @@ Asked for on 2026-12-11, from the dashboard gaps list: an executive dashboard fo
     - A view the person does not have reads as their own.
   - **Older tests run with this phase:** browser tests `phase357` and `phase358` (3), integration tests `phase357` and `phase358`, and all unit tests.
 
+## Phase 377 — Drill-down pop-up with Pick up and Assign
+
+Asked for on 2026-12-11, from the dashboard gaps list: a number on a dashboard opens its records in a pop-up, with Pick up and Assign in place, as the reference does, keeping the way to the list.
+
+- **Where:** on Home, every number, bar, slice or link on a dashboard (built-in or custom) that opens the requests list. A click with Ctrl, Shift, Alt or the middle button still opens the list itself, as a link does. Other links (problems, changes, assets and the rest) open their pages as before. Not on the wall screen, and not while arranging.
+- **The pop-up:**
+  - Titled with what was clicked (for example "12 Unassigned").
+  - Says how many requests there are, and shows the first 20 in the list's order: number (a link to the request), subject, status, technician (or group, or Unassigned), and due by.
+  - It reads the list's own address with the list's own rules: its view, filters and column searches, and the person's Time Filter. Its total is the number clicked, and **Go to list** opens that same address.
+  - Escape and ✕ close it.
+- **Pick up and Assign:**
+  - **Pick up** shows on unassigned requests; **Assign** (a technician and/or a group) on every request, in both cases only where the person may assign it.
+  - Both go through the requests list's own bulk action, so the same rights, rules, SLA and notifications apply, and a request someone else picked up meanwhile is reported, not taken.
+  - The pop-up then reads its requests again, and the dashboard's numbers update behind it.
+- **Not built:** the pop-up for problems, changes, releases and other records (their numbers open their lists as before).
+- **Tests:**
+  - **Integration tests** (`src/lib/phase377.int.test.ts`, 4):
+    - Only the requests list's address on this site is read; others, other sites and `javascript:` are not.
+    - For every number on the Helpdesk dashboard that opens the requests list, the pop-up's total is the number. This is checked for a technician who sees every request and one who sees their group's.
+    - Pick up and Assign follow the assign right: all, group (with unrouted requests and their own), and none for someone who only reads.
+    - A check that reading the rights from "view" instead of "assign" makes it fail.
+  - **Browser test** (`e2e/phase377.spec.ts`, 1):
+    - The administrator clicks Unassigned on the Helpdesk dashboard. The pop-up totals it, and one request is picked up and another assigned to the E2E technician, each confirmed in the database.
+    - The dashboard's number drops by two.
+    - Escape closes the pop-up; **Go to list** opens the tile's own address; a Ctrl-click opens the list in a new tab.
+  - **Older tests run with this phase:** browser tests `phase9`, `phase14`, `phase91`, `phase367`–`phase371` and `phase373`, and all unit tests. `phase371` clicked Helpdesk numbers straight to their lists; it now goes through the pop-up's **Go to list**.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

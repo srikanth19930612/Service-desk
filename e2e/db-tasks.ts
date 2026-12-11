@@ -2731,6 +2731,42 @@ async function p367(what: string | undefined, run: string | undefined) {
 }
 
 /**
+ * Phase 377: the dashboard's drill-down pop-up. "on RUN": two open, unassigned requests of the E2E
+ * requester with no group; prints their subjects and the E2E technician's id after "P377 ".
+ * "who RUN": prints who holds each of the run's requests. "off RUN": removes them.
+ */
+async function p377(what: string | undefined, run: string | undefined) {
+  const prefix = `E2E P377 ${run ?? "-"}`;
+  if (what === "off") {
+    const ids = (await db.request.findMany({ where: { subject: { startsWith: prefix } }, select: { id: true } })).map((r) => r.id);
+    await db.auditLog.deleteMany({ where: { entityType: "Request", entityId: { in: ids } } });
+    await db.emailMessage.deleteMany({ where: { entityType: "Request", entityId: { in: ids } } });
+    await db.request.deleteMany({ where: { id: { in: ids } } });
+    return;
+  }
+  if (what === "who") {
+    const rows = await db.request.findMany({ where: { subject: { startsWith: prefix } }, select: { subject: true, technician: { select: { email: true } } } });
+    console.log(`P377 ${JSON.stringify(Object.fromEntries(rows.map((r) => [r.subject, r.technician?.email ?? null])))}`);
+    return;
+  }
+  if (what !== "on" || !run) throw new Error("Usage: p377 on RUN | who RUN | off RUN");
+  const [requester, tech, open] = await Promise.all([
+    db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL }, select: { id: true } }),
+    db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL }, select: { id: true } }),
+    db.status.findUniqueOrThrow({ where: { systemKey: "open" }, select: { id: true } }),
+  ]);
+  const raise = async (name: string) => {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    const subject = `${prefix} ${name}`;
+    await db.request.create({ data: { number: Number(nextval), subject, requesterId: requester.id, createdById: requester.id, statusId: open.id } });
+    return subject;
+  };
+  const pick = await raise("Printer jams");
+  const give = await raise("Mouse broken");
+  console.log(`P377 ${JSON.stringify({ pick, give, tech: tech.id })}`);
+}
+
+/**
  * Phase 376: the portal dashboard's executive views. "make EMAIL": a throwaway requester (password
  * from E2E_TMP_PASSWORD) in a department of their own, allowed their department's requests and
  * their team's; two colleagues reporting to them (one in the department, one elsewhere), one more
@@ -3128,7 +3164,9 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p357"
                                                                                                                       ? p357(process.argv[3], process.argv[4])
-                                                                                                                    : task === "p376"
+                                                                                                                    : task === "p377"
+                                                                                                                      ? p377(process.argv[3], process.argv[4])
+                                                                                                                      : task === "p376"
                                                                                                                       ? p376(process.argv[3], process.argv[4])
                                                                                                                       : task === "p375"
                                                                                                                       ? p375(process.argv[3])

@@ -14,6 +14,7 @@ import { wallHref } from "@/lib/wall";
 import { dashboardFor, visibleDashboards } from "@/lib/dashboards/custom";
 import { customIdOf, customKey } from "@/lib/dashboards/instances";
 import { customNodes } from "./custom-dashboard-nodes";
+import { DrillDown } from "./dashboard-drill";
 import { arrangeDashboardAction } from "./dashboard/arrange-actions";
 import { dashboardScopes, widgetNodes } from "./dashboard-nodes";
 import { DashboardArranger } from "./dashboard-arranger";
@@ -281,7 +282,8 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
           ) : null}
         </div>
       </div>
-      {body}
+      {/* Phase 377: a number that opens the requests list opens its records in a pop-up first. */}
+      {arranging ? body : <DrillDown>{body}</DrillDown>}
     </div>
   );
 }

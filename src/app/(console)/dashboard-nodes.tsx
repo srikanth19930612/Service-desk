@@ -1,6 +1,7 @@
 // Phase 369: what a dashboard needs to draw its widgets for one person, shared by Home and the
 // editor of the standard layouts in Setup (which shows them with the administrator's own data).
 import type { CurrentUser } from "@/lib/auth/session";
+import type { FrameTarget } from "./dashboard-charts";
 import { assetWhereFor } from "@/lib/assets/scope";
 import { can } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
@@ -37,7 +38,16 @@ export function dashboardScopes(user: CurrentUser) {
 }
 
 /** A function drawing each widget of the dashboard, narrowed by the site and group ("" for all). */
-export async function widgetNodes(user: CurrentUser, dashboard: DashboardKey, opts: { siteId: string; groupId: string; trend?: unknown }): Promise<(key: string) => React.ReactNode> {
+/**
+ * Renders the widgets of one built-in dashboard for the person, narrowed by the site and group.
+ * Phase 374: `frame` is the dashboard they are shown on when that is a custom one, so their menus
+ * link to it.
+ */
+export async function widgetNodes(
+  user: CurrentUser,
+  dashboard: DashboardKey,
+  opts: { siteId: string; groupId: string; trend?: unknown; frame?: FrameTarget },
+): Promise<(key: string) => React.ReactNode> {
   const scopes = dashboardScopes(user);
   const { siteId, groupId } = opts;
   if (dashboard === "helpdesk") {
@@ -48,13 +58,13 @@ export async function widgetNodes(user: CurrentUser, dashboard: DashboardKey, op
       AND: [scopes.requests, { archivedAt: null }, ...(siteId ? [{ siteId: siteId === "none" ? null : siteId }] : []), ...(groupId ? [{ groupId: groupId === "none" ? null : groupId }] : [])],
     };
     const filters = { ...(siteId ? { site: siteId } : {}), ...(groupId ? { group: groupId } : {}) };
-    const ctx = dashboardCtx(user, scope, await getSetting("requests"), { trend: trendPeriod(opts.trend), filters });
+    const ctx = dashboardCtx(user, scope, await getSetting("requests"), { trend: trendPeriod(opts.trend), filters, frame: opts.frame });
     return function helpdeskWidget(key: string) {
       return <Widget k={key as HelpdeskWidgetKey} ctx={ctx} />;
     };
   }
   const ctx: ModuleCtx = {
-    dashboard,
+    dashboard: opts.frame ?? dashboard,
     filter: { site: siteId, group: groupId },
     clock: await dashboardClock(new Date()),
     problems: scopes.problems,

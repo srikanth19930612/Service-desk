@@ -7,7 +7,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { cx } from "@/components/ui";
 import { assetFilterWhere, assetListHref, type AssetListParams } from "@/lib/assets/list-filter";
 import { CHANGE_STAGES } from "@/lib/changes/stages";
-import { type DashboardKey, type WidgetKey } from "@/lib/dashboard-layout";
+import { type WidgetKey } from "@/lib/dashboard-layout";
 import {
   COMPLETED_PROBLEM,
   conditionsWhere,
@@ -29,12 +29,13 @@ import { loggedTime } from "@/lib/projects/sort-ids";
 import type { Clock, Condition } from "@/lib/record-criteria";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
-import { Bars, Donut, Frame, Tile } from "./dashboard-charts";
+import { Bars, Donut, Frame, type FrameTarget, Tile } from "./dashboard-charts";
 import { MoreWidget } from "./dashboard-more-widgets";
 
 /** What the module widgets need: the scopes the person may view, the filter and the clock. */
 export type ModuleCtx = {
-  dashboard: DashboardKey;
+  /** The dashboard the widgets sit on (their menus link there): the built-in one, or a custom one (Phase 374). */
+  dashboard: FrameTarget;
   filter: DashFilter;
   clock: Clock;
   problems: Prisma.ProblemWhereInput | null;

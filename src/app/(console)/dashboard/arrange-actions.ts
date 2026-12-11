@@ -29,6 +29,8 @@ function homeOf(dashboard: DashboardKey, formData: FormData, extra: Record<strin
 export async function arrangeDashboardAction(formData: FormData) {
   const user = await requireUser();
   const raw = formData.get("dashboard");
+  // Phase 374: only built-in dashboards keep a layout here; a custom one is changed on its own page.
+  if (raw !== null && raw !== "" && !isDashboardKey(raw)) redirect("/");
   const dashboard: DashboardKey = isDashboardKey(raw) ? raw : "helpdesk";
   const layout = layoutFromJson(String(formData.get("layout") ?? ""), dashboard);
   if (!layout) redirect(homeOf(dashboard, formData, { arrange: "1", error: "empty" }));

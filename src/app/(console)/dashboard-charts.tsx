@@ -6,13 +6,19 @@ import { ChevronDown, type LucideIcon } from "lucide-react";
 import { Card, menuItem } from "@/components/ui";
 import type { DashboardKey } from "@/lib/dashboard-layout";
 
+/** Phase 374: the dashboard a widget sits on: a built-in one, or a custom one ("d:<id>"). */
+export type FrameTarget = DashboardKey | `d:${string}`;
+
+/** Phase 374: a custom dashboard's editing page. */
+export const editDashboardHref = (dashboard: `d:${string}`) => `/dashboard/custom/${dashboard.slice(2)}`;
+
 /** The address of the Customise page for a dashboard (Helpdesk's has no parameter, as before). */
 export const customiseHref = (dashboard: DashboardKey = "helpdesk") => (dashboard === "helpdesk" ? "/dashboard/customise" : `/dashboard/customise?dashboard=${dashboard}`);
 
 /** Phase 368: the dashboard in arrange mode. */
 export const arrangeHref = (dashboard: DashboardKey = "helpdesk") => (dashboard === "helpdesk" ? "/?arrange=1" : `/?dashboard=${dashboard}&arrange=1`);
 
-export function Frame({ title, action, menu, children, dashboard }: { title: string; action?: React.ReactNode; menu?: React.ReactNode; children: React.ReactNode; dashboard?: DashboardKey }) {
+export function Frame({ title, action, menu, children, dashboard }: { title: string; action?: React.ReactNode; menu?: React.ReactNode; children: React.ReactNode; dashboard?: FrameTarget }) {
   return (
     <Card className="flex h-full flex-col">
       <div className="flex min-h-14 items-center gap-1 px-5 pt-1">
@@ -25,12 +31,20 @@ export function Frame({ title, action, menu, children, dashboard }: { title: str
           </summary>
           <div className="absolute left-0 top-full z-30 mt-1 w-48 rounded-[0.875rem] border border-sd-border bg-white p-1.5 shadow-pop">
             {menu}
-            <Link href={arrangeHref(dashboard)} className={menuItem}>
-              Arrange widgets
-            </Link>
-            <Link href={customiseHref(dashboard)} className={menuItem}>
-              Customise
-            </Link>
+            {dashboard?.startsWith("d:") ? (
+              <Link href={editDashboardHref(dashboard as `d:${string}`)} className={menuItem}>
+                Edit dashboard
+              </Link>
+            ) : (
+              <>
+                <Link href={arrangeHref(dashboard as DashboardKey | undefined)} className={menuItem}>
+                  Arrange widgets
+                </Link>
+                <Link href={customiseHref(dashboard as DashboardKey | undefined)} className={menuItem}>
+                  Customise
+                </Link>
+              </>
+            )}
           </div>
         </details>
         {action ? <div className="ml-auto">{action}</div> : null}

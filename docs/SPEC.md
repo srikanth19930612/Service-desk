@@ -8446,6 +8446,44 @@ Asked for on 2026-12-11, from the dashboard gaps list: Home gets the reference's
   - **Browser test** (`e2e/phase373.spec.ts`, 1): narrowed to the run's site and group, Releases' Open opens the one open release; Purchases shows no group filter and Waiting for approval opens the one order waiting; Contracts' Expiring in 7 days opens that view at the site with its chip; CMDB opens the site's CI and its chip widens the list again; Software has no site filter and its expiring tile opens the licence. Customise (Contracts), arranging on Home (Releases) and Setup > Dashboards (CMDB, for everyone) list the new widgets.
   - `src/lib/phase367.int.test.ts` passes the new scopes; `e2e/phase367.spec.ts` passes.
 
+## Phase 374 — Custom dashboards of one's own
+
+Asked for on 2026-12-11, from the dashboard gaps list: technicians make dashboards of their own, copy any dashboard they may see, and share theirs privately, with everyone or with chosen people and groups, as the reference does.
+
+- **Making one:** Home's dashboard switcher has **New dashboard** and **Copy this dashboard** (any built-in or custom dashboard the person sees). A copy of a built-in dashboard takes its widgets as the person sees them now (their own layout, else the standard one set for them); a copy of a custom one takes its widgets and description. Every new dashboard is private to its maker, and shares are never copied.
+- **Editing** (`/dashboard/custom/<id>`, owner only):
+  - The name and a description.
+  - Who sees it: **Only me** (private), **Every technician** (public), or **Chosen technicians and groups** (shared). Shares can be technicians by name and technician groups; anyone who is not a technician is left out.
+  - The widgets: any widget of any built-in dashboard whose module the owner may view, each half or full width, moved up or down, removed, at most 40. The same widget may appear twice. Enter in a field saves.
+  - **Save dashboard**, **Save and view**, and **Delete dashboard** (with a confirmation).
+  - Anyone else who opens the page gets **Copy dashboard** with a name for the copy.
+- **Viewing:** custom dashboards appear in the switcher under **Custom dashboards**: the person's own first, then the others with their maker's name.
+  - A custom dashboard has the Site and Group filters, and each widget uses those its own dashboard has.
+  - Every widget counts with the viewer's own scope, exactly as the same widget does on the viewer's own built-in dashboard, so a dashboard shared by someone who sees everything shows each person only their numbers.
+  - A widget whose records the viewer may not see shows "You do not have access to these records." and no numbers.
+  - The widget menus lead to **Edit dashboard**. Home shows Edit (owner) or Copy (others) in place of Arrange and Customise, and no New button.
+  - The **wall screen** shows custom dashboards (`/wall?dashboard=d:<id>`).
+- **Who sees what** is decided in one place (`src/lib/dashboards/custom.ts`):
+  - The owner, every technician for a public dashboard, and for a shared one the technicians named and the members of the technician groups named. Requesters see none.
+  - A dashboard one may not see reads exactly like one that does not exist: Home and the wall show the person's first built-in dashboard, and the edit page is not found.
+  - Only the owner edits, shares or deletes a dashboard. A dashboard goes with its owner's account.
+  - The built-in Arrange and Customise actions refuse a custom dashboard.
+- **Data:** tables `Dashboard` (name, description, owner, visibility, widgets as a list of instances `{ id, kind, key, size }`) and `DashboardShare` (a technician or a technician group). Migration `20261231110000_phase374_custom_dashboards`.
+- **Not built:** arranging a custom dashboard by drag and drop on Home (its order is set on its editing page); administrators editing other people's dashboards.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/instances.test.ts`, 9): instances keep known widgets, each id once, at most 40, the same widget twice; `d:<id>` addresses; the editor's move, remove and add, and the limit.
+  - **Integration tests** (`src/lib/phase374.int.test.ts`, 4):
+    - Who sees which of five dashboards (private, public, shared by name, by group, with another group): the owner, a viewer, a group member, a stranger and a requester. Unseen and unknown ids read as none.
+    - On a public dashboard made by someone who sees everything, every widget's numbers and links for a group-scoped viewer equal those on the viewer's own built-in dashboards (no filter, a site, a site and group). The owner sees 2 open releases at the test's site, the viewer 1.
+    - A member without the request or contract right sees those widgets as not available, with no numbers.
+    - Widget menus lead to the dashboard's editing page.
+  - **Browser test** (`e2e/phase374.spec.ts`, 1):
+    - The administrator copies the Releases dashboard, adds Unassigned and open requests, moves it up, removes a widget, shares the dashboard with a technician group and views it.
+    - Home has no Arrange or Customise there. The Group filter keeps the dashboard, and the wall screen shows its name.
+    - A technician in the group finds it under Custom dashboards with the maker's name, cannot edit it, and copies it.
+    - Once the administrator deletes it, it is gone for the technician, and their copy stays.
+  - **Older tests run with this phase:** browser tests `phase14`, `91`, `367`–`371` and `373` (11) pass. Integration tests `phase367`, `369`, `371` and `373` pass, as do all unit tests.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -1,5 +1,5 @@
 import { DateTime } from "luxon";
-import { ChevronDown, LayoutGrid, MapPin, Monitor, Plus, Settings, Users } from "lucide-react";
+import { ChevronDown, Copy, LayoutGrid, MapPin, Monitor, Pencil, Plus, Settings, Users } from "lucide-react";
 import Form from "next/form";
 import Link from "next/link";
 import { HomeTabs } from "@/components/home-tabs";
@@ -11,10 +11,13 @@ import { db } from "@/lib/db";
 import { appTimeZone } from "@/lib/time";
 import { layoutFor } from "@/lib/dashboard-defaults";
 import { wallHref } from "@/lib/wall";
+import { dashboardFor, visibleDashboards } from "@/lib/dashboards/custom";
+import { customIdOf, customKey } from "@/lib/dashboards/instances";
+import { customNodes } from "./custom-dashboard-nodes";
 import { arrangeDashboardAction } from "./dashboard/arrange-actions";
 import { dashboardScopes, widgetNodes } from "./dashboard-nodes";
 import { DashboardArranger } from "./dashboard-arranger";
-import { customiseHref } from "./dashboard-charts";
+import { customiseHref, editDashboardHref, type FrameTarget } from "./dashboard-charts";
 
 /** Where each dashboard's New button goes, and the module whose create right it needs. */
 const NEW_RECORD: Record<DashboardKey, { href: string; module: string; label: string }> = {
@@ -36,19 +39,26 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   // Phase 367: the dashboards the person may see: each needs the view scope of its module.
   const scopes = dashboardScopes(user);
   const available = DASHBOARD_KEYS.filter((k) => scopes[DASHBOARDS[k].module]);
-  if (!available.length) {
+  // Phase 374: custom dashboards the person may see; "d:<id>" names one. One they may not see
+  // (or that does not exist) reads like an unknown dashboard.
+  const [customs, custom] = await Promise.all([visibleDashboards(user), customIdOf(sp.dashboard) ? dashboardFor(user, customIdOf(sp.dashboard)!) : null]);
+  if (!available.length && !custom) {
     return <PageHeader title={`Welcome, ${user.name}`} description="You do not have access to any dashboard." />;
   }
-  const dashboard: DashboardKey = isDashboardKey(sp.dashboard) && available.includes(sp.dashboard) ? sp.dashboard : available[0];
+  const dashboard: DashboardKey = isDashboardKey(sp.dashboard) && available.includes(sp.dashboard) ? sp.dashboard : (available[0] ?? "helpdesk");
   const def = DASHBOARDS[dashboard];
+  /** The dashboard shown: a built-in one, or a custom one. */
+  const current: FrameTarget = custom ? customKey(custom.id) : dashboard;
+  const label = custom ? custom.name : `${def.label} dashboard`;
   // Phase 373: software compliance counts across every site, so its dashboard has no site filter.
-  const siteId = def.site && typeof sp.site === "string" ? sp.site : "";
+  // A custom dashboard has both filters; each widget uses those its own dashboard has.
+  const siteId = (custom || def.site) && typeof sp.site === "string" ? sp.site : "";
   // Assets and projects have no technician group: their dashboards leave the group filter out.
-  const groupId = def.group && typeof sp.group === "string" ? sp.group : "";
+  const groupId = (custom || def.group) && typeof sp.group === "string" ? sp.group : "";
   const [row, sites, groups] = await Promise.all([
     db.user.findUnique({ where: { id: user.id }, select: { dashboardLayout: true } }),
     db.site.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
-    def.group ? db.technicianGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
+    custom || def.group ? db.technicianGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
   ]);
   // Phase 369: the person's own layout, else the standard one an administrator set for them.
   const { layout } = await layoutFor(user, row?.dashboardLayout, dashboard);
@@ -58,12 +68,15 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
     const s = q.toString();
     return s ? `/?${s}` : "/";
   };
+  /** Phase 374: a custom dashboard's address with the current filters. */
+  const customHref = (id: string) => `/?${new URLSearchParams({ dashboard: customKey(id), ...(siteId ? { site: siteId } : {}), ...(groupId ? { group: groupId } : {}) })}`;
 
   // Every widget's content.
   const nodeOf = await widgetNodes(user, dashboard, { siteId, groupId, trend: sp.trend });
+  const customNodeOf = custom ? await customNodes(user, custom.widgets, { siteId, groupId, trend: sp.trend, frame: current }) : null;
   // Phase 368: arranging on the dashboard itself. Every widget it offers is drawn, so one added
-  // back shows as it will look.
-  const arranging = sp.arrange === "1";
+  // back shows as it will look. Custom dashboards are arranged on their editing page.
+  const arranging = !custom && sp.arrange === "1";
   const labelOf = new Map<string, string>(def.widgets.map((w) => [w.key, w.label]));
   const body = arranging ? (
     <>
@@ -82,6 +95,25 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
         cancelHref={hrefOf(dashboard)}
       />
     </>
+  ) : custom ? (
+    custom.widgets.length ? (
+      <div className="grid gap-4 lg:grid-cols-2">
+        {custom.widgets.map((w) => (
+          <div key={w.id} className={w.size === "full" ? "lg:col-span-2" : undefined}>
+            {customNodeOf!(w)}
+          </div>
+        ))}
+      </div>
+    ) : (
+      <p className="rounded-xl bg-white px-5 py-8 text-center text-sm text-sd-muted shadow-card">
+        This dashboard has no widgets yet.{" "}
+        {custom.mine ? (
+          <Link href={editDashboardHref(current as `d:${string}`)} className="font-medium text-indigo-700 hover:underline">
+            Add widgets
+          </Link>
+        ) : null}
+      </p>
+    )
   ) : (
     <div className="grid gap-4 lg:grid-cols-2">
       {layout.map((w) => (
@@ -110,24 +142,46 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
             <span className="block text-[1.875rem] font-extrabold leading-10 tracking-[-0.03em] text-sd-title">
               {greeting}, {user.name.split(" ")[0]}
             </span>
-            <span className="sr-only">{def.label} dashboard</span>
+            <span className="sr-only">{label}</span>
           </h1>
           <div className="flex items-center gap-1 text-[0.875rem] font-medium text-sd-muted">
             {/* Phase 367: the dashboard switcher (the reference's drop-down of dashboards). */}
             <details data-menu="dashboards" className="relative">
               <summary
-                aria-label={`Dashboard: ${def.label}. Switch dashboard`}
+                aria-label={`Dashboard: ${custom ? custom.name : def.label}. Switch dashboard`}
                 className="inline-flex cursor-pointer list-none items-center gap-1 rounded-md px-1 font-semibold text-sd-text hover:bg-white hover:text-indigo-700 [&::-webkit-details-marker]:hidden"
               >
-                {def.label} dashboard
+                {label}
                 <ChevronDown className="h-3.5 w-3.5" aria-hidden />
               </summary>
-              <div className="absolute left-0 top-full z-30 mt-1 w-52 rounded-[0.875rem] border border-sd-border bg-white p-1.5 shadow-pop">
+              <div className="absolute left-0 top-full z-30 mt-1 max-h-[70vh] w-60 overflow-y-auto rounded-[0.875rem] border border-sd-border bg-white p-1.5 shadow-pop">
                 {available.map((k) => (
-                  <Link key={k} href={hrefOf(k)} aria-current={k === dashboard ? "page" : undefined} className={cx(menuItem, k === dashboard && "font-medium text-indigo-700")}>
+                  <Link key={k} href={hrefOf(k)} aria-current={!custom && k === dashboard ? "page" : undefined} className={cx(menuItem, !custom && k === dashboard && "font-medium text-indigo-700")}>
                     {DASHBOARDS[k].label}
                   </Link>
                 ))}
+                {/* Phase 374: custom dashboards: the person's own first, then those shared with them. */}
+                {customs.length ? (
+                  <div role="group" aria-label="Custom dashboards" className="mt-1 border-t border-sd-border pt-1">
+                    <p className="px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-sd-muted">Custom dashboards</p>
+                    {customs.map((d) => (
+                      <Link key={d.id} href={customHref(d.id)} aria-current={custom?.id === d.id ? "page" : undefined} className={cx(menuItem, custom?.id === d.id && "font-medium text-indigo-700")}>
+                        {d.name}
+                        {d.mine ? null : <span className="block text-[0.6875rem] font-normal text-sd-muted">{d.ownerName}</span>}
+                      </Link>
+                    ))}
+                  </div>
+                ) : null}
+                {user.userType === "TECHNICIAN" ? (
+                  <div className="mt-1 border-t border-sd-border pt-1">
+                    <Link href="/dashboard/custom/new" className={menuItem}>
+                      New dashboard
+                    </Link>
+                    <Link href={`/dashboard/custom/new?from=${encodeURIComponent(current)}`} className={menuItem}>
+                      Copy this dashboard
+                    </Link>
+                  </div>
+                ) : null}
               </div>
             </details>
             <span aria-hidden>·</span>
@@ -136,9 +190,9 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Form action="/" prefetch={false} className="flex items-center gap-2" aria-label="Dashboard filter">
-            {dashboard !== "helpdesk" ? <input type="hidden" name="dashboard" value={dashboard} /> : null}
+            {current !== "helpdesk" ? <input type="hidden" name="dashboard" value={current} /> : null}
             <div className="inline-flex h-10 divide-x divide-sd-border rounded-[0.75rem] bg-white shadow-card">
-              {def.site ? (
+              {custom || def.site ? (
                 <span className="relative flex items-center">
                   <MapPin className="pointer-events-none absolute left-2.5 h-4 w-4 text-indigo-500" aria-hidden />
                   <AutoSubmitSelect name="site" aria-label="Site" defaultValue={siteId} className={filterSelect}>
@@ -152,7 +206,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
                   {caret}
                 </span>
               ) : null}
-              {def.group ? (
+              {custom || def.group ? (
                 <span className="relative flex items-center">
                   <Users className="pointer-events-none absolute left-2.5 h-4 w-4 text-indigo-500" aria-hidden />
                   <AutoSubmitSelect name="group" aria-label="Group" defaultValue={groupId} className={filterSelect}>
@@ -168,7 +222,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
                 </span>
               ) : null}
               {siteId || groupId ? (
-                <Link href={dashboard === "helpdesk" ? "/" : `/?dashboard=${dashboard}`} className="flex items-center px-2.5 text-[0.8125rem] font-medium text-indigo-700 hover:underline">
+                <Link href={current === "helpdesk" ? "/" : `/?dashboard=${current}`} className="flex items-center px-2.5 text-[0.8125rem] font-medium text-indigo-700 hover:underline">
                   Clear
                 </Link>
               ) : null}
@@ -181,7 +235,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
           </Form>
           {arranging ? null : (
             <Link
-              href={wallHref(dashboard, { site: siteId, group: groupId })}
+              href={wallHref(current, { site: siteId, group: groupId })}
               aria-label="Wall screen"
               title="Wall screen: full screen for a team TV, refreshed on its own"
               className="inline-flex h-10 w-10 items-center justify-center rounded-[0.75rem] bg-white text-sd-muted shadow-card hover:text-indigo-700"
@@ -189,7 +243,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
               <Monitor className="h-4 w-4" aria-hidden />
             </Link>
           )}
-          {arranging ? null : (
+          {arranging || custom ? null : (
             <Link
               href={hrefOf(dashboard, { arrange: "1" })}
               aria-label="Arrange widgets"
@@ -199,15 +253,27 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
               <LayoutGrid className="h-4 w-4" aria-hidden />
             </Link>
           )}
-          <Link
-            href={customiseHref(dashboard)}
-            aria-label="Customise"
-            title="Customise"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-[0.75rem] bg-white text-sd-muted shadow-card hover:text-indigo-700"
-          >
-            <Settings className="h-4 w-4" aria-hidden />
-          </Link>
-          {dashboard === "helpdesk" || can(user, newRecord.module, "create") ? (
+          {custom ? (
+            // Phase 374: the owner edits a custom dashboard; anyone else may copy it.
+            <Link
+              href={editDashboardHref(current as `d:${string}`)}
+              aria-label={custom.mine ? "Edit dashboard" : "Copy dashboard"}
+              title={custom.mine ? "Edit dashboard" : `Copy dashboard (made by ${custom.ownerName})`}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-[0.75rem] bg-white text-sd-muted shadow-card hover:text-indigo-700"
+            >
+              {custom.mine ? <Pencil className="h-4 w-4" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />}
+            </Link>
+          ) : (
+            <Link
+              href={customiseHref(dashboard)}
+              aria-label="Customise"
+              title="Customise"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-[0.75rem] bg-white text-sd-muted shadow-card hover:text-indigo-700"
+            >
+              <Settings className="h-4 w-4" aria-hidden />
+            </Link>
+          )}
+          {custom ? null : dashboard === "helpdesk" || can(user, newRecord.module, "create") ? (
             <ButtonLink href={newRecord.href}>
               <Plus className="h-4 w-4" aria-hidden />
               {newRecord.label}

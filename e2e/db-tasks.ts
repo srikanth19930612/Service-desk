@@ -2731,6 +2731,28 @@ async function p367(what: string | undefined, run: string | undefined) {
 }
 
 /**
+ * Phase 374: custom dashboards. "on RUN": a technician group with the E2E technician in it; prints
+ * its id and name and the administrator's name. "off" removes the group and every custom dashboard
+ * named after the phase (copies included).
+ */
+async function p374(what: string | undefined, run: string | undefined) {
+  const NAME = "E2E P374";
+  if (what === "off") {
+    await db.dashboard.deleteMany({ where: { OR: [{ name: { startsWith: NAME } }, { name: { startsWith: `Copy of ${NAME}` } }] } });
+    await db.technicianGroup.deleteMany({ where: { name: { startsWith: NAME } } });
+    return;
+  }
+  if (what !== "on" || !run) throw new Error("Usage: p374 on RUN | off");
+  const label = `${NAME} ${run}`;
+  const [tech, admin] = await Promise.all([
+    db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL }, select: { id: true } }),
+    db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL }, select: { name: true } }),
+  ]);
+  const group = await db.technicianGroup.create({ data: { name: label, members: { create: { userId: tech.id } } } });
+  console.log(`P374 ${JSON.stringify({ group: group.id, groupName: label, adminName: admin.name })}`);
+}
+
+/**
  * Phase 373: the Releases, Purchases, Contracts, CMDB and Software dashboards. "on RUN": a site and a
  * group, with two releases (one open, one completed), two purchase orders (one waiting for approval,
  * one ordered), a contract at the site ending in 5 days, a CI at the site, and a software title in a
@@ -3041,7 +3063,9 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p357"
                                                                                                                       ? p357(process.argv[3], process.argv[4])
-                                                                                                                    : task === "p373"
+                                                                                                                    : task === "p374"
+                                                                                                                      ? p374(process.argv[3], process.argv[4])
+                                                                                                                      : task === "p373"
                                                                                                                       ? p373(process.argv[3], process.argv[4])
                                                                                                                       : task === "p371"
                                                                                                                       ? p371(process.argv[3], process.argv[4])

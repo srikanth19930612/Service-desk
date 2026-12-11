@@ -1,0 +1,210 @@
+// Phase 374: editing a custom dashboard: its name, who sees it, and its widgets. Only the owner
+// edits; anyone else who may see it can copy it.
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ArrowDown, ArrowUp, X } from "lucide-react";
+import { ConfirmButton } from "@/components/action-form";
+import { MultiUserPicker } from "@/components/multi-user-picker";
+import { Button, ButtonLink, Card, Field, Input, PageHeader, Textarea } from "@/components/ui";
+import { requireUser } from "@/lib/auth/session";
+import { DASHBOARD_KEYS, DASHBOARDS } from "@/lib/dashboard-layout";
+import { dashboardFor, sharesOf } from "@/lib/dashboards/custom";
+import { customKey, MAX_NAME, MAX_WIDGETS, OWNER_OF, widgetDef } from "@/lib/dashboards/instances";
+import { db } from "@/lib/db";
+import { dashboardScopes } from "../../../dashboard-nodes";
+import { createDashboardAction, deleteDashboardAction, saveDashboardAction } from "../actions";
+
+const VISIBILITY = [
+  { value: "PRIVATE", label: "Only me", hint: "Private: no one else sees it." },
+  { value: "PUBLIC", label: "Every technician", hint: "Public: listed for every technician." },
+  { value: "SHARED", label: "Chosen technicians and groups", hint: "Shared: the people and technician groups chosen below." },
+] as const;
+
+const MESSAGES: Record<string, string> = {
+  created: "Dashboard created. Add its widgets and choose who sees it.",
+  "1": "Dashboard saved.",
+};
+const ERRORS: Record<string, string> = {
+  name: "Give the dashboard a name.",
+  widget: "Choose a widget to add.",
+  full: `A dashboard holds at most ${MAX_WIDGETS} widgets.`,
+};
+
+const iconButton = "inline-flex h-8 w-8 items-center justify-center rounded-md border border-sd-border bg-white text-sd-muted hover:text-indigo-700 disabled:opacity-40";
+
+export default async function EditDashboardPage({ params, searchParams }: PageProps<"/dashboard/custom/[id]">) {
+  const user = await requireUser();
+  const { id } = await params;
+  const sp = await searchParams;
+  const dashboard = await dashboardFor(user, id);
+  if (!dashboard) notFound();
+  const view = `/?dashboard=${customKey(id)}`;
+
+  if (!dashboard.mine) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-4">
+        <PageHeader back={{ href: view, label: dashboard.name }} title={dashboard.name} description={`A dashboard of ${dashboard.ownerName}'s. Only they change it; you can make a copy of your own.`} />
+        <Card className="p-5">
+          <form action={createDashboardAction} className="flex flex-wrap items-end gap-3">
+            <input type="hidden" name="from" value={customKey(id)} />
+            <Field label="Name of your copy" name="name">
+              <Input name="name" required maxLength={MAX_NAME} defaultValue={`Copy of ${dashboard.name}`.slice(0, MAX_NAME)} />
+            </Field>
+            <Button type="submit">Copy dashboard</Button>
+          </form>
+        </Card>
+      </div>
+    );
+  }
+
+  const scopes = dashboardScopes(user);
+  const offered = DASHBOARD_KEYS.filter((k) => scopes[DASHBOARDS[k].module]);
+  const [shares, groups] = await Promise.all([sharesOf(id), db.technicianGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })]);
+  const saved = typeof sp.saved === "string" ? MESSAGES[sp.saved] : undefined;
+  const error = typeof sp.error === "string" ? ERRORS[sp.error] : undefined;
+  const widgets = dashboard.widgets;
+  return (
+    <div className="mx-auto max-w-3xl space-y-4">
+      <PageHeader
+        back={{ href: view, label: dashboard.name }}
+        title={`Edit ${dashboard.name}`}
+        description="Every widget counts only what the person looking may see, so a shared dashboard shows each person their own numbers."
+        actions={<ConfirmButton action={deleteDashboardAction.bind(null, id)} label="Delete dashboard" variant="danger" confirm={`Delete the dashboard "${dashboard.name}"? This cannot be undone.`} />}
+      />
+      {saved ? (
+        <p role="status" className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">
+          {saved}
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
+          {error}
+        </p>
+      ) : null}
+      <form action={saveDashboardAction} className="space-y-4">
+        {/* Enter in a field saves, rather than pressing the first row's buttons. */}
+        <button type="submit" name="op" value="save" tabIndex={-1} aria-hidden className="sr-only">
+          Save
+        </button>
+        <input type="hidden" name="id" value={id} />
+        <Card className="space-y-4 p-5">
+          <Field label="Name" name="name">
+            <Input name="name" required maxLength={MAX_NAME} defaultValue={dashboard.name} />
+          </Field>
+          <Field label="Description" name="description">
+            <Textarea name="description" maxLength={500} defaultValue={dashboard.description ?? ""} rows={2} />
+          </Field>
+          <fieldset className="space-y-2">
+            <legend className="text-[0.8125rem] font-semibold text-sd-text">Who sees it</legend>
+            {VISIBILITY.map((v) => (
+              <label key={v.value} className="flex items-start gap-2 text-sm">
+                <input type="radio" name="visibility" value={v.value} defaultChecked={dashboard.visibility === v.value} className="mt-1" />
+                <span>
+                  <span className="font-medium">{v.label}</span>
+                  <span className="block text-xs text-sd-muted">{v.hint}</span>
+                </span>
+              </label>
+            ))}
+            <div className="ml-6 space-y-3 border-l border-sd-border pl-4">
+              <div>
+                <span className="text-xs font-semibold text-sd-text">Technicians</span>
+                <MultiUserPicker name="share_user" label="Share with technicians" initial={shares.users} />
+              </div>
+              {groups.length ? (
+                <fieldset>
+                  <legend className="text-xs font-semibold text-sd-text">Technician groups</legend>
+                  <div className="mt-1 grid gap-1 sm:grid-cols-2">
+                    {groups.map((g) => (
+                      <label key={g.id} className="flex items-center gap-2 text-sm">
+                        <input type="checkbox" name="share_group" value={g.id} defaultChecked={shares.groupIds.includes(g.id)} />
+                        {g.name}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              ) : null}
+              <p className="text-xs text-sd-muted">Only technicians can be chosen. These apply while &ldquo;Chosen technicians and groups&rdquo; is picked.</p>
+            </div>
+          </fieldset>
+        </Card>
+
+        <Card className="p-5">
+          <h2 className="mb-3 text-[1rem] font-extrabold text-sd-title">Widgets</h2>
+          {widgets.length === 0 ? <p className="mb-3 text-sm text-sd-muted">No widgets yet. Add some below.</p> : null}
+          <ol className="divide-y divide-slate-100 rounded-lg border border-slate-200" aria-label="Widgets on the dashboard">
+            {widgets.map((w, i) => {
+              const def = widgetDef(w.key);
+              const from = DASHBOARDS[OWNER_OF.get(w.key)!].label;
+              const label = def?.label ?? w.key;
+              return (
+                <li key={w.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
+                  <input type="hidden" name="w" value={w.id} />
+                  <input type="hidden" name={`key_${w.id}`} value={w.key} />
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium">{label}</span>
+                    <span className="block text-xs text-sd-muted">{from}</span>
+                  </span>
+                  <select name={`size_${w.id}`} defaultValue={w.size} aria-label={`Width of ${label}`} className="rounded border border-slate-300 bg-white px-2 py-1 text-xs">
+                    <option value="half">Half</option>
+                    <option value="full">Full</option>
+                  </select>
+                  <button type="submit" name="op" value={`up:${w.id}`} disabled={i === 0} aria-label={`Move ${label} up`} className={iconButton}>
+                    <ArrowUp className="h-4 w-4" aria-hidden />
+                  </button>
+                  <button type="submit" name="op" value={`down:${w.id}`} disabled={i === widgets.length - 1} aria-label={`Move ${label} down`} className={iconButton}>
+                    <ArrowDown className="h-4 w-4" aria-hidden />
+                  </button>
+                  <button type="submit" name="op" value={`remove:${w.id}`} aria-label={`Remove ${label}`} className={iconButton}>
+                    <X className="h-4 w-4" aria-hidden />
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="mt-3 flex flex-wrap items-end gap-2">
+            <label className="flex min-w-0 flex-1 flex-col text-xs font-semibold text-sd-text">
+              Add a widget
+              <select name="add_key" defaultValue="" className="mt-1 h-[2.375rem] rounded-lg border border-sd-input bg-white px-2 text-sm font-normal">
+                <option value="">Choose a widget…</option>
+                {offered.map((k) => (
+                  <optgroup key={k} label={`${DASHBOARDS[k].label} dashboard`}>
+                    {DASHBOARDS[k].widgets.map((w) => (
+                      <option key={w.key} value={w.key}>
+                        {w.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col text-xs font-semibold text-sd-text">
+              Width
+              <select name="add_size" defaultValue="half" className="mt-1 h-[2.375rem] rounded-lg border border-sd-input bg-white px-2 text-sm font-normal">
+                <option value="half">Half</option>
+                <option value="full">Full</option>
+              </select>
+            </label>
+            <Button type="submit" name="op" value="add" variant="secondary">
+              Add widget
+            </Button>
+          </div>
+        </Card>
+
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" name="op" value="save">
+            Save dashboard
+          </Button>
+          <Button type="submit" name="op" value="view" variant="secondary">
+            Save and view
+          </Button>
+          <ButtonLink href={view} variant="ghost">
+            Cancel
+          </ButtonLink>
+          <Link href="/dashboard/custom/new" className="ml-auto self-center text-sm text-indigo-700 hover:underline">
+            New dashboard
+          </Link>
+        </div>
+      </form>
+    </div>
+  );
+}

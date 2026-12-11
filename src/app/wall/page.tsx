@@ -13,6 +13,9 @@ import { DASHBOARD_KEYS, DASHBOARDS, isDashboardKey, type DashboardKey } from "@
 import { db } from "@/lib/db";
 import { appTimeZone } from "@/lib/time";
 import { parseRefresh, wallHref } from "@/lib/wall";
+import { dashboardFor } from "@/lib/dashboards/custom";
+import { customIdOf, customKey } from "@/lib/dashboards/instances";
+import { customNodes } from "../(console)/custom-dashboard-nodes";
 import { dashboardScopes, widgetNodes } from "../(console)/dashboard-nodes";
 import { WallControls } from "./wall-controls";
 
@@ -24,35 +27,43 @@ export default async function WallPage({ searchParams }: PageProps<"/wall">) {
   const sp = await searchParams;
   const refresh = parseRefresh(sp.refresh);
   const asked: DashboardKey = isDashboardKey(sp.dashboard) ? sp.dashboard : "helpdesk";
+  // Phase 374: a custom dashboard ("d:<id>") the person may see.
+  const customId = customIdOf(sp.dashboard);
   const siteId = typeof sp.site === "string" && (ID.test(sp.site) || sp.site === "none") ? sp.site : "";
   const user = await getCurrentUser();
   // Signed out (the session ended while the screen ran): sign in, then back to this very screen.
-  if (!user) redirect(`/login?next=${encodeURIComponent(wallHref(asked, { site: siteId, group: typeof sp.group === "string" ? sp.group : "", refresh }))}`);
+  if (!user) redirect(`/login?next=${encodeURIComponent(wallHref(customId ? customKey(customId) : asked, { site: siteId, group: typeof sp.group === "string" ? sp.group : "", refresh }))}`);
   if (user.userType !== "TECHNICIAN") redirect("/portal");
 
   const scopes = dashboardScopes(user);
   const available = DASHBOARD_KEYS.filter((k) => scopes[DASHBOARDS[k].module]);
-  if (!available.length) redirect("/");
-  const dashboard = available.includes(asked) ? asked : available[0];
+  const custom = customId ? await dashboardFor(user, customId) : null;
+  if (!available.length && !custom) redirect("/");
+  const dashboard = available.includes(asked) ? asked : (available[0] ?? "helpdesk");
   const def = DASHBOARDS[dashboard];
-  // Phase 373: the Software dashboard has no site filter.
-  const siteF = def.site ? siteId : "";
-  const groupId = def.group && typeof sp.group === "string" && (ID.test(sp.group) || sp.group === "none") ? sp.group : "";
+  const current = custom ? customKey(custom.id) : dashboard;
+  // Phase 373: the Software dashboard has no site filter; a custom one has both filters.
+  const siteF = custom || def.site ? siteId : "";
+  const groupId = (custom || def.group) && typeof sp.group === "string" && (ID.test(sp.group) || sp.group === "none") ? sp.group : "";
   const [row, site, group] = await Promise.all([
     db.user.findUnique({ where: { id: user.id }, select: { dashboardLayout: true } }),
     siteF && siteF !== "none" ? db.site.findUnique({ where: { id: siteF }, select: { name: true } }) : null,
     groupId && groupId !== "none" ? db.technicianGroup.findUnique({ where: { id: groupId }, select: { name: true } }) : null,
   ]);
-  const [{ layout }, nodeOf] = await Promise.all([layoutFor(user, row?.dashboardLayout, dashboard), widgetNodes(user, dashboard, { siteId: siteF, groupId })]);
+  const [{ layout }, nodeOf, customNodeOf] = await Promise.all([
+    layoutFor(user, row?.dashboardLayout, dashboard),
+    widgetNodes(user, dashboard, { siteId: siteF, groupId }),
+    custom ? customNodes(user, custom.widgets, { siteId: siteF, groupId, frame: current }) : null,
+  ]);
   const now = DateTime.now().setZone(appTimeZone());
   const filter = [siteF === "none" ? "No site" : site?.name, groupId === "none" ? "No group" : group?.name].filter(Boolean).join(" · ") || "All sites";
-  const home = `/${new URLSearchParams({ ...(dashboard === "helpdesk" ? {} : { dashboard }), ...(siteId ? { site: siteId } : {}), ...(groupId ? { group: groupId } : {}) }).toString().replace(/^(?=.)/, "?")}`;
+  const home = `/${new URLSearchParams({ ...(current === "helpdesk" ? {} : { dashboard: current }), ...(siteId ? { site: siteId } : {}), ...(groupId ? { group: groupId } : {}) }).toString().replace(/^(?=.)/, "?")}`;
 
   return (
     <main className="min-h-screen bg-sd-canvas">
       <header className="flex flex-wrap items-center gap-x-6 gap-y-3 bg-slate-900 px-6 py-4">
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-extrabold tracking-[-0.02em] text-white">{def.label} dashboard</h1>
+          <h1 className="text-2xl font-extrabold tracking-[-0.02em] text-white">{custom ? custom.name : `${def.label} dashboard`}</h1>
           <p className="text-sm text-white/75">{filter}</p>
         </div>
         <WallControls refresh={refresh} updatedAt={now.toISO()!} updatedLabel={now.toLocaleString(DateTime.TIME_WITH_SECONDS)} />
@@ -61,11 +72,17 @@ export default async function WallPage({ searchParams }: PageProps<"/wall">) {
         </Link>
       </header>
       <div className="grid gap-4 p-6 lg:grid-cols-2">
-        {layout.map((w) => (
-          <div key={w.key} className={w.size === "full" ? "lg:col-span-2" : undefined}>
-            {nodeOf(w.key)}
-          </div>
-        ))}
+        {custom
+          ? custom.widgets.map((w) => (
+              <div key={w.id} className={w.size === "full" ? "lg:col-span-2" : undefined}>
+                {customNodeOf!(w)}
+              </div>
+            ))
+          : layout.map((w) => (
+              <div key={w.key} className={w.size === "full" ? "lg:col-span-2" : undefined}>
+                {nodeOf(w.key)}
+              </div>
+            ))}
       </div>
     </main>
   );

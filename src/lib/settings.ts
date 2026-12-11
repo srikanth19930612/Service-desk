@@ -603,6 +603,24 @@ export const SETTINGS = {
     excludeTechnicianIds: z.array(z.string()).default([]),
     excludeCriteria: CriteriaSchema.default({ match: "all", conditions: [] }),
   }),
+  /** Phase 366: Setup > Backups. The server's backup timer (scripts/backup.sh --queue) makes what the worker queues. */
+  backups: z.object({
+    enabled: z.boolean().default(false),
+    frequency: z.enum(["daily", "weekly"]).default("daily"),
+    /** 0 = Sunday ... 6 = Saturday; used when weekly. */
+    weekdays: z.array(z.number().int().min(0).max(6)).default([]),
+    /** "HH:MM" in the desk's time zone. */
+    time: z.string().default("02:15"),
+    keepDays: z.number().int().min(1).max(3650).default(14),
+    /** "" = the installation's own backups folder; otherwise a full path inside BACKUP_FOLDERS. */
+    folder: z.string().default(""),
+    /** Scheduled times before this one never count (switched on or changed then). */
+    since: z.string().optional(),
+  }),
+  /** Phase 366: written by the server's backup timer each time it checks in. */
+  backupTimer: z.object({
+    lastSeenAt: z.string().nullable().default(null),
+  }),
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS;

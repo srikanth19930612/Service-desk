@@ -48,6 +48,7 @@ export const JOB_LABELS: Record<string, { module: string; subModule: string; lab
   "requests.status-schedules": { module: "Requests", subModule: "Status", label: "Scheduled status changes" },
   "users.entra-sync": { module: "Admin", subModule: "Users", label: "User sync from Microsoft Entra ID" },
   "system.watch": { module: "Admin", subModule: "System status", label: "System checks" },
+  "backups.queue": { module: "Admin", subModule: "Backups", label: "Scheduled backups queued for the server" },
   "requests.archive": { module: "Admin", subModule: "Data archiving", label: "Scheduled data archiving" },
   "reports.scheduled": { module: "Reports", subModule: "Schedules", label: "Scheduled reports" },
   "contracts.reminders": { module: "Contracts", subModule: "Notifications", label: "Contract expiry reminders" },

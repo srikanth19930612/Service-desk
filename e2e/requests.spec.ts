@@ -169,6 +169,7 @@ const ADMIN_PAGES = [
   ["/admin/import", "Import data"],
   ["/admin/import?module=requests", "Import data"],
   ["/admin/import-history", "Import history"],
+  ["/admin/backups", "Backups"],
   ["/admin/users/import", "Import users"],
   ["/admin/lookups/announcement-types", "Announcement types"],
   ["/admin/lookups/solution-templates", "Solution templates"],

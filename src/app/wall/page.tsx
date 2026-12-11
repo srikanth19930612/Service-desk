@@ -16,6 +16,7 @@ import { parseRefresh, wallHref } from "@/lib/wall";
 import { dashboardFor } from "@/lib/dashboards/custom";
 import { customIdOf, customKey } from "@/lib/dashboards/instances";
 import { customNodes } from "../(console)/custom-dashboard-nodes";
+import { lookClasses } from "@/lib/dashboards/look";
 import { dashboardScopes, widgetNodes } from "../(console)/dashboard-nodes";
 import { WallControls } from "./wall-controls";
 
@@ -71,7 +72,8 @@ export default async function WallPage({ searchParams }: PageProps<"/wall">) {
           Leave the wall screen
         </Link>
       </header>
-      <div className="grid gap-4 p-6 lg:grid-cols-2">
+      <div className="p-6">
+      <div className={custom ? `grid gap-4 lg:grid-cols-2 ${lookClasses(custom.width, custom.background)}` : "grid gap-4 lg:grid-cols-2"}>
         {custom
           ? custom.widgets.map((w) => (
               <div key={w.id} className={w.size === "full" ? "lg:col-span-2" : undefined}>
@@ -83,6 +85,7 @@ export default async function WallPage({ searchParams }: PageProps<"/wall">) {
                 {nodeOf(w.key)}
               </div>
             ))}
+      </div>
       </div>
     </main>
   );

@@ -8570,6 +8570,26 @@ Asked for on 2026-12-11, from the dashboard gaps list: a number on a dashboard o
     - Escape closes the pop-up; **Go to list** opens the tile's own address; a Ctrl-click opens the list in a new tab.
   - **Older tests run with this phase:** browser tests `phase9`, `phase14`, `phase91`, `phase367`–`phase371` and `phase373`, and all unit tests. `phase371` clicked Helpdesk numbers straight to their lists; it now goes through the pop-up's **Go to list**.
 
+## Phase 378 — Chart type, width and background on custom dashboards
+
+Asked for on 2026-12-11, from the dashboard gaps list: a chart type switch per widget, a fixed or fluid layout, and a background colour, as the reference offers on its own dashboards.
+
+- **Where:** custom dashboards only (Phase 374); the built-in dashboards keep their look. The editor has a **Look** section, and each widget row a chart choice where it offers one.
+- **Chart per widget:**
+  - Widgets that count records by one property (by priority, mode, category, impact, urgency, stage, status, type, site, state, vendor, cost center, manager, compliance and the like) can be drawn as a **Donut** or as **Bars**. Each starts on the chart it has on its own dashboard. Widgets inside a group have the choice too.
+  - Counters, lists, trends over time, and charts that set a part against its whole (SLA violated against open, unassigned against open, approved against not approved) do not offer it: a donut would read wrongly.
+  - Every slice or bar still opens its records, as before, so the Phase 377 pop-up works either way.
+  - Only a choice other than the widget's own chart is stored; anything else is dropped when read.
+- **Width:** **Fluid** (the page's width, as before) or **Fixed** (centred, at most 1,200 pixels).
+- **Background:** None, Grey, Indigo, Teal, Amber or Rose: a soft tint behind the widgets, which stay white. Only these names are stored; nothing typed reaches a class or a style.
+- Both apply on Home and on the wall screen. A copy of a dashboard keeps its width, background and charts.
+- **Schema:** `Dashboard.width` (default `fluid`) and `Dashboard.background` (default `none`); migration `20261231120000_phase378_dashboard_look`. The widgets' chart choice is kept in the widgets list itself.
+- **Not built:** chart types beyond donut and bars (lines, areas, tables), and any free colour picker.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/look.test.ts`, 5): widths and tints are kept only by name; the classes for a fixed width and a tint; the switch is offered only on widgets that exist and not on counts against a whole or series over time; a widget keeps a chart only where it offers one and it differs from its own (groups included); the editor reads each row's chart.
+  - **Browser test** (`e2e/phase378.spec.ts`, 1): the administrator adds "Open requests by priority" (offered the switch, on Bars) and "Unassigned and open requests" (not offered), draws the first as a donut on a fixed, teal dashboard, and sees both on Home; a copy keeps chart, width and background; Bars, Fluid and None bring the list back. A check that ignoring the stored chart makes it fail.
+  - **Older tests run with this phase:** browser tests `phase367`, `phase368`, `phase370` (wall screen), `phase373`–`phase375` and `phase377`, and all unit tests. A type that had grown too complex for the checker in `src/lib/dashboard-modules.ts` (after the new columns) is now declared.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

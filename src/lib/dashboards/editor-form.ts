@@ -1,5 +1,5 @@
 // Phase 374: the custom dashboard editor's rows, read from the posted form. Pure.
-// Phase 375: links, notes and groups of built-in widgets.
+// Phase 375: links, notes and groups of built-in widgets. Phase 378: a widget's chart ("chart_<id>").
 import { MAX_GROUP, MAX_WIDGETS, OWNER_OF, parseInstances, safeUrl, type Instance } from "./instances";
 
 export type EditorError = "widget" | "full" | "url" | "text" | "group-full" | "bad-url" | "bad-text";
@@ -27,10 +27,11 @@ export function widgetsFromForm(all: (name: string) => string[], op: string): { 
     kind: one(`kind_${id}`) || "widget",
     key: one(`key_${id}`),
     size: one(`size_${id}`) || "half",
+    chart: one(`chart_${id}`),
     title: one(`title_${id}`),
     url: one(`url_${id}`),
     text: one(`text_${id}`),
-    children: all(`c_${id}`).map((cid) => ({ id: cid, kind: "widget", key: one(`key_${cid}`) })),
+    children: all(`c_${id}`).map((cid) => ({ id: cid, kind: "widget", key: one(`key_${cid}`), chart: one(`chart_${cid}`) })),
   }));
   // A link whose address was made unsafe, or a note whose text was emptied, would be dropped:
   // nothing of the widgets is saved then, and the editor says which.

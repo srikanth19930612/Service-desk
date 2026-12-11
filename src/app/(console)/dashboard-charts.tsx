@@ -1,6 +1,7 @@
 // Phase 367: the dashboards' building blocks (the widget frame, counters, donut, columns, bars and
 // lines), shared by the Helpdesk widgets and the Problems, Changes, Assets and Projects ones.
 import Link from "next/link";
+import type { ChartKind } from "@/lib/dashboards/look";
 import type { DateTime } from "luxon";
 import { ChevronDown, type LucideIcon } from "lucide-react";
 import { Card, menuItem } from "@/components/ui";
@@ -84,6 +85,14 @@ const RING_DARK = "--viz-ring:oklch(21% 0.02 292)";
 export const VIZ_CSS = `.viz-cat{${vizVars(VIZ_LIGHT)};${RING_LIGHT}}:root[data-theme=dark] .viz-cat{${vizVars(VIZ_DARK)};${RING_DARK}}@media (prefers-color-scheme:dark){:root[data-theme=system] .viz-cat{${vizVars(VIZ_DARK)};${RING_DARK}}}`;
 
 /** A donut with its legend underneath; each legend entry can link to the matching list. */
+/**
+ * Phase 378: a count by category as the chart asked for: a donut or bars, each part opening its
+ * records. `fallback` is the widget's own chart; `as` the one a custom dashboard chose for it.
+ */
+export function Chart({ as, fallback, label, rows, href }: { as?: ChartKind; fallback: ChartKind; label: string; rows: { key: string; label: string; value: number }[]; href?: (key: string) => string }) {
+  return (as ?? fallback) === "donut" ? <Donut label={label} rows={rows} href={href} /> : <Bars label={label} rows={rows} href={href} />;
+}
+
 export function Donut({ rows: all, label, href }: { rows: { key: string; label: string; value: number }[]; label: string; href?: (key: string) => string }) {
   const total = all.reduce((a, r) => a + r.value, 0);
   if (!total) return <p className="text-[0.8125rem] text-sd-muted">Nothing open.</p>;

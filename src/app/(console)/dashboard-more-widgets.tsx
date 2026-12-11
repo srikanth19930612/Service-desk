@@ -123,7 +123,7 @@ async function ReleasesBy({ ctx, field, title }: { ctx: ModuleCtx; field: string
   const slices = await slicesBy("releases", ctx.releases, base, field, await releaseLookups(field), ctx.clock, field === "managerId" ? "Unassigned" : "Not set");
   return (
     <Frame title={title} dashboard={ctx.dashboard}>
-      {field === "stage" || field === "managerId" ? <SliceBars label={title} slices={slices} emptyText="No open releases." /> : <SliceDonut label={title} slices={slices} emptyText="No open releases." />}
+      {field === "stage" || field === "managerId" ? <SliceBars as={ctx.chart} label={title} slices={slices} emptyText="No open releases." /> : <SliceDonut as={ctx.chart} label={title} slices={slices} emptyText="No open releases." />}
     </Frame>
   );
 }
@@ -159,7 +159,7 @@ async function PurchasesByStatus({ ctx }: { ctx: ModuleCtx }) {
   const slices = await slicesBy("purchases", ctx.purchases, filterConditions("purchases", ctx.filter), "status", options, ctx.clock);
   return (
     <Frame title={title} dashboard={ctx.dashboard}>
-      <SliceBars label={title} slices={slices} emptyText="No purchase orders." />
+      <SliceBars as={ctx.chart} label={title} slices={slices} emptyText="No purchase orders." />
     </Frame>
   );
 }
@@ -171,7 +171,7 @@ async function PurchasesBy({ ctx, field, title }: { ctx: ModuleCtx; field: "vend
   const slices = await slicesBy("purchases", ctx.purchases, base, field, options, ctx.clock);
   return (
     <Frame title={title} dashboard={ctx.dashboard}>
-      <SliceDonut label={title} slices={slices} emptyText="No open purchase orders." />
+      <SliceDonut as={ctx.chart} label={title} slices={slices} emptyText="No open purchase orders." />
     </Frame>
   );
 }
@@ -252,7 +252,7 @@ async function ContractsBy({ ctx, by, title }: { ctx: ModuleCtx; by: "type" | "v
     .map((s) => ({ ...s, href: contractListHref("open", { site: ctx.filter.site, [by]: s.key }) }));
   return (
     <Frame title={title} dashboard={ctx.dashboard}>
-      <SliceDonut label={title} slices={slices} emptyText="No open contracts." />
+      <SliceDonut as={ctx.chart} label={title} slices={slices} emptyText="No open contracts." />
     </Frame>
   );
 }
@@ -335,7 +335,7 @@ async function CisBy({ ctx, by, title }: { ctx: ModuleCtx; by: "type" | "state" 
     .map((s) => ({ ...s, href: hrefOf(s.key) }));
   return (
     <Frame title={title} dashboard={ctx.dashboard}>
-      {by === "type" ? <SliceBars label={title} slices={slices} emptyText="No configuration items." /> : <SliceDonut label={title} slices={slices} emptyText="No configuration items." />}
+      {by === "type" ? <SliceBars as={ctx.chart} label={title} slices={slices} emptyText="No configuration items." /> : <SliceDonut as={ctx.chart} label={title} slices={slices} emptyText="No configuration items." />}
     </Frame>
   );
 }
@@ -372,7 +372,7 @@ async function SoftwareCompliance({ ctx }: { ctx: ModuleCtx }) {
   const slices: Slice[] = COMPLIANCE_STATUSES.map((s) => ({ key: s, label: COMPLIANCE_LABEL[s], value: rows.filter((r) => r.status === s).length, href: softwareHref({ compliance: s }) })).filter((s) => s.value > 0);
   return (
     <Frame title={title} dashboard={ctx.dashboard}>
-      <SliceBars label={title} slices={slices} emptyText="No software titles." />
+      <SliceBars as={ctx.chart} label={title} slices={slices} emptyText="No software titles." />
     </Frame>
   );
 }
@@ -390,7 +390,7 @@ async function SoftwareByCategory({ ctx }: { ctx: ModuleCtx }) {
     .map((s) => ({ ...s, href: softwareHref({ category: s.key }) }));
   return (
     <Frame title={title} dashboard={ctx.dashboard}>
-      <SliceDonut label={title} slices={slices} emptyText="No software titles." />
+      <SliceDonut as={ctx.chart} label={title} slices={slices} emptyText="No software titles." />
     </Frame>
   );
 }

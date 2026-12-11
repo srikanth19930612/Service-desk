@@ -6008,6 +6008,10 @@ model Dashboard {
   owner       User                @relation("DashboardOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   visibility  DashboardVisibility @default(PRIVATE)
   widgets     Json                @default("[]")
+  /// Phase 378: "fluid" (the page's width) or "fixed" (centred, at most 75rem).
+  width       String              @default("fluid")
+  /// Phase 378: a background tint behind the widgets, by key (see src/lib/dashboards/look.ts); "none" for none.
+  background  String              @default("none")
   shares      DashboardShare[]
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt

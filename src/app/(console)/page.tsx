@@ -15,6 +15,7 @@ import { dashboardFor, visibleDashboards } from "@/lib/dashboards/custom";
 import { customIdOf, customKey } from "@/lib/dashboards/instances";
 import { customNodes } from "./custom-dashboard-nodes";
 import { DrillDown } from "./dashboard-drill";
+import { lookClasses } from "@/lib/dashboards/look";
 import { arrangeDashboardAction } from "./dashboard/arrange-actions";
 import { dashboardScopes, widgetNodes } from "./dashboard-nodes";
 import { DashboardArranger } from "./dashboard-arranger";
@@ -98,7 +99,8 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
     </>
   ) : custom ? (
     custom.widgets.length ? (
-      <div className="grid gap-4 lg:grid-cols-2">
+      // Phase 378: the dashboard's own width and background.
+      <div className={cx("grid gap-4 lg:grid-cols-2", lookClasses(custom.width, custom.background))} data-look={`${custom.width} ${custom.background}`}>
         {custom.widgets.map((w) => (
           <div key={w.id} className={w.size === "full" ? "lg:col-span-2" : undefined}>
             {customNodeOf!(w)}

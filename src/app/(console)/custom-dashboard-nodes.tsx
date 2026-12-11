@@ -4,6 +4,7 @@
 // viewer may not see shows that, without any number.
 // Phase 375: links (opened in a new tab: the console does not frame other sites), plain-text
 // notes, and groups of built-in widgets shown one at a time.
+// Phase 378: each widget drawn with the chart chosen for it.
 import { ExternalLink } from "lucide-react";
 import type { CurrentUser } from "@/lib/auth/session";
 import { DASHBOARDS, type DashboardKey } from "@/lib/dashboard-layout";
@@ -19,20 +20,22 @@ export async function customNodes(
   widgets: Instance[],
   opts: { siteId: string; groupId: string; trend?: unknown; frame: FrameTarget },
 ): Promise<(w: Instance) => React.ReactNode> {
-  const owners = [...new Set(builtInWidgets(widgets).map((w) => OWNER_OF.get(w.key)!))];
-  const renderers = new Map<DashboardKey, (key: string) => React.ReactNode>(
+  // Phase 378: one renderer per owning dashboard and chart chosen.
+  const slot = (w: WidgetInstance) => `${OWNER_OF.get(w.key)!}|${w.chart ?? ""}`;
+  const needed = new Map(builtInWidgets(widgets).map((w) => [slot(w), { d: OWNER_OF.get(w.key)! as DashboardKey, chart: w.chart }]));
+  const renderers = new Map<string, (key: string) => React.ReactNode>(
     await Promise.all(
-      owners.map(
-        async (d) =>
+      [...needed].map(
+        async ([k, { d, chart }]) =>
           [
-            d,
-            await widgetNodes(user, d, { siteId: DASHBOARDS[d].site ? opts.siteId : "", groupId: DASHBOARDS[d].group ? opts.groupId : "", trend: opts.trend, frame: opts.frame }),
+            k,
+            await widgetNodes(user, d, { siteId: DASHBOARDS[d].site ? opts.siteId : "", groupId: DASHBOARDS[d].group ? opts.groupId : "", trend: opts.trend, frame: opts.frame, chart }),
           ] as const,
       ),
     ),
   );
   const builtIn = (w: WidgetInstance) => {
-    const node = renderers.get(OWNER_OF.get(w.key)!)?.(w.key);
+    const node = renderers.get(slot(w))?.(w.key);
     if (node) return node;
     return (
       <Frame title={widgetDef(w.key)?.label ?? "Widget"} dashboard={opts.frame}>

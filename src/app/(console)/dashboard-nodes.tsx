@@ -1,5 +1,6 @@
 // Phase 369: what a dashboard needs to draw its widgets for one person, shared by Home and the
 // editor of the standard layouts in Setup (which shows them with the administrator's own data).
+import type { ChartKind } from "@/lib/dashboards/look";
 import type { CurrentUser } from "@/lib/auth/session";
 import type { FrameTarget } from "./dashboard-charts";
 import { assetWhereFor } from "@/lib/assets/scope";
@@ -46,7 +47,7 @@ export function dashboardScopes(user: CurrentUser) {
 export async function widgetNodes(
   user: CurrentUser,
   dashboard: DashboardKey,
-  opts: { siteId: string; groupId: string; trend?: unknown; frame?: FrameTarget },
+  opts: { siteId: string; groupId: string; trend?: unknown; frame?: FrameTarget; chart?: ChartKind },
 ): Promise<(key: string) => React.ReactNode> {
   const scopes = dashboardScopes(user);
   const { siteId, groupId } = opts;
@@ -58,13 +59,14 @@ export async function widgetNodes(
       AND: [scopes.requests, { archivedAt: null }, ...(siteId ? [{ siteId: siteId === "none" ? null : siteId }] : []), ...(groupId ? [{ groupId: groupId === "none" ? null : groupId }] : [])],
     };
     const filters = { ...(siteId ? { site: siteId } : {}), ...(groupId ? { group: groupId } : {}) };
-    const ctx = dashboardCtx(user, scope, await getSetting("requests"), { trend: trendPeriod(opts.trend), filters, frame: opts.frame });
+    const ctx = dashboardCtx(user, scope, await getSetting("requests"), { trend: trendPeriod(opts.trend), filters, frame: opts.frame, chart: opts.chart });
     return function helpdeskWidget(key: string) {
       return <Widget k={key as HelpdeskWidgetKey} ctx={ctx} />;
     };
   }
   const ctx: ModuleCtx = {
     dashboard: opts.frame ?? dashboard,
+    chart: opts.chart,
     filter: { site: siteId, group: groupId },
     clock: await dashboardClock(new Date()),
     problems: scopes.problems,

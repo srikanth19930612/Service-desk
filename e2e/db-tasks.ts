@@ -2826,6 +2826,12 @@ async function p376(what: string | undefined, arg: string | undefined) {
 }
 
 /** Phase 375: link, note and group widgets. "off" removes the phase's custom dashboards. */
+/** Phase 378: "off" removes the custom dashboards named after the phase (copies included). */
+async function p378(what: string | undefined) {
+  if (what !== "off") throw new Error("Usage: p378 off");
+  await db.dashboard.deleteMany({ where: { name: { startsWith: "E2E P378" } } });
+}
+
 async function p375(what: string | undefined) {
   if (what !== "off") throw new Error("Usage: p375 off");
   await db.dashboard.deleteMany({ where: { name: { startsWith: "E2E P375" } } });
@@ -3164,6 +3170,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p357"
                                                                                                                       ? p357(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p378"
+                                                                                                                      ? p378(process.argv[3])
                                                                                                                     : task === "p377"
                                                                                                                       ? p377(process.argv[3], process.argv[4])
                                                                                                                       : task === "p376"

@@ -9,6 +9,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { parseInstances, type Instance } from "./instances";
+import { backgroundOf, widthOf, type DashboardBackground, type DashboardWidth } from "./look";
 
 export type DashboardViewer = { id: string; userType: "REQUESTER" | "TECHNICIAN"; groupIds: string[] };
 
@@ -39,15 +40,18 @@ export type CustomDashboard = {
   ownerName: string;
   widgets: Instance[];
   mine: boolean;
+  /** Phase 378 */
+  width: DashboardWidth;
+  background: DashboardBackground;
 };
 
 /** One custom dashboard the person may see, or null (also for one that does not exist). */
 export async function dashboardFor(user: DashboardViewer, id: string): Promise<CustomDashboard | null> {
   const where = dashboardWhereFor(user);
   if (!where) return null;
-  const row = await db.dashboard.findFirst({ where: { AND: [where, { id }] }, select: { id: true, name: true, description: true, visibility: true, ownerId: true, widgets: true, owner: { select: { name: true } } } });
+  const row = await db.dashboard.findFirst({ where: { AND: [where, { id }] }, select: { id: true, name: true, description: true, visibility: true, ownerId: true, widgets: true, width: true, background: true, owner: { select: { name: true } } } });
   if (!row) return null;
-  return { id: row.id, name: row.name, description: row.description, visibility: row.visibility, ownerId: row.ownerId, ownerName: row.owner.name, widgets: parseInstances(row.widgets), mine: row.ownerId === user.id };
+  return { id: row.id, name: row.name, description: row.description, visibility: row.visibility, ownerId: row.ownerId, ownerName: row.owner.name, widgets: parseInstances(row.widgets), mine: row.ownerId === user.id, width: widthOf(row.width), background: backgroundOf(row.background) };
 }
 
 /** The people and groups an owner's dashboard is shared with. */

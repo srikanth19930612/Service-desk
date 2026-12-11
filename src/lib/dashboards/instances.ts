@@ -5,9 +5,10 @@
 // of the built-in widgets of any dashboard; it counts as that dashboard's widget does, with the
 // viewer's own scope. Phase 375 adds links ("url"), notes ("text") and groups of built-in widgets.
 import { DASHBOARD_KEYS, DASHBOARDS, type DashboardKey, type LayoutItem, type WidgetKey, type WidgetSize } from "@/lib/dashboard-layout";
+import { chartOf, type ChartKind } from "./look";
 
-/** A built-in widget of any dashboard. */
-export type WidgetInstance = { id: string; kind: "widget"; key: WidgetKey; size: WidgetSize };
+/** A built-in widget of any dashboard; Phase 378: with the chart chosen for it, where it offers one. */
+export type WidgetInstance = { id: string; kind: "widget"; key: WidgetKey; size: WidgetSize; chart?: ChartKind };
 /** Phase 375: a link to a web page, opened in a new tab. */
 export type UrlInstance = { id: string; kind: "url"; title: string; url: string; size: WidgetSize };
 /** Phase 375: a note in plain text. */
@@ -88,7 +89,9 @@ export function parseInstances(json: unknown): Instance[] {
   };
   const widget = (item: Record<string, unknown>): WidgetInstance | null => {
     const key = typeof item.key === "string" ? item.key : "";
-    return OWNER_OF.has(key) ? { id: idOf(item.id), kind: "widget", key: key as WidgetKey, size: item.size === "full" ? "full" : "half" } : null;
+    if (!OWNER_OF.has(key)) return null;
+    const chart = chartOf(key, item.chart);
+    return { id: idOf(item.id), kind: "widget", key: key as WidgetKey, size: item.size === "full" ? "full" : "half", ...(chart ? { chart } : {}) };
   };
   const out: Instance[] = [];
   for (const raw of json) {

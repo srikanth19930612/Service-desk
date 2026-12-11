@@ -52,7 +52,8 @@ type Grouped = { key: string | null; count: number }[];
 
 /** How many records in scope match the conditions. */
 export async function countWhere<M extends CvModule>(module: M, scope: Scopes[M], conditions: Condition[], clock: Clock): Promise<number> {
-  const where = { AND: [scope, conditionsWhere(module, conditions, clock)] };
+  // Cast per model below; a declared type keeps the checker from building every model's union.
+  const where: { AND: unknown[] } = { AND: [scope, conditionsWhere(module, conditions, clock)] };
   switch (module) {
     case "problems":
       return db.problem.count({ where: where as Prisma.ProblemWhereInput });
@@ -69,7 +70,8 @@ export async function countWhere<M extends CvModule>(module: M, scope: Scopes[M]
 
 /** Counts per value of one column (a foreign key, or a choice such as the status), within scope and conditions. */
 async function groupCounts<M extends CvModule>(module: M, scope: Scopes[M], conditions: Condition[], column: string, clock: Clock): Promise<Grouped> {
-  const where = { AND: [scope, conditionsWhere(module, conditions, clock)] };
+  // Cast per model below; a declared type keeps the checker from building every model's union.
+  const where: { AND: unknown[] } = { AND: [scope, conditionsWhere(module, conditions, clock)] };
   const args = { by: [column], where, _count: { _all: true as const } };
   // A column named at run time: Prisma's groupBy types need a literal `by`, so it is called loosely.
   type GroupBy = (a: typeof args) => Promise<Record<string, unknown>[]>;

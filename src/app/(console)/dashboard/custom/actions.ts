@@ -10,6 +10,7 @@ import { layoutFor } from "@/lib/dashboard-defaults";
 import { dashboardFor } from "@/lib/dashboards/custom";
 import { customIdOf, customKey, instancesFromLayout, MAX_NAME, type Instance } from "@/lib/dashboards/instances";
 import { widgetsFromForm } from "@/lib/dashboards/editor-form";
+import { backgroundOf, widthOf } from "@/lib/dashboards/look";
 import { db } from "@/lib/db";
 import { dashboardScopes } from "../../dashboard-nodes";
 
@@ -32,6 +33,7 @@ export async function createDashboardAction(formData: FormData) {
   if (!name) redirect(`/dashboard/custom/new?error=name${from ? `&from=${encodeURIComponent(from)}` : ""}`);
   let widgets: Instance[] = [];
   let description: string | null = null;
+  let look = {};
   if (isDashboardKey(from)) {
     if (!dashboardScopes(user)[DASHBOARDS[from].module]) redirect("/");
     const row = await db.user.findUnique({ where: { id: user.id }, select: { dashboardLayout: true } });
@@ -41,8 +43,9 @@ export async function createDashboardAction(formData: FormData) {
     if (!source) redirect("/");
     widgets = source.widgets;
     description = source.description;
+    look = { width: source.width, background: source.background };
   }
-  const created = await db.dashboard.create({ data: { name, description, ownerId: user.id, widgets } });
+  const created = await db.dashboard.create({ data: { name, description, ownerId: user.id, widgets, ...look } });
   revalidatePath("/");
   redirect(`/dashboard/custom/${created.id}?saved=created`);
 }
@@ -67,6 +70,9 @@ export async function saveDashboardAction(formData: FormData) {
   const description = String(formData.get("description") ?? "").trim().slice(0, 500) || null;
   const raw = String(formData.get("visibility") ?? "PRIVATE");
   const visibility: Visibility = (VISIBILITIES as readonly string[]).includes(raw) ? (raw as Visibility) : "PRIVATE";
+  // Phase 378: only the known widths and tints are kept.
+  const width = widthOf(formData.get("width"));
+  const background = backgroundOf(formData.get("background"));
   // A link or note emptied in place keeps the dashboard's stored widgets (and says why).
   const { widgets, error, keepStored } = widgetsFromForm((n) => formData.getAll(n).map(String), op);
   if (!name) redirect(`/dashboard/custom/${id}?error=name`);
@@ -80,7 +86,7 @@ export async function saveDashboardAction(formData: FormData) {
       ])
     : [[], []];
   await db.$transaction([
-    db.dashboard.update({ where: { id }, data: { name, description, visibility, ...(keepStored ? {} : { widgets }) } }),
+    db.dashboard.update({ where: { id }, data: { name, description, visibility, width, background, ...(keepStored ? {} : { widgets }) } }),
     db.dashboardShare.deleteMany({ where: { dashboardId: id } }),
     db.dashboardShare.createMany({ data: [...people.map((p) => ({ dashboardId: id, userId: p.id })), ...groups.map((g) => ({ dashboardId: id, groupId: g.id }))] }),
   ]);

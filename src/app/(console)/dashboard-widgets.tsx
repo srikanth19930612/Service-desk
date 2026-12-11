@@ -4,7 +4,8 @@ import { AlarmClock, CalendarClock, CircleCheck, CirclePause, Inbox, MessageSqua
 import type { Prisma } from "@/generated/prisma/client";
 import { ReminderList } from "@/components/reminders";
 import { cx, menuItem } from "@/components/ui";
-import { Bars, Columns, Donut, Frame, type FrameTarget, Lines, Tile } from "./dashboard-charts";
+import type { ChartKind } from "@/lib/dashboards/look";
+import { Bars, Chart, Columns, Frame, type FrameTarget, Lines, Tile } from "./dashboard-charts";
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { approachingSla, requestTrend, TREND_PERIODS, trendDays, type TrendPeriod } from "@/lib/dashboard-data";
@@ -35,9 +36,16 @@ export type WidgetCtx = {
   filters: Record<string, string>;
   /** Phase 374: the dashboard the widget sits on (its menu links there): Helpdesk, or a custom one. */
   dashboard: FrameTarget;
+  /** Phase 378: the chart a custom dashboard chose for a widget that counts by category. */
+  chart?: ChartKind;
 };
 
-export function dashboardCtx(user: CurrentUser, scope: Prisma.RequestWhereInput, settings: Settings, opts: { trend?: TrendPeriod; filters?: Record<string, string>; frame?: FrameTarget } = {}): WidgetCtx {
+export function dashboardCtx(
+  user: CurrentUser,
+  scope: Prisma.RequestWhereInput,
+  settings: Settings,
+  opts: { trend?: TrendPeriod; filters?: Record<string, string>; frame?: FrameTarget; chart?: ChartKind } = {},
+): WidgetCtx {
   const now = new Date();
   return {
     user,
@@ -47,6 +55,7 @@ export function dashboardCtx(user: CurrentUser, scope: Prisma.RequestWhereInput,
     trend: opts.trend ?? "last-week",
     filters: opts.filters ?? {},
     dashboard: opts.frame ?? "helpdesk",
+    chart: opts.chart,
     open: { AND: [scope, { status: { statusType: "IN_PROGRESS" as const } }] },
     overdue: { OR: [{ isOverdue: true }, { slaPausedAt: null, resolutionDueAt: { lt: now } }] },
   };
@@ -212,7 +221,7 @@ async function ByPriority({ ctx }: { ctx: WidgetCtx }) {
   ];
   return (
     <Frame dashboard={ctx.dashboard} title="Open requests by priority">
-      <Bars label="Open requests by priority" rows={rows} href={(k) => listHref(ctx, { priority: k })} />
+      <Chart as={ctx.chart} fallback="bars" label="Open requests by priority" rows={rows} href={(k) => listHref(ctx, { priority: k })} />
     </Frame>
   );
 }
@@ -225,7 +234,7 @@ async function ByMode({ ctx }: { ctx: WidgetCtx }) {
   ].filter((r) => r.value);
   return (
     <Frame dashboard={ctx.dashboard} title="Open requests by mode">
-      <Donut rows={rows} label="Open requests by mode" href={(k) => listHref(ctx, { adv: advOf("modeId", k) })} />
+      <Chart as={ctx.chart} fallback="donut" rows={rows} label="Open requests by mode" href={(k) => listHref(ctx, { adv: advOf("modeId", k) })} />
     </Frame>
   );
 }

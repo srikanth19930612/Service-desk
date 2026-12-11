@@ -1,6 +1,7 @@
 // Phase 374: editing a custom dashboard: its name, who sees it, and its widgets. Only the owner
 // edits; anyone else who may see it can copy it.
 // Phase 375: links, notes and groups of widgets, each edited in its row.
+// Phase 378: the dashboard's width and background, and each widget's chart where it offers one.
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
@@ -10,6 +11,7 @@ import { Button, ButtonLink, Card, Field, Input, PageHeader, Textarea } from "@/
 import { requireUser } from "@/lib/auth/session";
 import { DASHBOARD_KEYS, DASHBOARDS, type DashboardKey } from "@/lib/dashboard-layout";
 import { dashboardFor, sharesOf } from "@/lib/dashboards/custom";
+import { BACKGROUNDS, CHART_DEFAULT, CHART_LABEL, WIDTHS, type ChartKind } from "@/lib/dashboards/look";
 import { customKey, MAX_GROUP, MAX_NAME, MAX_TEXT, MAX_TITLE, MAX_URL, MAX_WIDGETS, OWNER_OF, widgetDef, type Instance } from "@/lib/dashboards/instances";
 import { db } from "@/lib/db";
 import { dashboardScopes } from "../../../dashboard-nodes";
@@ -53,6 +55,21 @@ function rowKind(w: Instance): string {
     case "group":
       return `Group of ${w.children.length} widget${w.children.length === 1 ? "" : "s"}`;
   }
+}
+
+/** The chart choice of a widget that counts by category (nothing for others). */
+function ChartSelect({ id, widgetKey, chart, label }: { id: string; widgetKey: string; chart?: ChartKind; label: string }) {
+  const fallback = CHART_DEFAULT[widgetKey as keyof typeof CHART_DEFAULT];
+  if (!fallback) return null;
+  return (
+    <select name={`chart_${id}`} defaultValue={chart ?? fallback} aria-label={`Chart of ${label}`} className="rounded border border-slate-300 bg-white px-2 py-1 text-xs">
+      {(["donut", "bars"] as const).map((k) => (
+        <option key={k} value={k}>
+          {CHART_LABEL[k]}
+        </option>
+      ))}
+    </select>
+  );
 }
 
 /** A choice of built-in widget, grouped by dashboard. */
@@ -172,6 +189,27 @@ export default async function EditDashboardPage({ params, searchParams }: PagePr
               <p className="text-xs text-sd-muted">Only technicians can be chosen. These apply while &ldquo;Chosen technicians and groups&rdquo; is picked.</p>
             </div>
           </fieldset>
+          <fieldset className="space-y-2">
+            <legend className="text-[0.8125rem] font-semibold text-sd-text">Look</legend>
+            <div className="flex flex-wrap gap-x-5 gap-y-1">
+              {(Object.keys(WIDTHS) as (keyof typeof WIDTHS)[]).map((k) => (
+                <label key={k} className="flex items-center gap-2 text-sm">
+                  <input type="radio" name="width" value={k} defaultChecked={dashboard.width === k} />
+                  {WIDTHS[k]}
+                </label>
+              ))}
+            </div>
+            <label className="flex max-w-xs flex-col text-xs font-semibold text-sd-text">
+              Background
+              <select name="background" defaultValue={dashboard.background} className="mt-1 h-[2.375rem] rounded-lg border border-sd-input bg-white px-2 text-sm font-normal">
+                {(Object.keys(BACKGROUNDS) as (keyof typeof BACKGROUNDS)[]).map((k) => (
+                  <option key={k} value={k}>
+                    {BACKGROUNDS[k].label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </fieldset>
         </Card>
 
         <Card className="p-5">
@@ -190,6 +228,7 @@ export default async function EditDashboardPage({ params, searchParams }: PagePr
                       <span className="font-medium">{label}</span>
                       <span className="block text-xs text-sd-muted">{rowKind(w)}</span>
                     </span>
+                    {w.kind === "widget" ? <ChartSelect id={w.id} widgetKey={w.key} chart={w.chart} label={label} /> : null}
                     <select name={`size_${w.id}`} defaultValue={w.size} aria-label={`Width of ${label}`} className="rounded border border-slate-300 bg-white px-2 py-1 text-xs">
                       <option value="half">Half</option>
                       <option value="full">Full</option>
@@ -227,6 +266,7 @@ export default async function EditDashboardPage({ params, searchParams }: PagePr
                               <input type="hidden" name={`c_${w.id}`} value={c.id} />
                               <input type="hidden" name={`key_${c.id}`} value={c.key} />
                               <span className="min-w-0 flex-1">{childLabel}</span>
+                              <ChartSelect id={c.id} widgetKey={c.key} chart={c.chart} label={childLabel} />
                               <button type="submit" name="op" value={`remove-child:${w.id}:${c.id}`} aria-label={`Remove ${childLabel} from ${label}`} className={iconButton}>
                                 <X className="h-4 w-4" aria-hidden />
                               </button>

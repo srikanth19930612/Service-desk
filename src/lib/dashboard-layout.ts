@@ -161,8 +161,21 @@ export function withLayout(json: unknown, dashboard: DashboardKey, layout: Layou
 }
 
 /**
+ * Phase 368: a layout arranged on the dashboard, sent as JSON ([{ key, size }]): unknown and
+ * repeated widgets dropped as in a stored layout; null when unreadable or left with none.
+ */
+export function layoutFromJson(raw: string, dashboard: DashboardKey): LayoutItem[] | null {
+  if (raw.length > 10_000) return null;
+  try {
+    return ownLayout({ [dashboard]: JSON.parse(raw) }, dashboard);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The layout from the Customise form: for each widget, "show_<key>" (checkbox), "order_<key>"
- * (a number) and "size_<key>". Widgets are sorted by order, then by their place in the list.
+ * (a number: since Phase 368 the place it is listed in, not typed) and "size_<key>". Widgets are sorted by order, then by their place in the list.
  */
 export function layoutFromForm(get: (name: string) => string | null, dashboard: DashboardKey = "helpdesk"): LayoutItem[] {
   return widgetsOf(dashboard)

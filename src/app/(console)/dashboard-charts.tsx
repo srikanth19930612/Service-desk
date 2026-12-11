@@ -9,6 +9,9 @@ import type { DashboardKey } from "@/lib/dashboard-layout";
 /** The address of the Customise page for a dashboard (Helpdesk's has no parameter, as before). */
 export const customiseHref = (dashboard: DashboardKey = "helpdesk") => (dashboard === "helpdesk" ? "/dashboard/customise" : `/dashboard/customise?dashboard=${dashboard}`);
 
+/** Phase 368: the dashboard in arrange mode. */
+export const arrangeHref = (dashboard: DashboardKey = "helpdesk") => (dashboard === "helpdesk" ? "/?arrange=1" : `/?dashboard=${dashboard}&arrange=1`);
+
 export function Frame({ title, action, menu, children, dashboard }: { title: string; action?: React.ReactNode; menu?: React.ReactNode; children: React.ReactNode; dashboard?: DashboardKey }) {
   return (
     <Card className="flex h-full flex-col">
@@ -22,6 +25,9 @@ export function Frame({ title, action, menu, children, dashboard }: { title: str
           </summary>
           <div className="absolute left-0 top-full z-30 mt-1 w-48 rounded-[0.875rem] border border-sd-border bg-white p-1.5 shadow-pop">
             {menu}
+            <Link href={arrangeHref(dashboard)} className={menuItem}>
+              Arrange widgets
+            </Link>
             <Link href={customiseHref(dashboard)} className={menuItem}>
               Customise
             </Link>

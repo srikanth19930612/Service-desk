@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DASHBOARDS, DASHBOARD_KEYS, DEFAULT_LAYOUT, isDashboardKey, layoutFromForm, ownLayout, parseLayout, withLayout } from "./dashboard-layout";
+import { DASHBOARDS, DASHBOARD_KEYS, DEFAULT_LAYOUT, isDashboardKey, layoutFromForm, layoutFromJson, ownLayout, parseLayout, withLayout } from "./dashboard-layout";
 
 describe("dashboard layout", () => {
   it("keeps known widgets once and falls back to the standard layout", () => {
@@ -55,5 +55,17 @@ describe("dashboard layout", () => {
       expect(DASHBOARDS[k].standard.length).toBeGreaterThan(0);
       expect(DASHBOARDS[k].standard.every((i) => keys.has(i.key))).toBe(true);
     }
+  });
+
+  // Phase 368: the layout arranged on the dashboard arrives as JSON.
+  it("reads an arranged layout, dropping what is not the dashboard's", () => {
+    expect(layoutFromJson(JSON.stringify([{ key: "chg-by-type", size: "full" }, { key: "chg-overview" }, { key: "overdue" }, { key: "chg-by-type" }]), "changes")).toEqual([
+      { key: "chg-by-type", size: "full" },
+      { key: "chg-overview", size: "half" },
+    ]);
+    expect(layoutFromJson("[]", "changes")).toBeNull();
+    expect(layoutFromJson("not json", "helpdesk")).toBeNull();
+    expect(layoutFromJson(JSON.stringify({ key: "overdue" }), "helpdesk")).toBeNull();
+    expect(layoutFromJson(JSON.stringify([{ key: "overdue" }]) + " ".repeat(10_001), "helpdesk")).toBeNull();
   });
 });

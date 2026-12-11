@@ -42,7 +42,6 @@ test("a technician customises their dashboard and goes back to the standard one"
   await page.getByRole("link", { name: "Customise" }).click();
   await page.getByRole("checkbox", { name: /^Requests approaching SLA violation/ }).uncheck();
   await page.getByRole("checkbox", { name: /^Open requests by mode/ }).check();
-  await page.getByLabel("Order of Open requests by mode").fill("1");
   await page.getByLabel("Width of Open requests by mode").selectOption("full");
   await page.getByRole("button", { name: "Save dashboard" }).click();
   await expect(page).toHaveURL(/\/$/);

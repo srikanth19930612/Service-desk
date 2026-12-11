@@ -1,5 +1,5 @@
 import { DateTime } from "luxon";
-import { ChevronDown, MapPin, Plus, Settings, Users } from "lucide-react";
+import { ChevronDown, LayoutGrid, MapPin, Plus, Settings, Users } from "lucide-react";
 import Form from "next/form";
 import Link from "next/link";
 import { HomeTabs } from "@/components/home-tabs";
@@ -9,7 +9,7 @@ import { assetWhereFor } from "@/lib/assets/scope";
 import { can, requireUser } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { trendPeriod } from "@/lib/dashboard-data";
-import { DASHBOARD_KEYS, DASHBOARDS, isDashboardKey, parseLayout, type DashboardKey, type HelpdeskWidgetKey } from "@/lib/dashboard-layout";
+import { DASHBOARD_KEYS, DASHBOARDS, isDashboardKey, parseLayout, type DashboardKey, type HelpdeskWidgetKey, type WidgetKey } from "@/lib/dashboard-layout";
 import { dashboardClock } from "@/lib/dashboard-modules";
 import { db } from "@/lib/db";
 import { problemWhereFor } from "@/lib/problems/scope";
@@ -17,6 +17,8 @@ import { projectWhereFor } from "@/lib/projects/service";
 import { requestWhereFor } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
 import { appTimeZone } from "@/lib/time";
+import { arrangeDashboardAction } from "./dashboard/arrange-actions";
+import { DashboardArranger } from "./dashboard-arranger";
 import { customiseHref } from "./dashboard-charts";
 import { ModuleWidget, type ModuleCtx } from "./dashboard-module-widgets";
 import { dashboardCtx, Widget } from "./dashboard-widgets";
@@ -65,16 +67,13 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
     return s ? `/?${s}` : "/";
   };
 
-  let body: React.ReactNode;
+  // Every widget's content (one function per dashboard kind).
+  let nodeOf: (key: string) => React.ReactNode;
   if (dashboard === "helpdesk") {
     // Widgets show requests in the person's scope, narrowed to one site and/or group if chosen.
     const scope = { AND: [scopes.requests!, ...(siteId ? [{ siteId }] : []), ...(groupId ? [{ groupId: groupId === "none" ? null : groupId }] : [])] };
     const ctx = dashboardCtx(user, scope, settings, { trend: trendPeriod(sp.trend), filters });
-    body = layout.map((w) => (
-      <div key={w.key} className={w.size === "full" ? "lg:col-span-2" : undefined}>
-        <Widget k={w.key as HelpdeskWidgetKey} ctx={ctx} />
-      </div>
-    ));
+    nodeOf = (key) => <Widget k={key as HelpdeskWidgetKey} ctx={ctx} />;
   } else {
     const ctx: ModuleCtx = {
       dashboard,
@@ -85,12 +84,38 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
       assets: scopes.assets,
       projects: scopes.projects,
     };
-    body = layout.map((w) => (
-      <div key={w.key} className={w.size === "full" ? "lg:col-span-2" : undefined}>
-        <ModuleWidget k={w.key} ctx={ctx} />
-      </div>
-    ));
+    nodeOf = (key) => <ModuleWidget k={key as WidgetKey} ctx={ctx} />;
   }
+  // Phase 368: arranging on the dashboard itself. Every widget it offers is drawn, so one added
+  // back shows as it will look.
+  const arranging = sp.arrange === "1";
+  const labelOf = new Map<string, string>(def.widgets.map((w) => [w.key, w.label]));
+  const body = arranging ? (
+    <>
+      {sp.error === "empty" ? (
+        <p role="alert" className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
+          Keep at least one widget on the dashboard.
+        </p>
+      ) : null}
+      <DashboardArranger
+        title={`Arrange your ${def.label} dashboard`}
+        layout={layout.map((w) => ({ key: w.key, label: labelOf.get(w.key) ?? w.key, size: w.size }))}
+        widgets={def.widgets.map((w) => ({ key: w.key, label: w.label, size: w.size }))}
+        nodes={Object.fromEntries(def.widgets.map((w) => [w.key, nodeOf(w.key)]))}
+        action={arrangeDashboardAction}
+        hidden={{ dashboard, site: siteId, group: groupId }}
+        cancelHref={hrefOf(dashboard)}
+      />
+    </>
+  ) : (
+    <div className="grid gap-4 lg:grid-cols-2">
+      {layout.map((w) => (
+        <div key={w.key} className={w.size === "full" ? "lg:col-span-2" : undefined}>
+          {nodeOf(w.key)}
+        </div>
+      ))}
+    </div>
+  );
 
   // One segment of the joined Site / Group filter: an icon inside a borderless select, with a
   // caret drawn after it. The outline gives way to an indigo border for keyboard focus.
@@ -177,6 +202,16 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
               </button>
             </noscript>
           </Form>
+          {arranging ? null : (
+            <Link
+              href={hrefOf(dashboard, { arrange: "1" })}
+              aria-label="Arrange widgets"
+              title="Arrange widgets"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-[0.75rem] bg-white text-sd-muted shadow-card hover:text-indigo-700"
+            >
+              <LayoutGrid className="h-4 w-4" aria-hidden />
+            </Link>
+          )}
           <Link
             href={customiseHref(dashboard)}
             aria-label="Customise"
@@ -193,7 +228,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
           ) : null}
         </div>
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">{body}</div>
+      {body}
     </div>
   );
 }

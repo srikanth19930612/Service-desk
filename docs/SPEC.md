@@ -8330,6 +8330,25 @@ Asked for on 2026-12-11: Home had only the Helpdesk dashboard. The reference shi
   - **Browser test** (`e2e/phase367.spec.ts`, 1): from the Helpdesk the switcher opens Problems; with the run's site and group, Open shows the two open problems and Unassigned and open opens the list with only that problem; the switcher keeps the site and group on Changes, where Waiting for CAB opens the one change waiting; Assets has no Group filter, keeps the site, and Total assets opens the asset list with that site and its two assets; hiding a widget in Customise on Projects removes it there and leaves the Helpdesk's widgets as they were. The run's task (`p367` in `e2e/db-tasks.ts`) makes the site, group and records and removes them, with the administrator's Projects layout.
   - **Older tests run with this phase:** the browser tests that open Home or Customise (`auth`, `phase9`, `phase13`, `phase14`, `phase16`, `phase18`, `phase19`, `phase22`, `phase23`, `phase35`, `phase85`, `phase91`, `phase96`: 33, all passed; the request board's card move failed once in the long run on a slow first compile and passed alone).
 
+## Phase 368 — Arranging the dashboard on the dashboard
+
+Asked for on 2026-12-11: widgets were put in order by typing numbers on the Customise page. The reference arranges its dashboards in an edit mode on the dashboard itself, by drag and drop (help only).
+
+- **Arrange widgets.** A button beside Customise on Home (and "Arrange widgets" in every widget's menu) opens the dashboard in arrange mode (`?arrange=1`, the site and group kept). A bar at the top says how it works and has Cancel and "Save layout". Each widget shows as it will look, with its links and menus asleep, inside a dashed frame whose top line holds:
+  - a handle, "Move <widget>": drag it onto another widget to take that widget's place, or focus it and use the arrow keys (up or left: earlier; down or right: later), Home and End for the first and last place; the focus stays on the handle and each move is announced ("<widget> moved to place 2 of 11.");
+  - its place ("2 of 11"), and buttons to move it earlier and later (for touch screens, where dragging does not work);
+  - a width switch, "Full width: <widget>" (pressed: full width);
+  - Remove (not for the last widget: a dashboard keeps one at least).
+- Widgets not on the dashboard are listed under "Add a widget"; one added goes at the end and shows as it will look. Every widget the dashboard offers is drawn in arrange mode for this.
+- **Nothing is kept until "Save layout".** Cancel goes back to the dashboard as it was. The layout is sent as JSON and read on the server like a stored one (`layoutFromJson`): widgets the dashboard does not offer and repeats are dropped, and a layout left with none is not stored (the dashboard opens in arrange mode again with "Keep at least one widget on the dashboard."). Only that dashboard's layout changes; the others are kept.
+- **Customise** keeps the widgets to show and their width, listed in the dashboard's order, and no longer asks for order numbers: it points to arranging on the dashboard. A widget shown there for the first time goes at the end.
+- **Code:** `src/app/(console)/dashboard-arranger.tsx` (client; free of any one dashboard, so Setup can reuse it), `src/app/(console)/dashboard/arrange-actions.ts`.
+- **Not built:** resizing to sizes other than half and full width; moving widgets between dashboards.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboard-layout.test.ts`, 1 more): an arranged layout keeps the dashboard's widgets once, in order, with their width; another dashboard's widget, an empty list, text that is not JSON, an object and an overlong value give nothing.
+  - **Browser test** (`e2e/phase368.spec.ts`, 1): Customise has no order numbers and links to arranging; in arrange mode the first widget's handle moves it down one place with the arrow key (focus kept, "2 of 11", the announcement), End and Home take it to the last and first place; dragging the second widget's handle onto the first swaps them; the width switch changes; a widget removed is added back at the end; Cancel keeps nothing; a new order and width are saved and shown again in arrange mode. Run as a technician, put back to the standard layout at both ends.
+  - **Older tests run with this phase:** `e2e/phase14.spec.ts` (its Customise step no longer types an order), `phase13`, `phase19`, `phase91`, `phase367` and `auth` (11, all passed).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

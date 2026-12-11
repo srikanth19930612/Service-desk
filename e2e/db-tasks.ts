@@ -2730,6 +2730,12 @@ async function p367(what: string | undefined, run: string | undefined) {
   console.log(`P367 ${JSON.stringify({ site: site.id, group: group.id, siteName: label })}`);
 }
 
+/** Phase 375: link, note and group widgets. "off" removes the phase's custom dashboards. */
+async function p375(what: string | undefined) {
+  if (what !== "off") throw new Error("Usage: p375 off");
+  await db.dashboard.deleteMany({ where: { name: { startsWith: "E2E P375" } } });
+}
+
 /**
  * Phase 374: custom dashboards. "on RUN": a technician group with the E2E technician in it; prints
  * its id and name and the administrator's name. "off" removes the group and every custom dashboard
@@ -3063,7 +3069,9 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p357"
                                                                                                                       ? p357(process.argv[3], process.argv[4])
-                                                                                                                    : task === "p374"
+                                                                                                                    : task === "p375"
+                                                                                                                      ? p375(process.argv[3])
+                                                                                                                      : task === "p374"
                                                                                                                       ? p374(process.argv[3], process.argv[4])
                                                                                                                       : task === "p373"
                                                                                                                       ? p373(process.argv[3], process.argv[4])

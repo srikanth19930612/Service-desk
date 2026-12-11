@@ -1,17 +1,31 @@
 // Phase 374: the widgets of a custom dashboard, stored as a list of instances. Pure: the pages,
 // the actions and the tests share it.
 //
-// An instance has its own id, so later kinds (a URL, a text, a group of widgets, a saved report)
-// can appear more than once. A "widget" instance shows one of the built-in widgets of any
-// dashboard; it counts as that dashboard's widget does, with the viewer's own scope.
+// An instance has its own id, so any kind can appear more than once. A "widget" instance shows one
+// of the built-in widgets of any dashboard; it counts as that dashboard's widget does, with the
+// viewer's own scope. Phase 375 adds links ("url"), notes ("text") and groups of built-in widgets.
 import { DASHBOARD_KEYS, DASHBOARDS, type DashboardKey, type LayoutItem, type WidgetKey, type WidgetSize } from "@/lib/dashboard-layout";
 
+/** A built-in widget of any dashboard. */
 export type WidgetInstance = { id: string; kind: "widget"; key: WidgetKey; size: WidgetSize };
+/** Phase 375: a link to a web page, opened in a new tab. */
+export type UrlInstance = { id: string; kind: "url"; title: string; url: string; size: WidgetSize };
+/** Phase 375: a note in plain text. */
+export type TextInstance = { id: string; kind: "text"; title: string; text: string; size: WidgetSize };
+/** Phase 375: several built-in widgets under one title, one shown at a time. */
+export type GroupInstance = { id: string; kind: "group"; title: string; children: WidgetInstance[]; size: WidgetSize };
+export type Instance = WidgetInstance | UrlInstance | TextInstance | GroupInstance;
+export type InstanceKind = Instance["kind"];
 
-/** At most this many widgets on one custom dashboard. */
+/** At most this many widgets on one custom dashboard (a group counts once). */
 export const MAX_WIDGETS = 40;
+/** At most this many widgets in one group. */
+export const MAX_GROUP = 6;
 /** A custom dashboard's name, at most this long. */
 export const MAX_NAME = 80;
+export const MAX_TITLE = 80;
+export const MAX_URL = 500;
+export const MAX_TEXT = 2000;
 
 const INSTANCE_ID = /^w[a-z0-9]{6,24}$/;
 
@@ -29,31 +43,96 @@ export function newInstanceId(): string {
   return `w${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
 }
 
+/** One line of text: spaces collapsed, control characters dropped, at most `max` long. */
+function line(v: unknown, max: number): string {
+  return typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "";
+}
+
+/**
+ * Phase 375: a web address a link widget may hold: http or https only (never javascript: or
+ * data:), without a user name or password in it, at most MAX_URL long. Null for anything else.
+ */
+export function safeUrl(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const raw = v.trim();
+  if (!raw || raw.length > MAX_URL) return null;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username || url.password || !url.hostname) return null;
+  return url.toString();
+}
+
+/** The plain text of a text widget: line breaks kept, other control characters dropped, at most MAX_TEXT. */
+function plainText(v: unknown): string {
+  return typeof v === "string" ? v.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, "").trim().slice(0, MAX_TEXT) : "";
+}
+
 /**
  * The instances kept from a stored or posted list: known kinds and widget keys only, each id once
- * (a missing or malformed id gets a new one), at most MAX_WIDGETS. Anything else is dropped.
+ * across the whole dashboard (a missing or malformed id gets a new one), at most MAX_WIDGETS, and
+ * at most MAX_GROUP built-in widgets in a group. A link needs a safe address; a text needs text; a
+ * group with no widget left is dropped. Anything else is dropped.
  */
-export function parseInstances(json: unknown): WidgetInstance[] {
+export function parseInstances(json: unknown): Instance[] {
   if (!Array.isArray(json)) return [];
   const seen = new Set<string>();
-  const out: WidgetInstance[] = [];
+  const idOf = (v: unknown) => {
+    let id = typeof v === "string" && INSTANCE_ID.test(v) ? v : newInstanceId();
+    while (seen.has(id)) id = newInstanceId();
+    seen.add(id);
+    return id;
+  };
+  const widget = (item: Record<string, unknown>): WidgetInstance | null => {
+    const key = typeof item.key === "string" ? item.key : "";
+    return OWNER_OF.has(key) ? { id: idOf(item.id), kind: "widget", key: key as WidgetKey, size: item.size === "full" ? "full" : "half" } : null;
+  };
+  const out: Instance[] = [];
   for (const raw of json) {
     if (out.length >= MAX_WIDGETS) break;
     if (!raw || typeof raw !== "object") continue;
     const item = raw as Record<string, unknown>;
-    if ((item.kind ?? "widget") !== "widget") continue;
-    const key = typeof item.key === "string" ? item.key : "";
-    if (!OWNER_OF.has(key)) continue;
-    let id = typeof item.id === "string" && INSTANCE_ID.test(item.id) ? item.id : newInstanceId();
-    while (seen.has(id)) id = newInstanceId();
-    seen.add(id);
-    out.push({ id, kind: "widget", key: key as WidgetKey, size: item.size === "full" ? "full" : "half" });
+    const size: WidgetSize = item.size === "full" ? "full" : "half";
+    switch (item.kind ?? "widget") {
+      case "widget": {
+        const w = widget(item);
+        if (w) out.push(w);
+        break;
+      }
+      case "url": {
+        const url = safeUrl(item.url);
+        if (url) out.push({ id: idOf(item.id), kind: "url", title: line(item.title, MAX_TITLE) || new URL(url).hostname, url, size });
+        break;
+      }
+      case "text": {
+        const text = plainText(item.text);
+        if (text) out.push({ id: idOf(item.id), kind: "text", title: line(item.title, MAX_TITLE) || "Note", text, size });
+        break;
+      }
+      case "group": {
+        const children = (Array.isArray(item.children) ? item.children : [])
+          .filter((c): c is Record<string, unknown> => Boolean(c) && typeof c === "object" && ((c as Record<string, unknown>).kind ?? "widget") === "widget")
+          .map(widget)
+          .filter((c): c is WidgetInstance => c !== null)
+          .slice(0, MAX_GROUP);
+        if (children.length) out.push({ id: idOf(item.id), kind: "group", title: line(item.title, MAX_TITLE) || "Widgets", children, size });
+        break;
+      }
+    }
   }
   return out;
 }
 
+/** Every built-in widget a dashboard shows, groups opened up. */
+export function builtInWidgets(list: Instance[]): WidgetInstance[] {
+  return list.flatMap((i) => (i.kind === "widget" ? [i] : i.kind === "group" ? i.children : []));
+}
+
 /** A built-in dashboard's layout as instances (copying it to a custom dashboard). */
-export function instancesFromLayout(layout: LayoutItem[]): WidgetInstance[] {
+export function instancesFromLayout(layout: LayoutItem[]): Instance[] {
   return parseInstances(layout.map((l) => ({ kind: "widget", key: l.key, size: l.size })));
 }
 

@@ -8484,6 +8484,37 @@ Asked for on 2026-12-11, from the dashboard gaps list: technicians make dashboar
     - Once the administrator deletes it, it is gone for the technician, and their copy stays.
   - **Older tests run with this phase:** browser tests `phase14`, `91`, `367`–`371` and `373` (11) pass. Integration tests `phase367`, `369`, `371` and `373` pass, as do all unit tests.
 
+## Phase 375 — Link, note and group widgets on custom dashboards
+
+Asked for on 2026-12-11, from the dashboard gaps list: URL and text widgets and grouped widgets, as the reference has, on the custom dashboards of Phase 374.
+
+- **Link:** a title and a web address, shown as a card with the address and an **Open <site>** button that opens it in a new tab.
+  - Only `https://` and `http://` addresses are kept, at most 500 characters, without a user name or password in them; `javascript:`, `data:` and the like are refused.
+  - The link opens with `noopener noreferrer`, and no referrer is sent.
+  - **Not built:** showing the page inside the dashboard. The console's security policy forbids framing other sites, and widening it needs a list of allowed sites kept by administrators; a link card is shown instead.
+- **Note:** a title and up to 2,000 characters of plain text, line breaks kept. What looks like markup is shown as text, never run.
+- **Group:** a title and up to 6 built-in widgets, shown one at a time.
+  - Tabs choose the widget, with the arrow keys, Home and End.
+  - Without script every widget of the group shows.
+  - Each widget counts as it does elsewhere, with the viewer's scope.
+- **Editing** (`/dashboard/custom/<id>`):
+  - Below the widget list: **Add a widget**, **Add a link**, **Add a note**, and **Add a group of widgets, shown one at a time** (its title and first widget).
+  - Each link, note and group is edited in its row (title, address, text). A group's row lists its widgets, each with a remove button, and a choice to **Add to group**. A group whose last widget is removed goes.
+  - A link whose address is made unsafe, or a note whose text is emptied, in place is not saved: the editor says so, and nothing of the widgets changes (name and sharing still save).
+  - Links, notes and groups count toward the 40 widgets; every widget on the dashboard, groups' included, has its own id.
+- **Data:** no new tables. Widgets of a custom dashboard (`Dashboard.widgets`) are now one of `widget`, `url`, `text` or `group`.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/instances.test.ts`, 13; 4 new):
+    - Safe addresses: http and https only, no credentials, at most 500 characters.
+    - Links, notes and groups are kept or dropped by what they need; text stays text; ids are unique across groups.
+    - The editor adds links, notes and groups, adds widgets to a group up to 6, removes them, and drops an emptied group.
+    - A link or note made invalid in place keeps the stored widgets.
+  - **Browser test** (`e2e/phase375.spec.ts`, 1):
+    - An unsafe address is refused.
+    - On Home: the link opens the page in a new tab; the note's `<b>` is shown as text; the group's tabs switch the widget, with the arrow keys too.
+    - A link made unsafe in place is not saved.
+  - **Older tests run with this phase:** browser test `phase374` (its "Add a widget" choice is now inside a group of fields), integration test `phase374`, and all unit tests.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -8,7 +8,7 @@
 // may copy it into a private dashboard of their own. A dashboard goes with its owner's account.
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { parseInstances, type WidgetInstance } from "./instances";
+import { parseInstances, type Instance } from "./instances";
 
 export type DashboardViewer = { id: string; userType: "REQUESTER" | "TECHNICIAN"; groupIds: string[] };
 
@@ -37,7 +37,7 @@ export type CustomDashboard = {
   visibility: "PRIVATE" | "PUBLIC" | "SHARED";
   ownerId: string;
   ownerName: string;
-  widgets: WidgetInstance[];
+  widgets: Instance[];
   mine: boolean;
 };
 

@@ -38,7 +38,7 @@ test("a custom dashboard is made, shared with a group, seen and copied by its me
   const copied = await rows(admin).count();
 
   // Add a Helpdesk widget, move it up one place, and remove the release managers widget.
-  await admin.getByLabel("Add a widget").selectOption({ label: "Unassigned and open requests" });
+  await admin.getByRole("group", { name: "Add a widget" }).getByLabel("Widget").selectOption({ label: "Unassigned and open requests" });
   await admin.getByRole("button", { name: "Add widget" }).click();
   await expect(rows(admin)).toHaveCount(copied + 1);
   await expect(rows(admin).last()).toContainText("Unassigned and open requests");

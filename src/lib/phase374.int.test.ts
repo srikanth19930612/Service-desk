@@ -15,7 +15,7 @@ import { Bars, Columns, Donut, Tile } from "@/app/(console)/dashboard-charts";
 import { widgetNodes } from "@/app/(console)/dashboard-nodes";
 import type { CurrentUser } from "@/lib/auth/session";
 import { dashboardFor, visibleDashboards } from "@/lib/dashboards/custom";
-import { customKey, OWNER_OF, parseInstances, type WidgetInstance } from "@/lib/dashboards/instances";
+import { builtInWidgets, customKey, OWNER_OF, parseInstances, type WidgetInstance } from "@/lib/dashboards/instances";
 import { db } from "@/lib/db";
 import type { Grant, Scope } from "@/lib/permissions";
 
@@ -166,15 +166,16 @@ describe("Phase 374: custom dashboards", () => {
 
   it("counts every widget with the viewer's scope, as on their own dashboards, not the owner's", async () => {
     const d = (await dashboardFor(people.viewer, dash.public))!;
+    const list = builtInWidgets(d.widgets);
     for (const filter of [{ siteId: "", groupId: "" }, { siteId, groupId: "" }, { siteId, groupId: group.id }]) {
-      for (const r of await both(people.viewer, d.widgets, filter)) {
+      for (const r of await both(people.viewer, list, filter)) {
         expect(r.custom, `${r.key} ${JSON.stringify(filter)}`).toEqual(r.own);
       }
     }
     const open = async (u: CurrentUser) => {
       const found: Found[] = [];
       const nodes = await customNodes(u, d.widgets, { siteId, groupId: "", frame: customKey(dash.public) });
-      await walk(nodes(d.widgets.find((w) => w.key === "rel-overview")!), found);
+      await walk(nodes(builtInWidgets(d.widgets).find((w) => w.key === "rel-overview")!), found);
       return found.find((f) => f.label === "Open")?.value;
     };
     // At the test's own site: the owner sees both open releases; the group-scoped viewer only theirs.
@@ -186,21 +187,21 @@ describe("Phase 374: custom dashboards", () => {
     const d = (await dashboardFor(people.member, dash.byGroup))!;
     const nodes = await customNodes(people.member, d.widgets, { siteId: "", groupId: "", frame: customKey(d.id) });
     for (const key of ["unassigned-open", "tiles", "ctr-overview"]) {
-      const node = nodes(d.widgets.find((w) => w.key === key)!);
+      const node = nodes(builtInWidgets(d.widgets).find((w) => w.key === key)!);
       const found: Found[] = [];
       await walk(node, found);
       expect(found, key).toHaveLength(0);
       expect(await textOf(node), key).toContain(NOT_AVAILABLE);
     }
     const found: Found[] = [];
-    await walk(nodes(d.widgets.find((w) => w.key === "rel-overview")!), found);
+    await walk(nodes(builtInWidgets(d.widgets).find((w) => w.key === "rel-overview")!), found);
     expect(found.length).toBeGreaterThan(0);
   });
 
   it("points the widget menus of a custom dashboard to its editing page", async () => {
     const d = (await dashboardFor(people.owner, dash.public))!;
     const nodes = await customNodes(people.owner, d.widgets, { siteId: "", groupId: "", frame: customKey(d.id) });
-    for (const w of d.widgets) {
+    for (const w of builtInWidgets(d.widgets)) {
       const hrefs: string[] = [];
       await walk(nodes(w), [], hrefs);
       if (w.key === "tiles" || w.key.endsWith("overview")) continue; // counters have no frame

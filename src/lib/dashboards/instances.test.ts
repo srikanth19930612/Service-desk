@@ -1,9 +1,12 @@
 // Phase 374: custom dashboard widgets as instances, their addresses, and the editor's rows.
+// Phase 375: links, notes and groups of widgets.
 import { describe, expect, it } from "vitest";
 import { widgetsFromForm } from "./editor-form";
-import { customIdOf, customKey, instancesFromLayout, MAX_WIDGETS, OWNER_OF, parseInstances } from "./instances";
+import { builtInWidgets, customIdOf, customKey, instancesFromLayout, MAX_GROUP, MAX_WIDGETS, OWNER_OF, parseInstances, safeUrl, type Instance } from "./instances";
 
 const form = (fields: [string, string][]) => (name: string) => fields.filter(([k]) => k === name).map(([, v]) => v);
+/** A built-in widget's key, or another kind's name. */
+const keyOf = (w: Instance) => (w.kind === "widget" ? w.key : w.kind);
 
 describe("custom dashboard widgets", () => {
   it("knows which built-in dashboard each widget belongs to", () => {
@@ -22,7 +25,7 @@ describe("custom dashboard widgets", () => {
       "junk",
       null,
     ]);
-    expect(out.map((w) => w.key)).toEqual(["tiles", "overdue", "rel-overview"]);
+    expect(out.map(keyOf)).toEqual(["tiles", "overdue", "rel-overview"]);
     expect(out[0]).toEqual({ id: "wabc1234", kind: "widget", key: "tiles", size: "full" });
     expect(new Set(out.map((w) => w.id)).size).toBe(3);
     expect(out[1].id).toMatch(/^w[a-z0-9]{12}$/);
@@ -38,7 +41,7 @@ describe("custom dashboard widgets", () => {
   });
 
   it("copies a built-in layout as instances", () => {
-    expect(instancesFromLayout([{ key: "tiles", size: "full" }, { key: "overdue", size: "half" }]).map((w) => [w.kind, w.key, w.size])).toEqual([
+    expect(instancesFromLayout([{ key: "tiles", size: "full" }, { key: "overdue", size: "half" }]).map((w) => [w.kind, keyOf(w), w.size])).toEqual([
       ["widget", "tiles", "full"],
       ["widget", "overdue", "half"],
     ]);
@@ -62,7 +65,7 @@ describe("the custom dashboard editor's rows", () => {
     ["w", "wccccccc3"],
     ["key_wccccccc3", "rel-overview"],
   ];
-  const keys = (op: string, extra: [string, string][] = []) => widgetsFromForm(form([...rows, ...extra]), op).widgets.map((w) => w.key);
+  const keys = (op: string, extra: [string, string][] = []) => widgetsFromForm(form([...rows, ...extra]), op).widgets.map(keyOf);
 
   it("keeps the rows in order on save", () => {
     expect(keys("save")).toEqual(["tiles", "overdue", "rel-overview"]);
@@ -92,5 +95,72 @@ describe("the custom dashboard editor's rows", () => {
     const out = widgetsFromForm(form([...full, ["add_key", "overdue"]]), "add");
     expect(out.error).toBe("full");
     expect(out.widgets).toHaveLength(MAX_WIDGETS);
+  });
+
+  it("keeps links to http and https addresses only, without a user name or password", () => {
+    expect(safeUrl("https://status.example.com/board")).toBe("https://status.example.com/board");
+    expect(safeUrl(" http://intranet.example/x?a=1 ")).toBe("http://intranet.example/x?a=1");
+    for (const bad of ["javascript:alert(1)", "data:text/html,x", "ftp://x.example", "https://user:pw@x.example", "/relative", "", "https://", `https://x.example/${"a".repeat(600)}`]) {
+      expect(safeUrl(bad), bad).toBeNull();
+    }
+  });
+
+  it("keeps links, notes and groups, and drops the ones without what they need", () => {
+    const out = parseInstances([
+      { id: "wlink0001", kind: "url", title: "  Status\n page ", url: "https://status.example.com", size: "full" },
+      { id: "wlink0002", kind: "url", title: "Bad", url: "javascript:alert(1)" },
+      { id: "wnote0001", kind: "text", title: "", text: "Line one\r\nLine two<script>" },
+      { id: "wnote0002", kind: "text", title: "Empty", text: "   " },
+      { id: "wgrp00001", kind: "group", title: "Releases", children: [{ id: "wchild001", key: "rel-overview" }, { key: "nope" }, { kind: "url", url: "https://x.example" }, { id: "wchild001", key: "rel-by-stage" }] },
+      { id: "wgrp00002", kind: "group", title: "Nothing", children: [{ key: "nope" }] },
+    ]);
+    expect(out.map(keyOf)).toEqual(["url", "text", "group"]);
+    expect(out[0]).toEqual({ id: "wlink0001", kind: "url", title: "Status page", url: "https://status.example.com/", size: "full" });
+    // Kept as plain text: the page shows it as text, never as markup.
+    expect(out[1]).toMatchObject({ kind: "text", title: "Note", text: "Line one\nLine two<script>" });
+    const group = out[2];
+    expect(group.kind === "group" && group.children.map((c) => c.key)).toEqual(["rel-overview", "rel-by-stage"]);
+    // Every id once across the dashboard, groups included.
+    const ids = [...out.map((w) => w.id), ...builtInWidgets(out).map((w) => w.id)];
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(builtInWidgets(out).map((w) => w.key)).toEqual(["rel-overview", "rel-by-stage"]);
+  });
+
+  it("adds links, notes and groups from the editor, and widgets to a group up to its limit", () => {
+    const url = widgetsFromForm(form([["new_url_title", "Status"], ["new_url", "https://status.example.com"]]), "add-url");
+    expect(url.widgets).toEqual([expect.objectContaining({ kind: "url", title: "Status", url: "https://status.example.com/" })]);
+    expect(widgetsFromForm(form([["new_url", "javascript:alert(1)"]]), "add-url")).toMatchObject({ error: "url", widgets: [] });
+    expect(widgetsFromForm(form([["new_text", "  "]]), "add-text")).toMatchObject({ error: "text", widgets: [] });
+    expect(widgetsFromForm(form([["new_text_title", "Rota"], ["new_text", "Ann on call"]]), "add-text").widgets).toEqual([expect.objectContaining({ kind: "text", title: "Rota", text: "Ann on call" })]);
+
+    const g = widgetsFromForm(form([["new_group_title", "Changes"], ["new_group_key", "chg-overview"]]), "add-group").widgets[0];
+    expect(g).toMatchObject({ kind: "group", title: "Changes" });
+    if (g.kind !== "group") throw new Error("not a group");
+    const groupRows = (children: string[]): [string, string][] => [
+      ["w", g.id],
+      [`kind_${g.id}`, "group"],
+      [`title_${g.id}`, "Changes"],
+      ...children.flatMap((key, i): [string, string][] => [
+        [`c_${g.id}`, `wchild${String(i).padStart(4, "0")}`],
+        [`key_wchild${String(i).padStart(4, "0")}`, key],
+      ]),
+    ];
+    const two = widgetsFromForm(form([...groupRows(["chg-overview"]), [`child_${g.id}`, "tiles"]]), `add-child:${g.id}`).widgets[0];
+    expect(two.kind === "group" && two.children.map((c) => c.key)).toEqual(["chg-overview", "tiles"]);
+    const fullGroup = Array.from({ length: MAX_GROUP }, () => "tiles");
+    expect(widgetsFromForm(form([...groupRows(fullGroup), [`child_${g.id}`, "overdue"]]), `add-child:${g.id}`)).toMatchObject({ error: "group-full" });
+    const fewer = widgetsFromForm(form(groupRows(["chg-overview", "tiles"])), `remove-child:${g.id}:wchild0000`).widgets[0];
+    expect(fewer.kind === "group" && fewer.children.map((c) => c.key)).toEqual(["tiles"]);
+    // The last widget out takes the group with it.
+    expect(widgetsFromForm(form(groupRows(["chg-overview"])), `remove-child:${g.id}:wchild0000`).widgets).toEqual([]);
+  });
+
+  it("keeps the stored widgets when a link's address or a note's text is made invalid in place", () => {
+    const link: [string, string][] = [["w", "wlink0001"], ["kind_wlink0001", "url"], ["title_wlink0001", "Status"], ["url_wlink0001", "javascript:alert(1)"]];
+    expect(widgetsFromForm(form(link), "save")).toMatchObject({ error: "bad-url", keepStored: true });
+    const note: [string, string][] = [["w", "wnote0001"], ["kind_wnote0001", "text"], ["title_wnote0001", "Rota"], ["text_wnote0001", " "]];
+    expect(widgetsFromForm(form(note), "save")).toMatchObject({ error: "bad-text", keepStored: true });
+    const fine: [string, string][] = [["w", "wlink0001"], ["kind_wlink0001", "url"], ["title_wlink0001", "New title"], ["url_wlink0001", "https://b.example"]];
+    expect(widgetsFromForm(form(fine), "save")).toEqual({ widgets: [{ id: "wlink0001", kind: "url", title: "New title", url: "https://b.example/", size: "half" }] });
   });
 });

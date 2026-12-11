@@ -1,5 +1,6 @@
 // Phase 374: editing a custom dashboard: its name, who sees it, and its widgets. Only the owner
 // edits; anyone else who may see it can copy it.
+// Phase 375: links, notes and groups of widgets, each edited in its row.
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
@@ -7,9 +8,9 @@ import { ConfirmButton } from "@/components/action-form";
 import { MultiUserPicker } from "@/components/multi-user-picker";
 import { Button, ButtonLink, Card, Field, Input, PageHeader, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
-import { DASHBOARD_KEYS, DASHBOARDS } from "@/lib/dashboard-layout";
+import { DASHBOARD_KEYS, DASHBOARDS, type DashboardKey } from "@/lib/dashboard-layout";
 import { dashboardFor, sharesOf } from "@/lib/dashboards/custom";
-import { customKey, MAX_NAME, MAX_WIDGETS, OWNER_OF, widgetDef } from "@/lib/dashboards/instances";
+import { customKey, MAX_GROUP, MAX_NAME, MAX_TEXT, MAX_TITLE, MAX_URL, MAX_WIDGETS, OWNER_OF, widgetDef, type Instance } from "@/lib/dashboards/instances";
 import { db } from "@/lib/db";
 import { dashboardScopes } from "../../../dashboard-nodes";
 import { createDashboardAction, deleteDashboardAction, saveDashboardAction } from "../actions";
@@ -28,7 +29,52 @@ const ERRORS: Record<string, string> = {
   name: "Give the dashboard a name.",
   widget: "Choose a widget to add.",
   full: `A dashboard holds at most ${MAX_WIDGETS} widgets.`,
+  url: "Enter a web address that starts with https:// or http://.",
+  text: "Write the note's text.",
+  "group-full": `A group holds at most ${MAX_GROUP} widgets.`,
+  "bad-url": "A link needs a web address that starts with https:// or http://. Nothing of the widgets was saved.",
+  "bad-text": "A note needs its text. Nothing of the widgets was saved.",
 };
+
+/** A row's name in the editor. */
+function rowLabel(w: Instance): string {
+  return w.kind === "widget" ? (widgetDef(w.key)?.label ?? w.key) : w.title;
+}
+
+/** What a row is, under its name. */
+function rowKind(w: Instance): string {
+  switch (w.kind) {
+    case "widget":
+      return `${DASHBOARDS[OWNER_OF.get(w.key)!].label} dashboard widget`;
+    case "url":
+      return "Link";
+    case "text":
+      return "Note";
+    case "group":
+      return `Group of ${w.children.length} widget${w.children.length === 1 ? "" : "s"}`;
+  }
+}
+
+/** A choice of built-in widget, grouped by dashboard. */
+function WidgetSelect({ name, offered, label }: { name: string; offered: DashboardKey[]; label: string }) {
+  return (
+    <label className="flex min-w-0 flex-1 flex-col text-xs font-semibold text-sd-text">
+      {label}
+      <select name={name} defaultValue="" className="mt-1 h-[2.375rem] rounded-lg border border-sd-input bg-white px-2 text-sm font-normal">
+        <option value="">Choose a widget…</option>
+        {offered.map((k) => (
+          <optgroup key={k} label={`${DASHBOARDS[k].label} dashboard`}>
+            {DASHBOARDS[k].widgets.map((w) => (
+              <option key={w.key} value={w.key}>
+                {w.label}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 const iconButton = "inline-flex h-8 w-8 items-center justify-center rounded-md border border-sd-border bg-white text-sd-muted hover:text-indigo-700 disabled:opacity-40";
 
@@ -133,60 +179,130 @@ export default async function EditDashboardPage({ params, searchParams }: PagePr
           {widgets.length === 0 ? <p className="mb-3 text-sm text-sd-muted">No widgets yet. Add some below.</p> : null}
           <ol className="divide-y divide-slate-100 rounded-lg border border-slate-200" aria-label="Widgets on the dashboard">
             {widgets.map((w, i) => {
-              const def = widgetDef(w.key);
-              const from = DASHBOARDS[OWNER_OF.get(w.key)!].label;
-              const label = def?.label ?? w.key;
+              const label = rowLabel(w);
               return (
-                <li key={w.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
+                <li key={w.id} className="space-y-2 px-3 py-2 text-sm">
                   <input type="hidden" name="w" value={w.id} />
-                  <input type="hidden" name={`key_${w.id}`} value={w.key} />
-                  <span className="min-w-0 flex-1">
-                    <span className="font-medium">{label}</span>
-                    <span className="block text-xs text-sd-muted">{from}</span>
-                  </span>
-                  <select name={`size_${w.id}`} defaultValue={w.size} aria-label={`Width of ${label}`} className="rounded border border-slate-300 bg-white px-2 py-1 text-xs">
-                    <option value="half">Half</option>
-                    <option value="full">Full</option>
-                  </select>
-                  <button type="submit" name="op" value={`up:${w.id}`} disabled={i === 0} aria-label={`Move ${label} up`} className={iconButton}>
-                    <ArrowUp className="h-4 w-4" aria-hidden />
-                  </button>
-                  <button type="submit" name="op" value={`down:${w.id}`} disabled={i === widgets.length - 1} aria-label={`Move ${label} down`} className={iconButton}>
-                    <ArrowDown className="h-4 w-4" aria-hidden />
-                  </button>
-                  <button type="submit" name="op" value={`remove:${w.id}`} aria-label={`Remove ${label}`} className={iconButton}>
-                    <X className="h-4 w-4" aria-hidden />
-                  </button>
+                  <input type="hidden" name={`kind_${w.id}`} value={w.kind} />
+                  {w.kind === "widget" ? <input type="hidden" name={`key_${w.id}`} value={w.key} /> : null}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="min-w-0 flex-1">
+                      <span className="font-medium">{label}</span>
+                      <span className="block text-xs text-sd-muted">{rowKind(w)}</span>
+                    </span>
+                    <select name={`size_${w.id}`} defaultValue={w.size} aria-label={`Width of ${label}`} className="rounded border border-slate-300 bg-white px-2 py-1 text-xs">
+                      <option value="half">Half</option>
+                      <option value="full">Full</option>
+                    </select>
+                    <button type="submit" name="op" value={`up:${w.id}`} disabled={i === 0} aria-label={`Move ${label} up`} className={iconButton}>
+                      <ArrowUp className="h-4 w-4" aria-hidden />
+                    </button>
+                    <button type="submit" name="op" value={`down:${w.id}`} disabled={i === widgets.length - 1} aria-label={`Move ${label} down`} className={iconButton}>
+                      <ArrowDown className="h-4 w-4" aria-hidden />
+                    </button>
+                    <button type="submit" name="op" value={`remove:${w.id}`} aria-label={`Remove ${label}`} className={iconButton}>
+                      <X className="h-4 w-4" aria-hidden />
+                    </button>
+                  </div>
+                  {w.kind === "url" ? (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <Input name={`title_${w.id}`} defaultValue={w.title} maxLength={MAX_TITLE} aria-label={`Title of ${label}`} />
+                      <Input name={`url_${w.id}`} type="url" defaultValue={w.url} maxLength={MAX_URL} aria-label={`Address of ${label}`} />
+                    </div>
+                  ) : null}
+                  {w.kind === "text" ? (
+                    <div className="space-y-2">
+                      <Input name={`title_${w.id}`} defaultValue={w.title} maxLength={MAX_TITLE} aria-label={`Title of ${label}`} />
+                      <Textarea name={`text_${w.id}`} defaultValue={w.text} maxLength={MAX_TEXT} rows={3} aria-label={`Text of ${label}`} />
+                    </div>
+                  ) : null}
+                  {w.kind === "group" ? (
+                    <div className="space-y-2">
+                      <Input name={`title_${w.id}`} defaultValue={w.title} maxLength={MAX_TITLE} aria-label={`Title of ${label}`} />
+                      <ul aria-label={`Widgets in ${label}`} className="space-y-1">
+                        {w.children.map((c) => {
+                          const childLabel = widgetDef(c.key)?.label ?? c.key;
+                          return (
+                            <li key={c.id} className="flex items-center gap-2 rounded bg-slate-50 px-2 py-1">
+                              <input type="hidden" name={`c_${w.id}`} value={c.id} />
+                              <input type="hidden" name={`key_${c.id}`} value={c.key} />
+                              <span className="min-w-0 flex-1">{childLabel}</span>
+                              <button type="submit" name="op" value={`remove-child:${w.id}:${c.id}`} aria-label={`Remove ${childLabel} from ${label}`} className={iconButton}>
+                                <X className="h-4 w-4" aria-hidden />
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                      {w.children.length < MAX_GROUP ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <WidgetSelect name={`child_${w.id}`} offered={offered} label={`Widget to add to ${label}`} />
+                          <Button type="submit" name="op" value={`add-child:${w.id}`} variant="secondary">
+                            Add to group
+                          </Button>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </li>
               );
             })}
           </ol>
-          <div className="mt-3 flex flex-wrap items-end gap-2">
-            <label className="flex min-w-0 flex-1 flex-col text-xs font-semibold text-sd-text">
-              Add a widget
-              <select name="add_key" defaultValue="" className="mt-1 h-[2.375rem] rounded-lg border border-sd-input bg-white px-2 text-sm font-normal">
-                <option value="">Choose a widget…</option>
-                {offered.map((k) => (
-                  <optgroup key={k} label={`${DASHBOARDS[k].label} dashboard`}>
-                    {DASHBOARDS[k].widgets.map((w) => (
-                      <option key={w.key} value={w.key}>
-                        {w.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col text-xs font-semibold text-sd-text">
-              Width
-              <select name="add_size" defaultValue="half" className="mt-1 h-[2.375rem] rounded-lg border border-sd-input bg-white px-2 text-sm font-normal">
-                <option value="half">Half</option>
-                <option value="full">Full</option>
-              </select>
-            </label>
-            <Button type="submit" name="op" value="add" variant="secondary">
-              Add widget
-            </Button>
+
+          <div className="mt-4 space-y-4">
+            <fieldset className="flex flex-wrap items-end gap-2">
+              <legend className="mb-1 text-xs font-semibold text-sd-text">Add a widget</legend>
+              <WidgetSelect name="add_key" offered={offered} label="Widget" />
+              <label className="flex flex-col text-xs font-semibold text-sd-text">
+                Width
+                <select name="add_size" defaultValue="half" className="mt-1 h-[2.375rem] rounded-lg border border-sd-input bg-white px-2 text-sm font-normal">
+                  <option value="half">Half</option>
+                  <option value="full">Full</option>
+                </select>
+              </label>
+              <Button type="submit" name="op" value="add" variant="secondary">
+                Add widget
+              </Button>
+            </fieldset>
+            <fieldset className="flex flex-wrap items-end gap-2">
+              <legend className="mb-1 text-xs font-semibold text-sd-text">Add a link</legend>
+              <label className="flex min-w-0 flex-1 flex-col text-xs font-semibold text-sd-text">
+                Link title
+                <Input name="new_url_title" maxLength={MAX_TITLE} className="mt-1" />
+              </label>
+              <label className="flex min-w-0 flex-[2] flex-col text-xs font-semibold text-sd-text">
+                Web address
+                <Input name="new_url" type="url" maxLength={MAX_URL} placeholder="https://" className="mt-1" />
+              </label>
+              <Button type="submit" name="op" value="add-url" variant="secondary">
+                Add link
+              </Button>
+            </fieldset>
+            <fieldset className="space-y-2">
+              <legend className="mb-1 text-xs font-semibold text-sd-text">Add a note</legend>
+              <label className="flex flex-col text-xs font-semibold text-sd-text">
+                Note title
+                <Input name="new_text_title" maxLength={MAX_TITLE} className="mt-1" />
+              </label>
+              <label className="flex flex-col text-xs font-semibold text-sd-text">
+                Note text
+                <Textarea name="new_text" maxLength={MAX_TEXT} rows={3} className="mt-1" />
+              </label>
+              <Button type="submit" name="op" value="add-text" variant="secondary">
+                Add note
+              </Button>
+            </fieldset>
+            <fieldset className="flex flex-wrap items-end gap-2">
+              <legend className="mb-1 text-xs font-semibold text-sd-text">Add a group of widgets, shown one at a time</legend>
+              <label className="flex min-w-0 flex-1 flex-col text-xs font-semibold text-sd-text">
+                Group title
+                <Input name="new_group_title" maxLength={MAX_TITLE} className="mt-1" />
+              </label>
+              <WidgetSelect name="new_group_key" offered={offered} label="First widget of the group" />
+              <Button type="submit" name="op" value="add-group" variant="secondary">
+                Add group
+              </Button>
+            </fieldset>
           </div>
         </Card>
 

@@ -8,7 +8,7 @@ import { requireUser } from "@/lib/auth/session";
 import { DASHBOARDS, isDashboardKey } from "@/lib/dashboard-layout";
 import { layoutFor } from "@/lib/dashboard-defaults";
 import { dashboardFor } from "@/lib/dashboards/custom";
-import { customIdOf, customKey, instancesFromLayout, MAX_NAME, type WidgetInstance } from "@/lib/dashboards/instances";
+import { customIdOf, customKey, instancesFromLayout, MAX_NAME, type Instance } from "@/lib/dashboards/instances";
 import { widgetsFromForm } from "@/lib/dashboards/editor-form";
 import { db } from "@/lib/db";
 import { dashboardScopes } from "../../dashboard-nodes";
@@ -30,7 +30,7 @@ export async function createDashboardAction(formData: FormData) {
   const name = nameOf(formData.get("name"));
   const from = String(formData.get("from") ?? "");
   if (!name) redirect(`/dashboard/custom/new?error=name${from ? `&from=${encodeURIComponent(from)}` : ""}`);
-  let widgets: WidgetInstance[] = [];
+  let widgets: Instance[] = [];
   let description: string | null = null;
   if (isDashboardKey(from)) {
     if (!dashboardScopes(user)[DASHBOARDS[from].module]) redirect("/");
@@ -67,7 +67,8 @@ export async function saveDashboardAction(formData: FormData) {
   const description = String(formData.get("description") ?? "").trim().slice(0, 500) || null;
   const raw = String(formData.get("visibility") ?? "PRIVATE");
   const visibility: Visibility = (VISIBILITIES as readonly string[]).includes(raw) ? (raw as Visibility) : "PRIVATE";
-  const { widgets, error } = widgetsFromForm((n) => formData.getAll(n).map(String), op);
+  // A link or note emptied in place keeps the dashboard's stored widgets (and says why).
+  const { widgets, error, keepStored } = widgetsFromForm((n) => formData.getAll(n).map(String), op);
   if (!name) redirect(`/dashboard/custom/${id}?error=name`);
 
   const askedUsers = [...new Set(formData.getAll("share_user").map(String).filter((v) => ID.test(v)))];
@@ -79,7 +80,7 @@ export async function saveDashboardAction(formData: FormData) {
       ])
     : [[], []];
   await db.$transaction([
-    db.dashboard.update({ where: { id }, data: { name, description, visibility, widgets } }),
+    db.dashboard.update({ where: { id }, data: { name, description, visibility, ...(keepStored ? {} : { widgets }) } }),
     db.dashboardShare.deleteMany({ where: { dashboardId: id } }),
     db.dashboardShare.createMany({ data: [...people.map((p) => ({ dashboardId: id, userId: p.id })), ...groups.map((g) => ({ dashboardId: id, groupId: g.id }))] }),
   ]);

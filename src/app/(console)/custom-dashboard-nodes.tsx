@@ -1,21 +1,25 @@
-// Phase 374: the widgets of a custom dashboard for the person looking at it. Each widget is drawn
-// as its own built-in dashboard draws it, with the viewer's scope (not the owner's), the site where
+// Phase 374: the widgets of a custom dashboard for the person looking at it. Each built-in widget
+// is drawn as its own dashboard draws it, with the viewer's scope (not the owner's), the site where
 // that dashboard has a site filter and the group where it has a group. A widget whose records the
 // viewer may not see shows that, without any number.
+// Phase 375: links (opened in a new tab: the console does not frame other sites), plain-text
+// notes, and groups of built-in widgets shown one at a time.
+import { ExternalLink } from "lucide-react";
 import type { CurrentUser } from "@/lib/auth/session";
 import { DASHBOARDS, type DashboardKey } from "@/lib/dashboard-layout";
-import { OWNER_OF, widgetDef, type WidgetInstance } from "@/lib/dashboards/instances";
+import { builtInWidgets, OWNER_OF, widgetDef, type Instance, type WidgetInstance } from "@/lib/dashboards/instances";
 import { Frame, type FrameTarget } from "./dashboard-charts";
+import { GroupTabs } from "./dashboard-group-tabs";
 import { widgetNodes } from "./dashboard-nodes";
 
 export const NOT_AVAILABLE = "You do not have access to these records.";
 
 export async function customNodes(
   user: CurrentUser,
-  widgets: WidgetInstance[],
+  widgets: Instance[],
   opts: { siteId: string; groupId: string; trend?: unknown; frame: FrameTarget },
-): Promise<(w: WidgetInstance) => React.ReactNode> {
-  const owners = [...new Set(widgets.map((w) => OWNER_OF.get(w.key)!))];
+): Promise<(w: Instance) => React.ReactNode> {
+  const owners = [...new Set(builtInWidgets(widgets).map((w) => OWNER_OF.get(w.key)!))];
   const renderers = new Map<DashboardKey, (key: string) => React.ReactNode>(
     await Promise.all(
       owners.map(
@@ -27,7 +31,7 @@ export async function customNodes(
       ),
     ),
   );
-  return function customWidget(w: WidgetInstance) {
+  const builtIn = (w: WidgetInstance) => {
     const node = renderers.get(OWNER_OF.get(w.key)!)?.(w.key);
     if (node) return node;
     return (
@@ -35,5 +39,46 @@ export async function customNodes(
         <p className="text-[0.8125rem] text-sd-muted">{NOT_AVAILABLE}</p>
       </Frame>
     );
+  };
+  return function customWidget(w: Instance) {
+    switch (w.kind) {
+      case "widget":
+        return builtIn(w);
+      case "url": {
+        const host = new URL(w.url).host;
+        return (
+          <Frame title={w.title} dashboard={opts.frame}>
+            <p className="break-all text-[0.8125rem] text-sd-muted">{w.url}</p>
+            <a
+              href={w.url}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              referrerPolicy="no-referrer"
+              className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-[0.8125rem] font-semibold text-white hover:bg-indigo-700"
+            >
+              Open {host}
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+              <span className="sr-only">(opens in a new tab)</span>
+            </a>
+          </Frame>
+        );
+      }
+      case "text":
+        return (
+          <Frame title={w.title} dashboard={opts.frame}>
+            <p className="whitespace-pre-wrap break-words text-[0.875rem] text-sd-text">{w.text}</p>
+          </Frame>
+        );
+      case "group":
+        return (
+          <GroupTabs title={w.title} labels={w.children.map((c) => widgetDef(c.key)?.label ?? c.key)}>
+            {w.children.map((c) => (
+              <div key={c.id} className="h-full">
+                {builtIn(c)}
+              </div>
+            ))}
+          </GroupTabs>
+        );
+    }
   };
 }

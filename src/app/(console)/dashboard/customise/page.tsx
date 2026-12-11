@@ -1,8 +1,9 @@
 import { ActionForm, ConfirmButton } from "@/components/action-form";
 import Link from "next/link";
 import { PageHeader } from "@/components/ui";
-import { requireUser } from "@/lib/auth/session";
-import { DASHBOARDS, isDashboardKey, parseLayout, type DashboardKey } from "@/lib/dashboard-layout";
+import { can, requireUser } from "@/lib/auth/session";
+import { DASHBOARDS_ADMIN_AREA, layoutFor, sourceLabel, standardFor } from "@/lib/dashboard-defaults";
+import { DASHBOARDS, isDashboardKey, type DashboardKey } from "@/lib/dashboard-layout";
 import { db } from "@/lib/db";
 import { arrangeHref } from "../../dashboard-charts";
 import { resetDashboardAction, saveDashboardAction } from "./actions";
@@ -15,7 +16,9 @@ export default async function CustomiseDashboardPage({ searchParams }: PageProps
   const def = DASHBOARDS[dashboard];
   const WIDGETS = def.widgets;
   const row = await db.user.findUnique({ where: { id: user.id }, select: { dashboardLayout: true } });
-  const layout = parseLayout(row?.dashboardLayout, dashboard);
+  // Phase 369: the person's own layout, else the standard one set for them; and where it comes from.
+  const { layout, source } = await layoutFor(user, row?.dashboardLayout, dashboard);
+  const standard = source.kind === "own" ? (await standardFor(user, dashboard)).source : source;
   const position = (key: string) => layout.findIndex((l) => l.key === key);
   // Shown widgets first, in their order, then the others.
   const ordered = [...WIDGETS].sort((a, b) => {
@@ -30,6 +33,17 @@ export default async function CustomiseDashboardPage({ searchParams }: PageProps
         description="Choose the widgets on your Home page and their width. Only you see this layout; every widget counts only what you may see."
         actions={<ConfirmButton action={resetDashboardAction.bind(null, dashboard)} label="Back to the standard layout" variant="ghost" confirm="Use the standard layout again?" />}
       />
+      <p className="text-sm text-sd-text" data-testid="layout-source">
+        {source.kind === "own" ? `You see your own layout. "Back to the standard layout" gives you ${sourceLabel(standard)}.` : `You see ${sourceLabel(source)}. Saving here makes it your own.`}
+        {can(user, DASHBOARDS_ADMIN_AREA, "manage") ? (
+          <>
+            {" "}
+            <Link href={`/admin/dashboards?dashboard=${dashboard}`} className="font-medium text-indigo-700 hover:underline">
+              Set the standard layouts
+            </Link>
+          </>
+        ) : null}
+      </p>
       {/* Phase 368: the order is set on the dashboard itself (drag and drop, or the arrow keys). */}
       <p className="text-sm text-sd-muted">
         To change the order, <Link href={arrangeHref(dashboard)} className="font-medium text-indigo-700 hover:underline">arrange the widgets on the dashboard</Link>. A widget shown here for the first time goes at the end.

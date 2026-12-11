@@ -173,6 +173,7 @@ model User {
   purchaseDecisions          PurchaseApproval[]         @relation("PurchaseDecider")
   /// Home dashboard: widget keys and sizes in order (null: the standard layout).
   dashboardLayout            Json?
+  dashboardDefaultsSet       DashboardDefault[]         @relation("DashboardDefaultUpdatedBy")
   sharedRequests             RequestShare[]             @relation("ShareWith")
   sharesMade                 RequestShare[]             @relation("ShareBy")
   reportFolders              ReportFolder[]
@@ -398,6 +399,8 @@ model Role {
   isSystem    Boolean          @default(false)
   permissions RolePermission[]
   users       UserRole[]
+  /// Phase 369: standard dashboard layouts set for this role.
+  dashboardDefaults DashboardDefault[]
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
 }
@@ -435,6 +438,8 @@ model UserRole {
 
 /// Support queue that requests are assigned to.
 model TechnicianGroup {
+  /// Phase 369: standard dashboard layouts set for this group.
+  dashboardDefaults    DashboardDefault[]
   workTasksG           WorkTask[]              @relation("WorkTaskGroup")
   chatSessions         ChatSession[]
   projectTasksG        ProjectTask[]           @relation("ProjectTaskGroup")
@@ -5953,4 +5958,29 @@ model RequestStatusSchedule {
   createdAt   DateTime  @default(now())
 
   @@index([runAt])
+}
+
+/// Phase 369: a standard dashboard layout an administrator sets for everyone, a role or a technician
+/// group. People without a layout of their own get the one that applies to them: their technician
+/// group's (the lowest rank first, then the name), else their role's (the same), else everyone's,
+/// else the built-in one. `target` is "everyone", "role:<id>" or "group:<id>", one per dashboard.
+model DashboardDefault {
+  id          String           @id @default(cuid())
+  dashboard   String
+  target      String
+  roleId      String?
+  role        Role?            @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  groupId     String?
+  group       TechnicianGroup? @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  /// Which applies first when a person has several groups (or roles): the lowest.
+  rank        Int              @default(0)
+  layout      Json
+  updatedById String?
+  updatedBy   User?            @relation("DashboardDefaultUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@unique([dashboard, target])
+  @@index([roleId])
+  @@index([groupId])
 }

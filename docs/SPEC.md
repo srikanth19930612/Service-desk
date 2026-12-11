@@ -8349,6 +8349,30 @@ Asked for on 2026-12-11: widgets were put in order by typing numbers on the Cust
   - **Browser test** (`e2e/phase368.spec.ts`, 1): Customise has no order numbers and links to arranging; in arrange mode the first widget's handle moves it down one place with the arrow key (focus kept, "2 of 11", the announcement), End and Home take it to the last and first place; dragging the second widget's handle onto the first swaps them; the width switch changes; a widget removed is added back at the end; Cancel keeps nothing; a new order and width are saved and shown again in arrange mode. Run as a technician, put back to the standard layout at both ends.
   - **Older tests run with this phase:** `e2e/phase14.spec.ts` (its Customise step no longer types an order), `phase13`, `phase19`, `phase91`, `phase367` and `auth` (11, all passed).
 
+## Phase 369 — Standard dashboards set for everyone, a role or a group
+
+Asked for on 2026-12-11: an administrator should be able to set a dashboard for a role, a technician group or everyone, which people get unless they have arranged their own, and can still customise. The reference does not do this (help only): its dashboards are private, public or shared with chosen users and user groups, and nothing is forced per role. This is our own shape, as chosen.
+
+- **Setup > Dashboards** (`/admin/dashboards`, permission `admin.helpdesk` manage). Not in the Setup tree yet: it is reached from Customise ("Set the standard layouts", shown to those who may manage it). A row of the five dashboards; for the chosen one, the standard layouts set, in the order they apply:
+  - each row: who it applies to ("Technician group: …", "Role: …", "Everyone"), how many widgets, when and by whom it was last changed; Edit; Remove (asks first: the people it applied to get the next one that applies);
+  - for groups and roles, arrows to apply one earlier or later than the others of its kind;
+  - "Set a standard layout for" lists Everyone and the active technician groups and roles that have none yet; "Arrange its layout" opens the editor.
+- **The editor** is the arranger of Home (Phase 368), titled "<Dashboard> dashboard for <who>". It starts from the layout set for that audience, else everyone's, else the built-in one. The widgets show the administrator's own data as a preview. Saving stores the layout for that audience and that dashboard only; widgets the dashboard does not offer and repeats are dropped, and a layout with none is refused.
+- **Which applies.** A person who has not arranged or customised a dashboard gets, for that dashboard:
+  1. the layout of a technician group they are in; with several, the one highest in the list (the lowest rank), then by name;
+  2. else the layout of a role they hold; with several, the same way;
+  3. else everyone's;
+  4. else the built-in standard layout.
+  Their own layout always comes first. Arranging or customising makes the shown layout their own; "Back to the standard layout" returns to the one that applies.
+- **Customise** says where the layout comes from: "You see the standard layout set for the <name> group." (or role, everyone, the built-in one), or "You see your own layout. 'Back to the standard layout' gives you …".
+- **Data:** a new table `DashboardDefault` (migration `20261231100000_phase369_dashboard_defaults`): the dashboard, the audience (`target`: "everyone", "role:<id>", "group:<id>", one per dashboard), the role or group (deleting it removes its layouts), the rank, the layout (JSON, as a person's), who changed it last and when. Each change writes an audit entry (`DashboardDefault`, create, update or delete).
+- **Code:** `src/lib/dashboard-defaults.ts`; the widgets are drawn for Home and the editor by one function (`src/app/(console)/dashboard-nodes.tsx`).
+- **Not built:** an entry in the Setup tree (the Setup navigation was being changed by another batch: add it when the two meet); layouts per site or per department; locking a layout so people cannot change it; the reference's sharing of a dashboard with chosen users.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase369.int.test.ts`, 9): the built-in layout when none is set, everyone's once set, one's own above it (another dashboard's own layout does not count); a role's above everyone's and a group's above a role's; among two roles the lower rank wins although the name comes later, the arrows swap them (the first cannot move up), and with the same rank the name decides; the same among groups, and saving a group's layout again keeps its place; a stored layout without any of the dashboard's widgets is passed over; a role that is gone and an empty layout are refused, the changes are recorded and removing a layout gives the next one; deleting a role removes its layout; the editor's starting layout; only well-formed audiences are read. Dropping the rank from the order fails 2 of them.
+  - **Browser test** (`e2e/phase369.spec.ts`, 1): the administrator sets the Helpdesk dashboard for everyone without "Requests approaching SLA violation", then for a technician group, starting from everyone's, with "My reminders" and that widget added; the technician in the group sees both and Customise names the group; the editor (not in it) sees neither and Customise says everyone's; the editor's own layout comes first and "Back to the standard layout" returns to everyone's; once the group's layout is removed the technician gets everyone's. The run's task (`p369` in `e2e/db-tasks.ts`) keeps the Helpdesk's standard layouts aside and puts them back.
+  - **Older tests run with this phase:** `src/lib/phase367.int.test.ts`; `e2e/phase14.spec.ts`, `phase91`, `phase367`, `phase368` and `auth` (14, all passed), as Home now draws its widgets through the shared function.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

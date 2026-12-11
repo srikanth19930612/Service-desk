@@ -2604,6 +2604,34 @@ async function p364(what: string | undefined, a: string | undefined, b: string |
 }
 
 /**
+ * Phase 369: standard dashboard layouts. "on RUN": a technician group "E2E P369 RUN" with the E2E
+ * technician in it (not the editor); the Helpdesk's standard layouts set before are kept aside.
+ * Prints the group's id after "P369 ". "off": removes the run's group (its layouts go with it) and
+ * the Helpdesk's layout for everyone, and puts back what was kept aside.
+ */
+async function p369(what: string | undefined, run: string | undefined) {
+  const SAVED = "e2e.p369";
+  if (what === "off") {
+    await db.technicianGroup.deleteMany({ where: { name: { startsWith: "E2E P369" } } });
+    await db.dashboardDefault.deleteMany({ where: { dashboard: "helpdesk", target: "everyone" } });
+    const kept = await db.setting.findUnique({ where: { key: SAVED } });
+    for (const r of (kept?.value as { target: string; roleId: string | null; groupId: string | null; rank: number; layout: unknown }[] | undefined) ?? [])
+      await db.dashboardDefault.upsert({ where: { dashboard_target: { dashboard: "helpdesk", target: r.target } }, create: { ...r, dashboard: "helpdesk", layout: r.layout as never }, update: {} });
+    await db.setting.deleteMany({ where: { key: SAVED } });
+    return;
+  }
+  if (what !== "on" || !run) throw new Error("Usage: p369 on RUN | off");
+  const rows = await db.dashboardDefault.findMany({ where: { dashboard: "helpdesk" }, select: { target: true, roleId: true, groupId: true, rank: true, layout: true } });
+  await db.setting.upsert({ where: { key: SAVED }, create: { key: SAVED, value: rows as never }, update: { value: rows as never } });
+  await db.dashboardDefault.deleteMany({ where: { dashboard: "helpdesk" } });
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL }, select: { id: true } });
+  const group = await db.technicianGroup.create({ data: { name: `E2E P369 ${run}`, members: { create: { userId: tech.id } } } });
+  // The technician and the editor start from no layout of their own.
+  await db.user.updateMany({ where: { email: { in: [E2E_TECH_EMAIL, E2E_EDITOR_EMAIL] } }, data: { dashboardLayout: Prisma.DbNull } });
+  console.log(`P369 ${JSON.stringify({ group: group.id, name: group.name })}`);
+}
+
+/**
  * Phase 367: the Problems, Changes, Assets and Projects dashboards. "on RUN": a site and a technician
  * group named "E2E P367 RUN", in that site three open problems (two in the group, one of them
  * assigned to the E2E technician), a closed one and one in no group; two open changes in the group,
@@ -2924,6 +2952,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p357"
                                                                                                                       ? p357(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p369"
+                                                                                                                      ? p369(process.argv[3], process.argv[4])
                                                                                                                     : task === "p367"
                                                                                                                       ? p367(process.argv[3], process.argv[4])
                                                                                                                     : task === "p366"

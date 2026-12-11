@@ -116,6 +116,30 @@ export function OverwriteBox({ href }: { href: string }) {
   );
 }
 
+/**
+ * Phase 381: what saving would do that cannot be undone, listed from `fieldErrors[field]`, with a
+ * box to tick (named `name`) to save anyway. Shows nothing until the action returns the lines.
+ */
+export function ConfirmLinesBox({ field, title, name, label }: { field: string; title: string; name: string; label: string }) {
+  const state = use(FormStateContext);
+  const lines = state?.fieldErrors?.[field];
+  if (!lines?.length) return null;
+  return (
+    <section aria-label={title} className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+      <p className="font-medium">{title}</p>
+      <ul className="mt-1 list-disc space-y-0.5 pl-5">
+        {lines.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+      <label className="mt-2 flex items-center gap-2 font-medium">
+        <input type="checkbox" name={name} className="h-4 w-4" />
+        {label}
+      </label>
+    </section>
+  );
+}
+
 export function FieldError({ name }: { name: string }) {
   const state = use(FormStateContext);
   const errors = state?.fieldErrors?.[name];

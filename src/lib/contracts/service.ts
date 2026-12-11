@@ -5,6 +5,7 @@ import { DateTime } from "luxon";
 import * as z from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { daysBefore, trashDays } from "@/lib/retention";
 import { collidingLines, collisionMessage, type SeenOptions } from "@/lib/edit-collisions";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
@@ -270,9 +271,10 @@ export async function deleteContractForever(id: string, actor: Actor) {
   });
 }
 
-/** Deletes for good the contracts trashed more than TRASH_DAYS ago (the worker runs it daily). */
-export async function purgeTrashedContracts(now = new Date()) {
-  const old = await db.contract.findMany({ where: { isDeleted: true, deletedAt: { lt: new Date(now.getTime() - TRASH_DAYS * 86_400_000) } }, select: { id: true } });
+/** Deletes for good the contracts trashed more than the days kept ago (the worker runs it daily; Phase 381: days from Setup > Data retention). */
+export async function purgeTrashedContracts(now = new Date(), days?: number) {
+  const keep = days ?? (await trashDays());
+  const old = await db.contract.findMany({ where: { isDeleted: true, deletedAt: { lt: daysBefore(now, keep) } }, select: { id: true } });
   for (const c of old) await deleteContractForever(c.id, { id: null, name: "System", type: "system" });
   return old.length;
 }

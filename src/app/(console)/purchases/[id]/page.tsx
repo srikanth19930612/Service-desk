@@ -9,7 +9,8 @@ import { ActionGroup, ActionsMenu, BackButton, groupItem, MenuItem, MetaField, M
 import { HistoryTab } from "@/components/work-tabs";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { canDecideStep, PURCHASE_STATUS_LABEL, PURCHASE_TRASH_DAYS, purchaseWhereFor } from "@/lib/purchases/service";
+import { canDecideStep, PURCHASE_STATUS_LABEL, purchaseWhereFor } from "@/lib/purchases/service";
+import { trashDays } from "@/lib/retention";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { composeDraft, purchaseConversations, type ComposeKind } from "@/lib/purchases/mails";
@@ -149,7 +150,7 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
                   action={deletePurchaseAction.bind(null, id)}
                   label="Delete"
                   variant="group"
-                  confirm={`Are you sure you want to delete this purchase order? It goes to the trash, from where it can be restored within ${PURCHASE_TRASH_DAYS} days.`}
+                  confirm={`Are you sure you want to delete this purchase order? It goes to the trash, from where it can be restored within ${await trashDays()} days.`}
                 />
               ) : null}
             </ActionGroup>

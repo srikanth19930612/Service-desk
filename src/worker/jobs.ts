@@ -120,25 +120,25 @@ export const JOBS: ScheduledJob[] = [
     run: () => autoRenewContracts(),
   },
   {
-    // Contracts in the trash for more than 30 days go for good, as the reference's trash says.
+    // Contracts in the trash for more than the days set in Data retention (30 unless changed, Phase 381) go for good, as the reference's trash says.
     name: "contracts.purge-trash",
     cron: "30 3 * * *",
     run: () => purgeTrashedContracts(),
   },
   {
-    // Phase 189: projects in the trash for more than 30 days go for good, as the reference's trash says.
+    // Phase 189: projects in the trash for more than the days set in Data retention (30 unless changed, Phase 381) go for good, as the reference's trash says.
     name: "projects.purge-trash",
     cron: "40 3 * * *",
     run: () => purgeTrashedProjects(),
   },
   {
-    // Phase 190: a project's milestones in its trash for more than 30 days go for good, with their tasks.
+    // Phase 190: a project's milestones in its trash for more than the days set in Data retention (30 unless changed, Phase 381) go for good, with their tasks.
     name: "projects.purge-milestone-trash",
     cron: "45 3 * * *",
     run: () => purgeTrashedMilestones(),
   },
   {
-    // Phase 192: purchase orders in the trash for more than 30 days go for good, as the reference's trash says.
+    // Phase 192: purchase orders in the trash for more than the days set in Data retention (30 unless changed, Phase 381) go for good, as the reference's trash says.
     name: "purchases.purge-trash",
     cron: "50 3 * * *",
     run: () => purgeTrashedPurchases(),

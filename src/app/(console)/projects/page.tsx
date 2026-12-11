@@ -25,7 +25,8 @@ import { fieldSortIds, listFieldDefs } from "@/lib/list-fields-store";
 import { inIdOrder, orderFor, pageSizeOf, sortDirOf, sortKeyOf } from "@/lib/list-table";
 import { projectFeeds } from "@/lib/projects/feeds";
 import { DEFAULT_PROJECT_VIEW, isProjectView, PROJECT_SORTS, PROJECT_VIEWS, projectViewOrder, projectViewWhere, type ProjectView } from "@/lib/projects/list";
-import { PROJECT_TRASH_DAYS, projectProgress, projectWhereFor } from "@/lib/projects/service";
+import { projectProgress, projectWhereFor } from "@/lib/projects/service";
+import { trashDays } from "@/lib/retention";
 import { isProjectComputedSort, projectActualFigures } from "@/lib/projects/sort";
 import { loggedTime, projectSortIds } from "@/lib/projects/sort-ids";
 import { pageNumber, trailingRecordNumber } from "@/lib/record-number";
@@ -278,7 +279,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
           </p>
         ) : null}
         {trash ? (
-          <p className="mx-4 mt-3 text-[0.8667rem] text-sd-muted md:mx-6">Projects in the trash will be deleted automatically after {PROJECT_TRASH_DAYS} days.</p>
+          <p className="mx-4 mt-3 text-[0.8667rem] text-sd-muted md:mx-6">Projects in the trash will be deleted automatically after {await trashDays()} days.</p>
         ) : null}
         {bulk ? (
           <BulkForm

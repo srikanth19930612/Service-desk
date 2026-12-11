@@ -8,7 +8,8 @@ import { BulkForm } from "@/components/screens-client";
 import { Badge, Table, Td } from "@/components/ui";
 import type { Prisma } from "@/generated/prisma/client";
 import { can, requireUser } from "@/lib/auth/session";
-import { CONTRACT_STATE_LABEL, contractState, contractTrashWhereFor, contractWhereFor, TRASH_DAYS } from "@/lib/contracts/service";
+import { CONTRACT_STATE_LABEL, contractState, contractTrashWhereFor, contractWhereFor } from "@/lib/contracts/service";
+import { trashDays } from "@/lib/retention";
 import { CONTRACT_VIEWS, contractViewOf, contractViewWhere } from "@/lib/contracts/views";
 import { db } from "@/lib/db";
 import { listColumnsFor } from "@/lib/list-columns-store";
@@ -63,7 +64,7 @@ export default async function ContractsPage({ searchParams }: PageProps<"/contra
             <button type="submit" form={FORM} name="op" value="purge" className={listToolButton}>
               Delete
             </button>
-            <span className="rounded bg-amber-50 px-2 py-0.5 text-[0.8rem] text-amber-800">Contracts in the trash are deleted for good after {TRASH_DAYS} days.</span>
+            <span className="rounded bg-amber-50 px-2 py-0.5 text-[0.8rem] text-amber-800">Contracts in the trash are deleted for good after {await trashDays()} days.</span>
           </>
         }
         paging={<Paging total={total} page={page} size={PAGE_SIZE} hrefFor={(n) => `/contracts?view=trash&page=${n}`} />}

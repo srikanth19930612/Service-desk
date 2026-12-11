@@ -2731,6 +2731,34 @@ async function p367(what: string | undefined, run: string | undefined) {
 }
 
 /**
+ * Phase 381's Setup > Data retention. "on": keeps the saved periods aside, starts from the defaults
+ * and adds a System log entry from the year 2000 (so a shorter System log period has something to
+ * delete). "off": puts the periods back and removes the entry. Nothing is ever purged here.
+ */
+async function p381(what: string | undefined) {
+  const SAVED = "e2e.p381";
+  const MESSAGE = "E2E P381 old entry";
+  if (what === "on") {
+    if (!(await db.setting.findUnique({ where: { key: SAVED } }))) {
+      const row = await db.setting.findUnique({ where: { key: "retention" } });
+      await db.setting.create({ data: { key: SAVED, value: { retention: (row?.value ?? null) as never } } });
+    }
+    await db.setting.deleteMany({ where: { key: "retention" } });
+    await db.systemLog.deleteMany({ where: { message: MESSAGE } });
+    await db.systemLog.create({ data: { message: MESSAGE, module: "Admin", createdAt: new Date("2000-01-01T00:00:00Z") } });
+    return;
+  }
+  if (what !== "off") throw new Error("Usage: p381 on | off");
+  await db.systemLog.deleteMany({ where: { message: MESSAGE } });
+  const saved = await db.setting.findUnique({ where: { key: SAVED } });
+  if (!saved) return;
+  const value = (saved.value as { retention: unknown }).retention;
+  if (value === null || value === undefined) await db.setting.deleteMany({ where: { key: "retention" } });
+  else await db.setting.upsert({ where: { key: "retention" }, create: { key: "retention", value: value as never }, update: { value: value as never } });
+  await db.setting.delete({ where: { key: SAVED } });
+}
+
+/**
  * Phase 366: Setup > Backups. "on": keeps the backup settings and the timer's check-in aside and
  * starts from the defaults. "timer": the server's backup timer checks in now. "finish DONE|FAILED":
  * the timer finishes the oldest backup waiting (a made-up name, or a reason). "off": removes the
@@ -3002,7 +3030,9 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p369(process.argv[3], process.argv[4])
                                                                                                                     : task === "p367"
                                                                                                                       ? p367(process.argv[3], process.argv[4])
-                                                                                                                    : task === "p366"
+                                                                                                                    : task === "p381"
+    ? p381(process.argv[3])
+  : task === "p366"
                                                                                                                       ? p366(process.argv[3], process.argv[4])
                                                                                                                     : task === "p365"
                                                                                                                       ? p365(process.argv[3], process.argv[4], process.argv[5])

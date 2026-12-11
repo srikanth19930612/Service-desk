@@ -6,6 +6,7 @@ import { notifyTaskSaved, shapeOfProjectTask } from "@/lib/tasks/notices";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { daysBefore, trashDays } from "@/lib/retention";
 import { collidingLines, collisionMessage, type SeenOptions } from "@/lib/edit-collisions";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
@@ -775,9 +776,9 @@ export async function deleteProjectsForGood(user: ScopedUser, ids: string[], act
   return done;
 }
 
-/** Phase 189: deletes for good the projects trashed more than PROJECT_TRASH_DAYS ago (the worker runs it daily). */
-export async function purgeTrashedProjects(now = new Date()) {
-  const before = new Date(now.getTime() - PROJECT_TRASH_DAYS * 86_400_000);
+/** Phase 189: deletes for good the projects trashed more than the days kept ago (the worker runs it daily; Phase 381: days from Setup > Data retention). */
+export async function purgeTrashedProjects(now = new Date(), days?: number) {
+  const before = daysBefore(now, days ?? (await trashDays()));
   const old = await db.project.findMany({ where: { isDeleted: true, deletedAt: { lt: before } }, select: { id: true } });
   let done = 0;
   for (const { id } of old) if (await deleteProjectForGood(id, null)) done++;

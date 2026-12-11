@@ -621,6 +621,17 @@ export const SETTINGS = {
   backupTimer: z.object({
     lastSeenAt: z.string().nullable().default(null),
   }),
+  /** Phase 381: Setup > Data retention. How long the worker's clean-ups keep things (days, 1 to 3650). */
+  retention: z.object({
+    /** Trashed contracts, projects, milestones and purchase orders, before they go for good. */
+    trashDays: z.number().int().min(1).max(3650).default(30),
+    /** Bell notifications once read. */
+    notificationReadDays: z.number().int().min(1).max(3650).default(90),
+    /** Bell notifications whether read or not; never shorter than the read ones'. */
+    notificationUnreadDays: z.number().int().min(1).max(3650).default(365),
+    /** Setup > System log entries. */
+    systemLogDays: z.number().int().min(1).max(3650).default(90),
+  }),
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS;

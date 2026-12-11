@@ -25,7 +25,8 @@ import { PURCHASE_STATUS_LABEL } from "@/lib/purchases/labels";
 import { AWAITED_STATUSES, itemNames, PURCHASE_VIEWS, type PurchaseView } from "@/lib/purchases/list";
 import { inIdOrder, listSortIds, purchaseListQuery } from "@/lib/purchases/list-query";
 import { fieldColumns, fieldOf, fieldText } from "@/lib/list-fields";
-import { orderTotal, PURCHASE_TRASH_DAYS } from "@/lib/purchases/service";
+import { orderTotal } from "@/lib/purchases/service";
+import { trashDays } from "@/lib/retention";
 import { pageNumber } from "@/lib/record-number";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
@@ -219,7 +220,7 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
             : `${cvs.dropped === 1 ? "One condition of this view no longer applies and is" : `${cvs.dropped} conditions of this view no longer apply and are`} left out.`}
         </p>
       ) : null}
-      {trash ? <p className="mx-4 mt-3 text-[0.8667rem] text-sd-muted md:mx-6">Purchase orders in the trash will be deleted automatically after {PURCHASE_TRASH_DAYS} days.</p> : null}
+      {trash ? <p className="mx-4 mt-3 text-[0.8667rem] text-sd-muted md:mx-6">Purchase orders in the trash will be deleted automatically after {await trashDays()} days.</p> : null}
       {canDelete ? (
         <BulkForm
           id={FORM}

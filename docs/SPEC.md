@@ -8491,7 +8491,7 @@ Asked for on 2026-12-11, from the dashboard gaps list: URL and text widgets and 
 - **Link:** a title and a web address, shown as a card with the address and an **Open <site>** button that opens it in a new tab.
   - Only `https://` and `http://` addresses are kept, at most 500 characters, without a user name or password in them; `javascript:`, `data:` and the like are refused.
   - The link opens with `noopener noreferrer`, and no referrer is sent.
-  - **Not built:** showing the page inside the dashboard. The console's security policy forbids framing other sites, and widening it needs a list of allowed sites kept by administrators; a link card is shown instead.
+  - **Decided, 2026-12-11:** links open in a new tab, by the user's choice. Showing the page inside the dashboard would mean loosening the console's security policy (frames from sites administrators list); the user chose to keep the policy as it is.
 - **Note:** a title and up to 2,000 characters of plain text, line breaks kept. What looks like markup is shown as text, never run.
 - **Group:** a title and up to 6 built-in widgets, shown one at a time.
   - Tabs choose the widget, with the arrow keys, Home and End.

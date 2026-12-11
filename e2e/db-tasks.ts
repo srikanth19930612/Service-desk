@@ -2827,6 +2827,30 @@ async function p376(what: string | undefined, arg: string | undefined) {
 
 /** Phase 375: link, note and group widgets. "off" removes the phase's custom dashboards. */
 /**
+ * Phase 380: saved reports on custom dashboards. "on RUN": a private saved report of the E2E
+ * administrator's (requests by priority, all time); prints its id and name. "share RUN" shares it.
+ * "off" removes the phase's reports and custom dashboards.
+ */
+async function p380(what: string | undefined, run: string | undefined) {
+  const NAME = "E2E P380";
+  if (what === "off") {
+    await db.dashboard.deleteMany({ where: { name: { startsWith: NAME } } });
+    await db.report.deleteMany({ where: { name: { startsWith: NAME } } });
+    return;
+  }
+  if (!run) throw new Error("Usage: p380 on|share RUN | off");
+  const name = `${NAME} ${run} report`;
+  if (what === "share") {
+    await db.report.updateMany({ where: { name }, data: { isShared: true } });
+    return;
+  }
+  if (what !== "on") throw new Error("Usage: p380 on|share RUN | off");
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL }, select: { id: true } });
+  const report = await db.report.create({ data: { name, ownerId: admin.id, config: { dataset: "requests", type: "summary", groupBy: "priority", measure: "count", period: "all" } } });
+  console.log(`P380 ${JSON.stringify({ report: report.id, name })}`);
+}
+
+/**
  * Phase 379: "off" takes every star and pin off the E2E administrator and technician, and removes
  * the custom dashboards named after the phase.
  */
@@ -3180,6 +3204,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p357"
                                                                                                                       ? p357(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p380"
+                                                                                                                      ? p380(process.argv[3], process.argv[4])
                                                                                                                     : task === "p379"
                                                                                                                       ? p379(process.argv[3])
                                                                                                                     : task === "p378"

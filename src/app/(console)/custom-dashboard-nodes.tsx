@@ -5,13 +5,16 @@
 // Phase 375: links (opened in a new tab: the console does not frame other sites), plain-text
 // notes, and groups of built-in widgets shown one at a time.
 // Phase 378: each widget drawn with the chart chosen for it.
+// Phase 380: saved reports, each run for the viewer and shown only if they may open it.
 import { ExternalLink } from "lucide-react";
 import type { CurrentUser } from "@/lib/auth/session";
 import { DASHBOARDS, type DashboardKey } from "@/lib/dashboard-layout";
-import { builtInWidgets, OWNER_OF, widgetDef, type Instance, type WidgetInstance } from "@/lib/dashboards/instances";
+import { builtInWidgets, OWNER_OF, reportIdsOf, widgetDef, type Instance, type WidgetInstance } from "@/lib/dashboards/instances";
+import { reportRows } from "@/lib/dashboards/reports";
 import { Frame, type FrameTarget } from "./dashboard-charts";
 import { GroupTabs } from "./dashboard-group-tabs";
 import { widgetNodes } from "./dashboard-nodes";
+import { ReportWidget } from "./dashboard-report-widget";
 
 export const NOT_AVAILABLE = "You do not have access to these records.";
 
@@ -34,6 +37,7 @@ export async function customNodes(
       ),
     ),
   );
+  const reports = await reportRows(reportIdsOf(widgets));
   const builtIn = (w: WidgetInstance) => {
     const node = renderers.get(slot(w))?.(w.key);
     if (node) return node;
@@ -72,6 +76,8 @@ export async function customNodes(
             <p className="whitespace-pre-wrap break-words text-[0.875rem] text-sd-text">{w.text}</p>
           </Frame>
         );
+      case "report":
+        return <ReportWidget user={user} report={reports.get(w.reportId)} frame={opts.frame} />;
       case "group":
         return (
           <GroupTabs title={w.title} labels={w.children.map((c) => widgetDef(c.key)?.label ?? c.key)}>

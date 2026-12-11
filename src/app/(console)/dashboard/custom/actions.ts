@@ -11,6 +11,7 @@ import { dashboardFor } from "@/lib/dashboards/custom";
 import { customIdOf, customKey, instancesFromLayout, MAX_NAME, type Instance } from "@/lib/dashboards/instances";
 import { widgetsFromForm } from "@/lib/dashboards/editor-form";
 import { backgroundOf, widthOf } from "@/lib/dashboards/look";
+import { reportAvailableTo } from "@/lib/dashboards/reports";
 import { db } from "@/lib/db";
 import { dashboardScopes } from "../../dashboard-nodes";
 
@@ -73,8 +74,12 @@ export async function saveDashboardAction(formData: FormData) {
   // Phase 378: only the known widths and tints are kept.
   const width = widthOf(formData.get("width"));
   const background = backgroundOf(formData.get("background"));
+  // Phase 380: a saved report is added only if the owner may open it.
+  const refused = op === "add-report" && !(await reportAvailableTo(user, String(formData.get("add_report") ?? "")));
   // A link or note emptied in place keeps the dashboard's stored widgets (and says why).
-  const { widgets, error, keepStored } = widgetsFromForm((n) => formData.getAll(n).map(String), op);
+  const read = widgetsFromForm((n) => formData.getAll(n).map(String), refused ? "save" : op);
+  const { widgets, keepStored } = read;
+  const error = read.error ?? (refused ? "report-unavailable" : undefined);
   if (!name) redirect(`/dashboard/custom/${id}?error=name`);
 
   const askedUsers = [...new Set(formData.getAll("share_user").map(String).filter((v) => ID.test(v)))];

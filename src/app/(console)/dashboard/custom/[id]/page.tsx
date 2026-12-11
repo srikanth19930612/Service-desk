@@ -8,11 +8,12 @@ import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { ConfirmButton } from "@/components/action-form";
 import { MultiUserPicker } from "@/components/multi-user-picker";
 import { Button, ButtonLink, Card, Field, Input, PageHeader, Textarea } from "@/components/ui";
-import { requireUser } from "@/lib/auth/session";
+import { can, requireUser } from "@/lib/auth/session";
 import { DASHBOARD_KEYS, DASHBOARDS, type DashboardKey } from "@/lib/dashboard-layout";
 import { dashboardFor, sharesOf } from "@/lib/dashboards/custom";
 import { BACKGROUNDS, CHART_DEFAULT, CHART_LABEL, WIDTHS, type ChartKind } from "@/lib/dashboards/look";
-import { customKey, MAX_GROUP, MAX_NAME, MAX_TEXT, MAX_TITLE, MAX_URL, MAX_WIDGETS, OWNER_OF, widgetDef, type Instance } from "@/lib/dashboards/instances";
+import { customKey, MAX_GROUP, MAX_NAME, MAX_REPORTS, MAX_TEXT, MAX_TITLE, MAX_URL, MAX_WIDGETS, OWNER_OF, widgetDef, type Instance } from "@/lib/dashboards/instances";
+import { reportsFor } from "@/lib/dashboards/reports";
 import { db } from "@/lib/db";
 import { dashboardScopes } from "../../../dashboard-nodes";
 import { createDashboardAction, deleteDashboardAction, saveDashboardAction } from "../actions";
@@ -36,10 +37,14 @@ const ERRORS: Record<string, string> = {
   "group-full": `A group holds at most ${MAX_GROUP} widgets.`,
   "bad-url": "A link needs a web address that starts with https:// or http://. Nothing of the widgets was saved.",
   "bad-text": "A note needs its text. Nothing of the widgets was saved.",
+  report: "Choose a report to add.",
+  "reports-full": `A dashboard holds at most ${MAX_REPORTS} saved reports.`,
+  "report-unavailable": "That report is not available to you.",
 };
 
-/** A row's name in the editor. */
-function rowLabel(w: Instance): string {
+/** A row's name in the editor (Phase 380: a report by its name, where the owner may open it). */
+function rowLabel(w: Instance, reportNames: ReadonlyMap<string, string>): string {
+  if (w.kind === "report") return reportNames.get(w.reportId) ?? "Saved report";
   return w.kind === "widget" ? (widgetDef(w.key)?.label ?? w.key) : w.title;
 }
 
@@ -54,6 +59,8 @@ function rowKind(w: Instance): string {
       return "Note";
     case "group":
       return `Group of ${w.children.length} widget${w.children.length === 1 ? "" : "s"}`;
+    case "report":
+      return "Saved report";
   }
 }
 
@@ -122,7 +129,8 @@ export default async function EditDashboardPage({ params, searchParams }: PagePr
 
   const scopes = dashboardScopes(user);
   const offered = DASHBOARD_KEYS.filter((k) => scopes[DASHBOARDS[k].module]);
-  const [shares, groups] = await Promise.all([sharesOf(id), db.technicianGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })]);
+  const [shares, groups, reports] = await Promise.all([sharesOf(id), db.technicianGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }), reportsFor(user)]);
+  const reportNames = new Map(reports.map((r) => [r.id, r.name]));
   const saved = typeof sp.saved === "string" ? MESSAGES[sp.saved] : undefined;
   const error = typeof sp.error === "string" ? ERRORS[sp.error] : undefined;
   const widgets = dashboard.widgets;
@@ -217,16 +225,20 @@ export default async function EditDashboardPage({ params, searchParams }: PagePr
           {widgets.length === 0 ? <p className="mb-3 text-sm text-sd-muted">No widgets yet. Add some below.</p> : null}
           <ol className="divide-y divide-slate-100 rounded-lg border border-slate-200" aria-label="Widgets on the dashboard">
             {widgets.map((w, i) => {
-              const label = rowLabel(w);
+              const label = rowLabel(w, reportNames);
               return (
                 <li key={w.id} className="space-y-2 px-3 py-2 text-sm">
                   <input type="hidden" name="w" value={w.id} />
                   <input type="hidden" name={`kind_${w.id}`} value={w.kind} />
                   {w.kind === "widget" ? <input type="hidden" name={`key_${w.id}`} value={w.key} /> : null}
+                  {w.kind === "report" ? <input type="hidden" name={`report_${w.id}`} value={w.reportId} /> : null}
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="min-w-0 flex-1">
                       <span className="font-medium">{label}</span>
-                      <span className="block text-xs text-sd-muted">{rowKind(w)}</span>
+                      <span className="block text-xs text-sd-muted">
+                        {rowKind(w)}
+                        {w.kind === "report" && !reportNames.has(w.reportId) ? " that is not available to you" : ""}
+                      </span>
                     </span>
                     {w.kind === "widget" ? <ChartSelect id={w.id} widgetKey={w.key} chart={w.chart} label={label} /> : null}
                     <select name={`size_${w.id}`} defaultValue={w.size} aria-label={`Width of ${label}`} className="rounded border border-slate-300 bg-white px-2 py-1 text-xs">
@@ -304,6 +316,45 @@ export default async function EditDashboardPage({ params, searchParams }: PagePr
                 Add widget
               </Button>
             </fieldset>
+            {/* Phase 380: a saved report the owner may open. */}
+            {can(user, "reports", "view") ? (
+              <fieldset className="flex flex-wrap items-end gap-2">
+                <legend className="mb-1 text-xs font-semibold text-sd-text">Add a saved report</legend>
+                {reports.length ? (
+                  <>
+                    <label className="flex min-w-0 flex-1 flex-col text-xs font-semibold text-sd-text">
+                      Report
+                      <select name="add_report" defaultValue="" className="mt-1 h-[2.375rem] rounded-lg border border-sd-input bg-white px-2 text-sm font-normal">
+                        <option value="">Choose a report…</option>
+                        {reports.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.mine ? r.name : `${r.name} (shared)`}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="flex flex-col text-xs font-semibold text-sd-text">
+                      Width
+                      <select name="add_report_size" defaultValue="half" className="mt-1 h-[2.375rem] rounded-lg border border-sd-input bg-white px-2 text-sm font-normal">
+                        <option value="half">Half</option>
+                        <option value="full">Full</option>
+                      </select>
+                    </label>
+                    <Button type="submit" name="op" value="add-report" variant="secondary">
+                      Add report
+                    </Button>
+                    <p className="basis-full text-xs text-sd-muted">Each person sees a report only if they may open it, with their own data.</p>
+                  </>
+                ) : (
+                  <p className="text-sm text-sd-muted">
+                    No saved reports yet.{" "}
+                    <Link href="/reports/new" className="font-medium text-indigo-700 hover:underline">
+                      Build a report
+                    </Link>
+                  </p>
+                )}
+              </fieldset>
+            ) : null}
             <fieldset className="flex flex-wrap items-end gap-2">
               <legend className="mb-1 text-xs font-semibold text-sd-text">Add a link</legend>
               <label className="flex min-w-0 flex-1 flex-col text-xs font-semibold text-sd-text">

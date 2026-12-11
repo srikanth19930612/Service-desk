@@ -1,8 +1,9 @@
 // Phase 374: the custom dashboard editor's rows, read from the posted form. Pure.
 // Phase 375: links, notes and groups of built-in widgets. Phase 378: a widget's chart ("chart_<id>").
-import { MAX_GROUP, MAX_WIDGETS, OWNER_OF, parseInstances, safeUrl, type Instance } from "./instances";
+// Phase 380: saved reports ("report_<id>"; added with "add-report", "add_report", "add_report_size").
+import { MAX_GROUP, MAX_REPORTS, MAX_WIDGETS, OWNER_OF, parseInstances, REPORT_ID, safeUrl, type Instance } from "./instances";
 
-export type EditorError = "widget" | "full" | "url" | "text" | "group-full" | "bad-url" | "bad-text";
+export type EditorError = "widget" | "full" | "url" | "text" | "group-full" | "bad-url" | "bad-text" | "report" | "reports-full" | "report-unavailable";
 
 /**
  * The widgets posted by the editor, in order, changed by the button pressed (`op`). `all(name)`
@@ -31,6 +32,7 @@ export function widgetsFromForm(all: (name: string) => string[], op: string): { 
     title: one(`title_${id}`),
     url: one(`url_${id}`),
     text: one(`text_${id}`),
+    reportId: one(`report_${id}`),
     children: all(`c_${id}`).map((cid) => ({ id: cid, kind: "widget", key: one(`key_${cid}`), chart: one(`chart_${cid}`) })),
   }));
   // A link whose address was made unsafe, or a note whose text was emptied, would be dropped:
@@ -72,6 +74,14 @@ export function widgetsFromForm(all: (name: string) => string[], op: string): { 
       if (!one("new_text").trim()) return done("text");
       if (!room()) return done("full");
       rows.push({ kind: "text", title: one("new_text_title"), text: one("new_text"), size: "half" });
+      return done();
+    }
+    case "add-report": {
+      const reportId = one("add_report");
+      if (!REPORT_ID.test(reportId)) return done("report");
+      if (parseInstances(rows).filter((r) => r.kind === "report").length >= MAX_REPORTS) return done("reports-full");
+      if (!room()) return done("full");
+      rows.push({ kind: "report", reportId, size: one("add_report_size") === "full" ? "full" : "half" });
       return done();
     }
     case "add-group": {

@@ -8608,6 +8608,27 @@ Asked for on 2026-12-11, from the dashboard gaps list: favourite and pinned dash
   - **Browser test** (`e2e/phase379.spec.ts`, 1): the administrator stars Helpdesk, pins Releases, and stars and pins a custom dashboard; the switcher and the pinned row list them in order; a pin switches dashboards; deleting the custom dashboard drops it from both; the pin and star come off. Without clearing the browser's copies of Home after a change, the star stayed unpressed on a custom dashboard; that is what the test caught.
   - **Older tests run with this phase:** browser tests `phase9`, `phase14`, `phase91`, `phase367`–`phase370`, `phase374`, `phase377` and `phase378`; integration tests `phase367`, `phase369`, `phase371`, `phase373`, `phase374` and `phase377`; all unit tests.
 
+## Phase 380 — Saved reports on custom dashboards
+
+Asked for on 2026-12-11, from the dashboard gaps list: widgets from saved reports, as the reference lets a dashboard show a report.
+
+- **Adding one:** the custom dashboard editor has **Add a saved report**, offering the reports its owner may open (their own, then shared ones), with a width. Only someone with the reports view right sees it; with no saved reports it links to building one. At most 6 reports on a dashboard, since each is run when the dashboard is drawn. A report is added only if the owner may open it.
+- **What it shows:** the report's name, its data set and period, and a compact form of it:
+  - a summary: its first 8 rows as bars, each opening the report's own drill-down (where the Report settings allow links), and the number of records;
+  - a matrix: each row's total across the columns, as bars;
+  - a report over time: its periods as columns;
+  - a list: its first 8 records, each a link, and the number of records.
+  - **Open the report** opens the full report.
+- **Who sees it:** each report is run for the person looking at the dashboard, with their own rights and scope, never the owner's. Someone who may not open the report (no reports view right, or it is neither theirs nor shared) sees "This report is not available to you." and nothing of it, not even its name. Someone who may open it but not see its records sees the report's own message saying so. A report deleted since reads the same as one not available.
+- Applies on Home and on the wall screen. Copies of the dashboard keep their reports, under the same rule.
+- **Schema:** none; a report widget keeps the report's id in the dashboard's widgets list.
+- **Not built:** reports inside groups of widgets, and a chart choice for report widgets (they draw as above).
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/report-instances.test.ts`, 2): a report is kept only by a well-formed id, at most 6 per dashboard; the editor adds one, keeps it on save, and says when none is chosen or the dashboard has 6.
+  - **Integration tests** (`src/lib/phase380.int.test.ts`, 3): on one public dashboard with a private and a shared report, the owner sees both, another technician only the shared one (the private one without its name), and someone without the reports right neither; the report is run as the viewer (the owner's count matches the report's; a viewer who may not see requests gets the report's own message); the editor offers, and the add check allows, only reports the owner may open. A check that letting anyone with the reports right open every report makes it fail.
+  - **Browser test** (`e2e/phase380.spec.ts`, 1): the administrator adds their private report to a dashboard every technician sees, and sees it with its link; the E2E technician sees the dashboard but not the report; once it is shared they see it, counting fewer records (their group's) than the administrator, and its link opens the report.
+  - **Older tests run with this phase:** browser tests `phase370`, `phase374`, `phase375`, `phase378` and `phase379`; integration tests `phase374`, `phase379`, `reports/run` and `reports/library`; all unit tests.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

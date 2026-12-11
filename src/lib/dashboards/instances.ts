@@ -4,6 +4,7 @@
 // An instance has its own id, so any kind can appear more than once. A "widget" instance shows one
 // of the built-in widgets of any dashboard; it counts as that dashboard's widget does, with the
 // viewer's own scope. Phase 375 adds links ("url"), notes ("text") and groups of built-in widgets.
+// Phase 380: saved reports ("report"), shown to each viewer only if they may open the report.
 import { DASHBOARD_KEYS, DASHBOARDS, type DashboardKey, type LayoutItem, type WidgetKey, type WidgetSize } from "@/lib/dashboard-layout";
 import { chartOf, type ChartKind } from "./look";
 
@@ -15,7 +16,9 @@ export type UrlInstance = { id: string; kind: "url"; title: string; url: string;
 export type TextInstance = { id: string; kind: "text"; title: string; text: string; size: WidgetSize };
 /** Phase 375: several built-in widgets under one title, one shown at a time. */
 export type GroupInstance = { id: string; kind: "group"; title: string; children: WidgetInstance[]; size: WidgetSize };
-export type Instance = WidgetInstance | UrlInstance | TextInstance | GroupInstance;
+/** Phase 380: a saved report, by its id. */
+export type ReportInstance = { id: string; kind: "report"; reportId: string; size: WidgetSize };
+export type Instance = WidgetInstance | UrlInstance | TextInstance | GroupInstance | ReportInstance;
 export type InstanceKind = Instance["kind"];
 
 /** At most this many widgets on one custom dashboard (a group counts once). */
@@ -27,6 +30,10 @@ export const MAX_NAME = 80;
 export const MAX_TITLE = 80;
 export const MAX_URL = 500;
 export const MAX_TEXT = 2000;
+/** Phase 380: at most this many saved reports on one dashboard (each is run when it is drawn). */
+export const MAX_REPORTS = 6;
+/** A saved report's id. */
+export const REPORT_ID = /^c[a-z0-9]{20,32}$/;
 
 const INSTANCE_ID = /^w[a-z0-9]{6,24}$/;
 
@@ -94,6 +101,7 @@ export function parseInstances(json: unknown): Instance[] {
     return { id: idOf(item.id), kind: "widget", key: key as WidgetKey, size: item.size === "full" ? "full" : "half", ...(chart ? { chart } : {}) };
   };
   const out: Instance[] = [];
+  let reports = 0;
   for (const raw of json) {
     if (out.length >= MAX_WIDGETS) break;
     if (!raw || typeof raw !== "object") continue;
@@ -124,6 +132,13 @@ export function parseInstances(json: unknown): Instance[] {
         if (children.length) out.push({ id: idOf(item.id), kind: "group", title: line(item.title, MAX_TITLE) || "Widgets", children, size });
         break;
       }
+      case "report": {
+        if (typeof item.reportId === "string" && REPORT_ID.test(item.reportId) && reports < MAX_REPORTS) {
+          reports++;
+          out.push({ id: idOf(item.id), kind: "report", reportId: item.reportId, size });
+        }
+        break;
+      }
     }
   }
   return out;
@@ -133,6 +148,9 @@ export function parseInstances(json: unknown): Instance[] {
 export function builtInWidgets(list: Instance[]): WidgetInstance[] {
   return list.flatMap((i) => (i.kind === "widget" ? [i] : i.kind === "group" ? i.children : []));
 }
+
+/** Phase 380: the saved reports a dashboard shows. */
+export const reportIdsOf = (list: Instance[]) => list.flatMap((i) => (i.kind === "report" ? [i.reportId] : []));
 
 /** A built-in dashboard's layout as instances (copying it to a custom dashboard). */
 export function instancesFromLayout(layout: LayoutItem[]): Instance[] {

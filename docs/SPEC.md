@@ -8515,6 +8515,34 @@ Asked for on 2026-12-11, from the dashboard gaps list: URL and text widgets and 
     - A link made unsafe in place is not saved.
   - **Older tests run with this phase:** browser test `phase374` (its "Add a widget" choice is now inside a group of fields), integration test `phase374`, and all unit tests.
 
+## Phase 376 — Executive views on the portal dashboard
+
+Asked for on 2026-12-11, from the dashboard gaps list: an executive dashboard for requesters, as the reference has. It builds on the portal's Dashboard tab (Phase 358) and on who may read which requests in the portal (Phases 339 and 357).
+
+- **Who gets it:** a person who, under **Requests**, has their department's requests (at all sites or at their site), their site's requests, or their team's requests (people who report to them, when they are allowed to see those). Each of those is a view of the Dashboard tab. Anyone else sees the Dashboard tab as before.
+- **Choosing a view:** buttons above the figures (**Dashboard view**): **My dashboard**, then the person's wider views, named as the list tabs are (for example **My department's requests**, **My team's requests**). The address keeps it (`/portal/dashboard?view=department`); a view the person does not have reads as **My dashboard**.
+- **What a view counts:** exactly the requests of the list tab of the same name. Requests the person raised or is the requester of are left out, as on that tab; so is the trash.
+- **Figures:**
+  - **All requests**, open and closed, opens that list tab. Its parts are not links, because the wider tabs take no filter: **Open**, **Waiting for confirmation** (resolved, waiting for the requester), **Overdue** (only where requesters are shown the due date), and **Closed in the last 30 days**.
+  - The same charts as **My dashboard**: requests by status in the portal's wording, average time to resolve, by category (only where requesters are shown the category), and raised per month.
+  - Nothing is shown that the requester layout does not show requesters (no technician, priority or group).
+- **How it is counted:** each view is described once, as a query condition and as the same condition in SQL for the per-month and time-to-resolve figures.
+- **Known gap, carried over from the list:** the list tab's "not raised by me" leaves out a colleague's request that records no one as having raised it (an unknown raiser reads as unknown). The view follows the list, so such a request is in neither. Reported as a follow-up.
+- **Not built:** a desk-wide view for requesters, and figures for problems, changes or assets; requesters do not see those in the portal.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase376.int.test.ts`, 5):
+    - Which views each person gets: department, department at site, site, team, none (own scope), and the portal switch for someone with no setting of their own.
+    - A view's condition is the list tab's own.
+    - Every figure in every view equals the same requests counted by query: total, months, time to resolve.
+    - Exact totals: own, trash and the request raised by the person are left out.
+    - The person's own view is unchanged.
+    - A check that dropping the own-request exclusion from the SQL makes it fail.
+  - **Browser test** (`e2e/phase376.spec.ts`, 1):
+    - A requester with department and team views switches between them.
+    - Each **All requests** equals its list's requests and opens that list.
+    - A view the person does not have reads as their own.
+  - **Older tests run with this phase:** browser tests `phase357` and `phase358` (3), integration tests `phase357` and `phase358`, and all unit tests.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

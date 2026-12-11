@@ -2730,6 +2730,65 @@ async function p367(what: string | undefined, run: string | undefined) {
   console.log(`P367 ${JSON.stringify({ site: site.id, group: group.id, siteName: label })}`);
 }
 
+/**
+ * Phase 376: the portal dashboard's executive views. "make EMAIL": a throwaway requester (password
+ * from E2E_TMP_PASSWORD) in a department of their own, allowed their department's requests and
+ * their team's; two colleagues reporting to them (one in the department, one elsewhere), one more
+ * colleague in the department; requests of each, and one of the requester's own. Turns the portal's
+ * Dashboard tab on (the setting is kept aside first). Prints the run's tag and the subjects of each
+ * view after "P376 ". "off TAG": puts the setting back and removes the run's people and requests.
+ */
+async function p376(what: string | undefined, arg: string | undefined) {
+  const SAVED = "e2e.p376.portal";
+  if (what === "off") {
+    const saved = await db.setting.findUnique({ where: { key: SAVED } });
+    if (saved) {
+      const value = (saved.value as { value?: unknown }).value;
+      if (value === undefined) await db.setting.deleteMany({ where: { key: "portal" } });
+      else await db.setting.upsert({ where: { key: "portal" }, create: { key: "portal", value: value as never }, update: { value: value as never } });
+      await db.setting.delete({ where: { key: SAVED } });
+    }
+    const prefix = `E2E P376 ${arg ?? "-"}`;
+    await db.request.deleteMany({ where: { subject: { startsWith: prefix } } });
+    await db.user.deleteMany({ where: { email: { startsWith: `e2e-p376-${arg ?? "-"}` } } });
+    await db.department.deleteMany({ where: { name: { startsWith: prefix } } });
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p376 make EMAIL | off TAG");
+  await throwawayUser(arg);
+  const tag = Date.now().toString(36);
+  const prefix = `E2E P376 ${tag}`;
+  const [dept, elsewhere] = [await db.department.create({ data: { name: `${prefix} Finance` } }), await db.department.create({ data: { name: `${prefix} Sales` } })];
+  const person = await db.user.update({ where: { email: arg }, data: { departmentId: dept.id, requestViewScope: "department", seesReporteeRequests: true } });
+  const colleague = (key: string, departmentId: string, reports: boolean) =>
+    db.user.create({ data: { email: `e2e-p376-${tag}-${key}${E2E_DOMAIN}`, name: `E2E P376 ${key}`, userType: "REQUESTER", departmentId, reportingToId: reports ? person.id : null } });
+  const [ann, bob, cy] = [await colleague("ann", dept.id, true), await colleague("bob", elsewhere.id, true), await colleague("cy", dept.id, false)];
+  const status = async (systemKey: string) => (await db.status.findUniqueOrThrow({ where: { systemKey } })).id;
+  const [open, closed] = [await status("open"), await status("closed")];
+  const HOUR = 3_600_000;
+  const raise = async (name: string, requesterId: string, departmentId: string, statusId: string) => {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    const subject = `${prefix} ${name}`;
+    const done = statusId === closed ? { resolvedAt: new Date(Date.now() - HOUR), closedAt: new Date(Date.now() - HOUR / 2) } : {};
+    await db.request.create({ data: { number: Number(nextval), subject, requesterId, createdById: requesterId, departmentId, statusId, createdAt: new Date(Date.now() - 2 * HOUR), ...done } });
+    return subject;
+  };
+  const subjects = {
+    own: await raise("My own printer", person.id, dept.id, open),
+    ann1: await raise("Ann's monitor", ann.id, dept.id, open),
+    ann2: await raise("Ann's licence", ann.id, dept.id, closed),
+    bob: await raise("Bob's phone", bob.id, elsewhere.id, open),
+    cy: await raise("Cy's badge", cy.id, dept.id, open),
+  };
+  const row = await db.setting.findUnique({ where: { key: "portal" } });
+  if (!(await db.setting.findUnique({ where: { key: SAVED } }))) await db.setting.create({ data: { key: SAVED, value: { value: (row?.value ?? undefined) as never } } });
+  const stored = (row?.value as { navTabs?: unknown } | null)?.navTabs;
+  const others = (Array.isArray(stored) ? stored : ["catalog", "requests", "assets", "solutions", "announcements", "reminders", "approvals"]).filter((t) => t !== "dashboard");
+  const value = { ...((row?.value as object | null) ?? {}), navTabs: ["dashboard", ...others] };
+  await db.setting.upsert({ where: { key: "portal" }, create: { key: "portal", value }, update: { value } });
+  console.log(`P376 ${JSON.stringify({ tag, subjects, department: [subjects.ann1, subjects.ann2, subjects.cy], team: [subjects.ann1, subjects.ann2, subjects.bob] })}`);
+}
+
 /** Phase 375: link, note and group widgets. "off" removes the phase's custom dashboards. */
 async function p375(what: string | undefined) {
   if (what !== "off") throw new Error("Usage: p375 off");
@@ -3069,7 +3128,9 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p357"
                                                                                                                       ? p357(process.argv[3], process.argv[4])
-                                                                                                                    : task === "p375"
+                                                                                                                    : task === "p376"
+                                                                                                                      ? p376(process.argv[3], process.argv[4])
+                                                                                                                      : task === "p375"
                                                                                                                       ? p375(process.argv[3])
                                                                                                                       : task === "p374"
                                                                                                                       ? p374(process.argv[3], process.argv[4])

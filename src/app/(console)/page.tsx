@@ -4,38 +4,94 @@ import Form from "next/form";
 import Link from "next/link";
 import { HomeTabs } from "@/components/home-tabs";
 import { AutoSubmitSelect } from "@/components/screens-client";
-import { ButtonLink, PageHeader } from "@/components/ui";
-import { requireUser } from "@/lib/auth/session";
+import { ButtonLink, cx, menuItem, PageHeader } from "@/components/ui";
+import { assetWhereFor } from "@/lib/assets/scope";
+import { can, requireUser } from "@/lib/auth/session";
+import { changeWhereFor } from "@/lib/changes/scope";
 import { trendPeriod } from "@/lib/dashboard-data";
-import { parseLayout } from "@/lib/dashboard-layout";
+import { DASHBOARD_KEYS, DASHBOARDS, isDashboardKey, parseLayout, type DashboardKey, type HelpdeskWidgetKey } from "@/lib/dashboard-layout";
+import { dashboardClock } from "@/lib/dashboard-modules";
 import { db } from "@/lib/db";
+import { problemWhereFor } from "@/lib/problems/scope";
+import { projectWhereFor } from "@/lib/projects/service";
 import { requestWhereFor } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
 import { appTimeZone } from "@/lib/time";
+import { customiseHref } from "./dashboard-charts";
+import { ModuleWidget, type ModuleCtx } from "./dashboard-module-widgets";
 import { dashboardCtx, Widget } from "./dashboard-widgets";
+
+/** Where each dashboard's New button goes, and the module whose create right it needs. */
+const NEW_RECORD: Record<DashboardKey, { href: string; module: string; label: string }> = {
+  helpdesk: { href: "/requests/new", module: "requests", label: "New" },
+  problems: { href: "/problems/new", module: "problems", label: "New problem" },
+  changes: { href: "/changes/new", module: "changes", label: "New change" },
+  assets: { href: "/assets/new", module: "assets", label: "New asset" },
+  projects: { href: "/projects/new", module: "projects", label: "New project" },
+};
 
 export default async function HomePage({ searchParams }: PageProps<"/">) {
   const user = await requireUser();
-  const base = requestWhereFor(user, "view");
-  if (!base) {
-    return <PageHeader title={`Welcome, ${user.name}`} description="You do not have access to requests." />;
-  }
   const sp = await searchParams;
+  // Phase 367: the dashboards the person may see: each needs the view scope of its module.
+  const scopes = {
+    requests: requestWhereFor(user, "view"),
+    problems: problemWhereFor(user, "view"),
+    changes: changeWhereFor(user, "view"),
+    assets: assetWhereFor(user, "view"),
+    projects: projectWhereFor(user, "view"),
+  };
+  const available = DASHBOARD_KEYS.filter((k) => scopes[DASHBOARDS[k].module]);
+  if (!available.length) {
+    return <PageHeader title={`Welcome, ${user.name}`} description="You do not have access to any dashboard." />;
+  }
+  const dashboard: DashboardKey = isDashboardKey(sp.dashboard) && available.includes(sp.dashboard) ? sp.dashboard : available[0];
+  const def = DASHBOARDS[dashboard];
   const siteId = typeof sp.site === "string" ? sp.site : "";
-  const groupId = typeof sp.group === "string" ? sp.group : "";
+  // Assets and projects have no technician group: their dashboards leave the group filter out.
+  const groupId = def.group && typeof sp.group === "string" ? sp.group : "";
   const [settings, row, sites, groups] = await Promise.all([
     getSetting("requests"),
     db.user.findUnique({ where: { id: user.id }, select: { dashboardLayout: true } }),
     db.site.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
-    db.technicianGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    def.group ? db.technicianGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
   ]);
-  const layout = parseLayout(row?.dashboardLayout);
-  // Widgets show requests in the person's scope, narrowed to one site and/or group if chosen.
-  const scope = { AND: [base, ...(siteId ? [{ siteId }] : []), ...(groupId ? [{ groupId: groupId === "none" ? null : groupId }] : [])] };
-  const ctx = dashboardCtx(user, scope, settings, {
-    trend: trendPeriod(sp.trend),
-    filters: { ...(siteId ? { site: siteId } : {}), ...(groupId ? { group: groupId } : {}) },
-  });
+  const layout = parseLayout(row?.dashboardLayout, dashboard);
+  const filters = { ...(siteId ? { site: siteId } : {}), ...(groupId ? { group: groupId } : {}) };
+  /** The address of a dashboard with the current filters (the group only where it applies). */
+  const hrefOf = (k: DashboardKey, extra: Record<string, string> = {}) => {
+    const q = new URLSearchParams({ ...(k === "helpdesk" ? {} : { dashboard: k }), ...(siteId ? { site: siteId } : {}), ...(groupId && DASHBOARDS[k].group ? { group: groupId } : {}), ...extra });
+    const s = q.toString();
+    return s ? `/?${s}` : "/";
+  };
+
+  let body: React.ReactNode;
+  if (dashboard === "helpdesk") {
+    // Widgets show requests in the person's scope, narrowed to one site and/or group if chosen.
+    const scope = { AND: [scopes.requests!, ...(siteId ? [{ siteId }] : []), ...(groupId ? [{ groupId: groupId === "none" ? null : groupId }] : [])] };
+    const ctx = dashboardCtx(user, scope, settings, { trend: trendPeriod(sp.trend), filters });
+    body = layout.map((w) => (
+      <div key={w.key} className={w.size === "full" ? "lg:col-span-2" : undefined}>
+        <Widget k={w.key as HelpdeskWidgetKey} ctx={ctx} />
+      </div>
+    ));
+  } else {
+    const ctx: ModuleCtx = {
+      dashboard,
+      filter: { site: siteId, group: groupId },
+      clock: await dashboardClock(new Date()),
+      problems: scopes.problems,
+      changes: scopes.changes,
+      assets: scopes.assets,
+      projects: scopes.projects,
+    };
+    body = layout.map((w) => (
+      <div key={w.key} className={w.size === "full" ? "lg:col-span-2" : undefined}>
+        <ModuleWidget k={w.key} ctx={ctx} />
+      </div>
+    ));
+  }
+
   // One segment of the joined Site / Group filter: an icon inside a borderless select, with a
   // caret drawn after it. The outline gives way to an indigo border for keyboard focus.
   const filterSelect =
@@ -44,18 +100,43 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   // A greeting for the time of day in the desk's time zone, above the title.
   const now = DateTime.now().setZone(appTimeZone());
   const greeting = now.hour < 12 ? "Good morning" : now.hour < 18 ? "Good afternoon" : "Good evening";
+  const newRecord = NEW_RECORD[dashboard];
   return (
     <div>
       <HomeTabs bleed />
       <div className="mb-5 flex flex-wrap items-end gap-x-4 gap-y-3">
-        <h1 className="min-w-0">
-          <span className="block text-[1.875rem] font-extrabold leading-10 tracking-[-0.03em] text-sd-title">
-            {greeting}, {user.name.split(" ")[0]}
-          </span>
-          <span className="block text-[0.875rem] font-medium text-sd-muted">Helpdesk dashboard · {now.toFormat("cccc d LLLL")}</span>
-        </h1>
+        <div className="min-w-0">
+          <h1>
+            <span className="block text-[1.875rem] font-extrabold leading-10 tracking-[-0.03em] text-sd-title">
+              {greeting}, {user.name.split(" ")[0]}
+            </span>
+            <span className="sr-only">{def.label} dashboard</span>
+          </h1>
+          <div className="flex items-center gap-1 text-[0.875rem] font-medium text-sd-muted">
+            {/* Phase 367: the dashboard switcher (the reference's drop-down of dashboards). */}
+            <details data-menu="dashboards" className="relative">
+              <summary
+                aria-label={`Dashboard: ${def.label}. Switch dashboard`}
+                className="inline-flex cursor-pointer list-none items-center gap-1 rounded-md px-1 font-semibold text-sd-text hover:bg-white hover:text-indigo-700 [&::-webkit-details-marker]:hidden"
+              >
+                {def.label} dashboard
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+              </summary>
+              <div className="absolute left-0 top-full z-30 mt-1 w-52 rounded-[0.875rem] border border-sd-border bg-white p-1.5 shadow-pop">
+                {available.map((k) => (
+                  <Link key={k} href={hrefOf(k)} aria-current={k === dashboard ? "page" : undefined} className={cx(menuItem, k === dashboard && "font-medium text-indigo-700")}>
+                    {DASHBOARDS[k].label}
+                  </Link>
+                ))}
+              </div>
+            </details>
+            <span aria-hidden>·</span>
+            <span>{now.toFormat("cccc d LLLL")}</span>
+          </div>
+        </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Form action="/" prefetch={false} className="flex items-center gap-2" aria-label="Dashboard filter">
+            {dashboard !== "helpdesk" ? <input type="hidden" name="dashboard" value={dashboard} /> : null}
             <div className="inline-flex h-10 divide-x divide-sd-border rounded-[0.75rem] bg-white shadow-card">
               <span className="relative flex items-center">
                 <MapPin className="pointer-events-none absolute left-2.5 h-4 w-4 text-indigo-500" aria-hidden />
@@ -69,21 +150,23 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
                 </AutoSubmitSelect>
                 {caret}
               </span>
-              <span className="relative flex items-center">
-                <Users className="pointer-events-none absolute left-2.5 h-4 w-4 text-indigo-500" aria-hidden />
-                <AutoSubmitSelect name="group" aria-label="Group" defaultValue={groupId} className={filterSelect}>
-                  <option value="">All groups</option>
-                  <option value="none">No group</option>
-                  {groups.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </AutoSubmitSelect>
-                {caret}
-              </span>
+              {def.group ? (
+                <span className="relative flex items-center">
+                  <Users className="pointer-events-none absolute left-2.5 h-4 w-4 text-indigo-500" aria-hidden />
+                  <AutoSubmitSelect name="group" aria-label="Group" defaultValue={groupId} className={filterSelect}>
+                    <option value="">All groups</option>
+                    <option value="none">No group</option>
+                    {groups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </AutoSubmitSelect>
+                  {caret}
+                </span>
+              ) : null}
               {siteId || groupId ? (
-                <Link href="/" className="flex items-center px-2.5 text-[0.8125rem] font-medium text-indigo-700 hover:underline">
+                <Link href={dashboard === "helpdesk" ? "/" : `/?dashboard=${dashboard}`} className="flex items-center px-2.5 text-[0.8125rem] font-medium text-indigo-700 hover:underline">
                   Clear
                 </Link>
               ) : null}
@@ -95,26 +178,22 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
             </noscript>
           </Form>
           <Link
-            href="/dashboard/customise"
+            href={customiseHref(dashboard)}
             aria-label="Customise"
             title="Customise"
             className="inline-flex h-10 w-10 items-center justify-center rounded-[0.75rem] bg-white text-sd-muted shadow-card hover:text-indigo-700"
           >
             <Settings className="h-4 w-4" aria-hidden />
           </Link>
-          <ButtonLink href="/requests/new">
-            <Plus className="h-4 w-4" aria-hidden />
-            New
-          </ButtonLink>
+          {dashboard === "helpdesk" || can(user, newRecord.module, "create") ? (
+            <ButtonLink href={newRecord.href}>
+              <Plus className="h-4 w-4" aria-hidden />
+              {newRecord.label}
+            </ButtonLink>
+          ) : null}
         </div>
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        {layout.map((w) => (
-          <div key={w.key} className={w.size === "full" ? "lg:col-span-2" : undefined}>
-            <Widget k={w.key} ctx={ctx} />
-          </div>
-        ))}
-      </div>
+      <div className="grid gap-4 lg:grid-cols-2">{body}</div>
     </div>
   );
 }

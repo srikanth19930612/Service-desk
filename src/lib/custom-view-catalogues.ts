@@ -38,6 +38,18 @@ export const CHANGE_CRITERIA: FieldCatalogue = {
     ],
     where: (v) => (v === "approved" ? APPROVED_CHANGE : { NOT: APPROVED_CHANGE }),
   },
+  // Phase 367: the CAB's decision, so the Changes dashboard's "Waiting for CAB" opens a list it can narrow by site and group.
+  cabStatus: {
+    kind: "choice",
+    label: "CAB status",
+    column: "cabStatus",
+    options: [
+      { value: "NOT_REQUESTED", label: "Not requested" },
+      { value: "PENDING", label: "Waiting for CAB" },
+      { value: "APPROVED", label: "Approved by CAB" },
+      { value: "REJECTED", label: "Rejected by CAB" },
+    ],
+  },
   changeTypeId: ref("Change type", "changeTypeId", "changeType"),
   priorityId: ref("Priority", "priorityId", "priority"),
   impactId: ref("Impact", "impactId", "impact"),

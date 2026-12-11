@@ -1,14 +1,19 @@
 import { ActionForm, ConfirmButton } from "@/components/action-form";
 import { PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
-import { parseLayout, WIDGETS } from "@/lib/dashboard-layout";
+import { DASHBOARDS, isDashboardKey, parseLayout, type DashboardKey } from "@/lib/dashboard-layout";
 import { db } from "@/lib/db";
 import { resetDashboardAction, saveDashboardAction } from "./actions";
 
-export default async function CustomiseDashboardPage() {
+export default async function CustomiseDashboardPage({ searchParams }: PageProps<"/dashboard/customise">) {
   const user = await requireUser();
+  const sp = await searchParams;
+  // Phase 367: each dashboard has its own layout (the Helpdesk one without a parameter, as before).
+  const dashboard: DashboardKey = isDashboardKey(sp.dashboard) ? sp.dashboard : "helpdesk";
+  const def = DASHBOARDS[dashboard];
+  const WIDGETS = def.widgets;
   const row = await db.user.findUnique({ where: { id: user.id }, select: { dashboardLayout: true } });
-  const layout = parseLayout(row?.dashboardLayout);
+  const layout = parseLayout(row?.dashboardLayout, dashboard);
   const position = (key: string) => layout.findIndex((l) => l.key === key);
   // Shown widgets first, in their order, then the others.
   const ordered = [...WIDGETS].sort((a, b) => {
@@ -18,12 +23,13 @@ export default async function CustomiseDashboardPage() {
   });
   return (
     <div className="space-y-4">
-      <PageHeader back={{ href: "/", label: "Home" }}
-        title="Customise your dashboard"
+      <PageHeader back={{ href: dashboard === "helpdesk" ? "/" : `/?dashboard=${dashboard}`, label: "Home" }}
+        title={dashboard === "helpdesk" ? "Customise your dashboard" : `Customise your ${def.label} dashboard`}
         description="Choose the widgets on your Home page, their order and their width. Only you see this layout; every widget counts only what you may see."
-        actions={<ConfirmButton action={resetDashboardAction} label="Back to the standard layout" variant="ghost" confirm="Use the standard layout again?" />}
+        actions={<ConfirmButton action={resetDashboardAction.bind(null, dashboard)} label="Back to the standard layout" variant="ghost" confirm="Use the standard layout again?" />}
       />
       <ActionForm action={saveDashboardAction} submitLabel="Save dashboard" className="space-y-3">
+        <input type="hidden" name="dashboard" value={dashboard} />
         <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
           {ordered.map((w, i) => {
             const at = position(w.key);

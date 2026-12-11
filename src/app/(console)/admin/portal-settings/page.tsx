@@ -97,6 +97,7 @@ export default async function PortalSettingsPage() {
                   ["catalog", "Catalog"],
                   ["requests", "Requests"],
                   ["changes", "Changes"],
+                  ["projects", "Projects"],
                   ["assets", "Assets"],
                   ["solutions", "Solutions"],
                   ["announcements", "Announcements"],
@@ -112,7 +113,7 @@ export default async function PortalSettingsPage() {
             </div>
             <p className="mt-1 text-[0.8rem] text-sd-muted">
               {
-                "Tabs appear in the requester's tab row, followed by the extra links. Dashboard shows each person their own request figures, and is off until ticked. Changes is off until ticked too, and then shows only to requesters allowed to raise changes (a box on their own form in Setup > Users) and to people who have raised one. Solutions also needs the knowledge base switch below, Reminders the reminders switch above, and Approvals also shows whenever the person has approvals waiting."
+                "Tabs appear in the requester's tab row, followed by the extra links. Dashboard shows each person their own request figures, and is off until ticked. Changes is off until ticked too, and then shows only to requesters allowed to raise changes (a box on their own form in Setup > Users) and to people who have raised one. Projects is off until ticked as well, and then shows only to requesters who are an active member of a project, with what their project role lets them view. Solutions also needs the knowledge base switch below, Reminders the reminders switch above, and Approvals also shows whenever the person has approvals waiting."
               }
             </p>
           </fieldset>

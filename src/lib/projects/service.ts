@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 import { collidingLines, collisionMessage, type SeenOptions } from "@/lib/edit-collisions";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
-import { scopeFor } from "@/lib/permissions";
+import { scopeFor, type Scope } from "@/lib/permissions";
 import { diffFields } from "@/lib/requests/history";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
@@ -80,6 +80,17 @@ export type ProjectAccess = {
 
 const copyPerms = (p: RolePermissions): RolePermissions => ({ projects: { ...p.projects }, milestones: { ...p.milestones }, tasks: { ...p.tasks } });
 
+/** A person's module grants on projects, as projectAccess reads them (null: none). */
+export type ProjectScopes = { view: Scope | null; edit: Scope | null; delete: Scope | null };
+/** What one project says about one person: its manager, its creator, the role of their active membership. */
+export type ProjectStanding = { owner: boolean; creator: boolean; role: { permissions: unknown; visibility: string } | null; wide: RolePermissions | null };
+
+/**
+ * Phase 365: a requester's membership read in the portal: a member's view, and nothing to change.
+ * (Anything narrower than ALL means "a member"; no edit or delete grant strips every other right.)
+ */
+export const MEMBER_VIEW_ONLY: ProjectScopes = { view: "OWN", edit: null, delete: null };
+
 /** A person's rights in a project, or null when they may not see it. */
 export async function projectAccess(user: ScopedUser, projectId: string): Promise<ProjectAccess | null> {
   const viewScope = scopeFor(user.grants, "projects", "view");
@@ -89,12 +100,23 @@ export async function projectAccess(user: ScopedUser, projectId: string): Promis
     select: { isDeleted: true, ownerId: true, createdById: true, members: { where: { userId: user.id, isActive: true }, select: { role: { select: { permissions: true, visibility: true } } } } },
   });
   if (!p || p.isDeleted) return null;
-  const role = p.members[0]?.role ?? null;
-  const wide = user.projectWide ?? null;
-  const lead = p.ownerId === user.id || p.createdById === user.id;
+  return accessFrom(
+    { view: viewScope, edit: scopeFor(user.grants, "projects", "edit"), delete: scopeFor(user.grants, "projects", "delete") },
+    { owner: p.ownerId === user.id, creator: p.createdById === user.id, role: p.members[0]?.role ?? null, wide: user.projectWide ?? null },
+  );
+}
+
+/**
+ * The rule of projectAccess without its reads: what the module grants and the person's standing in
+ * the project add up to. Pure. The console calls it through projectAccess; the portal (Phase 365,
+ * lib/portal-projects.ts) calls it with MEMBER_VIEW_ONLY for a requester who is an active member.
+ */
+export function accessFrom(scopes: ProjectScopes, standing: ProjectStanding): ProjectAccess | null {
+  const { view: viewScope, edit: editScope, delete: deleteScope } = scopes;
+  if (!viewScope) return null;
+  const { role, wide } = standing;
+  const lead = standing.owner || standing.creator;
   if (!(viewScope === "ALL" || lead || role || wide?.projects.view)) return null;
-  const editScope = scopeFor(user.grants, "projects", "edit");
-  const deleteScope = scopeFor(user.grants, "projects", "delete");
   const perms = copyPerms(editScope === "ALL" || lead ? FULL_PERMISSIONS : role || wide ? mergePermissions([role?.permissions, wide].filter(Boolean)) : NO_PERMISSIONS);
   // Full control of projects in the role is what lets a member manage people, delete grant or not.
   const fullControl = perms.projects.full;
@@ -108,7 +130,7 @@ export async function projectAccess(user: ScopedUser, projectId: string): Promis
   const fullView = editScope === "ALL" || lead || viewScope === "ALL" || (!role && Boolean(wide));
   return {
     ...perms,
-    manageMembers: Boolean(editScope) && (editScope === "ALL" || p.ownerId === user.id || fullControl),
+    manageMembers: Boolean(editScope) && (editScope === "ALL" || standing.owner || fullControl),
     limit: fullView ? null : role?.visibility === "MILESTONES" ? "milestones" : role?.visibility === "TASKS" ? "tasks" : null,
   };
 }

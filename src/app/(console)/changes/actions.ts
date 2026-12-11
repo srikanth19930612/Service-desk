@@ -131,7 +131,9 @@ export async function saveChange(id: string | null, fromRequestId: string | null
       );
       number = saved.change.number;
     } else {
-      if (!can(user, "changes", "create")) return { error: "You cannot create changes." };
+      // Phase 364: a requester may hold changes.create (they raise changes on the portal's short
+      // form). This form, with its owner, template, workflow and roles, stays a technician's.
+      if (user.userType !== "TECHNICIAN" || !can(user, "changes", "create")) return { error: "You cannot create changes." };
       if (fromRequestId) {
         const w = oneRequestWhere(user, "view", fromRequestId);
         if (!w || !(await db.request.findFirst({ where: w, select: { id: true } }))) fromRequestId = null;

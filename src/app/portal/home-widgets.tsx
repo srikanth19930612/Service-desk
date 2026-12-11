@@ -269,9 +269,17 @@ export type HomeAsset = {
 };
 
 /** The assets assigned to the requester, each with a "Report an issue" pill when there is an incident template. */
-export function AssetsWidget({ assets, incidentId }: { assets: HomeAsset[]; incidentId: string | null }) {
+export function AssetsWidget({ assets, incidentId, auditWaiting = 0 }: { assets: HomeAsset[]; incidentId: string | null; auditWaiting?: number }) {
   return (
     <HomeWidget id="home-assets" title="My assets" href="/portal/assets">
+      {/* Phase 363: an open asset audit is asking the person about their assets; the answers are given on the Assets tab. */}
+      {auditWaiting ? (
+        <p data-audit-waiting className="border-b border-sd-border px-4 py-2 text-[0.8125rem] text-sd-text">
+          <Link href="/portal/assets" className="text-sd-ref hover:underline">
+            {auditWaiting === 1 ? "1 asset is" : `${auditWaiting} assets are`} waiting for your answer in an asset audit.
+          </Link>
+        </p>
+      ) : null}
       {assets.length ? (
         <ul>
           {assets.map((a) => {

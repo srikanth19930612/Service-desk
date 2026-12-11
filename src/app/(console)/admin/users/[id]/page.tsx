@@ -11,6 +11,7 @@ import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
 import { userFormGroup } from "@/lib/group-members";
 import { workWithPerson } from "@/lib/users/work-with-person";
 import { WorkWithPersonPanel } from "@/components/work-with-person";
+import { CHANGE_REQUESTER_ROLE } from "@/lib/permissions";
 import { REQUEST_VIEW_SCOPE_KEYS, REQUEST_VIEW_SCOPES, storedViewScope } from "@/lib/portal-view-scope";
 import { randomName } from "@/lib/privacy/anonymize";
 import { getSetting } from "@/lib/settings";
@@ -26,13 +27,14 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
   const sp = await searchParams;
   const isNew = id === "new";
   const privacy = await getSetting("privacy");
-  const user = isNew ? null : await db.user.findUnique({ where: { id }, include: { roles: true, technicianGroups: { include: { group: { select: { id: true, name: true, isActive: true } } } } } });
+  const user = isNew ? null : await db.user.findUnique({ where: { id }, include: { roles: { include: { role: { select: { name: true } } } }, technicianGroups: { include: { group: { select: { id: true, name: true, isActive: true } } } } } });
   // Phase 293: the person's own site and manager stay listed (marked) once switched off, so a save
   // keeps them instead of clearing them.
   const [sites, departments, roles, groups, managers] = await Promise.all([
     db.site.findMany({ where: listedOrChosen({ isActive: true }, user?.siteId ? [user.siteId] : []), orderBy: { name: "asc" } }),
     db.department.findMany({ orderBy: { name: "asc" }, include: { site: true } }),
-    db.role.findMany({ where: { name: { not: "Requester" } }, orderBy: { name: "asc" } }),
+    // Phase 364: "Change requester" is a requester's role (the box below), not one of these.
+    db.role.findMany({ where: { name: { notIn: ["Requester", CHANGE_REQUESTER_ROLE] } }, orderBy: { name: "asc" } }),
     // The groups to tick (Phase 279: the save keeps memberships of the others, see group-members.ts).
     db.technicianGroup.findMany({ where: userFormGroup, orderBy: { name: "asc" }, include: { site: true } }),
     db.user.findMany({ where: listedOrChosen({ isActive: true, NOT: { id } }, user?.reportingToId ? [user.reportingToId] : []), orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } }),
@@ -271,6 +273,10 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
           <Checkbox name="loginEnabled" label="Can sign in" defaultChecked={user?.loginEnabled ?? true} />
           <Checkbox name="isVip" label="VIP user" defaultChecked={user?.isVip ?? false} />
           {userType === "REQUESTER" ? <Checkbox name="seesReporteeRequests" label="Can also see their direct reports' requests" defaultChecked={user?.seesReporteeRequests ?? false} /> : null}
+          {/* Phase 364: gives the requester the "Change requester" role; the console stays closed to them. */}
+          {userType === "REQUESTER" ? (
+            <Checkbox name="raisesChanges" label="May raise changes in the portal" defaultChecked={user?.roles.some((r) => r.role.name === CHANGE_REQUESTER_ROLE) ?? false} />
+          ) : null}
           {isNew ? <Checkbox name="sendInvite" label="Email an invitation to set a password" defaultChecked /> : null}
         </div>
       </ActionForm>

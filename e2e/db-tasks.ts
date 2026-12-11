@@ -2523,6 +2523,162 @@ async function p362(what: string | undefined, tag: string | undefined) {
   console.log(`P362 ${JSON.stringify({ open: { id: open.id, name: open.name, description: open.description }, hidden: { id: hidden.id, name: hidden.name }, gadgets: { id: gadgets.id, name: gadgets.name, description: gadgets.description }, secret: { id: secret.id, name: secret.name } })}`);
 }
 
+/**
+ * Phase 363's asset self-audit. "make <tag>": a site holding a laptop assigned to the E2E requester
+ * and a dock assigned to the second requester, all named with the tag. "off <tag>": removes the
+ * tag's audits (with their notices), assets and site. Each prints its JSON after "P363 ".
+ */
+async function p363(what: string | undefined, tag: string | undefined) {
+  if (!tag || !/^[a-z0-9]{1,16}$/.test(tag) || (what !== "make" && what !== "off")) throw new Error("Usage: p363 make <tag> | off <tag>");
+  const prefix = `E2E P363 ${tag} `;
+  if (what === "off") {
+    const audits = (await db.assetAudit.findMany({ where: { name: { startsWith: prefix } }, select: { id: true } })).map((a) => a.id);
+    const assets = (await db.asset.findMany({ where: { name: { startsWith: prefix } }, select: { id: true } })).map((a) => a.id);
+    await db.notification.deleteMany({ where: { entityType: "AssetAudit", entityId: { in: audits } } });
+    await db.auditLog.deleteMany({ where: { OR: [{ entityType: "AssetAudit", entityId: { in: audits } }, { entityType: "Asset", entityId: { in: assets } }] } });
+    await db.assetAudit.deleteMany({ where: { id: { in: audits } } });
+    await db.asset.deleteMany({ where: { id: { in: assets } } });
+    await db.site.deleteMany({ where: { name: { startsWith: prefix } } });
+    console.log(`P363 ${JSON.stringify({ removed: prefix })}`);
+    return;
+  }
+  const [requester, other, product, inUse] = await Promise.all([
+    db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } }),
+    db.user.findUniqueOrThrow({ where: { email: E2E_OTHER_EMAIL } }),
+    db.product.findFirstOrThrow(),
+    db.assetState.findFirstOrThrow({ where: { systemKey: "in_use" } }),
+  ]);
+  const site = await db.site.create({ data: { name: `${prefix}Branch` } });
+  const asset = (name: string, code: string, userId: string) =>
+    db.asset.create({ data: { name: `${prefix}${name}`, tag: `P363${code}-${tag}`, productId: product.id, stateId: inUse.id, siteId: site.id, userId, assignedAt: new Date() } });
+  const [laptop, dock] = await Promise.all([asset("Laptop", "L", requester.id), asset("Dock", "D", other.id)]);
+  console.log(
+    `P363 ${JSON.stringify({ audit: `${prefix}audit`, site: site.name, requester: requester.name, laptop: { name: laptop.name, tag: laptop.tag }, dock: { name: dock.name, tag: dock.tag } })}`,
+  );
+}
+
+/**
+ * Phase 364's changes in the portal. "start A B": two requesters of the run alone (addresses A and
+ * B, the password in E2E_TMP_PASSWORD), each named with their address's tag, and the portal's tabs
+ * kept aside with Changes unticked. "revoke A": takes the Change requester role from A again.
+ * "off": puts the portal's tabs back and removes the run's changes. Each prints its JSON after "P364 ".
+ */
+async function p364(what: string | undefined, a: string | undefined, b: string | undefined) {
+  const SAVED = "e2e.p364.portal";
+  if (what === "revoke") {
+    if (!a?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+    const { count } = await db.userRole.deleteMany({ where: { user: { email: a }, role: { name: "Change requester" } } });
+    console.log(`P364 ${JSON.stringify({ revoked: count })}`);
+    return;
+  }
+  if (what === "off") {
+    const saved = await db.setting.findUnique({ where: { key: SAVED } });
+    if (saved) {
+      const value = (saved.value as { value?: unknown }).value;
+      if (value === undefined) await db.setting.deleteMany({ where: { key: "portal" } });
+      else await db.setting.upsert({ where: { key: "portal" }, create: { key: "portal", value: value as never }, update: { value: value as never } });
+      await db.setting.delete({ where: { key: SAVED } });
+    }
+    const ids = (await db.change.findMany({ where: { title: { startsWith: "E2E P364 " } }, select: { id: true } })).map((c) => c.id);
+    await db.auditLog.deleteMany({ where: { entityType: "Change", entityId: { in: ids } } });
+    await db.emailMessage.deleteMany({ where: { entityType: "Change", entityId: { in: ids } } });
+    await db.notification.deleteMany({ where: { entityType: "Change", entityId: { in: ids } } });
+    await db.change.deleteMany({ where: { id: { in: ids } } });
+    console.log(`P364 ${JSON.stringify({ reset: true, changes: ids.length })}`);
+    return;
+  }
+  if (what !== "start" || !a || !b) throw new Error("Usage: p364 start A B | revoke A | off");
+  const people = [];
+  for (const [email, who] of [[a, "Raiser"], [b, "Onlooker"]] as const) {
+    await throwawayUser(email);
+    const tag = email.split("@")[0].split("-").pop();
+    people.push(await db.user.update({ where: { email }, data: { name: `E2E P364 ${who} ${tag}` }, select: { id: true, name: true } }));
+  }
+  const row = await db.setting.findUnique({ where: { key: "portal" } });
+  if (!(await db.setting.findUnique({ where: { key: SAVED } }))) await db.setting.create({ data: { key: SAVED, value: { value: (row?.value ?? undefined) as never } } });
+  const stored = (row?.value as { navTabs?: unknown } | null)?.navTabs;
+  const navTabs = (Array.isArray(stored) ? stored : ["catalog", "requests", "assets", "solutions", "announcements", "reminders", "approvals"]).filter((t) => t !== "changes");
+  const value = { ...((row?.value as object | null) ?? {}), navTabs };
+  await db.setting.upsert({ where: { key: "portal" }, create: { key: "portal", value }, update: { value } });
+  console.log(`P364 ${JSON.stringify({ raiser: people[0], onlooker: people[1] })}`);
+}
+
+/**
+ * Phase 365's projects in the portal. "start A B": two requesters of the run alone (addresses A and
+ * B, the password in E2E_TMP_PASSWORD), each named with their address's tag; a project of the E2E
+ * administrator's with a milestone, a task of A's in it and a task of the manager's, a comment and
+ * an estimated cost; and the portal's tabs kept aside with Projects unticked. A is no member yet:
+ * the test adds them in the Members tab. "bench A": puts A on the bench of the run's projects.
+ * "off": puts the portal's tabs back and removes the run's projects. Each prints its JSON after "P365 ".
+ */
+async function p365(what: string | undefined, a: string | undefined, b: string | undefined) {
+  const SAVED = "e2e.p365.portal";
+  if (what === "bench") {
+    if (!a?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+    const { count } = await db.projectMember.updateMany({ where: { user: { email: a }, project: { title: { startsWith: "E2E P365 " } } }, data: { isActive: false } });
+    console.log(`P365 ${JSON.stringify({ benched: count })}`);
+    return;
+  }
+  if (what === "off") {
+    const saved = await db.setting.findUnique({ where: { key: SAVED } });
+    if (saved) {
+      const value = (saved.value as { value?: unknown }).value;
+      if (value === undefined) await db.setting.deleteMany({ where: { key: "portal" } });
+      else await db.setting.upsert({ where: { key: "portal" }, create: { key: "portal", value: value as never }, update: { value: value as never } });
+      await db.setting.delete({ where: { key: SAVED } });
+    }
+    const found = await db.project.findMany({ where: { title: { startsWith: "E2E P365 " } }, select: { id: true, milestones: { select: { id: true } }, tasks: { select: { id: true } } } });
+    const ids = found.flatMap((p) => [p.id, ...p.milestones.map((m) => m.id), ...p.tasks.map((t) => t.id)]);
+    await db.auditLog.deleteMany({ where: { entityId: { in: ids } } });
+    await db.emailMessage.deleteMany({ where: { entityId: { in: ids } } });
+    await db.notification.deleteMany({ where: { entityId: { in: ids } } });
+    await db.project.deleteMany({ where: { id: { in: found.map((p) => p.id) } } });
+    console.log(`P365 ${JSON.stringify({ reset: true, projects: found.length })}`);
+    return;
+  }
+  if (what !== "start" || !a || !b) throw new Error("Usage: p365 start A B | bench A | off");
+  const people = [];
+  for (const [email, who] of [[a, "Member"], [b, "Onlooker"]] as const) {
+    await throwawayUser(email);
+    const tag = email.split("@")[0].split("-").pop();
+    people.push(await db.user.update({ where: { email }, data: { name: `E2E P365 ${who} ${tag}` }, select: { id: true, name: true } }));
+  }
+  const tag = a.split("@")[0].split("-").pop();
+  const row = await db.setting.findUnique({ where: { key: "portal" } });
+  if (!(await db.setting.findUnique({ where: { key: SAVED } }))) await db.setting.create({ data: { key: SAVED, value: { value: (row?.value ?? undefined) as never } } });
+  const stored = (row?.value as { navTabs?: unknown } | null)?.navTabs;
+  const navTabs = (Array.isArray(stored) ? stored : ["catalog", "requests", "assets", "solutions", "announcements", "reminders", "approvals"]).filter((t) => t !== "projects");
+  const value = { ...((row?.value as object | null) ?? {}), navTabs };
+  await db.setting.upsert({ where: { key: "portal" }, create: { key: "portal", value }, update: { value } });
+
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL }, select: { id: true, name: true } });
+  const status = await db.projectStatus.findFirstOrThrow({ where: { isActive: true, statusType: "PENDING" }, orderBy: { sortOrder: "asc" } });
+  const manager = await db.projectRole.findUniqueOrThrow({ where: { systemKey: "manager" } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('project_number_seq')`;
+  const day = (s: string) => new Date(`${s}T00:00:00Z`);
+  const names = { title: `E2E P365 ${tag} Office move`, milestone: `E2E P365 ${tag} Pack`, mine: `E2E P365 ${tag} Label the boxes`, theirs: `E2E P365 ${tag} Hire a van`, comment: `E2E P365 ${tag} a comment for the team only` };
+  const project = await db.project.create({
+    data: {
+      number: Number(nextval),
+      title: names.title,
+      description: `E2E P365 ${tag}: everyone moves to the fourth floor.`,
+      code: `OM-${tag}`.slice(0, 60),
+      ownerId: admin.id,
+      statusId: status.id,
+      startDate: day("2031-02-03"),
+      endDate: day("2031-06-30"),
+      estimatedCost: 98765,
+      createdById: admin.id,
+      members: { create: { userId: admin.id, roleId: manager.id } },
+      comments: { create: { authorId: admin.id, body: names.comment } },
+    },
+  });
+  const milestone = await db.projectMilestone.create({ data: { projectId: project.id, title: names.milestone, statusId: status.id, dueDate: day("2031-03-01"), sortOrder: 0, createdById: admin.id } });
+  await db.projectTask.create({ data: { projectId: project.id, milestoneId: milestone.id, title: names.mine, ownerId: people[0].id, dueDate: day("2031-02-20"), sortOrder: 0, createdById: admin.id } });
+  await db.projectTask.create({ data: { projectId: project.id, title: names.theirs, ownerId: admin.id, startDate: day("2031-05-02"), sortOrder: 1, createdById: admin.id } });
+  console.log(`P365 ${JSON.stringify({ member: people[0], onlooker: people[1], manager: admin.name, status: status.name, project: { id: project.id, number: project.number, code: project.code }, ...names })}`);
+}
+
 const task = process.argv[2];(task === "setup"
   ? setup()
   : task === "user"
@@ -2669,6 +2825,12 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p357"
                                                                                                                       ? p357(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p365"
+                                                                                                                      ? p365(process.argv[3], process.argv[4], process.argv[5])
+                                                                                                                    : task === "p364"
+                                                                                                                      ? p364(process.argv[3], process.argv[4], process.argv[5])
+                                                                                                                    : task === "p363"
+                                                                                                                      ? p363(process.argv[3], process.argv[4])
                                                                                                                     : task === "p362"
                                                                                                                       ? p362(process.argv[3], process.argv[4])
                                                                                                                     : task === "p356"

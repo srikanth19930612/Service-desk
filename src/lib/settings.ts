@@ -218,11 +218,15 @@ export const SETTINGS = {
      * Portal tabs shown beside Home (the reference's requester navigation settings). Phase 358:
      * "dashboard" is a tab too, and is not among the defaults: a list saved before it has no such
      * key and reads as off, so it is off on every desk until an administrator ticks it.
+     * Phase 364: "changes" likewise; ticked, the tab still shows only to people who may raise
+     * changes in the portal or have raised one (lib/portal-changes.ts). Phase 365: "projects"
+     * likewise; ticked, the tab shows only to requesters who are an active member of a project
+     * (lib/portal-projects.ts).
      */
     navTabs: z.preprocess(
       (v) => (v === undefined ? undefined : (Array.isArray(v) ? v : [v]).filter((x) => x !== "")),
       z
-        .array(z.enum(["dashboard", "catalog", "requests", "assets", "solutions", "announcements", "reminders", "approvals"]))
+        .array(z.enum(["dashboard", "catalog", "requests", "changes", "projects", "assets", "solutions", "announcements", "reminders", "approvals"]))
         .default(["catalog", "requests", "assets", "solutions", "announcements", "reminders", "approvals"]),
     ),
     /** Extra links in the portal bar, one per line as "Label | https://…". */

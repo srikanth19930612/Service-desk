@@ -19,7 +19,9 @@ import { getSetting } from "@/lib/settings";
 
 export default async function NewChangePage({ searchParams }: PageProps<"/changes/new">) {
   const user = await requireUser();
-  if (!can(user, "changes", "create")) redirect("/forbidden");
+  // Phase 364: a requester who may raise changes does so in the portal; the console's layout
+  // already turns them away, and this page says so itself.
+  if (user.userType !== "TECHNICIAN" || !can(user, "changes", "create")) redirect("/forbidden");
   const sp = await searchParams;
   const fromNumber = recordNumber(sp.fromRequest) ?? 0;
   const scope = requestWhereFor(user, "view");

@@ -8623,6 +8623,7 @@ Asked for on 2026-12-11, from the dashboard gaps list: widgets from saved report
 - Applies on Home and on the wall screen. Copies of the dashboard keep their reports, under the same rule.
 - **Schema:** none; a report widget keeps the report's id in the dashboard's widgets list.
 - **Not built:** reports inside groups of widgets, and a chart choice for report widgets (they draw as above).
+- **Setup entry:** Setup > Layouts > **Dashboards** now opens Phase 369's standard dashboard layouts (until now reached only from Customise).
 - **Tests:**
   - **Unit tests** (`src/lib/dashboards/report-instances.test.ts`, 2): a report is kept only by a well-formed id, at most 6 per dashboard; the editor adds one, keeps it on save, and says when none is chosen or the dashboard has 6.
   - **Integration tests** (`src/lib/phase380.int.test.ts`, 3): on one public dashboard with a private and a shared report, the owner sees both, another technician only the shared one (the private one without its name), and someone without the reports right neither; the report is run as the viewer (the owner's count matches the report's; a viewer who may not see requests gets the report's own message); the editor offers, and the add check allows, only reports the owner may open. A check that letting anyone with the reports right open every report makes it fail.

@@ -1,4 +1,5 @@
 import { purgeAttempts } from "@/lib/auth/throttle";
+import { queueScheduledBackup } from "@/lib/backups/service";
 import { purgeNotifications } from "@/lib/notifications";
 import { db } from "@/lib/db";
 import { pollMailbox } from "@/lib/mail/inbound";
@@ -243,5 +244,11 @@ export const JOBS: ScheduledJob[] = [
     name: "system.watch",
     cron: "*/5 * * * *",
     run: () => watchSystem(),
+  },
+  {
+    // Phase 366: a backup for each scheduled time set in Setup > Backups, for the server's backup timer to make.
+    name: "backups.queue",
+    cron: "*/5 * * * *",
+    run: () => queueScheduledBackup().then(() => undefined),
   },
 ];

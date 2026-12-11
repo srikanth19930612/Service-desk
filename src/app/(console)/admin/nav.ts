@@ -188,6 +188,7 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
       { href: "/admin/system-log", label: "System log" },
       { href: "/admin/pii-log", label: "PII log" },
       { href: "/admin/system-status", label: "System status" },
+      { href: "/admin/backups", label: "Backups" },
       { href: "/admin/export-data", label: "Export data" },
       { href: "/admin/mailbox", label: "Mailbox" },
       { href: "/admin/mail-filter", label: "Mail filter" },

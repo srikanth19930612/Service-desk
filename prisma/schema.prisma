@@ -384,6 +384,7 @@ model User {
   surveyTranslationsUpdated  SurveyTranslation[]        @relation("SurveyTranslationUpdater")
 
   maintenanceTasksOwned MaintenanceTask[] @relation("MaintenanceTaskOwner")
+  backupJobsRequested   BackupJob[]       @relation("BackupJobRequester")
 
   @@index([userType, isActive])
 }
@@ -5321,8 +5322,44 @@ model BackupRun {
   name       String
   dbBytes    BigInt?
   filesBytes BigInt?
+  /// Phase 366: the folder it was written to, as a full path. Null: recorded before Phase 366 (./backups).
+  folder     String?
 
   @@index([at])
+}
+
+enum BackupJobStatus {
+  PENDING
+  RUNNING
+  DONE
+  FAILED
+  /// Still waiting a day after it was asked for: the server's backup timer never took it.
+  EXPIRED
+}
+
+/// Phase 366: a backup asked for in Setup > Backups, by its schedule or "Back up now". The server's
+/// backup timer (scripts/backup.sh --queue) takes the oldest waiting one, makes it and records
+/// how it went (with psql, as backup.sh records BackupRun).
+model BackupJob {
+  id            Int             @id @default(autoincrement())
+  /// "schedule" or "manual".
+  trigger       String
+  /// The scheduled time it stands for: each is queued once.
+  slotAt        DateTime?       @unique
+  requestedAt   DateTime        @default(now())
+  requestedById String?
+  requestedBy   User?           @relation("BackupJobRequester", fields: [requestedById], references: [id], onDelete: SetNull)
+  status        BackupJobStatus @default(PENDING)
+  startedAt     DateTime?
+  finishedAt    DateTime?
+  /// The folder and days kept as they were when it was asked for. "" = the installation's backups folder.
+  folder        String          @default("")
+  keepDays      Int
+  /// The backup's name (its time stamp) when done; the reason when it failed.
+  runName       String?
+  error         String?
+
+  @@index([status, requestedAt])
 }
 
 /// Phase 168: a backup restored into a throwaway copy and checked (scripts/restore-drill.sh writes

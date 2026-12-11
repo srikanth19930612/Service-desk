@@ -27,6 +27,8 @@ export const LIMITS = {
   entraStaleHours: 48,
   /** The newest backup may be this old. */
   backupMaxDays: 2,
+  /** Phase 366: the server's backup timer checks in every five minutes; quiet for longer than this, it has stopped. */
+  backupTimerLateMinutes: 15,
   /** Storage disk use, in percent, from which it is a problem. */
   diskPercent: 85,
 } as const;
@@ -137,19 +139,34 @@ export type BackupFacts = {
   production: boolean;
   /** When backups started being recorded here (the Phase 166 migration): the grace period before "none yet" counts. */
   watchedSince: Date | null;
+  /**
+   * Phase 366: backups on the schedule set in Setup > Backups. The newest backup may then be as old
+   * as the longest stretch between two scheduled times plus a day, and in production the server's
+   * backup timer must be checking in. Null or absent: no schedule (backups run from the server's cron).
+   */
+  schedule?: { maxDays: number; timerSeen: Date | null } | null;
 };
 
 export function backupCheck(f: BackupFacts, now: Date): CheckResult {
   const base = { key: "backups", label: "Backups", alert: "bell+mail" as const };
-  const limit = LIMITS.backupMaxDays * DAY;
+  const maxDays = f.schedule ? f.schedule.maxDays : LIMITS.backupMaxDays;
+  const limit = maxDays * DAY;
+  if (f.schedule && f.production) {
+    const seen = f.schedule.timerSeen;
+    if (!seen) return { ...base, state: "problem", detail: "Backups are scheduled in Setup > Backups, but the server's backup timer has never checked in. Install it (docs/DEPLOYMENT.md, Backups)." };
+    if (now.getTime() - seen.getTime() > LIMITS.backupTimerLateMinutes * MINUTE) {
+      return { ...base, state: "problem", detail: `Backups are scheduled in Setup > Backups, but the server's backup timer last checked in ${ago(seen, now)} ago.` };
+    }
+  }
+  const how = f.schedule ? "Check Setup > Backups." : "Schedule backups in Setup > Backups, or run scripts/backup.sh nightly (docs/DEPLOYMENT.md).";
   if (!f.newest) {
     if (!f.production) return { ...base, state: "off", detail: "No backup is recorded. Backups are watched in production, or once scripts/backup.sh records one." };
     const grace = !f.watchedSince || now.getTime() - f.watchedSince.getTime() <= limit;
     return grace
-      ? { ...base, state: "ok", detail: "No backup is recorded yet. Run scripts/backup.sh nightly (docs/DEPLOYMENT.md)." }
-      : { ...base, state: "problem", detail: `No backup has been recorded in ${LIMITS.backupMaxDays} days. Run scripts/backup.sh nightly (docs/DEPLOYMENT.md).` };
+      ? { ...base, state: "ok", detail: `No backup is recorded yet. ${how}` }
+      : { ...base, state: "problem", detail: `No backup has been recorded in ${maxDays} days. ${how}` };
   }
-  if (now.getTime() - f.newest.getTime() > limit) return { ...base, state: "problem", detail: `The newest backup is ${ago(f.newest, now)} old.` };
+  if (now.getTime() - f.newest.getTime() > limit) return { ...base, state: "problem", detail: `The newest backup is ${ago(f.newest, now)} old. ${how}` };
   return { ...base, state: "ok", detail: `The newest backup is ${ago(f.newest, now)} old.` };
 }
 

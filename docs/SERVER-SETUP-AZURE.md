@@ -305,6 +305,14 @@ Staff who sign in with Microsoft follow your Entra multi-factor rules instead.
    ```
    Look at Setup > System log on the first mornings. The System status alerts know about the
    backups on the server, not the copies.
+   With backups on the schedule in Setup > Backups instead (docs/DEPLOYMENT.md, section 5), install
+   the backup timer and give the off-site copy its own line, an hour after the scheduled time (it
+   copies whatever the newest backup's folder holds; move it when the schedule moves):
+   ```cron
+   */5 * * * *  cd /opt/servicedesk && scripts/backup.sh --queue >> backups/backup.log 2>&1
+   15 3 * * *   cd /opt/servicedesk && BACKUP_STORAGE_ACCOUNT=<storage-account> scripts/backup-offsite.sh >> backups/backup.log 2>&1
+   ```
+   Use one or the other: not the nightly line above together with the timer.
 4. **Restore drill.** Bring the kept `settings-key.env` to the server for the run
    (`chmod 600`), then delete it again:
    ```bash

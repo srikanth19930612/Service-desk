@@ -2604,6 +2604,50 @@ async function p364(what: string | undefined, a: string | undefined, b: string |
 }
 
 /**
+ * Phase 366: Setup > Backups. "on": keeps the backup settings and the timer's check-in aside and
+ * starts from the defaults. "timer": the server's backup timer checks in now. "finish DONE|FAILED":
+ * the timer finishes the oldest backup waiting (a made-up name, or a reason). "off": removes the
+ * backups asked for since "on" and puts the settings back.
+ */
+async function p366(what: string | undefined, arg: string | undefined) {
+  const SAVED = "e2e.p366";
+  const saved = await db.setting.findUnique({ where: { key: SAVED } });
+  const kept = (saved?.value ?? null) as { since: string; backups?: unknown; backupTimer?: unknown } | null;
+  if (what === "on") {
+    if (!kept) {
+      const [b, t] = await Promise.all([db.setting.findUnique({ where: { key: "backups" } }), db.setting.findUnique({ where: { key: "backupTimer" } })]);
+      await db.setting.create({ data: { key: SAVED, value: { since: new Date().toISOString(), backups: (b?.value ?? undefined) as never, backupTimer: (t?.value ?? undefined) as never } } });
+    }
+    await db.setting.deleteMany({ where: { key: { in: ["backups", "backupTimer"] } } });
+    return;
+  }
+  if (what === "timer") {
+    const value = { lastSeenAt: new Date().toISOString() };
+    await db.setting.upsert({ where: { key: "backupTimer" }, create: { key: "backupTimer", value }, update: { value } });
+    return;
+  }
+  if (what === "finish") {
+    const job = await db.backupJob.findFirst({ where: { status: { in: ["PENDING", "RUNNING"] } }, orderBy: { requestedAt: "asc" } });
+    if (!job) throw new Error("p366 finish: no backup is waiting");
+    const now = new Date();
+    await db.backupJob.update({
+      where: { id: job.id },
+      data: arg === "FAILED" ? { status: "FAILED", startedAt: now, finishedAt: now, error: "E2E: the backup folder is full." } : { status: "DONE", startedAt: now, finishedAt: now, runName: `E2E-${now.getTime()}` },
+    });
+    return;
+  }
+  if (what !== "off") throw new Error("Usage: p366 on | timer | finish DONE|FAILED | off");
+  if (!kept) return;
+  await db.backupJob.deleteMany({ where: { requestedAt: { gte: new Date(kept.since) } } });
+  for (const key of ["backups", "backupTimer"] as const) {
+    const value = kept[key];
+    if (value === undefined || value === null) await db.setting.deleteMany({ where: { key } });
+    else await db.setting.upsert({ where: { key }, create: { key, value: value as never }, update: { value: value as never } });
+  }
+  await db.setting.delete({ where: { key: SAVED } });
+}
+
+/**
  * Phase 365's projects in the portal. "start A B": two requesters of the run alone (addresses A and
  * B, the password in E2E_TMP_PASSWORD), each named with their address's tag; a project of the E2E
  * administrator's with a milestone, a task of A's in it and a task of the manager's, a comment and
@@ -2825,6 +2869,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p357"
                                                                                                                       ? p357(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p366"
+                                                                                                                      ? p366(process.argv[3], process.argv[4])
                                                                                                                     : task === "p365"
                                                                                                                       ? p365(process.argv[3], process.argv[4], process.argv[5])
                                                                                                                     : task === "p364"

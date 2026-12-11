@@ -1,5 +1,5 @@
 import { DateTime } from "luxon";
-import { ChevronDown, Copy, LayoutGrid, MapPin, Monitor, Pencil, Plus, Settings, Users } from "lucide-react";
+import { ChevronDown, Copy, LayoutGrid, MapPin, Monitor, Pencil, Pin, Plus, Settings, Star, Users } from "lucide-react";
 import Form from "next/form";
 import Link from "next/link";
 import { HomeTabs } from "@/components/home-tabs";
@@ -16,6 +16,8 @@ import { customIdOf, customKey } from "@/lib/dashboards/instances";
 import { customNodes } from "./custom-dashboard-nodes";
 import { DrillDown } from "./dashboard-drill";
 import { lookClasses } from "@/lib/dashboards/look";
+import { isMark, MAX_MARKED, marksOf, stillVisible } from "@/lib/dashboards/marks";
+import { markDashboardAction } from "./dashboard/mark-actions";
 import { arrangeDashboardAction } from "./dashboard/arrange-actions";
 import { dashboardScopes, widgetNodes } from "./dashboard-nodes";
 import { DashboardArranger } from "./dashboard-arranger";
@@ -58,7 +60,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   // Assets and projects have no technician group: their dashboards leave the group filter out.
   const groupId = (custom || def.group) && typeof sp.group === "string" ? sp.group : "";
   const [row, sites, groups] = await Promise.all([
-    db.user.findUnique({ where: { id: user.id }, select: { dashboardLayout: true } }),
+    db.user.findUnique({ where: { id: user.id }, select: { dashboardLayout: true, dashboardMarks: true } }),
     db.site.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
     custom || def.group ? db.technicianGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
   ]);
@@ -72,6 +74,45 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   };
   /** Phase 374: a custom dashboard's address with the current filters. */
   const customHref = (id: string) => `/?${new URLSearchParams({ dashboard: customKey(id), ...(siteId ? { site: siteId } : {}), ...(groupId ? { group: groupId } : {}) })}`;
+
+  // Phase 379: the person's favourite and pinned dashboards they may still see, in their order.
+  const visibleRefs = new Set<string>([...available, ...customs.map((d) => customKey(d.id))]);
+  const marks = marksOf(row?.dashboardMarks);
+  const favourites = stillVisible(marks.favourites, visibleRefs);
+  const pinned = stillVisible(marks.pinned, visibleRefs);
+  const customNames = new Map<string, string>(customs.map((d) => [customKey(d.id), d.name]));
+  const refName = (r: string) => customNames.get(r) ?? DASHBOARDS[r as DashboardKey]?.label ?? r;
+  const refHref = (r: string) => (customIdOf(r) ? customHref(customIdOf(r)!) : hrefOf(r as DashboardKey));
+  const here = custom ? customHref(custom.id) : hrefOf(dashboard);
+  /** A star or pin on the current dashboard: a button that adds it to the list or takes it off. */
+  const markButton = (mark: "favourites" | "pinned") => {
+    const on = (mark === "favourites" ? favourites : pinned).includes(current);
+    const Icon = mark === "favourites" ? Star : Pin;
+    return (
+      <form action={markDashboardAction} className="inline-flex">
+        <input type="hidden" name="mark" value={mark} />
+        <input type="hidden" name="ref" value={current} />
+        <input type="hidden" name="back" value={here} />
+        <button
+          type="submit"
+          aria-pressed={on}
+          aria-label={mark === "favourites" ? "Favourite dashboard" : "Pin dashboard to the toolbar"}
+          title={
+            mark === "favourites"
+              ? on
+                ? "Remove from favourites"
+                : "Add to favourites: listed first when switching dashboards"
+              : on
+                ? "Unpin from the toolbar"
+                : "Pin to the toolbar: a link above the widgets"
+          }
+          className="inline-flex h-6 w-6 items-center justify-center rounded-md hover:bg-white hover:text-indigo-700"
+        >
+          <Icon className={cx("h-3.5 w-3.5", on && (mark === "favourites" ? "fill-amber-400 text-amber-500" : "fill-indigo-500 text-indigo-600"))} aria-hidden />
+        </button>
+      </form>
+    );
+  };
 
   // Every widget's content.
   const nodeOf = await widgetNodes(user, dashboard, { siteId, groupId, trend: sp.trend });
@@ -158,6 +199,18 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
                 <ChevronDown className="h-3.5 w-3.5" aria-hidden />
               </summary>
               <div className="absolute left-0 top-full z-30 mt-1 max-h-[70vh] w-60 overflow-y-auto rounded-[0.875rem] border border-sd-border bg-white p-1.5 shadow-pop">
+                {/* Phase 379: starred dashboards first. */}
+                {favourites.length ? (
+                  <div role="group" aria-label="Favourite dashboards" className="mb-1 border-b border-sd-border pb-1">
+                    <p className="px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-sd-muted">Favourites</p>
+                    {favourites.map((r) => (
+                      <Link key={r} href={refHref(r)} aria-current={r === current ? "page" : undefined} className={cx(menuItem, "flex items-center gap-1.5", r === current && "font-medium text-indigo-700")}>
+                        <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-500" aria-hidden />
+                        {refName(r)}
+                      </Link>
+                    ))}
+                  </div>
+                ) : null}
                 {available.map((k) => (
                   <Link key={k} href={hrefOf(k)} aria-current={!custom && k === dashboard ? "page" : undefined} className={cx(menuItem, !custom && k === dashboard && "font-medium text-indigo-700")}>
                     {DASHBOARDS[k].label}
@@ -187,6 +240,12 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
                 ) : null}
               </div>
             </details>
+            {arranging ? null : (
+              <>
+                {markButton("favourites")}
+                {markButton("pinned")}
+              </>
+            )}
             <span aria-hidden>·</span>
             <span>{now.toFormat("cccc d LLLL")}</span>
           </div>
@@ -284,6 +343,30 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
           ) : null}
         </div>
       </div>
+      {isMark(sp.full) ? (
+        <p role="alert" className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          You can keep at most {MAX_MARKED} {sp.full === "favourites" ? "favourite" : "pinned"} dashboards. Take one off first.
+        </p>
+      ) : null}
+      {/* Phase 379: pinned dashboards, as links on the toolbar. */}
+      {pinned.length && !arranging ? (
+        <nav aria-label="Pinned dashboards" className="mb-4 flex flex-wrap gap-2">
+          {pinned.map((r) => (
+            <Link
+              key={r}
+              href={refHref(r)}
+              aria-current={r === current ? "page" : undefined}
+              className={cx(
+                "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[0.8125rem] font-semibold shadow-card",
+                r === current ? "bg-indigo-600 text-white" : "bg-white text-sd-text hover:text-indigo-700",
+              )}
+            >
+              <Pin className="h-3.5 w-3.5" aria-hidden />
+              {refName(r)}
+            </Link>
+          ))}
+        </nav>
+      ) : null}
       {/* Phase 377: a number that opens the requests list opens its records in a pop-up first. */}
       {arranging ? body : <DrillDown>{body}</DrillDown>}
     </div>

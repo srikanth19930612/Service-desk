@@ -2826,6 +2826,16 @@ async function p376(what: string | undefined, arg: string | undefined) {
 }
 
 /** Phase 375: link, note and group widgets. "off" removes the phase's custom dashboards. */
+/**
+ * Phase 379: "off" takes every star and pin off the E2E administrator and technician, and removes
+ * the custom dashboards named after the phase.
+ */
+async function p379(what: string | undefined) {
+  if (what !== "off") throw new Error("Usage: p379 off");
+  await db.user.updateMany({ where: { email: { in: [E2E_ADMIN_EMAIL, E2E_TECH_EMAIL] } }, data: { dashboardMarks: Prisma.DbNull } });
+  await db.dashboard.deleteMany({ where: { name: { startsWith: "E2E P379" } } });
+}
+
 /** Phase 378: "off" removes the custom dashboards named after the phase (copies included). */
 async function p378(what: string | undefined) {
   if (what !== "off") throw new Error("Usage: p378 off");
@@ -3170,6 +3180,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p357"
                                                                                                                       ? p357(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p379"
+                                                                                                                      ? p379(process.argv[3])
                                                                                                                     : task === "p378"
                                                                                                                       ? p378(process.argv[3])
                                                                                                                     : task === "p377"

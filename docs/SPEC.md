@@ -8590,6 +8590,24 @@ Asked for on 2026-12-11, from the dashboard gaps list: a chart type switch per w
   - **Browser test** (`e2e/phase378.spec.ts`, 1): the administrator adds "Open requests by priority" (offered the switch, on Bars) and "Unassigned and open requests" (not offered), draws the first as a donut on a fixed, teal dashboard, and sees both on Home; a copy keeps chart, width and background; Bars, Fluid and None bring the list back. A check that ignoring the stored chart makes it fail.
   - **Older tests run with this phase:** browser tests `phase367`, `phase368`, `phase370` (wall screen), `phase373`–`phase375` and `phase377`, and all unit tests. A type that had grown too complex for the checker in `src/lib/dashboard-modules.ts` (after the new columns) is now declared.
 
+## Phase 379 — Favourite and pinned dashboards
+
+Asked for on 2026-12-11, from the dashboard gaps list: favourite and pinned dashboards on the toolbar. The reference's help names both without saying more, so they are read plainly: a favourite is listed first when switching dashboards, and a pinned dashboard is a link on the Home toolbar. Home still opens on Helpdesk.
+
+- **On Home,** next to the dashboard's name: a star (**Favourite dashboard**) and a pin (**Pin dashboard to the toolbar**), each a toggle button for the dashboard shown, built-in or custom. Not while arranging.
+- **Favourites** are listed first in the dashboard switcher, under "Favourites", in the order they were starred.
+- **Pinned dashboards** are links in a row above the widgets, in the order they were pinned; the one shown is highlighted.
+- **Each person's own,** kept on their user record; at most 10 of each (past that, Home says so and nothing is added).
+- **Who may mark what:** a built-in dashboard needs the view right of its module, and a custom one must be one the person may see (their own, public, or shared with them or their group). The same rules apply when showing them: a dashboard deleted, unshared or out of reach since drops out of both lists.
+- After a change Home returns to the same dashboard, with its site and group; only a Home address is followed back.
+- **Schema:** `User.dashboardMarks` (`{ favourites, pinned }`); migration `20261231130000_phase379_dashboard_marks`. The view scopes of the dashboards moved to `src/lib/dashboards/scopes.ts` so the check can use them.
+- **Not built:** reordering favourites or pins (take one off and add it again), and a choice of the dashboard Home opens on.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/marks.test.ts`, 5): dashboard names (built-in and custom only); reading stored marks (well-formed, once each, in order, at most 10); adding at the end, taking off, refusing past 10; dropping dashboards no longer visible; going back only to a Home address.
+  - **Integration tests** (`src/lib/phase379.int.test.ts`, 3): built-in dashboards need the module's view right; custom ones must be visible (own, public, shared by group; not another's private one, not for a requester, not one that does not exist); anything else is refused. A check that letting any custom dashboard through makes it fail.
+  - **Browser test** (`e2e/phase379.spec.ts`, 1): the administrator stars Helpdesk, pins Releases, and stars and pins a custom dashboard; the switcher and the pinned row list them in order; a pin switches dashboards; deleting the custom dashboard drops it from both; the pin and star come off. Without clearing the browser's copies of Home after a change, the star stayed unpressed on a custom dashboard; that is what the test caught.
+  - **Older tests run with this phase:** browser tests `phase9`, `phase14`, `phase91`, `phase367`–`phase370`, `phase374`, `phase377` and `phase378`; integration tests `phase367`, `phase369`, `phase371`, `phase373`, `phase374` and `phase377`; all unit tests.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

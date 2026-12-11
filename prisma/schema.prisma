@@ -173,6 +173,8 @@ model User {
   purchaseDecisions          PurchaseApproval[]         @relation("PurchaseDecider")
   /// Home dashboard: widget keys and sizes in order (null: the standard layout).
   dashboardLayout            Json?
+  /// Phase 379: favourite and pinned dashboards, { favourites, pinned } (see src/lib/dashboards/marks.ts).
+  dashboardMarks             Json?
   dashboardDefaultsSet       DashboardDefault[]         @relation("DashboardDefaultUpdatedBy")
   /// Phase 374: custom dashboards this person made, and those shared with them by name.
   dashboardsOwned            Dashboard[]                @relation("DashboardOwner")

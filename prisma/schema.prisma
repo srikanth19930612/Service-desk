@@ -5363,6 +5363,15 @@ model BackupJob {
   /// The backup's name (its time stamp) when done; the reason when it failed.
   runName       String?
   error         String?
+  /// Phase 382: the Azure storage account and container to copy it to, as set when it was asked
+  /// for; null: no off-site copy. The timer records the copy's outcome after making the backup.
+  offsiteAccount    String?
+  offsiteContainer  String?
+  /// "RUNNING", "DONE" or "FAILED"; null: no copy (yet).
+  offsiteStatus     String?
+  offsiteStartedAt  DateTime?
+  offsiteFinishedAt DateTime?
+  offsiteError      String?
 
   @@index([status, requestedAt])
 }

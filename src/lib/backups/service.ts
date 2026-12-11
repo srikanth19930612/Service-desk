@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { LIMITS } from "@/lib/monitoring/checks";
 import { getSetting, saveSetting, type SettingValue } from "@/lib/settings";
 import { appTimeZone } from "@/lib/time";
-import { allowedBackupRoots, backupFolderError, latestSlot, normaliseBackupFolder, TIME_PATTERN } from "./schedule";
+import { allowedBackupRoots, allowedOffsiteAccounts, backupFolderError, latestSlot, normaliseBackupFolder, offsiteErrors, TIME_PATTERN } from "./schedule";
 
 export type BackupSettings = SettingValue<"backups">;
 export type BackupJobStatus = "PENDING" | "RUNNING" | "DONE" | "FAILED" | "EXPIRED";
@@ -34,6 +34,9 @@ const form = z.object({
   time: z.string().trim().regex(TIME_PATTERN, "Give a time such as 02:15."),
   keepDays: z.coerce.number({ message: "Give a number of days." }).int("Give a whole number of days.").min(1, "Keep backups for at least 1 day.").max(3650, "Keep backups for 3650 days at most."),
   folder: z.string(),
+  offsite: z.boolean().optional(),
+  offsiteAccount: z.string().optional(),
+  offsiteContainer: z.string().optional(),
 });
 
 export type BackupSettingsInput = z.input<typeof form>;
@@ -48,6 +51,14 @@ export async function saveBackupSettings(input: BackupSettingsInput, actor: Acto
   const folderError = backupFolderError(String(input.folder ?? ""), allowedBackupRoots());
   if (folderError) fieldErrors.folder = [folderError];
   if (parsed.success && parsed.data.frequency === "weekly" && parsed.data.weekdays.length === 0) fieldErrors.weekdays = ["Choose at least one day."];
+  // Phase 382: the off-site destination, checked only when the copy is switched on.
+  const offsiteAccount = String(input.offsiteAccount ?? "").trim().toLowerCase().slice(0, 64);
+  const offsiteContainer = String(input.offsiteContainer ?? "").trim().toLowerCase().slice(0, 64) || "servicedesk-backups";
+  if (input.offsite) {
+    const errors = offsiteErrors(offsiteAccount, offsiteContainer, allowedOffsiteAccounts());
+    if (errors.offsiteAccount) fieldErrors.offsiteAccount = [errors.offsiteAccount];
+    if (errors.offsiteContainer) fieldErrors.offsiteContainer = [errors.offsiteContainer];
+  }
   if (!parsed.success || Object.keys(fieldErrors).length) return { ok: false, fieldErrors };
 
   const before = await getSetting("backups");
@@ -63,6 +74,9 @@ export async function saveBackupSettings(input: BackupSettingsInput, actor: Acto
     keepDays: d.keepDays,
     folder,
     since: sameSchedule && before.since ? before.since : now.toISOString(),
+    offsite: Boolean(input.offsite),
+    offsiteAccount,
+    offsiteContainer,
   };
   await saveSetting("backups", settings);
   const { since: _since, ...shown } = settings;
@@ -71,13 +85,35 @@ export async function saveBackupSettings(input: BackupSettingsInput, actor: Acto
   return { ok: true, settings };
 }
 
+/**
+ * Phase 382: the off-site destination a backup asked for now keeps, or nothing when the copy is off.
+ * Checked again against BACKUP_OFFSITE_ACCOUNTS: an account the owner has since removed is not used,
+ * and the backup says why its copy was not made.
+ */
+function offsiteOf(s: BackupSettings): Prisma.BackupJobUncheckedCreateInput extends infer T ? Partial<T> : never {
+  if (!s.offsite) return {};
+  const errors = offsiteErrors(s.offsiteAccount, s.offsiteContainer, allowedOffsiteAccounts());
+  const reason = errors.offsiteAccount ?? errors.offsiteContainer;
+  if (reason) return { offsiteStatus: "FAILED", offsiteError: `No off-site copy: ${reason}` };
+  return { offsiteAccount: s.offsiteAccount, offsiteContainer: s.offsiteContainer };
+}
+
+/** The off-site copy's outcome as the Backups page shows it. */
+export const OFFSITE_STATUS_LABEL: Record<string, string> = { RUNNING: "Copying", DONE: "Copied", FAILED: "Copy failed" };
+
 /** A backup now, with the folder and days kept as saved. One at a time: refused while one waits or runs. */
 export async function requestBackupNow(actor: Actor): Promise<{ ok: true; id: number } | { ok: false; error: string }> {
   const busy = await db.backupJob.findFirst({ where: { status: { in: ["PENDING", "RUNNING"] } }, select: { status: true } });
   if (busy) return { ok: false, error: busy.status === "RUNNING" ? "A backup is running now. Wait for it to finish." : "A backup is already waiting for the server. Wait for it to start." };
   const s = await getSetting("backups");
-  const job = await db.backupJob.create({ data: { trigger: "manual", requestedById: actor.id, folder: s.folder, keepDays: s.keepDays } });
-  await audit({ actorId: actor.id, action: "backup.requested", entityType: "BackupJob", entityId: String(job.id), changes: { folder: s.folder || "backups", keepDays: s.keepDays } });
+  const job = await db.backupJob.create({ data: { trigger: "manual", requestedById: actor.id, folder: s.folder, keepDays: s.keepDays, ...offsiteOf(s) } });
+  await audit({
+    actorId: actor.id,
+    action: "backup.requested",
+    entityType: "BackupJob",
+    entityId: String(job.id),
+    changes: { folder: s.folder || "backups", keepDays: s.keepDays, ...(s.offsite ? { offsite: `${s.offsiteAccount}/${s.offsiteContainer}` } : {}) },
+  });
   return { ok: true, id: job.id };
 }
 
@@ -94,19 +130,23 @@ export async function queueScheduledBackup(now = new Date()) {
     where: { status: "RUNNING", startedAt: { lt: new Date(now.getTime() - RUNNING_EXPIRES_MS) } },
     data: { status: "FAILED", finishedAt: now, error: "The backup did not finish within 12 hours. See backups/backup.log on the server." },
   });
+  const copyStopped = await db.backupJob.updateMany({
+    where: { offsiteStatus: "RUNNING", offsiteStartedAt: { lt: new Date(now.getTime() - RUNNING_EXPIRES_MS) } },
+    data: { offsiteStatus: "FAILED", offsiteFinishedAt: now, offsiteError: "The off-site copy did not finish within 12 hours. See backups/backup.log on the server." },
+  });
   const s = await getSetting("backups");
   const slot = latestSlot(s, now, appTimeZone());
   let queued = false;
   if (slot && !(await db.backupJob.findUnique({ where: { slotAt: slot }, select: { id: true } }))) {
     try {
-      await db.backupJob.create({ data: { trigger: "schedule", slotAt: slot, requestedAt: now, folder: s.folder, keepDays: s.keepDays } });
+      await db.backupJob.create({ data: { trigger: "schedule", slotAt: slot, requestedAt: now, folder: s.folder, keepDays: s.keepDays, ...offsiteOf(s) } });
       queued = true;
     } catch (e) {
       // Another worker queued the same time meanwhile.
       if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) throw e;
     }
   }
-  return { queued, expired: expired.count, stopped: stopped.count };
+  return { queued, expired: expired.count, stopped: stopped.count, copiesStopped: copyStopped.count };
 }
 
 /** When the server's backup timer last checked in, or null when it never has. */

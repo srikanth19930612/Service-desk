@@ -306,13 +306,18 @@ Staff who sign in with Microsoft follow your Entra multi-factor rules instead.
    Look at Setup > System log on the first mornings. The System status alerts know about the
    backups on the server, not the copies.
    With backups on the schedule in Setup > Backups instead (docs/DEPLOYMENT.md, section 5), install
-   the backup timer and give the off-site copy its own line, an hour after the scheduled time (below, for backups at 02:15; it
-   copies whatever the newest backup's folder holds; move it when the schedule moves):
+   only the backup timer, and let it make the off-site copy right after each backup:
+   - In `.env.deploy`, list the storage account in `BACKUP_OFFSITE_ACCOUNTS` (several separated by
+     ":"), then restart the stack so the app reads it (`docker compose --env-file .env.deploy -f
+     docker-compose.prod.yml up -d`).
+   - In Setup > Backups, tick "Copy each backup to Azure storage" and give the account and the
+     container. Each backup in the page's list then says whether its copy was made, or why not.
    ```cron
    */5 * * * *  cd /opt/servicedesk && scripts/backup.sh --queue >> backups/backup.log 2>&1
-   15 3 * * *   cd /opt/servicedesk && BACKUP_STORAGE_ACCOUNT=<storage-account> scripts/backup-offsite.sh >> backups/backup.log 2>&1
    ```
-   Use one or the other: not the nightly line above together with the timer.
+   Use one or the other: not the nightly line above together with the timer. A server that kept a
+   separate off-site line (`15 3 * * * ... scripts/backup-offsite.sh`) from before can drop it once
+   the copy is switched on in Setup; kept, it only repeats work, as the script never overwrites a file.
 4. **Restore drill.** Bring the kept `settings-key.env` to the server for the run
    (`chmod 600`), then delete it again:
    ```bash

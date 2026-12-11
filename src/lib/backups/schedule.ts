@@ -137,3 +137,32 @@ export function normaliseBackupFolder(folder: string) {
   const raw = folder.trim();
   return raw === "" ? "" : (plainFolder(raw) ?? raw);
 }
+
+// Phase 382: off-site copies to Azure storage --------------------------------------------------
+
+/** An Azure storage account name: 3 to 24 lowercase letters and digits. */
+export const OFFSITE_ACCOUNT_PATTERN = /^[a-z0-9]{3,24}$/;
+/** An Azure blob container name: 3 to 63 lowercase letters, digits and single hyphens, a letter or digit at each end. */
+export const OFFSITE_CONTAINER_PATTERN = /^(?!.*--)[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
+
+/**
+ * The storage accounts the server's owner allows backups to be copied to (BACKUP_OFFSITE_ACCOUNTS
+ * in .env.deploy, separated by ":"). Names that are not account names are left out.
+ */
+export function allowedOffsiteAccounts(env: string | undefined = process.env.BACKUP_OFFSITE_ACCOUNTS): string[] {
+  const names = (env ?? "")
+    .split(":")
+    .map((a) => a.trim())
+    .filter((a) => OFFSITE_ACCOUNT_PATTERN.test(a));
+  return [...new Set(names)];
+}
+
+/** Why an off-site destination cannot be used, per field, or {} when it can. */
+export function offsiteErrors(account: string, container: string, allowed: string[]): { offsiteAccount?: string; offsiteContainer?: string } {
+  const errors: { offsiteAccount?: string; offsiteContainer?: string } = {};
+  if (!allowed.length) errors.offsiteAccount = "The server allows no off-site copy yet. Its owner lists the storage accounts that may be used in BACKUP_OFFSITE_ACCOUNTS (.env.deploy).";
+  else if (!OFFSITE_ACCOUNT_PATTERN.test(account)) errors.offsiteAccount = "Give the storage account's name: 3 to 24 lowercase letters and digits.";
+  else if (!allowed.includes(account)) errors.offsiteAccount = `Choose a storage account the server allows: ${allowed.join(", ")}.`;
+  if (!OFFSITE_CONTAINER_PATTERN.test(container)) errors.offsiteContainer = "Give the container's name: 3 to 63 lowercase letters, digits and single hyphens, starting and ending with a letter or digit.";
+  return errors;
+}

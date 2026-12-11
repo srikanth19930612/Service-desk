@@ -13,6 +13,8 @@ let admin = { id: "" };
 let jobsBefore: number[] = [];
 let keptSettings: { key: string; value: unknown }[] = [];
 const envBefore = process.env.BACKUP_FOLDERS;
+/** Phase 382: the off-site copy, off (the default). */
+const NO_OFFSITE = { offsite: false, offsiteAccount: "", offsiteContainer: "servicedesk-backups" };
 
 const form = (over: Partial<BackupSettingsInput> = {}): BackupSettingsInput => ({ enabled: true, frequency: "daily", weekdays: [], time: "02:15", keepDays: 14, folder: "", ...over });
 
@@ -106,7 +108,7 @@ describe("Back up now", () => {
 describe("the worker's turn", () => {
   it("queues each scheduled time once, after it passes, with the folder and days kept as saved", async () => {
     // Every day at 00:00 in the desk's zone, saved two days ago: at most a day ago it was due.
-    await saveSetting("backups", { enabled: true, frequency: "daily", weekdays: [], time: "00:00", keepDays: 9, folder: "/mnt/backups", since: new Date(Date.now() - 2 * 86_400_000).toISOString() });
+    await saveSetting("backups", { ...NO_OFFSITE, enabled: true, frequency: "daily", weekdays: [], time: "00:00", keepDays: 9, folder: "/mnt/backups", since: new Date(Date.now() - 2 * 86_400_000).toISOString() });
     // (The dev worker's own turn may queue it first: either way there is one.)
     await queueScheduledBackup();
     const jobs = await db.backupJob.findMany({ where: { id: { notIn: jobsBefore } } });
@@ -122,9 +124,9 @@ describe("the worker's turn", () => {
   });
 
   it("queues nothing while off, or before the first time after the schedule was saved", async () => {
-    await saveSetting("backups", { enabled: false, frequency: "daily", weekdays: [], time: "00:00", keepDays: 14, folder: "", since: new Date(Date.now() - 2 * 86_400_000).toISOString() });
+    await saveSetting("backups", { ...NO_OFFSITE, enabled: false, frequency: "daily", weekdays: [], time: "00:00", keepDays: 14, folder: "", since: new Date(Date.now() - 2 * 86_400_000).toISOString() });
     expect((await queueScheduledBackup()).queued).toBe(false);
-    await saveSetting("backups", { enabled: true, frequency: "daily", weekdays: [], time: "00:00", keepDays: 14, folder: "", since: new Date().toISOString() });
+    await saveSetting("backups", { ...NO_OFFSITE, enabled: true, frequency: "daily", weekdays: [], time: "00:00", keepDays: 14, folder: "", since: new Date().toISOString() });
     expect((await queueScheduledBackup()).queued).toBe(false);
     expect(await db.backupJob.count({ where: { id: { notIn: jobsBefore } } })).toBe(0);
   });
@@ -155,7 +157,7 @@ describe("the server's backup timer and System status", () => {
 
   it("in production, a schedule without a working timer is a problem", async () => {
     const backups = async () => (await gatherChecks(new Date(), { NODE_ENV: "production" })).find((c) => c.key === "backups")!;
-    await saveSetting("backups", { enabled: true, frequency: "weekly", weekdays: [1], time: "02:15", keepDays: 14, folder: "", since: new Date().toISOString() });
+    await saveSetting("backups", { ...NO_OFFSITE, enabled: true, frequency: "weekly", weekdays: [1], time: "02:15", keepDays: 14, folder: "", since: new Date().toISOString() });
     expect(await backups()).toMatchObject({ state: "problem", detail: expect.stringContaining("has never checked in") });
     await saveSetting("backupTimer", { lastSeenAt: new Date(Date.now() - 60 * 60_000).toISOString() });
     expect((await backups()).detail).toContain("last checked in 1 hour ago");

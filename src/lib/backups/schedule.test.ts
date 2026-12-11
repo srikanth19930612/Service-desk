@@ -1,6 +1,6 @@
 // Phase 366: when scheduled backups fall due, and which folders may hold them.
 import { describe, expect, it } from "vitest";
-import { allowedBackupRoots, backupFolderError, latestSlot, longestGapDays, nextSlot, normaliseBackupFolder, type BackupSchedule } from "./schedule";
+import { allowedBackupRoots, allowedOffsiteAccounts, backupFolderError, latestSlot, longestGapDays, nextSlot, normaliseBackupFolder, offsiteErrors, type BackupSchedule } from "./schedule";
 
 const IST = "Asia/Kolkata";
 const daily = (over: Partial<BackupSchedule> = {}): BackupSchedule => ({ enabled: true, frequency: "daily", weekdays: [], time: "02:15", ...over });
@@ -119,5 +119,29 @@ describe("backup folders", () => {
     expect(backupFolderError("/tmp/x", ["/tmp"])).toMatch(/temporary and system/);
     expect(backupFolderError("/etc/backups", ["/etc"])).toMatch(/temporary and system/);
     expect(backupFolderError("/mnt/backups", [])).toMatch(/only in the installation's own backups folder/);
+  });
+});
+
+// Phase 382: where backups may be copied off the server.
+describe("off-site destinations", () => {
+  it("reads the accounts the server allows, leaving out what is not an account name", () => {
+    expect(allowedOffsiteAccounts("sdbackups: other1 :Bad-Name:sdbackups::ab")).toEqual(["sdbackups", "other1"]);
+    expect(allowedOffsiteAccounts(undefined)).toEqual([]);
+    expect(allowedOffsiteAccounts("")).toEqual([]);
+  });
+
+  it("accepts an allowed account and a container name", () => {
+    expect(offsiteErrors("sdbackups", "servicedesk-backups", ["sdbackups"])).toEqual({});
+    expect(offsiteErrors("sdbackups", "abc", ["sdbackups"])).toEqual({});
+  });
+
+  it("refuses every account when the server allows none", () => {
+    expect(offsiteErrors("sdbackups", "servicedesk-backups", []).offsiteAccount).toMatch(/allows no off-site copy yet/);
+  });
+
+  it("refuses names that are not names, and accounts the server does not list", () => {
+    for (const bad of ["SD", "sd", "sd;rm", "sd backups", "a".repeat(25), "sd-backups"]) expect(offsiteErrors(bad, "servicedesk-backups", ["sdbackups"]).offsiteAccount).toMatch(/3 to 24 lowercase/);
+    expect(offsiteErrors("elsewhere", "servicedesk-backups", ["sdbackups"]).offsiteAccount).toBe("Choose a storage account the server allows: sdbackups.");
+    for (const bad of ["ab", "-backups", "backups-", "back--ups", "Backups", "back_ups", "b".repeat(64), "x;y"]) expect(offsiteErrors("sdbackups", bad, ["sdbackups"]).offsiteContainer).toMatch(/3 to 63 lowercase/);
   });
 });

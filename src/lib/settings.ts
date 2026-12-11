@@ -616,6 +616,11 @@ export const SETTINGS = {
     folder: z.string().default(""),
     /** Scheduled times before this one never count (switched on or changed then). */
     since: z.string().optional(),
+    /** Phase 382: copy each backup to Azure storage right after it is made (scripts/backup-offsite.sh). */
+    offsite: z.boolean().default(false),
+    /** A storage account listed in BACKUP_OFFSITE_ACCOUNTS on the server. */
+    offsiteAccount: z.string().default(""),
+    offsiteContainer: z.string().default("servicedesk-backups"),
   }),
   /** Phase 366: written by the server's backup timer each time it checks in. */
   backupTimer: z.object({

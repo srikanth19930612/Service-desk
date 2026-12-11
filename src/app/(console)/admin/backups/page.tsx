@@ -1,8 +1,8 @@
 import { ActionForm, FieldError } from "@/components/action-form";
 import { Card, Checkbox, Field, Input, PageHeader, Table, Td } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
-import { allowedBackupRoots, nextSlot } from "@/lib/backups/schedule";
-import { backupTimerSeen, JOB_STATUS_LABEL, recentBackupJobs, timerState, type BackupJobStatus } from "@/lib/backups/service";
+import { allowedBackupRoots, allowedOffsiteAccounts, nextSlot } from "@/lib/backups/schedule";
+import { backupTimerSeen, JOB_STATUS_LABEL, OFFSITE_STATUS_LABEL, recentBackupJobs, timerState, type BackupJobStatus } from "@/lib/backups/service";
 import { getSetting } from "@/lib/settings";
 import { appTimeZone, formatDateTime, WEEKDAYS } from "@/lib/time";
 import { backUpNow, saveBackups } from "./actions";
@@ -18,6 +18,7 @@ export default async function BackupsPage() {
   const zone = appTimeZone();
   const [settings, seen, jobs] = await Promise.all([getSetting("backups"), backupTimerSeen(), recentBackupJobs()]);
   const roots = allowedBackupRoots();
+  const accounts = allowedOffsiteAccounts();
   const state = timerState(seen, now);
   const next = nextSlot(settings, now, zone);
   const busy = jobs.some((j) => j.status === "PENDING" || j.status === "RUNNING");
@@ -95,6 +96,31 @@ export default async function BackupsPage() {
               </datalist>
               <FieldError name="folder" />
             </Field>
+            {/* Phase 382: a copy of each backup off the server, made by the timer right after the backup. */}
+            <fieldset className="space-y-3 rounded-md border border-slate-200 p-3">
+              <legend className="px-1 text-sm font-medium text-slate-700">Off-site copy</legend>
+              <p className="text-[0.8125rem] text-slate-600">
+                A backup on the same disk does not survive the loss of that disk. Right after each backup, the server can copy it to an Azure storage container, signed in as
+                the server&apos;s own managed identity: no storage key is kept anywhere.
+                {accounts.length
+                  ? ` The server allows: ${accounts.join(", ")}.`
+                  : " The server allows no storage account yet: its owner lists them in BACKUP_OFFSITE_ACCOUNTS (.env.deploy)."}
+              </p>
+              <Checkbox name="offsite" label="Copy each backup to Azure storage" defaultChecked={settings.offsite} />
+              <Field label="Storage account" name="offsiteAccount">
+                <Input id="offsiteAccount" name="offsiteAccount" defaultValue={settings.offsiteAccount} maxLength={24} list="offsite-accounts" className="w-64 font-mono" />
+                <datalist id="offsite-accounts">
+                  {accounts.map((a) => (
+                    <option key={a} value={a} />
+                  ))}
+                </datalist>
+                <FieldError name="offsiteAccount" />
+              </Field>
+              <Field label="Container" name="offsiteContainer" hint="The server's managed identity needs the role Storage Blob Data Contributor on it (docs/SERVER-SETUP-AZURE.md, step 8).">
+                <Input id="offsiteContainer" name="offsiteContainer" defaultValue={settings.offsiteContainer} maxLength={63} className="w-64 font-mono" />
+                <FieldError name="offsiteContainer" />
+              </Field>
+            </fieldset>
           </ActionForm>
         </Card>
       </section>
@@ -115,7 +141,7 @@ export default async function BackupsPage() {
         <h2 id="history-title" className="text-base font-semibold text-sd-title">
           Backups asked for
         </h2>
-        <Table head={["Asked for", "By", "Folder", "Status", "Finished"]} empty="No backup has been asked for here yet.">
+        <Table head={["Asked for", "By", "Folder", "Status", "Finished", "Off-site copy"]} empty="No backup has been asked for here yet.">
           {jobs.map((j) => (
             <tr key={j.id} data-status={j.status}>
               <Td>{formatDateTime(j.requestedAt)}</Td>
@@ -127,11 +153,16 @@ export default async function BackupsPage() {
                 {j.error ? <p className="mt-1 text-xs text-red-700">{j.error}</p> : j.runName ? <p className="mt-1 font-mono text-xs text-slate-500">{j.runName}</p> : null}
               </Td>
               <Td>{j.finishedAt ? formatDateTime(j.finishedAt) : "—"}</Td>
+              <Td data-offsite={j.offsiteStatus ?? ""}>
+                {j.offsiteStatus ? (OFFSITE_STATUS_LABEL[j.offsiteStatus] ?? j.offsiteStatus) : j.offsiteAccount ? (j.status === "DONE" || j.status === "FAILED" || j.status === "EXPIRED" ? "Not made" : "After the backup") : "—"}
+                {j.offsiteAccount ? <p className="mt-1 font-mono text-xs text-slate-500">{`${j.offsiteAccount}/${j.offsiteContainer}`}</p> : null}
+                {j.offsiteError ? <p className="mt-1 text-xs text-red-700">{j.offsiteError.charAt(0).toUpperCase() + j.offsiteError.slice(1)}</p> : null}
+              </Td>
             </tr>
           ))}
         </Table>
         <p className="text-xs text-slate-500">
-          Every backup, including those run on the server by hand, is listed under Setup &gt; System status with its size. Copy backups off the server too (docs/DEPLOYMENT.md): a backup on the same disk does not survive the loss of that disk.
+          Every backup, including those run on the server by hand, is listed under Setup &gt; System status with its size. A server that copies its backups off-site from its own cron line (docs/SERVER-SETUP-AZURE.md, step 8) keeps doing so; with the off-site copy above on, that line only repeats work.
         </p>
       </section>
     </div>

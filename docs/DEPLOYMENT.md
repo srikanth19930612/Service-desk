@@ -141,8 +141,13 @@ without `BACKUP_DIR`, use the folder of the newest backup. After the folder is c
 backups left in the old one are no longer deleted after their days: remove them by hand once the
 new folder holds enough.
 
-The off-site copy is not part of the schedule: on Azure run it from cron on its own line, an hour after the
-scheduled time (for backups at 02:15: `15 3 * * *  cd /opt/servicedesk && BACKUP_STORAGE_ACCOUNT=<account> scripts/backup-offsite.sh >> backups/backup.log 2>&1`).
+The off-site copy can be part of the schedule (Phase 382): list the Azure storage accounts that may be
+used in `BACKUP_OFFSITE_ACCOUNTS` in `.env.deploy` (separated by ":"), restart the stack, and switch the
+copy on in Setup > Backups. The timer then runs `scripts/backup-offsite.sh` right after each backup and the
+page shows each copy's outcome. It needs the Azure CLI on the server and the VM's managed identity with the
+role Storage Blob Data Contributor on the container (docs/SERVER-SETUP-AZURE.md, step 8). Without it, run
+the copy from cron on its own line, an hour after the scheduled time (for backups at 02:15:
+`15 3 * * *  cd /opt/servicedesk && BACKUP_STORAGE_ACCOUNT=<account> scripts/backup-offsite.sh >> backups/backup.log 2>&1`).
 
 **Without the schedule**, run the script nightly from cron instead (do not use both):
 ```bash

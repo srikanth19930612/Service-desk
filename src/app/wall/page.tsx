@@ -35,15 +35,17 @@ export default async function WallPage({ searchParams }: PageProps<"/wall">) {
   if (!available.length) redirect("/");
   const dashboard = available.includes(asked) ? asked : available[0];
   const def = DASHBOARDS[dashboard];
+  // Phase 373: the Software dashboard has no site filter.
+  const siteF = def.site ? siteId : "";
   const groupId = def.group && typeof sp.group === "string" && (ID.test(sp.group) || sp.group === "none") ? sp.group : "";
   const [row, site, group] = await Promise.all([
     db.user.findUnique({ where: { id: user.id }, select: { dashboardLayout: true } }),
-    siteId && siteId !== "none" ? db.site.findUnique({ where: { id: siteId }, select: { name: true } }) : null,
+    siteF && siteF !== "none" ? db.site.findUnique({ where: { id: siteF }, select: { name: true } }) : null,
     groupId && groupId !== "none" ? db.technicianGroup.findUnique({ where: { id: groupId }, select: { name: true } }) : null,
   ]);
-  const [{ layout }, nodeOf] = await Promise.all([layoutFor(user, row?.dashboardLayout, dashboard), widgetNodes(user, dashboard, { siteId, groupId })]);
+  const [{ layout }, nodeOf] = await Promise.all([layoutFor(user, row?.dashboardLayout, dashboard), widgetNodes(user, dashboard, { siteId: siteF, groupId })]);
   const now = DateTime.now().setZone(appTimeZone());
-  const filter = [siteId === "none" ? "No site" : site?.name, groupId === "none" ? "No group" : group?.name].filter(Boolean).join(" · ") || "All sites";
+  const filter = [siteF === "none" ? "No site" : site?.name, groupId === "none" ? "No group" : group?.name].filter(Boolean).join(" · ") || "All sites";
   const home = `/${new URLSearchParams({ ...(dashboard === "helpdesk" ? {} : { dashboard }), ...(siteId ? { site: siteId } : {}), ...(groupId ? { group: groupId } : {}) }).toString().replace(/^(?=.)/, "?")}`;
 
   return (

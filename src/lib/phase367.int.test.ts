@@ -77,7 +77,7 @@ function scopesOf(u: ScopedUser) {
 }
 
 async function render(dashboard: DashboardKey, u: ScopedUser, filter: DashFilter): Promise<Map<string, Found[]>> {
-  const ctx: ModuleCtx = { dashboard, filter, clock: await dashboardClock(now), ...scopesOf(u) };
+  const ctx: ModuleCtx = { dashboard, filter, clock: await dashboardClock(now), ...scopesOf(u), releases: null, purchases: null, contracts: null, cmdb: null, software: null };
   const out = new Map<string, Found[]>();
   for (const w of DASHBOARDS[dashboard].widgets) {
     const found: Found[] = [];

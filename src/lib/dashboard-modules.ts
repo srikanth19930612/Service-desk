@@ -11,17 +11,19 @@ import { criteriaWhere } from "@/lib/record-criteria-where";
 import { appTimeZone } from "@/lib/time";
 
 /** The modules whose dashboards count through list conditions. */
-export type CvModule = Extract<ViewModule, "problems" | "changes" | "projects">;
-const PATH: Record<CvModule, string> = { problems: "/problems", changes: "/changes", projects: "/projects" };
+export type CvModule = Extract<ViewModule, "problems" | "changes" | "projects" | "releases" | "purchases">;
+const PATH: Record<CvModule, string> = { problems: "/problems", changes: "/changes", projects: "/projects", releases: "/releases", purchases: "/purchases" };
+/** The modules whose records have a technician group (Phase 373: releases do, purchase orders do not). */
+const GROUPED: CvModule[] = ["problems", "changes", "releases"];
 
 /** The dashboard's own filter: a site's id and a technician group's id ("none": no group), "" for all. */
 export type DashFilter = { site: string; group: string };
 
-/** The site and group as list conditions. Projects have no technician group, so the group is left out. */
+/** The site and group as list conditions. Projects and purchase orders have no technician group, so the group is left out. */
 export function filterConditions(module: CvModule, f: DashFilter): Condition[] {
   const out: Condition[] = [];
   if (f.site) out.push(f.site === "none" ? { field: "siteId", operator: "isEmpty" } : { field: "siteId", operator: "is", value: f.site });
-  if (f.group && module !== "projects") out.push(f.group === "none" ? { field: "groupId", operator: "isEmpty" } : { field: "groupId", operator: "is", value: f.group });
+  if (f.group && GROUPED.includes(module)) out.push(f.group === "none" ? { field: "groupId", operator: "isEmpty" } : { field: "groupId", operator: "is", value: f.group });
   return out;
 }
 
@@ -39,7 +41,13 @@ export async function dashboardClock(now: Date): Promise<Clock> {
 /** The records' filter for the conditions (the scope is added by the caller). */
 export const conditionsWhere = (module: CvModule, conditions: Condition[], clock: Clock) => criteriaWhere({ match: "all", conditions }, catalogueOf(module), clock);
 
-type Scopes = { problems: Prisma.ProblemWhereInput; changes: Prisma.ChangeWhereInput; projects: Prisma.ProjectWhereInput };
+type Scopes = {
+  problems: Prisma.ProblemWhereInput;
+  changes: Prisma.ChangeWhereInput;
+  projects: Prisma.ProjectWhereInput;
+  releases: Prisma.ReleaseWhereInput;
+  purchases: Prisma.PurchaseOrderWhereInput;
+};
 type Grouped = { key: string | null; count: number }[];
 
 /** How many records in scope match the conditions. */
@@ -50,6 +58,10 @@ export async function countWhere<M extends CvModule>(module: M, scope: Scopes[M]
       return db.problem.count({ where: where as Prisma.ProblemWhereInput });
     case "changes":
       return db.change.count({ where: where as Prisma.ChangeWhereInput });
+    case "releases":
+      return db.release.count({ where: where as Prisma.ReleaseWhereInput });
+    case "purchases":
+      return db.purchaseOrder.count({ where: where as Prisma.PurchaseOrderWhereInput });
     default:
       return db.project.count({ where: where as Prisma.ProjectWhereInput });
   }
@@ -61,7 +73,8 @@ async function groupCounts<M extends CvModule>(module: M, scope: Scopes[M], cond
   const args = { by: [column], where, _count: { _all: true as const } };
   // A column named at run time: Prisma's groupBy types need a literal `by`, so it is called loosely.
   type GroupBy = (a: typeof args) => Promise<Record<string, unknown>[]>;
-  const delegate = module === "problems" ? db.problem : module === "changes" ? db.change : db.project;
+  const delegate =
+    module === "problems" ? db.problem : module === "changes" ? db.change : module === "releases" ? db.release : module === "purchases" ? db.purchaseOrder : db.project;
   const rows = await (delegate.groupBy as unknown as GroupBy).call(delegate, args);
   return rows.map((r) => ({ key: (r[column] as string | null) ?? null, count: (r._count as { _all: number })._all }));
 }
@@ -102,6 +115,9 @@ export function dayFrom(clock: Clock, days: number): string {
 export const OPEN_PROBLEM: Condition = { field: "status", operator: "is", value: ["OPEN", "IN_PROGRESS"] };
 export const COMPLETED_PROBLEM: Condition = { field: "status", operator: "is", value: ["RESOLVED", "CLOSED", "CANCELLED"] };
 export const OPEN_CHANGE: Condition = { field: "completedAt", operator: "isEmpty" };
+/** Phase 373: a release still going (not completed), and a purchase order still to arrive (not received, closed, cancelled or rejected). */
+export const OPEN_RELEASE: Condition = { field: "completedAt", operator: "isEmpty" };
+export const OPEN_PURCHASE: Condition = { field: "status", operator: "isNot", value: ["RECEIVED", "CLOSED", "CANCELLED", "REJECTED"] };
 
 /** Project statuses by type: "pending" (still going) and "completed", as the list's views read them. */
 export async function projectStatusIds() {

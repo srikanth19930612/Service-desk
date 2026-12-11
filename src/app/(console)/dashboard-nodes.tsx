@@ -2,7 +2,12 @@
 // editor of the standard layouts in Setup (which shows them with the administrator's own data).
 import type { CurrentUser } from "@/lib/auth/session";
 import { assetWhereFor } from "@/lib/assets/scope";
+import { can } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
+import { ciWhereFor } from "@/lib/cmdb/service";
+import { contractWhereFor } from "@/lib/contracts/service";
+import { purchaseWhereFor } from "@/lib/purchases/service";
+import { releaseWhereFor } from "@/lib/releases/scope";
 import { trendPeriod } from "@/lib/dashboard-data";
 import type { DashboardKey, HelpdeskWidgetKey, WidgetKey } from "@/lib/dashboard-layout";
 import { dashboardClock } from "@/lib/dashboard-modules";
@@ -21,6 +26,13 @@ export function dashboardScopes(user: CurrentUser) {
     changes: changeWhereFor(user, "view"),
     assets: assetWhereFor(user, "view"),
     projects: projectWhereFor(user, "view"),
+    // Phase 373
+    releases: releaseWhereFor(user, "view"),
+    purchases: purchaseWhereFor(user, "view"),
+    contracts: contractWhereFor(user, "view"),
+    cmdb: ciWhereFor(user, "view"),
+    // Software and licences have no scope of their own: the assets view right shows them all.
+    software: can(user, "assets", "view") ? {} : null,
   };
 }
 
@@ -49,6 +61,11 @@ export async function widgetNodes(user: CurrentUser, dashboard: DashboardKey, op
     changes: scopes.changes,
     assets: scopes.assets,
     projects: scopes.projects,
+    releases: scopes.releases,
+    purchases: scopes.purchases,
+    contracts: scopes.contracts,
+    cmdb: scopes.cmdb,
+    software: scopes.software,
   };
   return function moduleWidget(key: string) {
     return <ModuleWidget k={key as WidgetKey} ctx={ctx} />;

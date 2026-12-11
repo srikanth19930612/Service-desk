@@ -2731,6 +2731,51 @@ async function p367(what: string | undefined, run: string | undefined) {
 }
 
 /**
+ * Phase 373: the Releases, Purchases, Contracts, CMDB and Software dashboards. "on RUN": a site and a
+ * group, with two releases (one open, one completed), two purchase orders (one waiting for approval,
+ * one ordered), a contract at the site ending in 5 days, a CI at the site, and a software title in a
+ * new category with a licence expiring in 10 days. "off" removes them.
+ */
+async function p373(what: string | undefined, run: string | undefined) {
+  const NAME = "E2E P373";
+  if (what === "off") {
+    await db.release.deleteMany({ where: { title: { startsWith: NAME } } });
+    await db.purchaseOrder.deleteMany({ where: { title: { startsWith: NAME } } });
+    await db.contract.deleteMany({ where: { name: { startsWith: NAME } } });
+    await db.ci.deleteMany({ where: { name: { startsWith: NAME } } });
+    await db.softwareLicense.deleteMany({ where: { name: { startsWith: NAME } } });
+    await db.software.deleteMany({ where: { name: { startsWith: NAME } } });
+    await db.softwareCategory.deleteMany({ where: { name: { startsWith: NAME } } });
+    await db.ciType.deleteMany({ where: { name: { startsWith: NAME } } });
+    await db.technicianGroup.deleteMany({ where: { name: { startsWith: NAME } } });
+    await db.site.deleteMany({ where: { name: { startsWith: NAME } } });
+    return;
+  }
+  if (what !== "on" || !run) throw new Error("Usage: p373 on RUN | off");
+  const label = `${NAME} ${run}`;
+  const day = 86_400_000;
+  const site = await db.site.create({ data: { name: label } });
+  const group = await db.technicianGroup.create({ data: { name: label } });
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL }, select: { id: true } });
+  const planning = await db.stageStatus.findFirstOrThrow({ where: { module: "RELEASE", stage: "planning" } });
+  const completed = await db.stageStatus.findFirstOrThrow({ where: { module: "RELEASE", stage: "closure", name: "Completed" } });
+  const topRelease = (await db.release.aggregate({ _max: { number: true } }))._max.number ?? 0;
+  await db.release.create({ data: { number: topRelease + 1, title: `${label} release 1`, stage: "planning", statusId: planning.id, siteId: site.id, groupId: group.id } });
+  await db.release.create({ data: { number: topRelease + 2, title: `${label} release 2`, stage: "closure", statusId: completed.id, siteId: site.id, groupId: group.id, completedAt: new Date() } });
+  const topPo = (await db.purchaseOrder.aggregate({ _max: { number: true } }))._max.number ?? 0;
+  await db.purchaseOrder.create({ data: { number: topPo + 1, title: `${label} order 1`, requestedById: admin.id, status: "PENDING_APPROVAL", siteId: site.id } });
+  await db.purchaseOrder.create({ data: { number: topPo + 2, title: `${label} order 2`, requestedById: admin.id, status: "ORDERED", siteId: site.id } });
+  const topContract = (await db.contract.aggregate({ _max: { number: true } }))._max.number ?? 0;
+  await db.contract.create({ data: { number: topContract + 1, name: `${label} contract`, startDate: new Date(Date.now() - 100 * day), endDate: new Date(Date.now() + 5 * day), sites: { create: { siteId: site.id } } } });
+  const ciType = await db.ciType.create({ data: { name: label } });
+  await db.ci.create({ data: { name: `${label} server`, ciTypeId: ciType.id, siteId: site.id } });
+  const category = await db.softwareCategory.create({ data: { name: label } });
+  const software = await db.software.create({ data: { name: `${label} editor`, categoryId: category.id } });
+  await db.softwareLicense.create({ data: { softwareId: software.id, name: `${label} licence`, seats: 5, expiresAt: new Date(Date.now() + 10 * day) } });
+  console.log(`P373 ${JSON.stringify({ site: site.id, group: group.id, siteName: label })}`);
+}
+
+/**
  * Phase 366: Setup > Backups. "on": keeps the backup settings and the timer's check-in aside and
  * starts from the defaults. "timer": the server's backup timer checks in now. "finish DONE|FAILED":
  * the timer finishes the oldest backup waiting (a made-up name, or a reason). "off": removes the
@@ -2996,7 +3041,9 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p357"
                                                                                                                       ? p357(process.argv[3], process.argv[4])
-                                                                                                                    : task === "p371"
+                                                                                                                    : task === "p373"
+                                                                                                                      ? p373(process.argv[3], process.argv[4])
+                                                                                                                      : task === "p371"
                                                                                                                       ? p371(process.argv[3], process.argv[4])
                                                                                                                     : task === "p369"
                                                                                                                       ? p369(process.argv[3], process.argv[4])

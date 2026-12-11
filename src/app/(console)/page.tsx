@@ -23,6 +23,11 @@ const NEW_RECORD: Record<DashboardKey, { href: string; module: string; label: st
   changes: { href: "/changes/new", module: "changes", label: "New change" },
   assets: { href: "/assets/new", module: "assets", label: "New asset" },
   projects: { href: "/projects/new", module: "projects", label: "New project" },
+  releases: { href: "/releases/new", module: "releases", label: "New release" },
+  software: { href: "/assets/software/licenses/new", module: "assets", label: "New licence" },
+  cmdb: { href: "/cmdb/new", module: "assets", label: "New CI" },
+  purchases: { href: "/purchases/new", module: "purchases", label: "New purchase order" },
+  contracts: { href: "/contracts/new", module: "contracts", label: "New contract" },
 };
 
 export default async function HomePage({ searchParams }: PageProps<"/">) {
@@ -36,7 +41,8 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   }
   const dashboard: DashboardKey = isDashboardKey(sp.dashboard) && available.includes(sp.dashboard) ? sp.dashboard : available[0];
   const def = DASHBOARDS[dashboard];
-  const siteId = typeof sp.site === "string" ? sp.site : "";
+  // Phase 373: software compliance counts across every site, so its dashboard has no site filter.
+  const siteId = def.site && typeof sp.site === "string" ? sp.site : "";
   // Assets and projects have no technician group: their dashboards leave the group filter out.
   const groupId = def.group && typeof sp.group === "string" ? sp.group : "";
   const [row, sites, groups] = await Promise.all([
@@ -48,7 +54,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   const { layout } = await layoutFor(user, row?.dashboardLayout, dashboard);
   /** The address of a dashboard with the current filters (the group only where it applies). */
   const hrefOf = (k: DashboardKey, extra: Record<string, string> = {}) => {
-    const q = new URLSearchParams({ ...(k === "helpdesk" ? {} : { dashboard: k }), ...(siteId ? { site: siteId } : {}), ...(groupId && DASHBOARDS[k].group ? { group: groupId } : {}), ...extra });
+    const q = new URLSearchParams({ ...(k === "helpdesk" ? {} : { dashboard: k }), ...(siteId && DASHBOARDS[k].site ? { site: siteId } : {}), ...(groupId && DASHBOARDS[k].group ? { group: groupId } : {}), ...extra });
     const s = q.toString();
     return s ? `/?${s}` : "/";
   };
@@ -132,18 +138,20 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
           <Form action="/" prefetch={false} className="flex items-center gap-2" aria-label="Dashboard filter">
             {dashboard !== "helpdesk" ? <input type="hidden" name="dashboard" value={dashboard} /> : null}
             <div className="inline-flex h-10 divide-x divide-sd-border rounded-[0.75rem] bg-white shadow-card">
-              <span className="relative flex items-center">
-                <MapPin className="pointer-events-none absolute left-2.5 h-4 w-4 text-indigo-500" aria-hidden />
-                <AutoSubmitSelect name="site" aria-label="Site" defaultValue={siteId} className={filterSelect}>
-                  <option value="">All sites</option>
-                  {sites.map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.name}
-                    </option>
-                  ))}
-                </AutoSubmitSelect>
-                {caret}
-              </span>
+              {def.site ? (
+                <span className="relative flex items-center">
+                  <MapPin className="pointer-events-none absolute left-2.5 h-4 w-4 text-indigo-500" aria-hidden />
+                  <AutoSubmitSelect name="site" aria-label="Site" defaultValue={siteId} className={filterSelect}>
+                    <option value="">All sites</option>
+                    {sites.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name}
+                      </option>
+                    ))}
+                  </AutoSubmitSelect>
+                  {caret}
+                </span>
+              ) : null}
               {def.group ? (
                 <span className="relative flex items-center">
                   <Users className="pointer-events-none absolute left-2.5 h-4 w-4 text-indigo-500" aria-hidden />

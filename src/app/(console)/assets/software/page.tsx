@@ -5,6 +5,8 @@ import { complianceReport, maskKey } from "@/lib/assets/software";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { daysAgo, formatDateTime } from "@/lib/time";
+import { COMPLIANCE_LABEL, expiringWindow, softwareFilterOf, softwareHref } from "@/lib/assets/software-filter";
+import { FilterChips } from "@/components/filter-chips";
 
 const STATUS = {
   OK: { label: "In order", color: "#16a34a" },
@@ -14,18 +16,32 @@ const STATUS = {
   PROHIBITED_INSTALLED: { label: "Not-allowed software installed", color: "#dc2626" },
 } as const;
 
-export default async function SoftwarePage() {
+export default async function SoftwarePage({ searchParams }: PageProps<"/assets/software">) {
   const user = await requireUser();
   if (!can(user, "assets", "view")) redirect("/forbidden");
   const soon = daysAgo(-30);
-  const [rows, licenses] = await Promise.all([
+  // Phase 373: the Software dashboard's links narrow the titles by compliance and category, and
+  // the licences to those expiring.
+  const filter = softwareFilterOf(await searchParams);
+  const [all, licenses, inCategory, category] = await Promise.all([
     complianceReport(),
     db.softwareLicense.findMany({
+      where: filter.licences === "expiring" ? { expiresAt: expiringWindow(new Date()) } : {},
       orderBy: [{ expiresAt: { sort: "asc", nulls: "last" } }, { name: "asc" }],
       include: { software: { select: { name: true } }, _count: { select: { allocations: true } } },
       take: 500,
     }),
+    filter.category
+      ? db.software.findMany({ where: { categoryId: filter.category === "none" ? null : filter.category }, select: { id: true } }).then((r) => new Set(r.map((x) => x.id)))
+      : null,
+    filter.category && filter.category !== "none" ? db.softwareCategory.findUnique({ where: { id: filter.category }, select: { name: true } }) : null,
   ]);
+  const rows = all.filter((r) => (!filter.compliance || r.status === filter.compliance) && (!inCategory || inCategory.has(r.id)));
+  const chips = [
+    filter.compliance ? { what: "compliance", label: `Compliance: ${COMPLIANCE_LABEL[filter.compliance]}`, clearHref: softwareHref({ ...filter, compliance: "" }) } : null,
+    filter.category ? { what: "category", label: `Category: ${filter.category === "none" ? "No category" : (category?.name ?? "Removed category")}`, clearHref: softwareHref({ ...filter, category: "" }) } : null,
+    filter.licences ? { what: "licence", label: "Licences expiring in 30 days", clearHref: softwareHref({ ...filter, licences: "" }) } : null,
+  ].filter((c) => c !== null);
   const now = daysAgo(0);
 
   return (
@@ -44,9 +60,10 @@ export default async function SoftwarePage() {
           </>
         }
       />
+      <FilterChips chips={chips} />
       <section>
         <h2 className="mb-2 font-semibold">Compliance</h2>
-        <Table head={["Software", "Seats bought", "Seats given", "Installed", "Status"]} empty="No software titles yet.">
+        <Table head={["Software", "Seats bought", "Seats given", "Installed", "Status"]} empty={filter.compliance || filter.category ? "No software titles match." : "No software titles yet."}>
           {rows.map((r) => (
             <tr key={r.id}>
               <Td>{r.name}</Td>
@@ -65,7 +82,7 @@ export default async function SoftwarePage() {
       </section>
       <section>
         <h2 className="mb-2 font-semibold">Licences</h2>
-        <Table head={["Licence", "Software", "Type", "Seats", "Key", "Expires"]} empty="No licences yet.">
+        <Table head={["Licence", "Software", "Type", "Seats", "Key", "Expires"]} empty={filter.licences ? "No licences expire in the next 30 days." : "No licences yet."}>
           {licenses.map((l) => (
             <tr key={l.id}>
               <Td>

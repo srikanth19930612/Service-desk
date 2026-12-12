@@ -7,7 +7,7 @@ import { signIn } from "./helpers";
 
 const cards = (page: Page) => page.locator("form[aria-label^='Arrange your'] [data-widget]");
 const order = (page: Page) => cards(page).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.widget!));
-const nameOf = (page: Page, key: string) => page.locator(`[data-widget="${key}"] span.truncate`).innerText();
+const nameOf = (page: Page, key: string) => page.locator(`[data-widget="${key}"] span.truncate`).first().innerText(); // the title comes first (Phase 383: the key numbers truncate their labels too)
 const arranger = (page: Page) => page.getByRole("form", { name: /^Arrange your/ });
 
 test("a technician arranges their dashboard by keyboard and by dragging, and it is kept", async ({ page }) => {

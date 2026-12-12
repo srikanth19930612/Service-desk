@@ -6,7 +6,7 @@ import { HomeTabs } from "@/components/home-tabs";
 import { AutoSubmitSelect } from "@/components/screens-client";
 import { ButtonLink, cx, menuItem, PageHeader } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
-import { DASHBOARD_KEYS, DASHBOARDS, isDashboardKey, type DashboardKey } from "@/lib/dashboard-layout";
+import { DASHBOARD_KEYS, DASHBOARDS, drawnSizes, isDashboardKey, type DashboardKey } from "@/lib/dashboard-layout";
 import { db } from "@/lib/db";
 import { appTimeZone } from "@/lib/time";
 import { layoutFor } from "@/lib/dashboard-defaults";
@@ -142,8 +142,8 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
     custom.widgets.length ? (
       // Phase 378: the dashboard's own width and background.
       <div className={cx("grid gap-4 lg:grid-cols-2", lookClasses(custom.width, custom.background))} data-look={`${custom.width} ${custom.background}`}>
-        {custom.widgets.map((w) => (
-          <div key={w.id} className={w.size === "full" ? "lg:col-span-2" : undefined}>
+        {custom.widgets.map((w, i, all) => (
+          <div key={w.id} className={drawnSizes(all.map((x) => x.size))[i] === "full" ? "lg:col-span-2" : undefined}>
             {customNodeOf!(w)}
           </div>
         ))}
@@ -160,8 +160,8 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
     )
   ) : (
     <div className="grid gap-4 lg:grid-cols-2">
-      {layout.map((w) => (
-        <div key={w.key} className={w.size === "full" ? "lg:col-span-2" : undefined}>
+      {layout.map((w, i, all) => (
+        <div key={w.key} className={drawnSizes(all.map((x) => x.size))[i] === "full" ? "lg:col-span-2" : undefined}>
           {nodeOf(w.key)}
         </div>
       ))}

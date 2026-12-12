@@ -5,7 +5,8 @@ import type { Prisma } from "@/generated/prisma/client";
 import { ReminderList } from "@/components/reminders";
 import { cx, menuItem } from "@/components/ui";
 import type { ChartKind } from "@/lib/dashboards/look";
-import { Bars, Chart, Columns, Frame, type FrameTarget, Lines, Tile } from "./dashboard-charts";
+import { AllClear, Bars, Chart, Columns, Frame, type FrameTarget, Lines, Share, Tile } from "./dashboard-charts";
+import { KeyNumbers } from "./dashboard-kpis";
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { approachingSla, requestTrend, TREND_PERIODS, trendDays, type TrendPeriod } from "@/lib/dashboard-data";
@@ -75,6 +76,8 @@ const advOf = (field: string, value: string) => JSON.stringify({ match: "all", c
 /** Renders one widget; each one loads only its own data. */
 export function Widget({ k, ctx }: { k: HelpdeskWidgetKey; ctx: WidgetCtx }) {
   switch (k) {
+    case "kpis":
+      return <KeyNumbers ctx={ctx} />;
     case "tiles":
       return <Tiles ctx={ctx} />;
     case "by-technician":
@@ -365,8 +368,33 @@ async function ApproachingSla({ ctx }: { ctx: WidgetCtx }) {
   }));
   return (
     <Frame dashboard={ctx.dashboard} title="Requests approaching SLA violation">
-      <Columns label="Open requests due within 60, 60 to 120 and 120 to 180 minutes" rows={rows} tone="indigo" href={(k) => listHref(ctx, { approaching: k })} />
+      {rows.some((r) => r.value) ? (
+        <Columns label="Open requests due within 60, 60 to 120 and 120 to 180 minutes" rows={rows} tone="indigo" href={(k) => listHref(ctx, { approaching: k })} />
+      ) : (
+        <NextDue ctx={ctx} />
+      )}
     </Frame>
+  );
+}
+
+/** Phase 383: nothing due in the next 3 hours: say so, and list the next requests that are due. */
+async function NextDue({ ctx }: { ctx: WidgetCtx }) {
+  const rows = await db.request.findMany({
+    where: { AND: [ctx.open, { slaPausedAt: null, resolutionDueAt: { gt: ctx.now } }] },
+    orderBy: { resolutionDueAt: "asc" },
+    take: 4,
+    include: listInclude,
+  });
+  return (
+    <div className="space-y-3">
+      <AllClear>No open request reaches its target in the next 3 hours.</AllClear>
+      {rows.length ? (
+        <div>
+          <p className="mb-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-sd-muted">Next due</p>
+          <RequestList rows={rows} settings={ctx.settings} empty="" />
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -374,13 +402,15 @@ async function SlaViolated({ ctx }: { ctx: WidgetCtx }) {
   const [violated, open] = await Promise.all([db.request.count({ where: { AND: [ctx.open, ctx.overdue] } }), db.request.count({ where: ctx.open })]);
   return (
     <Frame dashboard={ctx.dashboard} title="SLA violated requests">
-      <Bars
-        label="Open requests past their resolution target, and all open requests"
-        rows={[
-          { key: "overdue", label: "SLA violated", value: violated },
-          { key: "open", label: "Open", value: open },
-        ]}
-        href={(k) => listHref(ctx, { view: k })}
+      <Share
+        part={violated}
+        whole={open}
+        partLabel="SLA violated"
+        wholeLabel="Open"
+        tone={violated ? "red" : "indigo"}
+        sentence={violated ? "Open requests past their resolution target." : "No open request is past its resolution target."}
+        partHref={listHref(ctx, { view: "overdue" })}
+        wholeHref={listHref(ctx, { view: "open" })}
       />
     </Frame>
   );
@@ -390,13 +420,15 @@ async function UnassignedOpen({ ctx }: { ctx: WidgetCtx }) {
   const [unassigned, open] = await Promise.all([db.request.count({ where: { AND: [ctx.open, { technicianId: null }] } }), db.request.count({ where: ctx.open })]);
   return (
     <Frame dashboard={ctx.dashboard} title="Unassigned and open requests">
-      <Bars
-        label="Open requests with no technician, and all open requests"
-        rows={[
-          { key: "unassigned", label: "Unassigned", value: unassigned },
-          { key: "open", label: "Open", value: open },
-        ]}
-        href={(k) => listHref(ctx, { view: k })}
+      <Share
+        part={unassigned}
+        whole={open}
+        partLabel="Unassigned"
+        wholeLabel="Open"
+        tone={unassigned ? "amber" : "indigo"}
+        sentence={unassigned ? "Open requests no technician has picked up." : "Every open request has a technician."}
+        partHref={listHref(ctx, { view: "unassigned" })}
+        wholeHref={listHref(ctx, { view: "open" })}
       />
     </Frame>
   );

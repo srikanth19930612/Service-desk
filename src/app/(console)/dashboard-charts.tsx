@@ -3,8 +3,8 @@
 import Link from "next/link";
 import type { ChartKind } from "@/lib/dashboards/look";
 import type { DateTime } from "luxon";
-import { ChevronDown, type LucideIcon } from "lucide-react";
-import { Card, menuItem } from "@/components/ui";
+import { ChevronDown, CircleCheck, type LucideIcon } from "lucide-react";
+import { Card, cx, menuItem } from "@/components/ui";
 import type { DashboardKey } from "@/lib/dashboard-layout";
 
 /** Phase 374: the dashboard a widget sits on: a built-in one, or a custom one ("d:<id>"). */
@@ -55,20 +55,67 @@ export function Frame({ title, action, menu, children, dashboard }: { title: str
   );
 }
 
-/** A counter: a bright gradient tile with its icon, the number and what it counts. */
+/**
+ * A counter: a white card with its icon on a coloured tile, the number and what it counts.
+ * Phase 383: the colour moved from the whole card to the icon, so a row of counters reads calmly
+ * and a zero recedes. The link is named "<value> <label>", as before.
+ */
 export function Tile({ label, value, href, from, to, Icon }: { label: string; value: number; href: string; from: string; to: string; Icon: LucideIcon }) {
   return (
     <Link
       href={href}
-      className="group relative block overflow-hidden rounded-xl px-4 pb-4 pt-3.5 text-white shadow-card transition-transform hover:-translate-y-0.5"
-      style={{ backgroundImage: `linear-gradient(135deg, ${from}, ${to})` }}
+      aria-label={`${value} ${label}`}
+      className="group flex min-w-0 items-center gap-3 rounded-xl bg-white px-3.5 py-3 shadow-card transition hover:-translate-y-0.5 hover:shadow-pop focus-visible:-translate-y-0.5"
     >
-      <span aria-hidden className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-[0.75rem] bg-white/20">
+      <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[0.75rem] text-white" style={{ backgroundImage: `linear-gradient(135deg, ${from}, ${to})` }}>
         <Icon className="h-[1.125rem] w-[1.125rem]" strokeWidth={2.2} />
       </span>
-      <div className="mt-6 text-[2.25rem] font-extrabold leading-none tracking-[-0.03em] tabular-nums">{value}</div>
-      <div className="mt-1.5 text-[0.8125rem] font-semibold text-white/90">{label}</div>
+      <span className="min-w-0">
+        <span className={cx("block text-[1.5rem] font-extrabold leading-none tracking-[-0.03em]", value ? "text-sd-title" : "text-slate-400")}>{value}</span>
+        <span className="mt-1 block text-[0.75rem] font-semibold leading-tight text-sd-muted">{label}</span>
+      </span>
     </Link>
+  );
+}
+
+/**
+ * Phase 383: a part of a whole ("77 of 96 open requests are past their target"): the part as the
+ * figure, its share, and a thin meter. Both numbers open their lists.
+ */
+export function Share({ part, whole, partLabel, wholeLabel, sentence, partHref, wholeHref, tone = "indigo" }: { part: number; whole: number; partLabel: string; wholeLabel: string; sentence: string; partHref: string; wholeHref: string; tone?: "indigo" | "red" | "amber" }) {
+  const pct = whole ? Math.round((part / whole) * 100) : 0;
+  const fill = tone === "red" ? "bg-red-500" : tone === "amber" ? "bg-amber-500" : "bg-indigo-500";
+  const track = tone === "red" ? "bg-red-100" : tone === "amber" ? "bg-amber-100" : "bg-indigo-100";
+  return (
+    <div className="flex h-full flex-col justify-center gap-3 py-2">
+      <p className="flex items-baseline gap-2">
+        <Link href={partHref} aria-label={`${partLabel}: ${part}`} className="text-[2.5rem] font-extrabold leading-none tracking-[-0.03em] text-sd-title hover:text-indigo-700 hover:underline">
+          {part}
+        </Link>
+        <span className="text-[0.9375rem] font-semibold text-sd-muted">
+          of{" "}
+          <Link href={wholeHref} aria-label={`${wholeLabel}: ${whole}`} className="text-sd-text hover:text-indigo-700 hover:underline">
+            {whole}
+          </Link>{" "}
+          {wholeLabel.toLowerCase()}
+        </span>
+        <span className="ml-auto text-[1.125rem] font-bold text-sd-text">{pct}%</span>
+      </p>
+      <span className={cx("block h-2 overflow-hidden rounded-full", track)} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={`${partLabel}, share of ${wholeLabel.toLowerCase()}`}>
+        <span className={cx("block h-2 rounded-full", fill)} style={{ width: `${pct}%` }} />
+      </span>
+      <p className="text-[0.8125rem] text-sd-muted">{sentence}</p>
+    </div>
+  );
+}
+
+/** Phase 383: a quiet line for a widget with nothing to show, instead of an empty chart. */
+export function AllClear({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="flex items-center gap-2 rounded-lg bg-green-50 px-3 py-2.5 text-[0.8125rem] font-medium text-green-800">
+      <CircleCheck className="h-4 w-4 shrink-0" aria-hidden />
+      {children}
+    </p>
   );
 }
 
@@ -82,7 +129,7 @@ const vizVars = (hexes: string[]) => hexes.map((h, i) => `--viz-${i + 1}:${h}`).
 /** The card's own colour, for the ring that keeps overlapping marks apart. */
 const RING_LIGHT = "--viz-ring:#fff";
 const RING_DARK = "--viz-ring:oklch(21% 0.02 292)";
-export const VIZ_CSS = `.viz-cat{${vizVars(VIZ_LIGHT)};${RING_LIGHT}}:root[data-theme=dark] .viz-cat{${vizVars(VIZ_DARK)};${RING_DARK}}@media (prefers-color-scheme:dark){:root[data-theme=system] .viz-cat{${vizVars(VIZ_DARK)};${RING_DARK}}}`;
+export const VIZ_CSS = `.viz-cat{${vizVars(VIZ_LIGHT)};${RING_LIGHT}}:root[data-theme=dark] .viz-cat,[data-wall-theme=dark] .viz-cat{${vizVars(VIZ_DARK)};${RING_DARK}}@media (prefers-color-scheme:dark){:root[data-theme=system] .viz-cat{${vizVars(VIZ_DARK)};${RING_DARK}}}`;
 
 /** A donut with its legend underneath; each legend entry can link to the matching list. */
 /**

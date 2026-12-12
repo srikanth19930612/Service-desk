@@ -2855,6 +2855,42 @@ async function p376(what: string | undefined, arg: string | undefined) {
 
 /** Phase 375: link, note and group widgets. "off" removes the phase's custom dashboards. */
 /**
+ * Phase 383: the Helpdesk key numbers. "on RUN": a site "E2E P383 RUN" with three requests: "now"
+ * raised an hour ago and resolved within target half an hour later; "late" raised two days ago,
+ * open, unassigned and past its target; "before" raised nine days ago and resolved a day later
+ * within target (the 7 days before). Prints { site, name } after "P383 ". "off": removes them.
+ */
+async function p383(what: string | undefined, run: string | undefined) {
+  const NAME = "E2E P383";
+  if (what === "off") {
+    const reqs = await db.request.findMany({ where: { subject: { startsWith: NAME } }, select: { id: true } });
+    await db.auditLog.deleteMany({ where: { entityId: { in: reqs.map((r) => r.id) } } });
+    await db.request.deleteMany({ where: { id: { in: reqs.map((r) => r.id) } } });
+    await db.site.deleteMany({ where: { name: { startsWith: NAME } } });
+    return;
+  }
+  if (what !== "on" || !run) throw new Error("Usage: p383 on RUN | off");
+  const label = `${NAME} ${run}`;
+  const site = await db.site.create({ data: { name: label } });
+  const requester = await db.user.findFirstOrThrow({ where: { userType: "REQUESTER", isActive: true }, select: { id: true } });
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL }, select: { id: true } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const resolved = await db.status.findUniqueOrThrow({ where: { systemKey: "resolved" } });
+  const now = Date.now();
+  const hour = 3_600_000;
+  const rows = [
+    { name: "now", statusId: resolved.id, technicianId: tech.id, createdAt: new Date(now - hour), resolvedAt: new Date(now - hour / 2), resolutionDueAt: new Date(now + 2 * hour), isOverdue: false },
+    { name: "late", statusId: open.id, technicianId: null, createdAt: new Date(now - 48 * hour), resolvedAt: null, resolutionDueAt: new Date(now - 24 * hour), isOverdue: true },
+    { name: "before", statusId: resolved.id, technicianId: tech.id, createdAt: new Date(now - 9 * 24 * hour), resolvedAt: new Date(now - 8 * 24 * hour), resolutionDueAt: new Date(now - 7 * 24 * hour), isOverdue: false },
+  ];
+  for (const { name, ...r } of rows) {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    await db.request.create({ data: { ...r, number: Number(nextval), subject: `${label} ${name}`, requesterId: requester.id, siteId: site.id, priorityId: null, lastActivityAt: r.createdAt } });
+  }
+  console.log(`P383 ${JSON.stringify({ site: site.id, name: label })}`);
+}
+
+/**
  * Phase 380: saved reports on custom dashboards. "on RUN": a private saved report of the E2E
  * administrator's (requests by priority, all time); prints its id and name. "share RUN" shares it.
  * "off" removes the phase's reports and custom dashboards.
@@ -3232,6 +3268,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p357"
                                                                                                                       ? p357(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p383"
+                                                                                                                      ? p383(process.argv[3], process.argv[4])
                                                                                                                     : task === "p380"
                                                                                                                       ? p380(process.argv[3], process.argv[4])
                                                                                                                     : task === "p379"

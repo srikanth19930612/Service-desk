@@ -7,7 +7,7 @@
 import { isValidElement } from "react";
 import Link from "next/link";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Bars, Columns, Donut, Tile } from "@/app/(console)/dashboard-charts";
+import { Bars, Columns, Donut, Share, Tile } from "@/app/(console)/dashboard-charts";
 import { ModuleWidget, type ModuleCtx } from "@/app/(console)/dashboard-module-widgets";
 import { parseAssetListParams, assetFilterWhere } from "@/lib/assets/list-filter";
 import { assetWhereFor } from "@/lib/assets/scope";
@@ -55,6 +55,12 @@ async function walk(node: unknown, out: Found[]): Promise<void> {
   const props = node.props as Record<string, unknown>;
   if (type === Tile) {
     out.push({ href: props.href as string, value: props.value as number, label: props.label as string });
+    return;
+  }
+  // Phase 383: a part against its whole, each linked to its list.
+  if (type === Share) {
+    out.push({ href: props.partHref as string, value: props.part as number, label: props.partLabel as string });
+    out.push({ href: props.wholeHref as string, value: props.whole as number, label: props.wholeLabel as string });
     return;
   }
   if (type === Donut || type === Bars || type === Columns) {

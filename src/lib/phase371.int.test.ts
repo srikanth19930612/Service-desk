@@ -34,7 +34,7 @@ const atDay = (daysAgo: number, hour = 10) => today.minus({ days: daysAgo }).set
 const inMinutes = (m: number) => new Date(now.getTime() + m * 60_000);
 
 /** The widgets that count requests (the others hold lists, reminders, tasks or people). */
-const COUNTING = ["tiles", "by-technician", "by-priority", "by-mode", "received", "completed", "trend", "approaching-sla", "sla-violated", "unassigned-open", "sla-by-technician"] as const;
+const COUNTING = ["tiles", "by-technician", "by-priority", "by-mode", "received", "completed", "trend", "approaching-sla", "sla-violated", "unassigned-open", "sla-by-technician", "kpis", "forecast", "ageing", "workload"] as const;
 
 let actor: Actor;
 let tech = { id: "" };
@@ -83,8 +83,10 @@ async function walk(node: unknown, out: Found[]): Promise<void> {
   }
   if (type === Link) {
     const aria = String(props["aria-label"] ?? "");
-    const m = /: (\d+)$/.exec(aria);
-    if (m) out.push({ href: props.href as string, value: Number(m[1]), label: aria });
+    // "Label: N"; a workload row "Name: N open, …"; a forecast day "…: N received"; a key number that
+    // counts requests "Received: N, …" (rates and times open lists whose total is not the figure).
+    const m = /: (\d+)$/.exec(aria) ?? /: (\d+) open, /.exec(aria) ?? /: (\d+) received$/.exec(aria) ?? /^(?:Received|Resolved|Open backlog|Overdue): ([\d,]+)(?:,|$)/.exec(aria);
+    if (m) out.push({ href: props.href as string, value: Number(m[1].replace(/,/g, "")), label: aria });
     return;
   }
   if (typeof type === "function") return walk(await (type as (p: unknown) => unknown)(props), out);

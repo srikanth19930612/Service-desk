@@ -2891,6 +2891,44 @@ async function p383(what: string | undefined, run: string | undefined) {
 }
 
 /**
+ * Phase 385: the dashboard's period. "on RUN": a site of its own with three requests: open and
+ * raised 2 hours ago ("now"), raised 10 days ago and resolved 9 days ago ("ten"), open and raised
+ * 40 days ago ("forty"); prints the site, the run's name and the days 12 and 8 days ago in the
+ * desk's time zone (a custom period around "ten"). "off" removes them.
+ */
+async function p385(what: string | undefined, run: string | undefined) {
+  const NAME = "E2E P385";
+  if (what === "off") {
+    const reqs = await db.request.findMany({ where: { subject: { startsWith: NAME } }, select: { id: true } });
+    await db.auditLog.deleteMany({ where: { entityId: { in: reqs.map((r) => r.id) } } });
+    await db.request.deleteMany({ where: { id: { in: reqs.map((r) => r.id) } } });
+    await db.site.deleteMany({ where: { name: { startsWith: NAME } } });
+    return;
+  }
+  if (what !== "on" || !run) throw new Error("Usage: p385 on RUN | off");
+  const label = `${NAME} ${run}`;
+  const site = await db.site.create({ data: { name: label } });
+  const requester = await db.user.findFirstOrThrow({ where: { userType: "REQUESTER", isActive: true }, select: { id: true } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const resolved = await db.status.findUniqueOrThrow({ where: { systemKey: "resolved" } });
+  const now = Date.now();
+  const hour = 3_600_000;
+  const day = 24 * hour;
+  const rows = [
+    { name: "now", statusId: open.id, createdAt: new Date(now - 2 * hour), resolvedAt: null, resolutionDueAt: new Date(now + day), isOverdue: false },
+    { name: "ten", statusId: resolved.id, createdAt: new Date(now - 10 * day), resolvedAt: new Date(now - 9 * day), resolutionDueAt: new Date(now - 8 * day), isOverdue: false },
+    { name: "forty", statusId: open.id, createdAt: new Date(now - 40 * day), resolvedAt: null, resolutionDueAt: new Date(now + day), isOverdue: false },
+  ];
+  for (const { name, ...r } of rows) {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    await db.request.create({ data: { ...r, number: Number(nextval), subject: `${label} ${name}`, requesterId: requester.id, siteId: site.id, priorityId: null, lastActivityAt: r.createdAt } });
+  }
+  const zone = process.env.APP_TIME_ZONE || process.env.TZ || "Asia/Kolkata";
+  const dayOf = (ms: number) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
+  console.log(`P385 ${JSON.stringify({ site: site.id, name: label, start: dayOf(now - 12 * day), end: dayOf(now - 8 * day) })}`);
+}
+
+/**
  * Phase 384: the Helpdesk analytics. "on RUN": a site of its own with four open requests, three
  * the E2E technician's (raised today and overdue, 4 days ago, 20 days ago) and one the E2E
  * administrator's (40 days ago); prints the site, the run's name and the technician's name.
@@ -3306,6 +3344,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p357"
                                                                                                                       ? p357(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p385"
+                                                                                                                      ? p385(process.argv[3], process.argv[4])
                                                                                                                     : task === "p384"
                                                                                                                       ? p384(process.argv[3], process.argv[4])
                                                                                                                     : task === "p383"

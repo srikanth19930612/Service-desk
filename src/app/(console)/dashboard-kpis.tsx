@@ -6,8 +6,7 @@ import Link from "next/link";
 import type { Prisma } from "@/generated/prisma/client";
 import { cx } from "@/components/ui";
 import { db } from "@/lib/db";
-import { deltaOf, formatNumber, kpis, lastDays, type Kpi, type KpiPeriod, type KpiRow } from "@/lib/dashboards/kpis";
-import { appTimeZone } from "@/lib/time";
+import { deltaOf, formatNumber, kpis, type Kpi, type KpiPeriod, type KpiRow } from "@/lib/dashboards/kpis";
 import { listHref, type WidgetCtx } from "./dashboard-widgets";
 
 /** The requests the numbers need: open ones, and those finished since the previous period began. */
@@ -30,27 +29,31 @@ export async function kpiRows(scope: Prisma.RequestWhereInput, period: KpiPeriod
 /** yyyy-mm-dd..yyyy-mm-dd for the request list: the period's first and last day. */
 const spanOf = (p: KpiPeriod) => `${p.from.toISODate()}..${p.to.minus({ milliseconds: 1 }).toISODate()}`;
 
-export async function KeyNumbers({ ctx, period: given, periodName = "the 7 days before" }: { ctx: WidgetCtx; period?: KpiPeriod; periodName?: string }) {
-  const period = given ?? lastDays(7, ctx.now, appTimeZone());
+export async function KeyNumbers({ ctx }: { ctx: WidgetCtx }) {
+  // Phase 385: the dashboard's period (the last 7 days unless chosen) and its comparison.
+  const { period, compareName } = ctx.range;
+  // A period still running reads the open backlog and overdue now, with the list's own rules;
+  // one already over reads them at its end, which no list shows, so those two open nothing.
+  const running = period.to.toMillis() >= ctx.now.getTime() - 60_000;
   const [rows, backlog, overdue] = await Promise.all([
     kpiRows(ctx.scope, period),
-    db.request.count({ where: ctx.open }),
-    db.request.count({ where: { AND: [ctx.open, ctx.overdue] } }),
+    running ? db.request.count({ where: ctx.open }) : null,
+    running ? db.request.count({ where: { AND: [ctx.open, ctx.overdue] } }) : null,
   ]);
-  const list = kpis(rows, period, ctx.now, { backlog, overdue });
+  const list = kpis(rows, period, ctx.now, running ? { backlog: backlog!, overdue: overdue! } : undefined);
   const span = spanOf(period);
-  const hrefOf: Record<Kpi["key"], string> = {
+  const hrefOf: Record<Kpi["key"], string | null> = {
     received: listHref(ctx, { view: "all", created: span }),
     resolved: listHref(ctx, { view: "all", completed: span }),
-    backlog: listHref(ctx, { view: "open" }),
-    overdue: listHref(ctx, { view: "overdue" }),
+    backlog: running ? listHref(ctx, { view: "open" }) : null,
+    overdue: running ? listHref(ctx, { view: "overdue" }) : null,
     "sla-met": listHref(ctx, { view: "all", completed: span }),
     "resolution-time": listHref(ctx, { view: "all", completed: span }),
   };
   return (
     <section aria-label="Key numbers" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
       {list.map((k) => (
-        <KpiCard key={k.key} kpi={k} href={hrefOf[k.key]} periodName={periodName} bucket={period.bucket} />
+        <KpiCard key={k.key} kpi={k} href={hrefOf[k.key]} periodName={compareName} bucket={period.bucket} ended={!running} />
       ))}
     </section>
   );
@@ -66,24 +69,31 @@ const HINT: Record<Kpi["key"], string> = {
   "resolution-time": "Median time from raising to resolving, for requests resolved in the period",
 };
 
+const ENDED_HINT = {
+  backlog: "Requests open at the end of the period",
+  overdue: "Requests open and past their resolution target at the end of the period",
+} as const;
+
 const TONE = {
   good: "bg-green-50 text-green-700",
   bad: "bg-red-50 text-red-700",
   neutral: "bg-slate-100 text-slate-600",
 } as const;
 
-export function KpiCard({ kpi, href, periodName, bucket }: { kpi: Kpi; href: string; periodName: string; bucket: "day" | "week" }) {
-  const delta = deltaOf(kpi, periodName);
+/**
+ * One key number. `periodName` is what it is compared with (null: no comparison); `href` null
+ * draws it as a figure that opens nothing (Phase 385: the backlog at the end of a past period).
+ */
+export function KpiCard({ kpi, href, periodName, bucket, ended = false }: { kpi: Kpi; href: string | null; periodName: string | null; bucket: "day" | "week"; ended?: boolean }) {
+  const delta = periodName ? deltaOf(kpi, periodName) : null;
   const value = formatNumber(kpi.value, kpi.unit);
   const Arrow = delta?.direction === "up" ? ArrowUpRight : delta?.direction === "down" ? ArrowDownRight : ArrowRight;
-  return (
-    <Link
-      href={href}
-      data-kpi={kpi.key}
-      aria-label={`${kpi.label}: ${value}${delta ? `, ${delta.spoken}` : ""}`}
-      className="group flex min-w-0 flex-col rounded-xl bg-white px-4 pb-3 pt-3.5 shadow-card transition hover:-translate-y-0.5 hover:shadow-pop focus-visible:-translate-y-0.5"
-    >
-      <span className="truncate text-[0.8125rem] font-semibold text-sd-muted" title={HINT[kpi.key]}>
+  const instant = kpi.key === "backlog" || kpi.key === "overdue";
+  const label = `${kpi.label}${instant && ended ? " at the end of the period" : ""}: ${value}${delta ? `, ${delta.spoken}` : ""}`;
+  const className = "group flex min-w-0 flex-col rounded-xl bg-white px-4 pb-3 pt-3.5 shadow-card";
+  const body = (
+    <>
+      <span className="truncate text-[0.8125rem] font-semibold text-sd-muted" title={instant && ended ? ENDED_HINT[kpi.key as "backlog" | "overdue"] : HINT[kpi.key]}>
         {kpi.label}
       </span>
       <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -96,10 +106,21 @@ export function KpiCard({ kpi, href, periodName, bucket }: { kpi: Kpi; href: str
         ) : null}
       </span>
       <Sparkline values={kpi.spark} label={`${kpi.label} per ${bucket}`} />
-      <span className="mt-1 truncate text-[0.6875rem] text-sd-muted">
-        {kpi.previous === null ? `Nothing to compare in ${periodName}` : `${formatNumber(kpi.previous, kpi.unit)} in ${periodName}`}
-      </span>
+      {periodName ? (
+        <span className="mt-1 truncate text-[0.6875rem] text-sd-muted">
+          {kpi.previous === null ? `Nothing to compare in ${periodName}` : `${formatNumber(kpi.previous, kpi.unit)} in ${periodName}`}
+        </span>
+      ) : null}
+    </>
+  );
+  return href ? (
+    <Link href={href} data-kpi={kpi.key} aria-label={label} className={cx(className, "transition hover:-translate-y-0.5 hover:shadow-pop focus-visible:-translate-y-0.5")}>
+      {body}
     </Link>
+  ) : (
+    <div role="group" data-kpi={kpi.key} aria-label={label} className={className}>
+      {body}
+    </div>
   );
 }
 

@@ -6,6 +6,7 @@ import type { FrameTarget } from "./dashboard-charts";
 import { dashboardScopes } from "@/lib/dashboards/scopes";
 import { trendPeriod } from "@/lib/dashboard-data";
 import { heatMode } from "@/lib/dashboards/analytics";
+import type { DashboardRange } from "@/lib/dashboards/range";
 import type { DashboardKey, HelpdeskWidgetKey, WidgetKey } from "@/lib/dashboard-layout";
 import { dashboardClock } from "@/lib/dashboard-modules";
 import { getSetting } from "@/lib/settings";
@@ -23,7 +24,7 @@ export { dashboardScopes };
 export async function widgetNodes(
   user: CurrentUser,
   dashboard: DashboardKey,
-  opts: { siteId: string; groupId: string; trend?: unknown; heat?: unknown; frame?: FrameTarget; chart?: ChartKind },
+  opts: { siteId: string; groupId: string; trend?: unknown; heat?: unknown; range?: DashboardRange; frame?: FrameTarget; chart?: ChartKind },
 ): Promise<(key: string) => React.ReactNode> {
   const scopes = dashboardScopes(user);
   const { siteId, groupId } = opts;
@@ -35,7 +36,7 @@ export async function widgetNodes(
       AND: [scopes.requests, { archivedAt: null }, ...(siteId ? [{ siteId: siteId === "none" ? null : siteId }] : []), ...(groupId ? [{ groupId: groupId === "none" ? null : groupId }] : [])],
     };
     const filters = { ...(siteId ? { site: siteId } : {}), ...(groupId ? { group: groupId } : {}) };
-    const ctx = dashboardCtx(user, scope, await getSetting("requests"), { trend: trendPeriod(opts.trend), heat: heatMode(opts.heat), filters, frame: opts.frame, chart: opts.chart });
+    const ctx = dashboardCtx(user, scope, await getSetting("requests"), { trend: trendPeriod(opts.trend), heat: heatMode(opts.heat), range: opts.range, filters, frame: opts.frame, chart: opts.chart });
     return function helpdeskWidget(key: string) {
       return <Widget k={key as HelpdeskWidgetKey} ctx={ctx} />;
     };

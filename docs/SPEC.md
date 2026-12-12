@@ -8706,6 +8706,22 @@ The second of the directions chosen on 2026-12-12 (Phase 383): richer analytics.
   - **Browser test** (`e2e/phase384.spec.ts`, 1): on a site of its own with four open requests (`p384` in `e2e/db-tasks.ts`), today's request shows on the forecast and the method is named; the E2E technician carries 3 of 4, "1.5× average", and their number opens exactly those three; four age buckets count one each, and 3–6 days opens the request raised 4 days ago; the heatmap switches to requests raised and the address keeps it. A check that leaves overdue out of the workload makes it fail.
   - **Older tests run with this phase:** browser tests `phase14`, `phase91`, `phase367`–`phase371`, `phase374`, `phase377`, `phase378` and `phase383`; all unit tests. `phase369` now waits for the arranger to be ready before clicking, as its first clicks were lost.
 
+## Phase 385 — The dashboard's period and what it is compared with
+
+The live-and-interactive direction chosen on 2026-12-12 (Phase 383), first part: a date range with comparison periods.
+
+- **On Home,** where the dashboard shows the key numbers (the Helpdesk dashboard, or a custom one with the Key numbers widget), the filter bar has two more choices:
+  - **Period:** Last 7 days (the default), Last 30 days, Last 90 days, This month, Last month (named, "Last month (November)"), or **Custom dates** (a small form beside the bar: from and to, both days included, at most 366 days, starting no later than today; an end after today stops at now).
+  - **Compare with:** the period before (the same length just before; "this month" against the same days of last month; "last month" against the month before), the same days last year, or no comparison.
+- **What follows the period:** the key numbers (Phase 383): their values, sparklines (by day, by week past 31 days), changes, footnotes and links. With no comparison a card shows its value alone. For a period already over (last month, past custom dates) the open backlog and overdue are read at the period's end; no request list shows a past day's open requests, so those two cards open nothing and say "at the end of the period".
+- **What does not:** the other widgets keep their own windows, as their titles say: the forecast (14 days and the next 7), the heatmap and SLA violations (30 days), the trend (its own menu), workload, age, the counters and the "now" widgets. The wall screen shows the last 7 days.
+- **In the address:** `period`, `start`, `end` and `compare` (not `range`, `from` or `to`, which the request list reads, so no link to the list carries them); the defaults are left out. The trend's and the heatmap's menu links keep them. Pure parsing in `src/lib/dashboards/range.ts`.
+- **Schema:** none.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/range.test.ts`, 4): the default and anything unreadable (unknown choice, custom without days, reversed days); the fixed choices and their comparisons; custom days (both included, an end after today stopping at now, longer than a year or starting after today refused); last year and no comparison.
+  - **Browser test** (`e2e/phase385.spec.ts`, 1): on a site of its own with three requests (`p385` in `e2e/db-tasks.ts`): the last 7 days by default; 30 days doubles the requests received against the 30 days before, and the heatmap's menu keeps the period; against last year, and with no comparison the values alone; custom dates around one request received and resolved, its list link spanning those days, and the open backlog read at the period's end with no link. A check that reads a past period's backlog now makes it fail.
+  - **Older tests run with this phase:** browser tests `phase14`, `phase91`, `phase367`–`phase371`, `phase374`, `phase379`, `phase383` and `phase384`; all unit tests.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -5,6 +5,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { ReminderList } from "@/components/reminders";
 import { cx, menuItem } from "@/components/ui";
 import type { HeatMode } from "@/lib/dashboards/analytics";
+import { dashboardRange, type DashboardRange } from "@/lib/dashboards/range";
 import type { ChartKind } from "@/lib/dashboards/look";
 import { AllClear, Bars, Chart, Columns, Frame, type FrameTarget, Lines, Share, Tile } from "./dashboard-charts";
 import { Ageing, Forecast, Heatmap, Workload } from "./dashboard-analytics";
@@ -43,13 +44,15 @@ export type WidgetCtx = {
   chart?: ChartKind;
   /** Phase 384: what the heatmap shows. */
   heat: HeatMode;
+  /** Phase 385: the period the key numbers cover and what they are compared with. */
+  range: DashboardRange;
 };
 
 export function dashboardCtx(
   user: CurrentUser,
   scope: Prisma.RequestWhereInput,
   settings: Settings,
-  opts: { trend?: TrendPeriod; heat?: HeatMode; filters?: Record<string, string>; frame?: FrameTarget; chart?: ChartKind } = {},
+  opts: { trend?: TrendPeriod; heat?: HeatMode; range?: DashboardRange; filters?: Record<string, string>; frame?: FrameTarget; chart?: ChartKind } = {},
 ): WidgetCtx {
   const now = new Date();
   return {
@@ -62,6 +65,7 @@ export function dashboardCtx(
     dashboard: opts.frame ?? "helpdesk",
     chart: opts.chart,
     heat: opts.heat ?? "missed",
+    range: opts.range ?? dashboardRange({}, now, appTimeZone()),
     open: { AND: [scope, { status: { statusType: "IN_PROGRESS" as const } }] },
     overdue: { OR: [{ isOverdue: true }, { slaPausedAt: null, resolutionDueAt: { lt: now } }] },
   };
@@ -331,8 +335,9 @@ async function Completed({ ctx }: { ctx: WidgetCtx }) {
   );
 }
 
-export const dashboardHref = (ctx: Pick<WidgetCtx, "filters">, extra: Record<string, string>) => {
-  const q = new URLSearchParams({ ...ctx.filters, ...extra }).toString();
+export const dashboardHref = (ctx: Pick<WidgetCtx, "filters" | "range">, extra: Record<string, string>) => {
+  // Phase 385: the chosen period stays (it is not in `filters`, which the request list reads).
+  const q = new URLSearchParams({ ...ctx.filters, ...ctx.range.params, ...extra }).toString();
   return q ? `/?${q}` : "/";
 };
 

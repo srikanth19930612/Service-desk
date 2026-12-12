@@ -213,11 +213,14 @@ export function readReason(
  * view, so a person with the site scope never reads "department" (Phase 357; before, the
  * department's requests under the portal setting only).
  */
-export async function colleagueRequests(userId: string): Promise<{ scope: WiderScope; where: Prisma.RequestWhereInput } | null> {
+export async function colleagueRequests(
+  userId: string,
+): Promise<{ scope: WiderScope; where: Prisma.RequestWhereInput; area: { departmentId?: string; siteId?: string } } | null> {
   const [portal, user] = await Promise.all([getSetting("portal"), db.user.findUnique({ where: { id: userId }, select: VIEW_SCOPE_SELECT })]);
   const wider = user ? widerRequests(user, portal.showDepartmentRequests) : null;
   if (!wider) return null;
-  return { scope: wider.scope, where: { isDeleted: false, ...wider.where, NOT: { OR: [{ requesterId: userId }, { createdById: userId }] } } };
+  // Phase 376: `area` is the department and site compared, for the dashboard's own SQL.
+  return { scope: wider.scope, where: { isDeleted: false, ...wider.where, NOT: { OR: [{ requesterId: userId }, { createdById: userId }] } }, area: wider.where };
 }
 
 /** Conversation entries a requester may see (no internal notes). */

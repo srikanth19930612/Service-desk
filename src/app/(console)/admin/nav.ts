@@ -47,7 +47,11 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
   {
     title: "Layouts",
     module: "admin.helpdesk",
-    links: [{ href: "/admin/request-layout", label: "Request details page" }],
+    links: [
+      { href: "/admin/request-layout", label: "Request details page" },
+      // Phase 369's standard dashboard layouts, given a Setup entry in Phase 380.
+      { href: "/admin/dashboards", label: "Dashboards" },
+    ],
   },
   {
     title: "Helpdesk",

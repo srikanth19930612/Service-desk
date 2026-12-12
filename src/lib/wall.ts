@@ -23,11 +23,13 @@ export function parseRefresh(raw: unknown): number {
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
 
 /** The wall screen of a dashboard with its site and group (the group only where the dashboard has one). */
-export function wallHref(dashboard: DashboardKey, opts: { site?: string; group?: string; refresh?: number } = {}): string {
+export function wallHref(dashboard: DashboardKey | `d:${string}`, opts: { site?: string; group?: string; refresh?: number } = {}): string {
+  // Phase 374: a custom dashboard ("d:<id>") has both filters.
+  const hasGroup = dashboard.startsWith("d:") || DASHBOARDS[dashboard as DashboardKey].group;
   const q = new URLSearchParams({
     ...(dashboard === "helpdesk" ? {} : { dashboard }),
     ...(opts.site && ID.test(opts.site) ? { site: opts.site } : {}),
-    ...(opts.group && DASHBOARDS[dashboard].group && ID.test(opts.group) ? { group: opts.group } : {}),
+    ...(opts.group && hasGroup && ID.test(opts.group) ? { group: opts.group } : {}),
     ...(opts.refresh !== undefined && opts.refresh !== DEFAULT_REFRESH ? { refresh: String(opts.refresh) } : {}),
   }).toString();
   return q ? `/wall?${q}` : "/wall";

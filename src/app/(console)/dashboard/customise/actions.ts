@@ -14,6 +14,8 @@ const homeOf = (dashboard: DashboardKey) => (dashboard === "helpdesk" ? "/" : `/
 export async function saveDashboardAction(_: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
   const raw = formData.get("dashboard");
+  // Phase 374: a custom dashboard is changed on its own page, never here.
+  if (raw !== null && raw !== "" && !isDashboardKey(raw)) return { error: "This dashboard is changed on its own page." };
   const dashboard: DashboardKey = isDashboardKey(raw) ? raw : "helpdesk";
   const layout = layoutFromForm((name) => (formData.has(name) ? String(formData.get(name)) : null), dashboard);
   if (!layout.length) return { error: "Choose at least one widget." };

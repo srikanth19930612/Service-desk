@@ -7,7 +7,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { cx } from "@/components/ui";
 import { assetFilterWhere, assetListHref, type AssetListParams } from "@/lib/assets/list-filter";
 import { CHANGE_STAGES } from "@/lib/changes/stages";
-import { type DashboardKey, type WidgetKey } from "@/lib/dashboard-layout";
+import { type WidgetKey } from "@/lib/dashboard-layout";
 import {
   COMPLETED_PROBLEM,
   conditionsWhere,
@@ -29,17 +29,29 @@ import { loggedTime } from "@/lib/projects/sort-ids";
 import type { Clock, Condition } from "@/lib/record-criteria";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
-import { Bars, Donut, Frame, Tile } from "./dashboard-charts";
+import type { ChartKind } from "@/lib/dashboards/look";
+import { Chart, Frame, type FrameTarget, Tile } from "./dashboard-charts";
+import { MoreWidget } from "./dashboard-more-widgets";
 
 /** What the module widgets need: the scopes the person may view, the filter and the clock. */
 export type ModuleCtx = {
-  dashboard: DashboardKey;
+  /** The dashboard the widgets sit on (their menus link there): the built-in one, or a custom one (Phase 374). */
+  dashboard: FrameTarget;
   filter: DashFilter;
   clock: Clock;
   problems: Prisma.ProblemWhereInput | null;
   changes: Prisma.ChangeWhereInput | null;
   assets: Prisma.AssetWhereInput | null;
   projects: Prisma.ProjectWhereInput | null;
+  /** Phase 373 */
+  releases: Prisma.ReleaseWhereInput | null;
+  purchases: Prisma.PurchaseOrderWhereInput | null;
+  contracts: Prisma.ContractWhereInput | null;
+  cmdb: Prisma.CiWhereInput | null;
+  /** Software has no scope of its own: {} when the person may view assets. */
+  software: Record<string, never> | null;
+  /** Phase 378: the chart a custom dashboard chose for a widget that counts by category. */
+  chart?: ChartKind;
 };
 
 /** Renders one of the module dashboards' widgets (nothing for a widget whose module the person cannot see). */
@@ -98,28 +110,29 @@ export function ModuleWidget({ k, ctx }: { k: WidgetKey; ctx: ModuleCtx }) {
     case "prj-over-estimate":
       return <ProjectsOverEstimate ctx={ctx} />;
     default:
-      return null;
+      // Phase 373: Releases, Purchases, Contracts, CMDB and Software.
+      return <MoreWidget k={k} ctx={ctx} />;
   }
 }
 
-const empty = (text: string) => <p className="text-[0.8125rem] text-sd-muted">{text}</p>;
+export const empty = (text: string) => <p className="text-[0.8125rem] text-sd-muted">{text}</p>;
 
 /** Bars for a list of slices, each opening its records. */
-function SliceBars({ label, slices, emptyText = "Nothing to show." }: { label: string; slices: Slice[]; emptyText?: string }) {
+export function SliceBars({ label, slices, emptyText = "Nothing to show.", as }: { label: string; slices: Slice[]; emptyText?: string; as?: ChartKind }) {
   if (!slices.length) return empty(emptyText);
   const byKey = new Map(slices.map((s) => [s.key, s.href]));
-  return <Bars label={label} rows={slices} href={(k) => byKey.get(k)!} />;
+  return <Chart as={as} fallback="bars" label={label} rows={slices} href={(k) => byKey.get(k)!} />;
 }
 
 /** A donut for a list of slices, each slice and legend entry opening its records. */
-function SliceDonut({ label, slices, emptyText = "Nothing to show." }: { label: string; slices: Slice[]; emptyText?: string }) {
+export function SliceDonut({ label, slices, emptyText = "Nothing to show.", as }: { label: string; slices: Slice[]; emptyText?: string; as?: ChartKind }) {
   if (!slices.length) return empty(emptyText);
   const byKey = new Map(slices.map((s) => [s.key, s.href]));
-  return <Donut label={label} rows={slices} href={(k) => byKey.get(k)!} />;
+  return <Chart as={as} fallback="donut" label={label} rows={slices} href={(k) => byKey.get(k)!} />;
 }
 
 /** Counters in a row: each a tile opening its list. */
-function TileRow({ tiles }: { tiles: { label: string; value: number; href: string; from: string; to: string; Icon: typeof Inbox }[] }) {
+export function TileRow({ tiles }: { tiles: { label: string; value: number; href: string; from: string; to: string; Icon: typeof Inbox }[] }) {
   return (
     <div className={cx("grid grid-cols-2 gap-3 sm:grid-cols-3", tiles.length > 5 ? "lg:grid-cols-6" : "lg:grid-cols-5")}>
       {tiles.map((t) => (
@@ -129,14 +142,14 @@ function TileRow({ tiles }: { tiles: { label: string; value: number; href: strin
   );
 }
 
-const noAccess = (ctx: ModuleCtx, title: string) => (
+export const noAccess = (ctx: ModuleCtx, title: string) => (
   <Frame title={title} dashboard={ctx.dashboard}>
     {empty("You do not have access to these records.")}
   </Frame>
 );
 
 // Fixed hues (not the accent), as the Helpdesk counters: white text keeps 4.5:1 on every stop.
-const HUES = {
+export const HUES = {
   blue: { from: "oklch(52% 0.2 262)", to: "oklch(62% 0.17 255)" },
   red: { from: "oklch(52% 0.21 25)", to: "oklch(60% 0.19 32)" },
   amber: { from: "oklch(54% 0.16 50)", to: "oklch(60% 0.15 60)" },
@@ -200,7 +213,7 @@ async function ProblemsBy({ ctx, field, title }: { ctx: ModuleCtx; field: string
   const slices = await slicesBy("problems", ctx.problems, base, field, await lookups(field), ctx.clock, field === "technicianId" ? "Unassigned" : "Not set");
   return (
     <Frame title={title} dashboard={ctx.dashboard}>
-      {field === "technicianId" ? <SliceBars label={title} slices={slices} emptyText="No open problems." /> : <SliceDonut label={title} slices={slices} emptyText="No open problems." />}
+      {field === "technicianId" ? <SliceBars as={ctx.chart} label={title} slices={slices} emptyText="No open problems." /> : <SliceDonut as={ctx.chart} label={title} slices={slices} emptyText="No open problems." />}
     </Frame>
   );
 }
@@ -247,7 +260,7 @@ async function ProblemsByClosure({ ctx }: { ctx: ModuleCtx }) {
   const slices = await slicesBy("problems", ctx.problems, base, "closureCodeId", await lookups("closureCodeId"), ctx.clock);
   return (
     <Frame title={title} dashboard={ctx.dashboard}>
-      <SliceDonut label={title} slices={slices} emptyText="No closed problems." />
+      <SliceDonut as={ctx.chart} label={title} slices={slices} emptyText="No closed problems." />
     </Frame>
   );
 }
@@ -280,7 +293,7 @@ async function ChangesBy({ ctx, field, title }: { ctx: ModuleCtx; field: string;
   const slices = await slicesBy("changes", ctx.changes, base, field, await lookups(field), ctx.clock);
   return (
     <Frame title={title} dashboard={ctx.dashboard}>
-      {field === "stage" ? <SliceBars label={title} slices={slices} emptyText="No open changes." /> : <SliceDonut label={title} slices={slices} emptyText="No open changes." />}
+      {field === "stage" ? <SliceBars as={ctx.chart} label={title} slices={slices} emptyText="No open changes." /> : <SliceDonut as={ctx.chart} label={title} slices={slices} emptyText="No open changes." />}
     </Frame>
   );
 }
@@ -402,7 +415,7 @@ async function AssetsBySite({ ctx }: { ctx: ModuleCtx }) {
     .filter((r) => r.value);
   return (
     <Frame title={title} dashboard={ctx.dashboard}>
-      {rows.length ? <Bars label={title} rows={rows} href={(k) => assetListHref(assetParams(ctx, { site: k }))} /> : empty("No assets.")}
+      {rows.length ? <Chart as={ctx.chart} fallback="bars" label={title} rows={rows} href={(k) => assetListHref(assetParams(ctx, { site: k }))} /> : empty("No assets.")}
     </Frame>
   );
 }
@@ -417,7 +430,7 @@ async function AssetsByState({ ctx }: { ctx: ModuleCtx }) {
   const rows = states.map((s) => ({ key: s.id, label: s.name, value: counts.find((c) => c.stateId === s.id)?._count._all ?? 0 })).filter((r) => r.value);
   return (
     <Frame title={title} dashboard={ctx.dashboard}>
-      {rows.length ? <Donut label={title} rows={rows} href={(k) => assetListHref(assetParams(ctx, { state: k }))} /> : empty("No assets.")}
+      {rows.length ? <Chart as={ctx.chart} fallback="donut" label={title} rows={rows} href={(k) => assetListHref(assetParams(ctx, { state: k }))} /> : empty("No assets.")}
     </Frame>
   );
 }
@@ -439,7 +452,7 @@ async function AssetsByType({ ctx }: { ctx: ModuleCtx }) {
   const rows = types.map((t) => ({ key: t.id, label: t.name, value: perType.get(t.id) ?? 0 })).filter((r) => r.value);
   return (
     <Frame title={title} dashboard={ctx.dashboard}>
-      {rows.length ? <Bars label={title} rows={rows} href={(k) => assetListHref(assetParams(ctx, { type: k }))} /> : empty("No assets.")}
+      {rows.length ? <Chart as={ctx.chart} fallback="bars" label={title} rows={rows} href={(k) => assetListHref(assetParams(ctx, { type: k }))} /> : empty("No assets.")}
     </Frame>
   );
 }
@@ -506,7 +519,7 @@ async function ProjectsBy({ ctx, field, title }: { ctx: ModuleCtx; field: string
   const slices = await slicesBy("projects", ctx.projects, base, field, await lookups(field), ctx.clock);
   return (
     <Frame title={title} dashboard={ctx.dashboard}>
-      <SliceDonut label={title} slices={slices} emptyText="No pending projects." />
+      <SliceDonut as={ctx.chart} label={title} slices={slices} emptyText="No pending projects." />
     </Frame>
   );
 }
@@ -518,7 +531,7 @@ async function ProjectsByStatus({ ctx }: { ctx: ModuleCtx }) {
   const slices = await slicesBy("projects", ctx.projects, filterConditions("projects", ctx.filter), "statusId", ids.statuses, ctx.clock);
   return (
     <Frame title={title} dashboard={ctx.dashboard}>
-      <SliceDonut label={title} slices={slices} emptyText="No projects." />
+      <SliceDonut as={ctx.chart} label={title} slices={slices} emptyText="No projects." />
     </Frame>
   );
 }

@@ -9,6 +9,8 @@ import { can, requireUser } from "@/lib/auth/session";
 import { baselineConfigWhereFor } from "@/lib/cmdb/baselines";
 import { businessViewWhereFor } from "@/lib/cmdb/business-views";
 import { ciWhereFor } from "@/lib/cmdb/service";
+import { ciFilterWhere, ciSiteOf, cmdbListHref } from "@/lib/cmdb/list-filter";
+import { FilterChips } from "@/components/filter-chips";
 import { db } from "@/lib/db";
 import { pageNumber } from "@/lib/record-number";
 
@@ -56,11 +58,12 @@ export default async function CmdbPage({ searchParams }: PageProps<"/cmdb">) {
   const type = typeof sp.type === "string" ? sp.type : "";
   // A state id, or "active" / "eol" for every state of that type.
   const state = typeof sp.state === "string" ? sp.state : "";
+  // Phase 373: a site, set by the CMDB dashboard's links.
+  const site = ciSiteOf(sp.site);
   const page = pageNumber(sp.page);
-  const stateWhere: Prisma.CiWhereInput =
-    state === "active" ? { state: { type: "ACTIVE" } } : state === "eol" ? { state: { type: "END_OF_LIFE" } } : state ? { stateId: state } : {};
   const where: Prisma.CiWhereInput = {
-    AND: [scope, q ? { name: { contains: q, mode: "insensitive" } } : {}, type ? { ciTypeId: type } : {}, stateWhere],
+    // Phase 373: the type, state and site as the CMDB dashboard's links read them (ciFilterWhere).
+    AND: [scope, q ? { name: { contains: q, mode: "insensitive" } } : {}, ...ciFilterWhere({ type, state, site })],
   };
   const viewsWhere = businessViewWhereFor(user);
   const configsWhere = baselineConfigWhereFor(user);
@@ -86,7 +89,8 @@ export default async function CmdbPage({ searchParams }: PageProps<"/cmdb">) {
     ? [{ label: "CMDB", href: "/cmdb" }, ...(parent ? [{ label: parent.name, href: `/cmdb?type=${encodeURIComponent(parent.id)}` }] : []), { label: chosen.name, href: `/cmdb?type=${encodeURIComponent(chosen.id)}` }]
     : [];
   const all = perType.reduce((n, r) => n + r._count._all, 0);
-  const qs = (n: number) => `/cmdb?${new URLSearchParams({ page: String(n), ...(q ? { q } : {}), ...(type ? { type } : {}), ...(state ? { state } : {}) })}`;
+  const qs = (n: number) => `/cmdb?${new URLSearchParams({ page: String(n), ...(q ? { q } : {}), ...(type ? { type } : {}), ...(state ? { state } : {}), ...(site ? { site } : {}) })}`;
+  const siteName = site && site !== "none" ? (await db.site.findUnique({ where: { id: site }, select: { name: true } }))?.name : null;
 
   return (
     <TreeScreen
@@ -114,6 +118,7 @@ export default async function CmdbPage({ searchParams }: PageProps<"/cmdb">) {
               <form className="flex flex-wrap items-center gap-2">
                 {q ? <input type="hidden" name="q" value={q} /> : null}
                 {type ? <input type="hidden" name="type" value={type} /> : null}
+                {site ? <input type="hidden" name="site" value={site} /> : null}
                 <AutoSubmitSelect name="state" defaultValue={state} aria-label="State" className="h-[2rem] rounded border border-sd-input bg-white px-2 text-[0.8667rem] text-sd-text">
                   <option value="">All states</option>
                   <option value="active">In service (all active states)</option>
@@ -129,7 +134,10 @@ export default async function CmdbPage({ searchParams }: PageProps<"/cmdb">) {
                 </noscript>
               </form>
             </FilterPanel>
-            <ToolbarSearch label="Search CIs" value={q} keep={{ type, state }} />
+            <ToolbarSearch label="Search CIs" value={q} keep={{ type, state, site }} />
+            {site ? (
+              <FilterChips chips={[{ what: "site", label: `Site: ${site === "none" ? "No site" : (siteName ?? "Removed site")}`, clearHref: cmdbListHref({ type, state }) }]} />
+            ) : null}
           </>
         }
         toolbar={can(user, "assets", "create") ? <NewSplitButton href={type ? `/cmdb/new?type=${encodeURIComponent(type)}` : "/cmdb/new"} label="New CI" /> : null}

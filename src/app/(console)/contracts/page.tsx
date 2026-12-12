@@ -11,6 +11,8 @@ import { can, requireUser } from "@/lib/auth/session";
 import { CONTRACT_STATE_LABEL, contractState, contractTrashWhereFor, contractWhereFor } from "@/lib/contracts/service";
 import { trashDays } from "@/lib/retention";
 import { CONTRACT_VIEWS, contractViewOf, contractViewWhere } from "@/lib/contracts/views";
+import { contractFilterOf, contractFilterWhere, contractListHref } from "@/lib/contracts/list-filter";
+import { FilterChips } from "@/components/filter-chips";
 import { db } from "@/lib/db";
 import { listColumnsFor } from "@/lib/list-columns-store";
 import { moneyFormatter } from "@/lib/money";
@@ -36,7 +38,9 @@ export default async function ContractsPage({ searchParams }: PageProps<"/contra
   const canCreate = can(user, "contracts", "create");
   const canDelete = can(user, "contracts", "delete");
   const now = new Date();
-  const where: Prisma.ContractWhereInput = view === "trash" ? trashScope! : { AND: [scope, contractViewWhere(view, now)] };
+  // Phase 373: a site, type or vendor set by a dashboard link narrows every view but the trash.
+  const filter = contractFilterOf(sp);
+  const where: Prisma.ContractWhereInput = view === "trash" ? trashScope! : { AND: [scope, contractViewWhere(view, now), ...contractFilterWhere(filter)] };
   const named = { select: { name: true } };
   const [rows, total, settings, templates] = await Promise.all([
     db.contract.findMany({ where, orderBy: view === "trash" ? [{ deletedAt: "desc" }] : [{ number: "desc" }], include: { vendor: named, owner: named, contractType: named }, take: PAGE_SIZE, skip: (page - 1) * PAGE_SIZE }),
@@ -47,9 +51,19 @@ export default async function ContractsPage({ searchParams }: PageProps<"/contra
   const ref = (n: number) => `${settings.contractPrefix}${n}`;
   const [columns, money] = await Promise.all([listColumnsFor(user.id, "contracts"), moneyFormatter()]);
   const views = [
-    ...Object.entries(CONTRACT_VIEWS).map(([key, label]) => ({ key, label, href: `/contracts?view=${key}` })),
+    ...Object.entries(CONTRACT_VIEWS).map(([key, label]) => ({ key, label, href: contractListHref(key, filter) })),
     ...(trashScope ? [{ key: "trash", label: "Trashed Contracts", href: "/contracts?view=trash" }] : []),
   ];
+  const [siteName, typeName, vendorName] = await Promise.all([
+    filter.site && filter.site !== "none" ? db.site.findUnique({ where: { id: filter.site }, select: { name: true } }) : null,
+    filter.type && filter.type !== "none" ? db.contractType.findUnique({ where: { id: filter.type }, select: { name: true } }) : null,
+    filter.vendor && filter.vendor !== "none" ? db.vendor.findUnique({ where: { id: filter.vendor }, select: { name: true } }) : null,
+  ]);
+  const chips = view === "trash" ? [] : [
+    filter.site ? { what: "site", label: `Site: ${filter.site === "none" ? "No site" : (siteName?.name ?? "Removed site")}`, clearHref: contractListHref(view, { ...filter, site: "" }) } : null,
+    filter.type ? { what: "type", label: `Type: ${filter.type === "none" ? "No type" : (typeName?.name ?? "Removed type")}`, clearHref: contractListHref(view, { ...filter, type: "" }) } : null,
+    filter.vendor ? { what: "vendor", label: `Vendor: ${filter.vendor === "none" ? "No vendor" : (vendorName?.name ?? "Removed vendor")}`, clearHref: contractListHref(view, { ...filter, vendor: "" }) } : null,
+  ].filter((c) => c !== null);
   const tick = (id: string, number: number) => <input type="checkbox" form={FORM} name="ids" value={id} aria-label={`Select ${ref(number)}`} className="h-4 w-4 accent-indigo-600" />;
 
   if (view === "trash") {
@@ -102,7 +116,8 @@ export default async function ContractsPage({ searchParams }: PageProps<"/contra
           ) : null}
         </>
       }
-      paging={<Paging total={total} page={page} size={PAGE_SIZE} hrefFor={(n) => `/contracts?view=${view}&page=${n}`} />}
+      filter={<FilterChips chips={chips} />}
+      paging={<Paging total={total} page={page} size={PAGE_SIZE} hrefFor={(n) => contractListHref(view, filter, n)} />}
     >
       {canDelete ? <BulkForm id={FORM} action={bulkTrashContractsAction} confirm={{ trash: "Move the selected contracts to the trash?" }} /> : null}
       <Table flush head={[...(canDelete ? [<SelectAll key="all" name="ids" form={FORM} label="Select all contracts" />] : []), "Contract ID", "Name", ...columns.map((c) => c.label)]} empty="No contracts here.">

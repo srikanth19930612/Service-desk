@@ -47,7 +47,11 @@ describe("dashboard layout", () => {
   });
 
   it("knows its dashboards, each with a standard layout of its own widgets", () => {
-    expect(DASHBOARD_KEYS).toEqual(["helpdesk", "problems", "changes", "assets", "projects"]);
+    // Phase 373 adds Releases, Software, CMDB, Purchases and Contracts.
+    expect(DASHBOARD_KEYS).toEqual(["helpdesk", "problems", "changes", "releases", "assets", "software", "cmdb", "projects", "purchases", "contracts"]);
+    // A widget key belongs to one dashboard only.
+    const everyKey = DASHBOARD_KEYS.flatMap((k) => DASHBOARDS[k].widgets.map((w) => w.key));
+    expect(new Set(everyKey).size).toBe(everyKey.length);
     expect(isDashboardKey("changes")).toBe(true);
     expect(isDashboardKey("toString")).toBe(false);
     for (const k of DASHBOARD_KEYS) {

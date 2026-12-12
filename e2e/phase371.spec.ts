@@ -1,6 +1,7 @@
 // Phase 371: the Helpdesk dashboard's numbers open the requests they count, with the dashboard's
 // site kept, whatever Time Filter the person keeps on the request list (Last 24 hours here, which
 // would hide all three requests of the run). Each list shows the filter it was opened with.
+// Phase 377: each number opens its requests in a pop-up first, and "Go to list" opens the list.
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL } from "./fixtures";
@@ -20,6 +21,14 @@ async function shown(page: Page, name: string) {
   return [...new Set(subjects.map((s) => s.trim().split(" ").pop()))].sort();
 }
 
+/** Phase 377: a number opens its requests in a pop-up first; "Go to list" opens the list. */
+async function openList(page: Page, link: ReturnType<Page["getByRole"]>) {
+  await link.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("link", { name: "Go to list" }).click();
+}
+
 test("Helpdesk numbers open their lists with the site kept", async ({ page }) => {
   test.setTimeout(180_000);
   const out = task("on", Date.now().toString(36));
@@ -29,19 +38,19 @@ test("Helpdesk numbers open their lists with the site kept", async ({ page }) =>
 
   // A counter: Unassigned.
   await page.goto(home);
-  await page.getByRole("link", { name: /^1 Unassigned$/ }).click();
+  await openList(page, page.getByRole("link", { name: /^1 Unassigned$/ }));
   await expect(page).toHaveURL(new RegExp(`/requests\\?view=unassigned&site=${run.site}&range=all$`));
   expect(await shown(page, run.name)).toEqual(["soon"]);
 
   // A bar: the priority not set, two open requests of the site.
   await page.goto(home);
-  await page.getByRole("list", { name: "Open requests by priority" }).getByRole("link", { name: "Not set" }).click();
+  await openList(page, page.getByRole("list", { name: "Open requests by priority" }).getByRole("link", { name: "Not set" }));
   await expect(page).toHaveURL(/priority=none/);
   expect(await shown(page, run.name)).toEqual(["later", "soon"]);
 
   // A column: due within 60 minutes; the list says so and can drop it.
   await page.goto(home);
-  await page.getByRole("link", { name: "1 open request due in 0–60 minutes" }).click();
+  await openList(page, page.getByRole("link", { name: "1 open request due in 0–60 minutes" }));
   await expect(page).toHaveURL(/approaching=60/);
   await expect(page.getByRole("link", { name: "Clear the approaching target filter" })).toHaveText("Due within 60 minutes ×");
   expect(await shown(page, run.name)).toEqual(["soon"]);
@@ -55,7 +64,7 @@ test("Helpdesk numbers open their lists with the site kept", async ({ page }) =>
     const d = new Date(Date.now() - 86_400_000);
     return d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" }).replace(",", "");
   });
-  await page.getByRole("link", { name: `${yesterday}: 1 completed` }).click();
+  await openList(page, page.getByRole("link", { name: `${yesterday}: 1 completed` }));
   await expect(page).toHaveURL(/view=completed&completed=\d{4}-\d{2}-\d{2}/);
   await expect(page.getByRole("link", { name: "Clear the completed day filter" })).toBeVisible();
   expect(await shown(page, run.name)).toEqual(["done"]);

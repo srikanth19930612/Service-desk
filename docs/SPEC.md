@@ -8430,6 +8430,206 @@ Asked for on 2026-12-11, after the admin guide, operations guide and user SOPs (
 - **Docs.** docs/DEPLOYMENT.md and docs/SERVER-SETUP-AZURE.md agree on the off-site copy's cron line (an hour after the scheduled backups), give the backup age rule with a schedule, and name Setup > Helpdesk > Request settings and My account.
 - **Tests:** scope.test.ts (unrouted requests in the GROUP scope, never for delete), nav-search.test.ts (initials, word starts, the inside-a-word fallback); phase99.int.test.ts reports on its own group only; e2e phase60 and phase261 pick approvers with the new picker (`pickPerson` in e2e/helpers.ts).
 
+## Phase 373 — Releases, Purchases, Contracts, CMDB and Software dashboards
+
+Asked for on 2026-12-11, from the dashboard gaps list: Home gets the reference's other module dashboards wherever this product keeps the data. All five modules have their data here, so none is left out. As in Phase 367, the switcher lists a dashboard only for those who may view its module, and each counts only what the person may see.
+
+- **Releases** (release view right; site and group filters): Releases overview (Open, Without a release manager, Starting in the next 7 days, Past the scheduled end, Completed in the last 30 days), and open releases by stage, status, type, priority and release manager. Open means not completed. Every number opens the release list through its custom-view criteria.
+- **Purchases** (purchase view right; site filter, no group): Purchase orders overview (Waiting for approval, Approved, Ordered, Partly received, Past the required date), Purchase orders by status, Open purchase orders by vendor and by cost center, and Orders expected in the next 7 days (a list with an "All" link). Open means not received, closed, cancelled or rejected. Every number opens the purchase order list through its custom-view criteria.
+- **Contracts** (contract view right; site filter): Contracts overview (Open, Expiring in 30 days, Expiring in 7 days, Expired in the last 7 days, Yet to be active, Drafts), Open contracts by type and by vendor, and Contracts expiring in the next 30 days. Each tile opens the matching contract-list view. The contract list now also reads `site` (one of the contract's sites, or `none`), `type` and `vendor` from the address, shows each as a chip that removes it, and keeps them across its views and pages.
+- **CMDB** (asset view right, as the CMDB list; site filter): CMDB overview (Configuration items, In service, End of life), and configuration items by type, state and site. The CMDB list now reads `site` (or `none`) beside its type and state, keeps it in its search, state filter and paging, and shows it as a chip. The list's type, state and site go through one helper (`ciFilterWhere`), which the dashboard uses too.
+- **Software** (asset view right, as the software page; no site filter, because licence compliance counts across every site): Software overview (Licences, Licences expiring in 30 days, More installs than seats, Installed without a licence, Not-allowed software installed), Software titles by compliance and by category. The software page now reads `compliance`, `category` (or `none`) and `licences=expiring` from the address and shows each as a chip.
+- **Home and the wall screen** take the five dashboards: their New button opens New release, New licence, New CI, New purchase order or New contract; Customise, the arranger and Setup > Dashboards list their widgets like the others'.
+- **Code:** `src/app/(console)/dashboard-more-widgets.tsx` (the widgets); `src/lib/contracts/list-filter.ts`, `src/lib/cmdb/list-filter.ts`, `src/lib/assets/software-filter.ts` (the lists' new filters, shared with the dashboards); `src/components/filter-chips.tsx`. `CvModule` in `src/lib/dashboard-modules.ts` now covers releases and purchases.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase373.int.test.ts`, 5): every widget of the five dashboards is rendered as Home renders it, and every linked number is checked against the list it opens, read as that list reads its address, for the same person. The test runs with no filter, with a site, with "No site", and for releases with a group and "No group". It also counts the fixture exactly on the test's own sites: deleted releases, trashed orders and deleted contracts and CIs stay out. A group-scoped technician counts only their group's releases, and the lists agree. A person without the view right gets no numbers. Leaving the site out of the CMDB counts fails 2 of them.
+  - **Browser test** (`e2e/phase373.spec.ts`, 1): narrowed to the run's site and group, Releases' Open opens the one open release; Purchases shows no group filter and Waiting for approval opens the one order waiting; Contracts' Expiring in 7 days opens that view at the site with its chip; CMDB opens the site's CI and its chip widens the list again; Software has no site filter and its expiring tile opens the licence. Customise (Contracts), arranging on Home (Releases) and Setup > Dashboards (CMDB, for everyone) list the new widgets.
+  - `src/lib/phase367.int.test.ts` passes the new scopes; `e2e/phase367.spec.ts` passes.
+
+## Phase 374 — Custom dashboards of one's own
+
+Asked for on 2026-12-11, from the dashboard gaps list: technicians make dashboards of their own, copy any dashboard they may see, and share theirs privately, with everyone or with chosen people and groups, as the reference does.
+
+- **Making one:** Home's dashboard switcher has **New dashboard** and **Copy this dashboard** (any built-in or custom dashboard the person sees). A copy of a built-in dashboard takes its widgets as the person sees them now (their own layout, else the standard one set for them); a copy of a custom one takes its widgets and description. Every new dashboard is private to its maker, and shares are never copied.
+- **Editing** (`/dashboard/custom/<id>`, owner only):
+  - The name and a description.
+  - Who sees it: **Only me** (private), **Every technician** (public), or **Chosen technicians and groups** (shared). Shares can be technicians by name and technician groups; anyone who is not a technician is left out.
+  - The widgets: any widget of any built-in dashboard whose module the owner may view, each half or full width, moved up or down, removed, at most 40. The same widget may appear twice. Enter in a field saves.
+  - **Save dashboard**, **Save and view**, and **Delete dashboard** (with a confirmation).
+  - Anyone else who opens the page gets **Copy dashboard** with a name for the copy.
+- **Viewing:** custom dashboards appear in the switcher under **Custom dashboards**: the person's own first, then the others with their maker's name.
+  - A custom dashboard has the Site and Group filters, and each widget uses those its own dashboard has.
+  - Every widget counts with the viewer's own scope, exactly as the same widget does on the viewer's own built-in dashboard, so a dashboard shared by someone who sees everything shows each person only their numbers.
+  - A widget whose records the viewer may not see shows "You do not have access to these records." and no numbers.
+  - The widget menus lead to **Edit dashboard**. Home shows Edit (owner) or Copy (others) in place of Arrange and Customise, and no New button.
+  - The **wall screen** shows custom dashboards (`/wall?dashboard=d:<id>`).
+- **Who sees what** is decided in one place (`src/lib/dashboards/custom.ts`):
+  - The owner, every technician for a public dashboard, and for a shared one the technicians named and the members of the technician groups named. Requesters see none.
+  - A dashboard one may not see reads exactly like one that does not exist: Home and the wall show the person's first built-in dashboard, and the edit page is not found.
+  - Only the owner edits, shares or deletes a dashboard. A dashboard goes with its owner's account.
+  - The built-in Arrange and Customise actions refuse a custom dashboard.
+- **Data:** tables `Dashboard` (name, description, owner, visibility, widgets as a list of instances `{ id, kind, key, size }`) and `DashboardShare` (a technician or a technician group). Migration `20261231110000_phase374_custom_dashboards`.
+- **Not built:** arranging a custom dashboard by drag and drop on Home (its order is set on its editing page); administrators editing other people's dashboards.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/instances.test.ts`, 9): instances keep known widgets, each id once, at most 40, the same widget twice; `d:<id>` addresses; the editor's move, remove and add, and the limit.
+  - **Integration tests** (`src/lib/phase374.int.test.ts`, 4):
+    - Who sees which of five dashboards (private, public, shared by name, by group, with another group): the owner, a viewer, a group member, a stranger and a requester. Unseen and unknown ids read as none.
+    - On a public dashboard made by someone who sees everything, every widget's numbers and links for a group-scoped viewer equal those on the viewer's own built-in dashboards (no filter, a site, a site and group). The owner sees 2 open releases at the test's site, the viewer 1.
+    - A member without the request or contract right sees those widgets as not available, with no numbers.
+    - Widget menus lead to the dashboard's editing page.
+  - **Browser test** (`e2e/phase374.spec.ts`, 1):
+    - The administrator copies the Releases dashboard, adds Unassigned and open requests, moves it up, removes a widget, shares the dashboard with a technician group and views it.
+    - Home has no Arrange or Customise there. The Group filter keeps the dashboard, and the wall screen shows its name.
+    - A technician in the group finds it under Custom dashboards with the maker's name, cannot edit it, and copies it.
+    - Once the administrator deletes it, it is gone for the technician, and their copy stays.
+  - **Older tests run with this phase:** browser tests `phase14`, `91`, `367`–`371` and `373` (11) pass. Integration tests `phase367`, `369`, `371` and `373` pass, as do all unit tests.
+
+## Phase 375 — Link, note and group widgets on custom dashboards
+
+Asked for on 2026-12-11, from the dashboard gaps list: URL and text widgets and grouped widgets, as the reference has, on the custom dashboards of Phase 374.
+
+- **Link:** a title and a web address, shown as a card with the address and an **Open <site>** button that opens it in a new tab.
+  - Only `https://` and `http://` addresses are kept, at most 500 characters, without a user name or password in them; `javascript:`, `data:` and the like are refused.
+  - The link opens with `noopener noreferrer`, and no referrer is sent.
+  - **Decided, 2026-12-11:** links open in a new tab, by the user's choice. Showing the page inside the dashboard would mean loosening the console's security policy (frames from sites administrators list); the user chose to keep the policy as it is.
+- **Note:** a title and up to 2,000 characters of plain text, line breaks kept. What looks like markup is shown as text, never run.
+- **Group:** a title and up to 6 built-in widgets, shown one at a time.
+  - Tabs choose the widget, with the arrow keys, Home and End.
+  - Without script every widget of the group shows.
+  - Each widget counts as it does elsewhere, with the viewer's scope.
+- **Editing** (`/dashboard/custom/<id>`):
+  - Below the widget list: **Add a widget**, **Add a link**, **Add a note**, and **Add a group of widgets, shown one at a time** (its title and first widget).
+  - Each link, note and group is edited in its row (title, address, text). A group's row lists its widgets, each with a remove button, and a choice to **Add to group**. A group whose last widget is removed goes.
+  - A link whose address is made unsafe, or a note whose text is emptied, in place is not saved: the editor says so, and nothing of the widgets changes (name and sharing still save).
+  - Links, notes and groups count toward the 40 widgets; every widget on the dashboard, groups' included, has its own id.
+- **Data:** no new tables. Widgets of a custom dashboard (`Dashboard.widgets`) are now one of `widget`, `url`, `text` or `group`.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/instances.test.ts`, 13; 4 new):
+    - Safe addresses: http and https only, no credentials, at most 500 characters.
+    - Links, notes and groups are kept or dropped by what they need; text stays text; ids are unique across groups.
+    - The editor adds links, notes and groups, adds widgets to a group up to 6, removes them, and drops an emptied group.
+    - A link or note made invalid in place keeps the stored widgets.
+  - **Browser test** (`e2e/phase375.spec.ts`, 1):
+    - An unsafe address is refused.
+    - On Home: the link opens the page in a new tab; the note's `<b>` is shown as text; the group's tabs switch the widget, with the arrow keys too.
+    - A link made unsafe in place is not saved.
+  - **Older tests run with this phase:** browser test `phase374` (its "Add a widget" choice is now inside a group of fields), integration test `phase374`, and all unit tests.
+
+## Phase 376 — Executive views on the portal dashboard
+
+Asked for on 2026-12-11, from the dashboard gaps list: an executive dashboard for requesters, as the reference has. It builds on the portal's Dashboard tab (Phase 358) and on who may read which requests in the portal (Phases 339 and 357).
+
+- **Who gets it:** a person who, under **Requests**, has their department's requests (at all sites or at their site), their site's requests, or their team's requests (people who report to them, when they are allowed to see those). Each of those is a view of the Dashboard tab. Anyone else sees the Dashboard tab as before.
+- **Choosing a view:** buttons above the figures (**Dashboard view**): **My dashboard**, then the person's wider views, named as the list tabs are (for example **My department's requests**, **My team's requests**). The address keeps it (`/portal/dashboard?view=department`); a view the person does not have reads as **My dashboard**.
+- **What a view counts:** exactly the requests of the list tab of the same name. Requests the person raised or is the requester of are left out, as on that tab; so is the trash.
+- **Figures:**
+  - **All requests**, open and closed, opens that list tab. Its parts are not links, because the wider tabs take no filter: **Open**, **Waiting for confirmation** (resolved, waiting for the requester), **Overdue** (only where requesters are shown the due date), and **Closed in the last 30 days**.
+  - The same charts as **My dashboard**: requests by status in the portal's wording, average time to resolve, by category (only where requesters are shown the category), and raised per month.
+  - Nothing is shown that the requester layout does not show requesters (no technician, priority or group).
+- **How it is counted:** each view is described once, as a query condition and as the same condition in SQL for the per-month and time-to-resolve figures.
+- **Known gap, carried over from the list:** the list tab's "not raised by me" leaves out a colleague's request that records no one as having raised it (an unknown raiser reads as unknown). The view follows the list, so such a request is in neither. Reported as a follow-up.
+- **Not built:** a desk-wide view for requesters, and figures for problems, changes or assets; requesters do not see those in the portal.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase376.int.test.ts`, 5):
+    - Which views each person gets: department, department at site, site, team, none (own scope), and the portal switch for someone with no setting of their own.
+    - A view's condition is the list tab's own.
+    - Every figure in every view equals the same requests counted by query: total, months, time to resolve.
+    - Exact totals: own, trash and the request raised by the person are left out.
+    - The person's own view is unchanged.
+    - A check that dropping the own-request exclusion from the SQL makes it fail.
+  - **Browser test** (`e2e/phase376.spec.ts`, 1):
+    - A requester with department and team views switches between them.
+    - Each **All requests** equals its list's requests and opens that list.
+    - A view the person does not have reads as their own.
+  - **Older tests run with this phase:** browser tests `phase357` and `phase358` (3), integration tests `phase357` and `phase358`, and all unit tests.
+
+## Phase 377 — Drill-down pop-up with Pick up and Assign
+
+Asked for on 2026-12-11, from the dashboard gaps list: a number on a dashboard opens its records in a pop-up, with Pick up and Assign in place, as the reference does, keeping the way to the list.
+
+- **Where:** on Home, every number, bar, slice or link on a dashboard (built-in or custom) that opens the requests list. A click with Ctrl, Shift, Alt or the middle button still opens the list itself, as a link does. Other links (problems, changes, assets and the rest) open their pages as before. Not on the wall screen, and not while arranging.
+- **The pop-up:**
+  - Titled with what was clicked (for example "12 Unassigned").
+  - Says how many requests there are, and shows the first 20 in the list's order: number (a link to the request), subject, status, technician (or group, or Unassigned), and due by.
+  - It reads the list's own address with the list's own rules: its view, filters and column searches, and the person's Time Filter. Its total is the number clicked, and **Go to list** opens that same address.
+  - Escape and ✕ close it.
+- **Pick up and Assign:**
+  - **Pick up** shows on unassigned requests; **Assign** (a technician and/or a group) on every request, in both cases only where the person may assign it.
+  - Both go through the requests list's own bulk action, so the same rights, rules, SLA and notifications apply, and a request someone else picked up meanwhile is reported, not taken.
+  - The pop-up then reads its requests again, and the dashboard's numbers update behind it.
+- **Not built:** the pop-up for problems, changes, releases and other records (their numbers open their lists as before).
+- **Tests:**
+  - **Integration tests** (`src/lib/phase377.int.test.ts`, 4):
+    - Only the requests list's address on this site is read; others, other sites and `javascript:` are not.
+    - For every number on the Helpdesk dashboard that opens the requests list, the pop-up's total is the number. This is checked for a technician who sees every request and one who sees their group's.
+    - Pick up and Assign follow the assign right: all, group (with unrouted requests and their own), and none for someone who only reads.
+    - A check that reading the rights from "view" instead of "assign" makes it fail.
+  - **Browser test** (`e2e/phase377.spec.ts`, 1):
+    - The administrator clicks Unassigned on the Helpdesk dashboard. The pop-up totals it, and one request is picked up and another assigned to the E2E technician, each confirmed in the database.
+    - The dashboard's number drops by two.
+    - Escape closes the pop-up; **Go to list** opens the tile's own address; a Ctrl-click opens the list in a new tab.
+  - **Older tests run with this phase:** browser tests `phase9`, `phase14`, `phase91`, `phase367`–`phase371` and `phase373`, and all unit tests. `phase371` clicked Helpdesk numbers straight to their lists; it now goes through the pop-up's **Go to list**.
+
+## Phase 378 — Chart type, width and background on custom dashboards
+
+Asked for on 2026-12-11, from the dashboard gaps list: a chart type switch per widget, a fixed or fluid layout, and a background colour, as the reference offers on its own dashboards.
+
+- **Where:** custom dashboards only (Phase 374); the built-in dashboards keep their look. The editor has a **Look** section, and each widget row a chart choice where it offers one.
+- **Chart per widget:**
+  - Widgets that count records by one property (by priority, mode, category, impact, urgency, stage, status, type, site, state, vendor, cost center, manager, compliance and the like) can be drawn as a **Donut** or as **Bars**. Each starts on the chart it has on its own dashboard. Widgets inside a group have the choice too.
+  - Counters, lists, trends over time, and charts that set a part against its whole (SLA violated against open, unassigned against open, approved against not approved) do not offer it: a donut would read wrongly.
+  - Every slice or bar still opens its records, as before, so the Phase 377 pop-up works either way.
+  - Only a choice other than the widget's own chart is stored; anything else is dropped when read.
+- **Width:** **Fluid** (the page's width, as before) or **Fixed** (centred, at most 1,200 pixels).
+- **Background:** None, Grey, Indigo, Teal, Amber or Rose: a soft tint behind the widgets, which stay white. Only these names are stored; nothing typed reaches a class or a style.
+- Both apply on Home and on the wall screen. A copy of a dashboard keeps its width, background and charts.
+- **Schema:** `Dashboard.width` (default `fluid`) and `Dashboard.background` (default `none`); migration `20261231120000_phase378_dashboard_look`. The widgets' chart choice is kept in the widgets list itself.
+- **Not built:** chart types beyond donut and bars (lines, areas, tables), and any free colour picker.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/look.test.ts`, 5): widths and tints are kept only by name; the classes for a fixed width and a tint; the switch is offered only on widgets that exist and not on counts against a whole or series over time; a widget keeps a chart only where it offers one and it differs from its own (groups included); the editor reads each row's chart.
+  - **Browser test** (`e2e/phase378.spec.ts`, 1): the administrator adds "Open requests by priority" (offered the switch, on Bars) and "Unassigned and open requests" (not offered), draws the first as a donut on a fixed, teal dashboard, and sees both on Home; a copy keeps chart, width and background; Bars, Fluid and None bring the list back. A check that ignoring the stored chart makes it fail.
+  - **Older tests run with this phase:** browser tests `phase367`, `phase368`, `phase370` (wall screen), `phase373`–`phase375` and `phase377`, and all unit tests. A type that had grown too complex for the checker in `src/lib/dashboard-modules.ts` (after the new columns) is now declared.
+
+## Phase 379 — Favourite and pinned dashboards
+
+Asked for on 2026-12-11, from the dashboard gaps list: favourite and pinned dashboards on the toolbar. The reference's help names both without saying more, so they are read plainly: a favourite is listed first when switching dashboards, and a pinned dashboard is a link on the Home toolbar. Home still opens on Helpdesk.
+
+- **On Home,** next to the dashboard's name: a star (**Favourite dashboard**) and a pin (**Pin dashboard to the toolbar**), each a toggle button for the dashboard shown, built-in or custom. Not while arranging.
+- **Favourites** are listed first in the dashboard switcher, under "Favourites", in the order they were starred.
+- **Pinned dashboards** are links in a row above the widgets, in the order they were pinned; the one shown is highlighted.
+- **Each person's own,** kept on their user record; at most 10 of each (past that, Home says so and nothing is added).
+- **Who may mark what:** a built-in dashboard needs the view right of its module, and a custom one must be one the person may see (their own, public, or shared with them or their group). The same rules apply when showing them: a dashboard deleted, unshared or out of reach since drops out of both lists.
+- After a change Home returns to the same dashboard, with its site and group; only a Home address is followed back.
+- **Schema:** `User.dashboardMarks` (`{ favourites, pinned }`); migration `20261231130000_phase379_dashboard_marks`. The view scopes of the dashboards moved to `src/lib/dashboards/scopes.ts` so the check can use them.
+- **Not built:** reordering favourites or pins (take one off and add it again), and a choice of the dashboard Home opens on.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/marks.test.ts`, 5): dashboard names (built-in and custom only); reading stored marks (well-formed, once each, in order, at most 10); adding at the end, taking off, refusing past 10; dropping dashboards no longer visible; going back only to a Home address.
+  - **Integration tests** (`src/lib/phase379.int.test.ts`, 3): built-in dashboards need the module's view right; custom ones must be visible (own, public, shared by group; not another's private one, not for a requester, not one that does not exist); anything else is refused. A check that letting any custom dashboard through makes it fail.
+  - **Browser test** (`e2e/phase379.spec.ts`, 1): the administrator stars Helpdesk, pins Releases, and stars and pins a custom dashboard; the switcher and the pinned row list them in order; a pin switches dashboards; deleting the custom dashboard drops it from both; the pin and star come off. Without clearing the browser's copies of Home after a change, the star stayed unpressed on a custom dashboard; that is what the test caught.
+  - **Older tests run with this phase:** browser tests `phase9`, `phase14`, `phase91`, `phase367`–`phase370`, `phase374`, `phase377` and `phase378`; integration tests `phase367`, `phase369`, `phase371`, `phase373`, `phase374` and `phase377`; all unit tests.
+
+## Phase 380 — Saved reports on custom dashboards
+
+Asked for on 2026-12-11, from the dashboard gaps list: widgets from saved reports, as the reference lets a dashboard show a report.
+
+- **Adding one:** the custom dashboard editor has **Add a saved report**, offering the reports its owner may open (their own, then shared ones), with a width. Only someone with the reports view right sees it; with no saved reports it links to building one. At most 6 reports on a dashboard, since each is run when the dashboard is drawn. A report is added only if the owner may open it.
+- **What it shows:** the report's name, its data set and period, and a compact form of it:
+  - a summary: its first 8 rows as bars, each opening the report's own drill-down (where the Report settings allow links), and the number of records;
+  - a matrix: each row's total across the columns, as bars;
+  - a report over time: its periods as columns;
+  - a list: its first 8 records, each a link, and the number of records.
+  - **Open the report** opens the full report.
+- **Who sees it:** each report is run for the person looking at the dashboard, with their own rights and scope, never the owner's. Someone who may not open the report (no reports view right, or it is neither theirs nor shared) sees "This report is not available to you." and nothing of it, not even its name. Someone who may open it but not see its records sees the report's own message saying so. A report deleted since reads the same as one not available.
+- Applies on Home and on the wall screen. Copies of the dashboard keep their reports, under the same rule.
+- **Schema:** none; a report widget keeps the report's id in the dashboard's widgets list.
+- **Not built:** reports inside groups of widgets, and a chart choice for report widgets (they draw as above).
+- **Setup entry:** Setup > Layouts > **Dashboards** now opens Phase 369's standard dashboard layouts (until now reached only from Customise).
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/report-instances.test.ts`, 2): a report is kept only by a well-formed id, at most 6 per dashboard; the editor adds one, keeps it on save, and says when none is chosen or the dashboard has 6.
+  - **Integration tests** (`src/lib/phase380.int.test.ts`, 3): on one public dashboard with a private and a shared report, the owner sees both, another technician only the shared one (the private one without its name), and someone without the reports right neither; the report is run as the viewer (the owner's count matches the report's; a viewer who may not see requests gets the report's own message); the editor offers, and the add check allows, only reports the owner may open. A check that letting anyone with the reports right open every report makes it fail.
+  - **Browser test** (`e2e/phase380.spec.ts`, 1): the administrator adds their private report to a dashboard every technician sees, and sees it with its link; the E2E technician sees the dashboard but not the report; once it is shared they see it, counting fewer records (their group's) than the administrator, and its link opens the report.
+  - **Older tests run with this phase:** browser tests `phase370`, `phase374`, `phase375`, `phase378` and `phase379`; integration tests `phase374`, `phase379`, `reports/run` and `reports/library`; all unit tests.
+
 ## Phase 381 — Data retention set in Setup
 
 Planned next in Phase 366 ("the fixed retention periods as settings"), after the question of 2026-12-11: an administrator should set how long the tool keeps what its clean-ups delete. Phases 373 to 380 are held by the dashboards work on its own branch, so this phase is 381.
@@ -8468,6 +8668,7 @@ Planned next in Phase 366 ("the off-site copy as part of the schedule"). Until n
   - **The timer with stand-ins** (run by hand: real `scripts/backup.sh --queue` against the development database, a stand-in for `docker compose` and one for the Azure CLI that copies into a folder; nothing reaches Azure), 15 checks: a copy to a listed account is Copied with both times and both files in the container, signed in with the managed identity; an unlisted account, an identity that cannot sign in, and account or container names with shell characters are Copy failed with the reason, and nothing is run from the names; no copy asked for leaves the column empty; with the lock held the waiting backup is left for the next run while the timer still checks in.
   - **Browser test** (`e2e/phase382.spec.ts`, 1): the development server lists no account, so the page says so, switching the copy on is refused with the reason, what was typed stays, nothing is saved, and the list has the "Off-site copy" column. It adds no backups, as the Phase 366 spec reads the newest one.
   - **Older tests run with this phase:** Phase 366's integration tests (each saved setting now carries the copy, off) and browser test, and the admin pages that must open.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -2759,6 +2759,214 @@ async function p381(what: string | undefined) {
 }
 
 /**
+ * Phase 377: the dashboard's drill-down pop-up. "on RUN": two open, unassigned requests of the E2E
+ * requester with no group; prints their subjects and the E2E technician's id after "P377 ".
+ * "who RUN": prints who holds each of the run's requests. "off RUN": removes them.
+ */
+async function p377(what: string | undefined, run: string | undefined) {
+  const prefix = `E2E P377 ${run ?? "-"}`;
+  if (what === "off") {
+    const ids = (await db.request.findMany({ where: { subject: { startsWith: prefix } }, select: { id: true } })).map((r) => r.id);
+    await db.auditLog.deleteMany({ where: { entityType: "Request", entityId: { in: ids } } });
+    await db.emailMessage.deleteMany({ where: { entityType: "Request", entityId: { in: ids } } });
+    await db.request.deleteMany({ where: { id: { in: ids } } });
+    return;
+  }
+  if (what === "who") {
+    const rows = await db.request.findMany({ where: { subject: { startsWith: prefix } }, select: { subject: true, technician: { select: { email: true } } } });
+    console.log(`P377 ${JSON.stringify(Object.fromEntries(rows.map((r) => [r.subject, r.technician?.email ?? null])))}`);
+    return;
+  }
+  if (what !== "on" || !run) throw new Error("Usage: p377 on RUN | who RUN | off RUN");
+  const [requester, tech, open] = await Promise.all([
+    db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL }, select: { id: true } }),
+    db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL }, select: { id: true } }),
+    db.status.findUniqueOrThrow({ where: { systemKey: "open" }, select: { id: true } }),
+  ]);
+  const raise = async (name: string) => {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    const subject = `${prefix} ${name}`;
+    await db.request.create({ data: { number: Number(nextval), subject, requesterId: requester.id, createdById: requester.id, statusId: open.id } });
+    return subject;
+  };
+  const pick = await raise("Printer jams");
+  const give = await raise("Mouse broken");
+  console.log(`P377 ${JSON.stringify({ pick, give, tech: tech.id })}`);
+}
+
+/**
+ * Phase 376: the portal dashboard's executive views. "make EMAIL": a throwaway requester (password
+ * from E2E_TMP_PASSWORD) in a department of their own, allowed their department's requests and
+ * their team's; two colleagues reporting to them (one in the department, one elsewhere), one more
+ * colleague in the department; requests of each, and one of the requester's own. Turns the portal's
+ * Dashboard tab on (the setting is kept aside first). Prints the run's tag and the subjects of each
+ * view after "P376 ". "off TAG": puts the setting back and removes the run's people and requests.
+ */
+async function p376(what: string | undefined, arg: string | undefined) {
+  const SAVED = "e2e.p376.portal";
+  if (what === "off") {
+    const saved = await db.setting.findUnique({ where: { key: SAVED } });
+    if (saved) {
+      const value = (saved.value as { value?: unknown }).value;
+      if (value === undefined) await db.setting.deleteMany({ where: { key: "portal" } });
+      else await db.setting.upsert({ where: { key: "portal" }, create: { key: "portal", value: value as never }, update: { value: value as never } });
+      await db.setting.delete({ where: { key: SAVED } });
+    }
+    const prefix = `E2E P376 ${arg ?? "-"}`;
+    await db.request.deleteMany({ where: { subject: { startsWith: prefix } } });
+    await db.user.deleteMany({ where: { email: { startsWith: `e2e-p376-${arg ?? "-"}` } } });
+    await db.department.deleteMany({ where: { name: { startsWith: prefix } } });
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p376 make EMAIL | off TAG");
+  await throwawayUser(arg);
+  const tag = Date.now().toString(36);
+  const prefix = `E2E P376 ${tag}`;
+  const [dept, elsewhere] = [await db.department.create({ data: { name: `${prefix} Finance` } }), await db.department.create({ data: { name: `${prefix} Sales` } })];
+  const person = await db.user.update({ where: { email: arg }, data: { departmentId: dept.id, requestViewScope: "department", seesReporteeRequests: true } });
+  const colleague = (key: string, departmentId: string, reports: boolean) =>
+    db.user.create({ data: { email: `e2e-p376-${tag}-${key}${E2E_DOMAIN}`, name: `E2E P376 ${key}`, userType: "REQUESTER", departmentId, reportingToId: reports ? person.id : null } });
+  const [ann, bob, cy] = [await colleague("ann", dept.id, true), await colleague("bob", elsewhere.id, true), await colleague("cy", dept.id, false)];
+  const status = async (systemKey: string) => (await db.status.findUniqueOrThrow({ where: { systemKey } })).id;
+  const [open, closed] = [await status("open"), await status("closed")];
+  const HOUR = 3_600_000;
+  const raise = async (name: string, requesterId: string, departmentId: string, statusId: string) => {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    const subject = `${prefix} ${name}`;
+    const done = statusId === closed ? { resolvedAt: new Date(Date.now() - HOUR), closedAt: new Date(Date.now() - HOUR / 2) } : {};
+    await db.request.create({ data: { number: Number(nextval), subject, requesterId, createdById: requesterId, departmentId, statusId, createdAt: new Date(Date.now() - 2 * HOUR), ...done } });
+    return subject;
+  };
+  const subjects = {
+    own: await raise("My own printer", person.id, dept.id, open),
+    ann1: await raise("Ann's monitor", ann.id, dept.id, open),
+    ann2: await raise("Ann's licence", ann.id, dept.id, closed),
+    bob: await raise("Bob's phone", bob.id, elsewhere.id, open),
+    cy: await raise("Cy's badge", cy.id, dept.id, open),
+  };
+  const row = await db.setting.findUnique({ where: { key: "portal" } });
+  if (!(await db.setting.findUnique({ where: { key: SAVED } }))) await db.setting.create({ data: { key: SAVED, value: { value: (row?.value ?? undefined) as never } } });
+  const stored = (row?.value as { navTabs?: unknown } | null)?.navTabs;
+  const others = (Array.isArray(stored) ? stored : ["catalog", "requests", "assets", "solutions", "announcements", "reminders", "approvals"]).filter((t) => t !== "dashboard");
+  const value = { ...((row?.value as object | null) ?? {}), navTabs: ["dashboard", ...others] };
+  await db.setting.upsert({ where: { key: "portal" }, create: { key: "portal", value }, update: { value } });
+  console.log(`P376 ${JSON.stringify({ tag, subjects, department: [subjects.ann1, subjects.ann2, subjects.cy], team: [subjects.ann1, subjects.ann2, subjects.bob] })}`);
+}
+
+/** Phase 375: link, note and group widgets. "off" removes the phase's custom dashboards. */
+/**
+ * Phase 380: saved reports on custom dashboards. "on RUN": a private saved report of the E2E
+ * administrator's (requests by priority, all time); prints its id and name. "share RUN" shares it.
+ * "off" removes the phase's reports and custom dashboards.
+ */
+async function p380(what: string | undefined, run: string | undefined) {
+  const NAME = "E2E P380";
+  if (what === "off") {
+    await db.dashboard.deleteMany({ where: { name: { startsWith: NAME } } });
+    await db.report.deleteMany({ where: { name: { startsWith: NAME } } });
+    return;
+  }
+  if (!run) throw new Error("Usage: p380 on|share RUN | off");
+  const name = `${NAME} ${run} report`;
+  if (what === "share") {
+    await db.report.updateMany({ where: { name }, data: { isShared: true } });
+    return;
+  }
+  if (what !== "on") throw new Error("Usage: p380 on|share RUN | off");
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL }, select: { id: true } });
+  const report = await db.report.create({ data: { name, ownerId: admin.id, config: { dataset: "requests", type: "summary", groupBy: "priority", measure: "count", period: "all" } } });
+  console.log(`P380 ${JSON.stringify({ report: report.id, name })}`);
+}
+
+/**
+ * Phase 379: "off" takes every star and pin off the E2E administrator and technician, and removes
+ * the custom dashboards named after the phase.
+ */
+async function p379(what: string | undefined) {
+  if (what !== "off") throw new Error("Usage: p379 off");
+  await db.user.updateMany({ where: { email: { in: [E2E_ADMIN_EMAIL, E2E_TECH_EMAIL] } }, data: { dashboardMarks: Prisma.DbNull } });
+  await db.dashboard.deleteMany({ where: { name: { startsWith: "E2E P379" } } });
+}
+
+/** Phase 378: "off" removes the custom dashboards named after the phase (copies included). */
+async function p378(what: string | undefined) {
+  if (what !== "off") throw new Error("Usage: p378 off");
+  await db.dashboard.deleteMany({ where: { name: { startsWith: "E2E P378" } } });
+}
+
+async function p375(what: string | undefined) {
+  if (what !== "off") throw new Error("Usage: p375 off");
+  await db.dashboard.deleteMany({ where: { name: { startsWith: "E2E P375" } } });
+}
+
+/**
+ * Phase 374: custom dashboards. "on RUN": a technician group with the E2E technician in it; prints
+ * its id and name and the administrator's name. "off" removes the group and every custom dashboard
+ * named after the phase (copies included).
+ */
+async function p374(what: string | undefined, run: string | undefined) {
+  const NAME = "E2E P374";
+  if (what === "off") {
+    await db.dashboard.deleteMany({ where: { OR: [{ name: { startsWith: NAME } }, { name: { startsWith: `Copy of ${NAME}` } }] } });
+    await db.technicianGroup.deleteMany({ where: { name: { startsWith: NAME } } });
+    return;
+  }
+  if (what !== "on" || !run) throw new Error("Usage: p374 on RUN | off");
+  const label = `${NAME} ${run}`;
+  const [tech, admin] = await Promise.all([
+    db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL }, select: { id: true } }),
+    db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL }, select: { name: true } }),
+  ]);
+  const group = await db.technicianGroup.create({ data: { name: label, members: { create: { userId: tech.id } } } });
+  console.log(`P374 ${JSON.stringify({ group: group.id, groupName: label, adminName: admin.name })}`);
+}
+
+/**
+ * Phase 373: the Releases, Purchases, Contracts, CMDB and Software dashboards. "on RUN": a site and a
+ * group, with two releases (one open, one completed), two purchase orders (one waiting for approval,
+ * one ordered), a contract at the site ending in 5 days, a CI at the site, and a software title in a
+ * new category with a licence expiring in 10 days. "off" removes them.
+ */
+async function p373(what: string | undefined, run: string | undefined) {
+  const NAME = "E2E P373";
+  if (what === "off") {
+    await db.release.deleteMany({ where: { title: { startsWith: NAME } } });
+    await db.purchaseOrder.deleteMany({ where: { title: { startsWith: NAME } } });
+    await db.contract.deleteMany({ where: { name: { startsWith: NAME } } });
+    await db.ci.deleteMany({ where: { name: { startsWith: NAME } } });
+    await db.softwareLicense.deleteMany({ where: { name: { startsWith: NAME } } });
+    await db.software.deleteMany({ where: { name: { startsWith: NAME } } });
+    await db.softwareCategory.deleteMany({ where: { name: { startsWith: NAME } } });
+    await db.ciType.deleteMany({ where: { name: { startsWith: NAME } } });
+    await db.technicianGroup.deleteMany({ where: { name: { startsWith: NAME } } });
+    await db.site.deleteMany({ where: { name: { startsWith: NAME } } });
+    return;
+  }
+  if (what !== "on" || !run) throw new Error("Usage: p373 on RUN | off");
+  const label = `${NAME} ${run}`;
+  const day = 86_400_000;
+  const site = await db.site.create({ data: { name: label } });
+  const group = await db.technicianGroup.create({ data: { name: label } });
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL }, select: { id: true } });
+  const planning = await db.stageStatus.findFirstOrThrow({ where: { module: "RELEASE", stage: "planning" } });
+  const completed = await db.stageStatus.findFirstOrThrow({ where: { module: "RELEASE", stage: "closure", name: "Completed" } });
+  const topRelease = (await db.release.aggregate({ _max: { number: true } }))._max.number ?? 0;
+  await db.release.create({ data: { number: topRelease + 1, title: `${label} release 1`, stage: "planning", statusId: planning.id, siteId: site.id, groupId: group.id } });
+  await db.release.create({ data: { number: topRelease + 2, title: `${label} release 2`, stage: "closure", statusId: completed.id, siteId: site.id, groupId: group.id, completedAt: new Date() } });
+  const topPo = (await db.purchaseOrder.aggregate({ _max: { number: true } }))._max.number ?? 0;
+  await db.purchaseOrder.create({ data: { number: topPo + 1, title: `${label} order 1`, requestedById: admin.id, status: "PENDING_APPROVAL", siteId: site.id } });
+  await db.purchaseOrder.create({ data: { number: topPo + 2, title: `${label} order 2`, requestedById: admin.id, status: "ORDERED", siteId: site.id } });
+  const topContract = (await db.contract.aggregate({ _max: { number: true } }))._max.number ?? 0;
+  await db.contract.create({ data: { number: topContract + 1, name: `${label} contract`, startDate: new Date(Date.now() - 100 * day), endDate: new Date(Date.now() + 5 * day), sites: { create: { siteId: site.id } } } });
+  const ciType = await db.ciType.create({ data: { name: label } });
+  await db.ci.create({ data: { name: `${label} server`, ciTypeId: ciType.id, siteId: site.id } });
+  const category = await db.softwareCategory.create({ data: { name: label } });
+  const software = await db.software.create({ data: { name: `${label} editor`, categoryId: category.id } });
+  await db.softwareLicense.create({ data: { softwareId: software.id, name: `${label} licence`, seats: 5, expiresAt: new Date(Date.now() + 10 * day) } });
+  console.log(`P373 ${JSON.stringify({ site: site.id, group: group.id, siteName: label })}`);
+}
+
+/**
  * Phase 366: Setup > Backups. "on": keeps the backup settings and the timer's check-in aside and
  * starts from the defaults. "timer": the server's backup timer checks in now. "finish DONE|FAILED":
  * the timer finishes the oldest backup waiting (a made-up name, or a reason). "off": removes the
@@ -3024,7 +3232,23 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p357"
                                                                                                                       ? p357(process.argv[3], process.argv[4])
-                                                                                                                    : task === "p371"
+                                                                                                                    : task === "p380"
+                                                                                                                      ? p380(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p379"
+                                                                                                                      ? p379(process.argv[3])
+                                                                                                                    : task === "p378"
+                                                                                                                      ? p378(process.argv[3])
+                                                                                                                    : task === "p377"
+                                                                                                                      ? p377(process.argv[3], process.argv[4])
+                                                                                                                      : task === "p376"
+                                                                                                                      ? p376(process.argv[3], process.argv[4])
+                                                                                                                      : task === "p375"
+                                                                                                                      ? p375(process.argv[3])
+                                                                                                                      : task === "p374"
+                                                                                                                      ? p374(process.argv[3], process.argv[4])
+                                                                                                                      : task === "p373"
+                                                                                                                      ? p373(process.argv[3], process.argv[4])
+                                                                                                                      : task === "p371"
                                                                                                                       ? p371(process.argv[3], process.argv[4])
                                                                                                                     : task === "p369"
                                                                                                                       ? p369(process.argv[3], process.argv[4])

@@ -4,7 +4,8 @@ import { AlarmClock, CalendarClock, CircleCheck, CirclePause, Inbox, MessageSqua
 import type { Prisma } from "@/generated/prisma/client";
 import { ReminderList } from "@/components/reminders";
 import { cx, menuItem } from "@/components/ui";
-import { Bars, Columns, Donut, Frame, Lines, Tile } from "./dashboard-charts";
+import type { ChartKind } from "@/lib/dashboards/look";
+import { Bars, Chart, Columns, Frame, type FrameTarget, Lines, Tile } from "./dashboard-charts";
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { approachingSla, requestTrend, TREND_PERIODS, trendDays, type TrendPeriod } from "@/lib/dashboard-data";
@@ -33,9 +34,18 @@ export type WidgetCtx = {
   /** The period the trend widget shows, and the dashboard's own filters to keep in its links. */
   trend: TrendPeriod;
   filters: Record<string, string>;
+  /** Phase 374: the dashboard the widget sits on (its menu links there): Helpdesk, or a custom one. */
+  dashboard: FrameTarget;
+  /** Phase 378: the chart a custom dashboard chose for a widget that counts by category. */
+  chart?: ChartKind;
 };
 
-export function dashboardCtx(user: CurrentUser, scope: Prisma.RequestWhereInput, settings: Settings, opts: { trend?: TrendPeriod; filters?: Record<string, string> } = {}): WidgetCtx {
+export function dashboardCtx(
+  user: CurrentUser,
+  scope: Prisma.RequestWhereInput,
+  settings: Settings,
+  opts: { trend?: TrendPeriod; filters?: Record<string, string>; frame?: FrameTarget; chart?: ChartKind } = {},
+): WidgetCtx {
   const now = new Date();
   return {
     user,
@@ -44,6 +54,8 @@ export function dashboardCtx(user: CurrentUser, scope: Prisma.RequestWhereInput,
     now,
     trend: opts.trend ?? "last-week",
     filters: opts.filters ?? {},
+    dashboard: opts.frame ?? "helpdesk",
+    chart: opts.chart,
     open: { AND: [scope, { status: { statusType: "IN_PROGRESS" as const } }] },
     overdue: { OR: [{ isOverdue: true }, { slaPausedAt: null, resolutionDueAt: { lt: now } }] },
   };
@@ -149,7 +161,7 @@ async function ByTechnician({ ctx }: { ctx: WidgetCtx }) {
     .sort((a, b) => b.open - a.open);
   const th = "sticky top-0 h-8 bg-white px-2 text-xs font-medium text-sd-muted";
   return (
-    <Frame title="Open requests by technician">
+    <Frame dashboard={ctx.dashboard} title="Open requests by technician">
       <table className="w-full text-[0.8125rem]">
         <thead className="text-[0.8rem] text-sd-muted">
           <tr>
@@ -208,8 +220,8 @@ async function ByPriority({ ctx }: { ctx: WidgetCtx }) {
     { key: "none", label: "Not set", value: counts.find((c) => c.priorityId === null)?._count._all ?? 0 },
   ];
   return (
-    <Frame title="Open requests by priority">
-      <Bars label="Open requests by priority" rows={rows} href={(k) => listHref(ctx, { priority: k })} />
+    <Frame dashboard={ctx.dashboard} title="Open requests by priority">
+      <Chart as={ctx.chart} fallback="bars" label="Open requests by priority" rows={rows} href={(k) => listHref(ctx, { priority: k })} />
     </Frame>
   );
 }
@@ -221,8 +233,8 @@ async function ByMode({ ctx }: { ctx: WidgetCtx }) {
     { key: "none", label: "Not recorded", value: counts.find((c) => c.modeId === null)?._count._all ?? 0 },
   ].filter((r) => r.value);
   return (
-    <Frame title="Open requests by mode">
-      <Donut rows={rows} label="Open requests by mode" href={(k) => listHref(ctx, { adv: advOf("modeId", k) })} />
+    <Frame dashboard={ctx.dashboard} title="Open requests by mode">
+      <Chart as={ctx.chart} fallback="donut" rows={rows} label="Open requests by mode" href={(k) => listHref(ctx, { adv: advOf("modeId", k) })} />
     </Frame>
   );
 }
@@ -238,7 +250,7 @@ async function Received({ ctx }: { ctx: WidgetCtx }) {
     return { key: d.toISODate()!, label: d.toFormat("d LLL"), value, title: `${d.toFormat("cccc d LLL")}: ${value} received` };
   });
   return (
-    <Frame title={`Requests received in the last 20 days (${rows.length})`}>
+    <Frame dashboard={ctx.dashboard} title={`Requests received in the last 20 days (${rows.length})`}>
       {rows.length ? <Columns label="Requests received per day" rows={bars} tone="indigo" href={(day) => listHref(ctx, { view: "all", created: day })} /> : <p className="text-[0.8125rem] text-sd-muted">No requests in the last 20 days.</p>}
     </Frame>
   );
@@ -268,7 +280,7 @@ async function SlaByTechnician({ ctx }: { ctx: WidgetCtx }) {
     })
     .sort((a, b) => b.value - a.value);
   return (
-    <Frame title="SLA violations by technician (30 days)">
+    <Frame dashboard={ctx.dashboard} title="SLA violations by technician (30 days)">
       {rows.length === 0 ? (
         <p className="text-[0.8125rem] text-sd-muted">No SLA violations in the last 30 days.</p>
       ) : (
@@ -297,7 +309,7 @@ async function Completed({ ctx }: { ctx: WidgetCtx }) {
     value: rows.filter((r) => DateTime.fromJSDate(doneAt(r), { zone }).hasSame(d, "day")).length,
   }));
   return (
-    <Frame title={`Requests completed in the last 20 days (${rows.length})`}>
+    <Frame dashboard={ctx.dashboard} title={`Requests completed in the last 20 days (${rows.length})`}>
       <Bars label="Requests completed per day" rows={bars} href={(day) => listHref(ctx, { view: "completed", completed: day })} />
     </Frame>
   );
@@ -314,6 +326,7 @@ async function Trend({ ctx }: { ctx: WidgetCtx }) {
   const title = TREND_PERIODS[ctx.trend];
   return (
     <Frame
+      dashboard={ctx.dashboard}
       title={title}
       menu={(Object.keys(TREND_PERIODS) as TrendPeriod[]).map((p) => (
         <Link
@@ -351,7 +364,7 @@ async function ApproachingSla({ ctx }: { ctx: WidgetCtx }) {
     title: `${b.value} open request${b.value === 1 ? "" : "s"} due in ${b.from}–${b.minutes} minutes`,
   }));
   return (
-    <Frame title="Requests approaching SLA violation">
+    <Frame dashboard={ctx.dashboard} title="Requests approaching SLA violation">
       <Columns label="Open requests due within 60, 60 to 120 and 120 to 180 minutes" rows={rows} tone="indigo" href={(k) => listHref(ctx, { approaching: k })} />
     </Frame>
   );
@@ -360,7 +373,7 @@ async function ApproachingSla({ ctx }: { ctx: WidgetCtx }) {
 async function SlaViolated({ ctx }: { ctx: WidgetCtx }) {
   const [violated, open] = await Promise.all([db.request.count({ where: { AND: [ctx.open, ctx.overdue] } }), db.request.count({ where: ctx.open })]);
   return (
-    <Frame title="SLA violated requests">
+    <Frame dashboard={ctx.dashboard} title="SLA violated requests">
       <Bars
         label="Open requests past their resolution target, and all open requests"
         rows={[
@@ -376,7 +389,7 @@ async function SlaViolated({ ctx }: { ctx: WidgetCtx }) {
 async function UnassignedOpen({ ctx }: { ctx: WidgetCtx }) {
   const [unassigned, open] = await Promise.all([db.request.count({ where: { AND: [ctx.open, { technicianId: null }] } }), db.request.count({ where: ctx.open })]);
   return (
-    <Frame title="Unassigned and open requests">
+    <Frame dashboard={ctx.dashboard} title="Unassigned and open requests">
       <Bars
         label="Open requests with no technician, and all open requests"
         rows={[
@@ -417,7 +430,7 @@ async function DueSoon({ ctx }: { ctx: WidgetCtx }) {
     include: listInclude,
   });
   return (
-    <Frame title="Due in the next 4 hours">
+    <Frame dashboard={ctx.dashboard} title="Due in the next 4 hours">
       <RequestList rows={rows} settings={ctx.settings} empty="Nothing due soon." />
     </Frame>
   );
@@ -427,6 +440,7 @@ async function Overdue({ ctx }: { ctx: WidgetCtx }) {
   const rows = await db.request.findMany({ where: { AND: [ctx.open, ctx.overdue] }, orderBy: { resolutionDueAt: "asc" }, take: 8, include: listInclude });
   return (
     <Frame
+      dashboard={ctx.dashboard}
       title="Overdue"
       action={
         <Link href={listHref(ctx, { view: "overdue" })} className="text-sm text-indigo-700 hover:underline">
@@ -446,6 +460,7 @@ async function Online({ ctx }: { ctx: WidgetCtx }) {
   ]);
   return (
     <Frame
+      dashboard={ctx.dashboard}
       title={`Online technicians (${online.length})`}
       action={
         <Link href="/team" className="text-sm text-indigo-700 hover:underline">
@@ -472,6 +487,7 @@ async function Unassigned({ ctx }: { ctx: WidgetCtx }) {
   const rows = await db.request.findMany({ where: { AND: [ctx.open, { technicianId: null }] }, orderBy: { createdAt: "asc" }, take: 8, include: listInclude });
   return (
     <Frame
+      dashboard={ctx.dashboard}
       title="Unassigned requests"
       action={
         <Link href={listHref(ctx, { view: "unassigned" })} className="text-sm text-indigo-700 hover:underline">
@@ -488,6 +504,7 @@ async function Reminders({ ctx }: { ctx: WidgetCtx }) {
   const rows = await myReminders(ctx.user.id, { take: 5 });
   return (
     <Frame
+      dashboard={ctx.dashboard}
       title="My reminders"
       action={
         <Link href="/reminders" className="text-sm text-indigo-700 hover:underline">
@@ -517,6 +534,7 @@ async function MyTasks({ ctx }: { ctx: WidgetCtx }) {
   const { rows } = await listTasks(ctx.user, { who: "mine", open: true }, 8);
   return (
     <Frame
+      dashboard={ctx.dashboard}
       title="My open tasks"
       action={
         <Link href="/activities" className="text-sm text-indigo-700 hover:underline">
@@ -557,7 +575,7 @@ async function Itsm({ ctx }: { ctx: WidgetCtx }) {
     upcoming !== null ? { label: "Changes starting this week", value: upcoming, href: "/changes?view=upcoming" } : null,
   ].filter((x): x is { label: string; value: number; href: string } => x !== null);
   return (
-    <Frame title="Problems and changes">
+    <Frame dashboard={ctx.dashboard} title="Problems and changes">
       {items.length === 0 ? <p className="text-sm text-slate-500">You do not have access to problems or changes.</p> : null}
       <ul className="grid grid-cols-2 gap-3 text-sm">
         {items.map((i) => (

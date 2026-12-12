@@ -1,10 +1,17 @@
 // Phase 367: the dashboards' building blocks (the widget frame, counters, donut, columns, bars and
 // lines), shared by the Helpdesk widgets and the Problems, Changes, Assets and Projects ones.
 import Link from "next/link";
+import type { ChartKind } from "@/lib/dashboards/look";
 import type { DateTime } from "luxon";
 import { ChevronDown, type LucideIcon } from "lucide-react";
 import { Card, menuItem } from "@/components/ui";
 import type { DashboardKey } from "@/lib/dashboard-layout";
+
+/** Phase 374: the dashboard a widget sits on: a built-in one, or a custom one ("d:<id>"). */
+export type FrameTarget = DashboardKey | `d:${string}`;
+
+/** Phase 374: a custom dashboard's editing page. */
+export const editDashboardHref = (dashboard: `d:${string}`) => `/dashboard/custom/${dashboard.slice(2)}`;
 
 /** The address of the Customise page for a dashboard (Helpdesk's has no parameter, as before). */
 export const customiseHref = (dashboard: DashboardKey = "helpdesk") => (dashboard === "helpdesk" ? "/dashboard/customise" : `/dashboard/customise?dashboard=${dashboard}`);
@@ -12,7 +19,7 @@ export const customiseHref = (dashboard: DashboardKey = "helpdesk") => (dashboar
 /** Phase 368: the dashboard in arrange mode. */
 export const arrangeHref = (dashboard: DashboardKey = "helpdesk") => (dashboard === "helpdesk" ? "/?arrange=1" : `/?dashboard=${dashboard}&arrange=1`);
 
-export function Frame({ title, action, menu, children, dashboard }: { title: string; action?: React.ReactNode; menu?: React.ReactNode; children: React.ReactNode; dashboard?: DashboardKey }) {
+export function Frame({ title, action, menu, children, dashboard }: { title: string; action?: React.ReactNode; menu?: React.ReactNode; children: React.ReactNode; dashboard?: FrameTarget }) {
   return (
     <Card className="flex h-full flex-col">
       <div className="flex min-h-14 items-center gap-1 px-5 pt-1">
@@ -25,12 +32,20 @@ export function Frame({ title, action, menu, children, dashboard }: { title: str
           </summary>
           <div className="absolute left-0 top-full z-30 mt-1 w-48 rounded-[0.875rem] border border-sd-border bg-white p-1.5 shadow-pop">
             {menu}
-            <Link href={arrangeHref(dashboard)} className={menuItem}>
-              Arrange widgets
-            </Link>
-            <Link href={customiseHref(dashboard)} className={menuItem}>
-              Customise
-            </Link>
+            {dashboard?.startsWith("d:") ? (
+              <Link href={editDashboardHref(dashboard as `d:${string}`)} className={menuItem}>
+                Edit dashboard
+              </Link>
+            ) : (
+              <>
+                <Link href={arrangeHref(dashboard as DashboardKey | undefined)} className={menuItem}>
+                  Arrange widgets
+                </Link>
+                <Link href={customiseHref(dashboard as DashboardKey | undefined)} className={menuItem}>
+                  Customise
+                </Link>
+              </>
+            )}
           </div>
         </details>
         {action ? <div className="ml-auto">{action}</div> : null}
@@ -70,6 +85,14 @@ const RING_DARK = "--viz-ring:oklch(21% 0.02 292)";
 export const VIZ_CSS = `.viz-cat{${vizVars(VIZ_LIGHT)};${RING_LIGHT}}:root[data-theme=dark] .viz-cat{${vizVars(VIZ_DARK)};${RING_DARK}}@media (prefers-color-scheme:dark){:root[data-theme=system] .viz-cat{${vizVars(VIZ_DARK)};${RING_DARK}}}`;
 
 /** A donut with its legend underneath; each legend entry can link to the matching list. */
+/**
+ * Phase 378: a count by category as the chart asked for: a donut or bars, each part opening its
+ * records. `fallback` is the widget's own chart; `as` the one a custom dashboard chose for it.
+ */
+export function Chart({ as, fallback, label, rows, href }: { as?: ChartKind; fallback: ChartKind; label: string; rows: { key: string; label: string; value: number }[]; href?: (key: string) => string }) {
+  return (as ?? fallback) === "donut" ? <Donut label={label} rows={rows} href={href} /> : <Bars label={label} rows={rows} href={href} />;
+}
+
 export function Donut({ rows: all, label, href }: { rows: { key: string; label: string; value: number }[]; label: string; href?: (key: string) => string }) {
   const total = all.reduce((a, r) => a + r.value, 0);
   if (!total) return <p className="text-[0.8125rem] text-sd-muted">Nothing open.</p>;

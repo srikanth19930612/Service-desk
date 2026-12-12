@@ -1,4 +1,5 @@
-// The Home dashboards (Helpdesk, Problems, Changes, Assets, Projects), their widgets and each
+// The Home dashboards (Helpdesk, Problems, Changes, Releases, Assets, Software, CMDB, Projects,
+// Purchases, Contracts), their widgets and each
 // person's layout of each (which widgets, in what order, how wide). Pure: no database access, so
 // the page, the save action and the tests share it.
 
@@ -70,13 +71,60 @@ export const PROJECT_WIDGETS = [
   { key: "prj-over-estimate", label: "Projects over their estimate", description: "Projects whose time logged or cost is over the estimate.", size: "half" },
 ] as const satisfies readonly WidgetDef[];
 
+/** Phase 373: the Releases dashboard. */
+export const RELEASE_WIDGETS = [
+  { key: "rel-overview", label: "Releases overview", description: "Open and unassigned releases, those starting in the next 7 days or past their end, and completed in the last 30 days.", size: "full" },
+  { key: "rel-by-stage", label: "Open releases by stage", description: "Open releases in each stage.", size: "half" },
+  { key: "rel-by-status", label: "Open releases by status", description: "Open releases per status.", size: "half" },
+  { key: "rel-by-type", label: "Open releases by type", description: "Open releases per release type.", size: "half" },
+  { key: "rel-by-priority", label: "Open releases by priority", description: "Open releases per priority.", size: "half" },
+  { key: "rel-by-manager", label: "Open releases by release manager", description: "Open releases per release manager.", size: "half" },
+] as const satisfies readonly WidgetDef[];
+
+/** Phase 373: the Purchases dashboard. */
+export const PURCHASE_WIDGETS = [
+  { key: "pur-overview", label: "Purchase orders overview", description: "Orders waiting for approval, approved, ordered, partly received, and past their required date.", size: "full" },
+  { key: "pur-by-status", label: "Purchase orders by status", description: "Orders in each status.", size: "half" },
+  { key: "pur-by-vendor", label: "Open purchase orders by vendor", description: "Orders still to arrive (not received, closed, cancelled or rejected), per vendor.", size: "half" },
+  { key: "pur-by-cost-center", label: "Open purchase orders by cost center", description: "Open orders per cost center.", size: "half" },
+  { key: "pur-expected", label: "Orders expected in the next 7 days", description: "Open orders whose expected date is this week.", size: "half" },
+] as const satisfies readonly WidgetDef[];
+
+/** Phase 373: the Contracts dashboard. */
+export const CONTRACT_WIDGETS = [
+  { key: "ctr-overview", label: "Contracts overview", description: "Open contracts, those expiring in 30 and 7 days, expired in the last 7 days, yet to be active, and drafts.", size: "full" },
+  { key: "ctr-by-type", label: "Open contracts by type", description: "Open contracts per contract type.", size: "half" },
+  { key: "ctr-by-vendor", label: "Open contracts by vendor", description: "Open contracts per vendor.", size: "half" },
+  { key: "ctr-expiring", label: "Contracts expiring in the next 30 days", description: "Open contracts ending soonest.", size: "half" },
+] as const satisfies readonly WidgetDef[];
+
+/** Phase 373: the CMDB dashboard. */
+export const CMDB_WIDGETS = [
+  { key: "cmdb-overview", label: "CMDB overview", description: "Configuration items, those active and those at end of life.", size: "full" },
+  { key: "cmdb-by-type", label: "Configuration items by type", description: "Items per CI type.", size: "half" },
+  { key: "cmdb-by-state", label: "Configuration items by state", description: "Items per state.", size: "half" },
+  { key: "cmdb-by-site", label: "Configuration items by site", description: "Items per site.", size: "half" },
+] as const satisfies readonly WidgetDef[];
+
+/** Phase 373: the Software dashboard (licence compliance, which counts across every site). */
+export const SOFTWARE_WIDGETS = [
+  { key: "sw-overview", label: "Software overview", description: "Licences, those expiring in 30 days, and titles short of licences or installed when not allowed.", size: "full" },
+  { key: "sw-compliance", label: "Software titles by compliance", description: "Titles in order, with spare seats, short of seats, without a licence, or not allowed but installed.", size: "half" },
+  { key: "sw-by-category", label: "Software titles by category", description: "Active software titles per category.", size: "half" },
+] as const satisfies readonly WidgetDef[];
+
 export type HelpdeskWidgetKey = (typeof WIDGETS)[number]["key"];
 export type WidgetKey =
   | HelpdeskWidgetKey
   | (typeof PROBLEM_WIDGETS)[number]["key"]
   | (typeof CHANGE_WIDGETS)[number]["key"]
   | (typeof ASSET_WIDGETS)[number]["key"]
-  | (typeof PROJECT_WIDGETS)[number]["key"];
+  | (typeof PROJECT_WIDGETS)[number]["key"]
+  | (typeof RELEASE_WIDGETS)[number]["key"]
+  | (typeof PURCHASE_WIDGETS)[number]["key"]
+  | (typeof CONTRACT_WIDGETS)[number]["key"]
+  | (typeof CMDB_WIDGETS)[number]["key"]
+  | (typeof SOFTWARE_WIDGETS)[number]["key"];
 export type LayoutItem = { key: WidgetKey; size: WidgetSize };
 
 /** The reference's Helpdesk dashboard in its order, then the counters. */
@@ -99,14 +147,20 @@ const all = (list: readonly WidgetDef[], except: string[] = []): LayoutItem[] =>
 /**
  * The dashboards, in the switcher's order. `module` is the permission module whose view scope the
  * dashboard needs (no scope: not listed); `group` says whether the group filter applies (assets and
- * projects have no technician group).
+ * projects have no technician group); `site` whether the site filter does (Phase 373: software
+ * compliance counts across every site, so its dashboard has none).
  */
 export const DASHBOARDS = {
-  helpdesk: { label: "Helpdesk", module: "requests", group: true, widgets: WIDGETS as readonly WidgetDef[], standard: DEFAULT_LAYOUT },
-  problems: { label: "Problems", module: "problems", group: true, widgets: PROBLEM_WIDGETS as readonly WidgetDef[], standard: all(PROBLEM_WIDGETS, ["prb-by-technician"]) },
-  changes: { label: "Changes", module: "changes", group: true, widgets: CHANGE_WIDGETS as readonly WidgetDef[], standard: all(CHANGE_WIDGETS, ["chg-by-stage", "chg-upcoming"]) },
-  assets: { label: "Assets", module: "assets", group: false, widgets: ASSET_WIDGETS as readonly WidgetDef[], standard: all(ASSET_WIDGETS, ["ast-warranty"]) },
-  projects: { label: "Projects", module: "projects", group: false, widgets: PROJECT_WIDGETS as readonly WidgetDef[], standard: all(PROJECT_WIDGETS) },
+  helpdesk: { label: "Helpdesk", module: "requests", group: true, site: true, widgets: WIDGETS as readonly WidgetDef[], standard: DEFAULT_LAYOUT },
+  problems: { label: "Problems", module: "problems", group: true, site: true, widgets: PROBLEM_WIDGETS as readonly WidgetDef[], standard: all(PROBLEM_WIDGETS, ["prb-by-technician"]) },
+  changes: { label: "Changes", module: "changes", group: true, site: true, widgets: CHANGE_WIDGETS as readonly WidgetDef[], standard: all(CHANGE_WIDGETS, ["chg-by-stage", "chg-upcoming"]) },
+  releases: { label: "Releases", module: "releases", group: true, site: true, widgets: RELEASE_WIDGETS as readonly WidgetDef[], standard: all(RELEASE_WIDGETS, ["rel-by-manager"]) },
+  assets: { label: "Assets", module: "assets", group: false, site: true, widgets: ASSET_WIDGETS as readonly WidgetDef[], standard: all(ASSET_WIDGETS, ["ast-warranty"]) },
+  software: { label: "Software", module: "software", group: false, site: false, widgets: SOFTWARE_WIDGETS as readonly WidgetDef[], standard: all(SOFTWARE_WIDGETS) },
+  cmdb: { label: "CMDB", module: "cmdb", group: false, site: true, widgets: CMDB_WIDGETS as readonly WidgetDef[], standard: all(CMDB_WIDGETS) },
+  projects: { label: "Projects", module: "projects", group: false, site: true, widgets: PROJECT_WIDGETS as readonly WidgetDef[], standard: all(PROJECT_WIDGETS) },
+  purchases: { label: "Purchases", module: "purchases", group: false, site: true, widgets: PURCHASE_WIDGETS as readonly WidgetDef[], standard: all(PURCHASE_WIDGETS) },
+  contracts: { label: "Contracts", module: "contracts", group: false, site: true, widgets: CONTRACT_WIDGETS as readonly WidgetDef[], standard: all(CONTRACT_WIDGETS) },
 } as const;
 export type DashboardKey = keyof typeof DASHBOARDS;
 export const DASHBOARD_KEYS = Object.keys(DASHBOARDS) as DashboardKey[];

@@ -8,7 +8,7 @@ import { isValidElement } from "react";
 import Link from "next/link";
 import { DateTime } from "luxon";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { Bars, Columns, Donut, Lines, Tile } from "@/app/(console)/dashboard-charts";
+import { Bars, Columns, Donut, Lines, Share, Tile } from "@/app/(console)/dashboard-charts";
 import { widgetNodes } from "@/app/(console)/dashboard-nodes";
 import type { CurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -66,6 +66,12 @@ async function walk(node: unknown, out: Found[]): Promise<void> {
   if (type === Donut || type === Bars || type === Columns) {
     const href = props.href as ((k: string) => string) | undefined;
     for (const r of props.rows as { key: string; label: string; value: number }[]) if (href && r.key !== "other") out.push({ href: href(r.key), value: r.value, label: r.label });
+    return;
+  }
+  // Phase 383: a part against its whole, each linked to its list.
+  if (type === Share) {
+    out.push({ href: props.partHref as string, value: props.part as number, label: props.partLabel as string });
+    out.push({ href: props.wholeHref as string, value: props.whole as number, label: props.wholeLabel as string });
     return;
   }
   if (type === Lines) {

@@ -31,7 +31,9 @@ test("a custom dashboard keeps its width, background and each widget's chart", a
   await expect(page.getByLabel(`Chart of ${WIDGET}`)).toHaveValue("bars");
   await page.getByRole("group", { name: "Add a widget" }).getByLabel("Widget").selectOption({ label: "Unassigned and open requests" });
   await page.getByRole("button", { name: "Add widget" }).click();
-  // A part against its whole does not.
+  // A part against its whole does not. (Wait for it to be added first: the page is drawn again,
+  // and choices made before that would be lost.)
+  await expect(page.getByRole("button", { name: "Remove Unassigned and open requests" })).toBeVisible();
   await expect(page.getByLabel("Chart of Unassigned and open requests")).toHaveCount(0);
 
   await page.getByLabel(`Chart of ${WIDGET}`).selectOption("donut");

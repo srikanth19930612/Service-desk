@@ -2891,6 +2891,46 @@ async function p383(what: string | undefined, run: string | undefined) {
 }
 
 /**
+ * Phase 386: cross-filtering and live updates. "on RUN": a site of its own with three open
+ * requests raised today: two of High priority with the E2E technician ("h1", "h2"), one of Low
+ * priority unassigned ("l1"); prints the site, the run's name and the technician's name.
+ * "add RUN" adds one more of High priority with the technician ("h3"). "off" removes them.
+ */
+async function p386(what: string | undefined, run: string | undefined) {
+  const NAME = "E2E P386";
+  if (what === "off") {
+    const reqs = await db.request.findMany({ where: { subject: { startsWith: NAME } }, select: { id: true } });
+    await db.auditLog.deleteMany({ where: { entityId: { in: reqs.map((r) => r.id) } } });
+    await db.request.deleteMany({ where: { id: { in: reqs.map((r) => r.id) } } });
+    await db.site.deleteMany({ where: { name: { startsWith: NAME } } });
+    return;
+  }
+  if ((what !== "on" && what !== "add") || !run) throw new Error("Usage: p386 on|add RUN | off");
+  const label = `${NAME} ${run}`;
+  const site = what === "on" ? await db.site.create({ data: { name: label } }) : await db.site.findFirstOrThrow({ where: { name: label } });
+  const requester = await db.user.findFirstOrThrow({ where: { userType: "REQUESTER", isActive: true }, select: { id: true } });
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL }, select: { id: true, name: true } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const high = await db.priority.findFirstOrThrow({ where: { name: "High" } });
+  const low = await db.priority.findFirstOrThrow({ where: { name: "Low" } });
+  const now = Date.now();
+  const rows =
+    what === "on"
+      ? [
+          { name: "h1", priorityId: high.id, technicianId: tech.id },
+          { name: "h2", priorityId: high.id, technicianId: tech.id },
+          { name: "l1", priorityId: low.id, technicianId: null },
+        ]
+      : [{ name: "h3", priorityId: high.id, technicianId: tech.id }];
+  for (const { name, ...r } of rows) {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    const createdAt = new Date(now - 60_000);
+    await db.request.create({ data: { ...r, statusId: open.id, number: Number(nextval), subject: `${label} ${name}`, requesterId: requester.id, siteId: site.id, createdAt, lastActivityAt: createdAt, resolutionDueAt: new Date(now + 86_400_000) } });
+  }
+  console.log(`P386 ${JSON.stringify({ site: site.id, name: label, tech: tech.name })}`);
+}
+
+/**
  * Phase 385: the dashboard's period. "on RUN": a site of its own with three requests: open and
  * raised 2 hours ago ("now"), raised 10 days ago and resolved 9 days ago ("ten"), open and raised
  * 40 days ago ("forty"); prints the site, the run's name and the days 12 and 8 days ago in the
@@ -3344,6 +3384,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p357"
                                                                                                                       ? p357(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p386"
+                                                                                                                      ? p386(process.argv[3], process.argv[4])
                                                                                                                     : task === "p385"
                                                                                                                       ? p385(process.argv[3], process.argv[4])
                                                                                                                     : task === "p384"

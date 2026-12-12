@@ -8738,6 +8738,29 @@ The live-and-interactive direction chosen on 2026-12-12 (Phase 383), second part
   - **Browser test** (`e2e/phase386.spec.ts`, 1): on a site of its own (`p386` in `e2e/db-tasks.ts`): High priority's bar filters the dashboard, its chip shows and the backlog drops from 3 to 2, the links keep the filter; the technician's name in the workload adds a second; High's bar then offers nothing; a new period keeps both; the chip's × widens the dashboard again; a request added from outside appears within a minute without a reload (the page's own state survives); switched off, live updates stay off after a reload. A check that leaves the priority out of the widgets' scope makes it fail.
   - **Older tests run with this phase:** browser tests `phase9`, `phase14`, `phase91`, `phase357`, `phase358`, `phase367`–`phase371`, `phase373`–`phase380` and `phase383`–`phase385`; all unit tests. `phase378` now waits for a widget to be added before choosing its chart, as the editor is drawn again after adding and an earlier choice was lost.
 
+## Phase 387 — What stands out, and alert levels
+
+The smart-insights direction chosen on 2026-12-12 (Phase 383): automatic call-outs, and alerts when a number crosses a level an administrator sets.
+
+- **What stands out** (Helpdesk widget `insights`, full width, in the standard layout after the key numbers): first the alert levels reached, in red with a warning sign and the word "Alert" for screen readers; then up to five call-outs, bad news first, each a sentence with a sign and its tone in words (worse, note, better), and **Show** opening exactly the requests it is about. With nothing to say: "Nothing stands out: no alert level is reached, and no number moved much against the 7 days before."
+- **The call-outs** (rules in `src/lib/dashboards/insights.ts`, thresholds in `RULES`), against the dashboard's period and comparison (Phase 385); with no comparison only those that need none:
+  - overdue requests, or the open backlog, up at least 25% and at least 3 now ("Overdue requests up 40% on the 7 days before: 14 now against 10.");
+  - resolved within target moved by 10 points or more, either way;
+  - the median time to resolve up by half or more;
+  - a busy day: today's requests so far at least 1.5 times a usual same weekday (the average of the last 4) and at least 5;
+  - a technician with at least twice the team's average open load and at least 5 ("Priya Nair has 3× the team's average open load: 12 against 4."), at most two;
+  - open requests raised before today with no technician, 3 or more;
+  - a category raised at least twice as often as in the period before, and at least 5 times.
+- **Alert levels:** Setup > Dashboards > **Alert levels** (`/admin/dashboards/alerts`; Setup > Layouts > Dashboard alerts; permission as the standard layouts, Phase 369; added to the Setup pages that must open in `e2e/requests.spec.ts`). A level per number, blank for none: overdue requests, unassigned open requests, open backlog, requests received today (each alerts at or above its level), and resolved within target over the last 7 days (alerts below its share, in %). Whole numbers only, 1 to 1,000,000 (1 to 100 for the share); a bad value is refused and nothing is saved. A save that changes something writes an audit entry (`Setting.dashboardAlerts`) with each changed level's old and new value. Kept in the setting `dashboardAlerts`; no migration.
+- **Whose numbers:** both the call-outs and the alerts count the dashboard as each person sees it: the requests they may see, with the dashboard's site, group and filters. An alert therefore always matches the numbers beside it and never reveals requests outside the person's scope; a technician who sees only their group's requests is alerted only when their group's numbers reach the level.
+- **Not built:** bell or email notifications when a level is crossed (that needs a scheduled check per person; the alert shows on the dashboard and the wall screen only); levels per site or group; call-out thresholds set in Setup.
+- **Schema:** none.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/insights.test.ts`, 5): nothing said when nothing moved; rises, falls, loads, waiting requests, a busy day and a rising category past their thresholds, bad news first, at most five, each with its link; small numbers and comparisons without a period to compare left out; reading the Setup form (blanks, ranges, whole numbers); levels crossed at or above, and below for the share.
+  - **Integration tests** (`src/lib/phase387.int.test.ts`, 3): none set at first; an out-of-range level refused with nothing saved or recorded; levels saved with an audit entry of what changed, none when nothing changed, a level cleared recorded too. A check that records every save, changed or not, makes 1 fail.
+  - **Browser test** (`e2e/phase387.spec.ts`, 1): on a site of its own with four overdue, unassigned requests raised two days ago (`p387` in `e2e/db-tasks.ts`, which sets the saved levels aside and puts them back): the call-out on requests with no technician; in Setup a bad level is refused, then overdue at 3 and unassigned at 10 are saved and kept; the dashboard shows the one alert reached, whose Show opens exactly the four; cleared, the alert goes. A check that ignores the saved levels makes it fail.
+  - **Older tests run with this phase:** browser tests `phase14`, `phase91`, `phase367`–`phase371`, `phase374`, `phase377`–`phase379` and `phase383`–`phase386`, and the Setup pages that must open; all unit tests.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

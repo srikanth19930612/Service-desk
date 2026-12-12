@@ -27,7 +27,7 @@ export async function kpiRows(scope: Prisma.RequestWhereInput, period: KpiPeriod
 }
 
 /** yyyy-mm-dd..yyyy-mm-dd for the request list: the period's first and last day. */
-const spanOf = (p: KpiPeriod) => `${p.from.toISODate()}..${p.to.minus({ milliseconds: 1 }).toISODate()}`;
+export const spanOf = (p: KpiPeriod) => `${p.from.toISODate()}..${p.to.minus({ milliseconds: 1 }).toISODate()}`;
 
 export async function KeyNumbers({ ctx }: { ctx: WidgetCtx }) {
   // Phase 385: the dashboard's period (the last 7 days unless chosen) and its comparison.

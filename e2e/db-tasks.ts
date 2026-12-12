@@ -2891,6 +2891,48 @@ async function p383(what: string | undefined, run: string | undefined) {
 }
 
 /**
+ * Phase 387: "What stands out" and the alert levels. "on RUN": keeps the saved alert levels
+ * aside (and clears them), then a site of its own with four open, unassigned requests raised two
+ * days ago and past their target ("o1" to "o4"); prints the site and the run's name. "off" removes
+ * the requests and puts the alert levels back as they were.
+ */
+async function p387(what: string | undefined, run: string | undefined) {
+  const NAME = "E2E P387";
+  const SAVED = "e2e.p387";
+  if (what === "off") {
+    const reqs = await db.request.findMany({ where: { subject: { startsWith: NAME } }, select: { id: true } });
+    await db.auditLog.deleteMany({ where: { entityId: { in: reqs.map((r) => r.id) } } });
+    await db.request.deleteMany({ where: { id: { in: reqs.map((r) => r.id) } } });
+    await db.site.deleteMany({ where: { name: { startsWith: NAME } } });
+    const saved = await db.setting.findUnique({ where: { key: SAVED } });
+    if (!saved) return;
+    const value = (saved.value as { levels: unknown }).levels;
+    if (value === null || value === undefined) await db.setting.deleteMany({ where: { key: "dashboardAlerts" } });
+    else await db.setting.upsert({ where: { key: "dashboardAlerts" }, create: { key: "dashboardAlerts", value: value as never }, update: { value: value as never } });
+    await db.setting.delete({ where: { key: SAVED } });
+    return;
+  }
+  if (what !== "on" || !run) throw new Error("Usage: p387 on RUN | off");
+  if (!(await db.setting.findUnique({ where: { key: SAVED } }))) {
+    const row = await db.setting.findUnique({ where: { key: "dashboardAlerts" } });
+    await db.setting.create({ data: { key: SAVED, value: { levels: (row?.value ?? null) as never } } });
+  }
+  await db.setting.deleteMany({ where: { key: "dashboardAlerts" } });
+  const label = `${NAME} ${run}`;
+  const site = await db.site.create({ data: { name: label } });
+  const requester = await db.user.findFirstOrThrow({ where: { userType: "REQUESTER", isActive: true }, select: { id: true } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const now = Date.now();
+  const day = 86_400_000;
+  for (const name of ["o1", "o2", "o3", "o4"]) {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    const createdAt = new Date(now - 2 * day);
+    await db.request.create({ data: { statusId: open.id, number: Number(nextval), subject: `${label} ${name}`, requesterId: requester.id, siteId: site.id, priorityId: null, technicianId: null, createdAt, lastActivityAt: createdAt, resolutionDueAt: new Date(now - day), isOverdue: true } });
+  }
+  console.log(`P387 ${JSON.stringify({ site: site.id, name: label })}`);
+}
+
+/**
  * Phase 386: cross-filtering and live updates. "on RUN": a site of its own with three open
  * requests raised today: two of High priority with the E2E technician ("h1", "h2"), one of Low
  * priority unassigned ("l1"); prints the site, the run's name and the technician's name.
@@ -3384,6 +3426,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p357"
                                                                                                                       ? p357(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p387"
+                                                                                                                      ? p387(process.argv[3], process.argv[4])
                                                                                                                     : task === "p386"
                                                                                                                       ? p386(process.argv[3], process.argv[4])
                                                                                                                     : task === "p385"

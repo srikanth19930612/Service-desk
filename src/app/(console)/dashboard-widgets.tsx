@@ -9,6 +9,7 @@ import { dashboardRange, type DashboardRange } from "@/lib/dashboards/range";
 import type { ChartKind } from "@/lib/dashboards/look";
 import { AllClear, Bars, Chart, Columns, Frame, type FrameTarget, Lines, Share, Tile } from "./dashboard-charts";
 import { Ageing, Forecast, Heatmap, Workload } from "./dashboard-analytics";
+import { Insights } from "./dashboard-insights";
 import { KeyNumbers } from "./dashboard-kpis";
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { changeWhereFor } from "@/lib/changes/scope";
@@ -80,13 +81,15 @@ export function listHref(ctx: Pick<WidgetCtx, "filters">, params: Record<string,
 }
 
 /** Phase 371: an advanced-filter condition for the list (fields the list has no own filter for). */
-const advOf = (field: string, value: string) => JSON.stringify({ match: "all", conditions: [value === "none" ? { field, operator: "isEmpty" } : { field, operator: "is", value }] });
+export const advOf = (field: string, value: string) => JSON.stringify({ match: "all", conditions: [value === "none" ? { field, operator: "isEmpty" } : { field, operator: "is", value }] });
 
 /** Renders one widget; each one loads only its own data. */
 export function Widget({ k, ctx }: { k: HelpdeskWidgetKey; ctx: WidgetCtx }) {
   switch (k) {
     case "kpis":
       return <KeyNumbers ctx={ctx} />;
+    case "insights":
+      return <Insights ctx={ctx} />;
     case "forecast":
       return <Forecast ctx={ctx} />;
     case "sla-heatmap":

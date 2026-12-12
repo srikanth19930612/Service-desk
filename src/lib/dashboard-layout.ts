@@ -10,6 +10,7 @@ type WidgetDef = { key: string; label: string; description: string; size: Widget
 /** The Helpdesk dashboard's widgets (requests), as before Phase 367. */
 export const WIDGETS = [
   { key: "kpis", label: "Key numbers", description: "Received, resolved, open backlog, overdue, resolved within target and median time to resolve, against the period before, with a line for each.", size: "full" },
+  { key: "insights", label: "What stands out", description: "Alert levels reached, and call-outs on what moved against the period before: overdue rising, a busy day, a heavy workload, requests waiting for a technician.", size: "full" },
   { key: "forecast", label: "Incoming requests and the next 7 days", description: "Requests received per day over the last 14 days, and those expected in the next 7 (the average of the same weekday over 4 weeks).", size: "half" },
   { key: "sla-heatmap", label: "When requests miss their target", description: "Requests raised in the last 30 days by weekday and hour: the share that missed their resolution target, or how many were raised.", size: "half" },
   { key: "workload", label: "Technician workload", description: "Open and overdue requests for each technician, against the team's average.", size: "half" },
@@ -135,6 +136,8 @@ export type LayoutItem = { key: WidgetKey; size: WidgetSize };
 /** Phase 383: the key numbers first, then the reference's Helpdesk dashboard in its order, then the counters. */
 export const DEFAULT_LAYOUT: LayoutItem[] = [
   { key: "kpis", size: "full" },
+  // Phase 387: what stands out, under the key numbers.
+  { key: "insights", size: "full" },
   // Phase 384: the analytics after the key numbers.
   { key: "forecast", size: "half" },
   { key: "sla-heatmap", size: "half" },

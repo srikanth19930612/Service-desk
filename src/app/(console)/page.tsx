@@ -115,8 +115,8 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   };
 
   // Every widget's content.
-  const nodeOf = await widgetNodes(user, dashboard, { siteId, groupId, trend: sp.trend });
-  const customNodeOf = custom ? await customNodes(user, custom.widgets, { siteId, groupId, trend: sp.trend, frame: current }) : null;
+  const nodeOf = await widgetNodes(user, dashboard, { siteId, groupId, trend: sp.trend, heat: sp.heat });
+  const customNodeOf = custom ? await customNodes(user, custom.widgets, { siteId, groupId, trend: sp.trend, heat: sp.heat, frame: current }) : null;
   // Phase 368: arranging on the dashboard itself. Every widget it offers is drawn, so one added
   // back shows as it will look. Custom dashboards are arranged on their editing page.
   const arranging = !custom && sp.arrange === "1";

@@ -4,8 +4,10 @@ import { AlarmClock, CalendarClock, CircleCheck, CirclePause, Inbox, MessageSqua
 import type { Prisma } from "@/generated/prisma/client";
 import { ReminderList } from "@/components/reminders";
 import { cx, menuItem } from "@/components/ui";
+import type { HeatMode } from "@/lib/dashboards/analytics";
 import type { ChartKind } from "@/lib/dashboards/look";
 import { AllClear, Bars, Chart, Columns, Frame, type FrameTarget, Lines, Share, Tile } from "./dashboard-charts";
+import { Ageing, Forecast, Heatmap, Workload } from "./dashboard-analytics";
 import { KeyNumbers } from "./dashboard-kpis";
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { changeWhereFor } from "@/lib/changes/scope";
@@ -39,13 +41,15 @@ export type WidgetCtx = {
   dashboard: FrameTarget;
   /** Phase 378: the chart a custom dashboard chose for a widget that counts by category. */
   chart?: ChartKind;
+  /** Phase 384: what the heatmap shows. */
+  heat: HeatMode;
 };
 
 export function dashboardCtx(
   user: CurrentUser,
   scope: Prisma.RequestWhereInput,
   settings: Settings,
-  opts: { trend?: TrendPeriod; filters?: Record<string, string>; frame?: FrameTarget; chart?: ChartKind } = {},
+  opts: { trend?: TrendPeriod; heat?: HeatMode; filters?: Record<string, string>; frame?: FrameTarget; chart?: ChartKind } = {},
 ): WidgetCtx {
   const now = new Date();
   return {
@@ -57,6 +61,7 @@ export function dashboardCtx(
     filters: opts.filters ?? {},
     dashboard: opts.frame ?? "helpdesk",
     chart: opts.chart,
+    heat: opts.heat ?? "missed",
     open: { AND: [scope, { status: { statusType: "IN_PROGRESS" as const } }] },
     overdue: { OR: [{ isOverdue: true }, { slaPausedAt: null, resolutionDueAt: { lt: now } }] },
   };
@@ -78,6 +83,14 @@ export function Widget({ k, ctx }: { k: HelpdeskWidgetKey; ctx: WidgetCtx }) {
   switch (k) {
     case "kpis":
       return <KeyNumbers ctx={ctx} />;
+    case "forecast":
+      return <Forecast ctx={ctx} />;
+    case "sla-heatmap":
+      return <Heatmap ctx={ctx} />;
+    case "ageing":
+      return <Ageing ctx={ctx} />;
+    case "workload":
+      return <Workload ctx={ctx} />;
     case "tiles":
       return <Tiles ctx={ctx} />;
     case "by-technician":
@@ -318,7 +331,7 @@ async function Completed({ ctx }: { ctx: WidgetCtx }) {
   );
 }
 
-const dashboardHref = (ctx: WidgetCtx, extra: Record<string, string>) => {
+export const dashboardHref = (ctx: Pick<WidgetCtx, "filters">, extra: Record<string, string>) => {
   const q = new URLSearchParams({ ...ctx.filters, ...extra }).toString();
   return q ? `/?${q}` : "/";
 };

@@ -31,6 +31,8 @@ test("standard layouts set for everyone and for a group reach the right people",
   await adminPage.getByLabel("Set a standard layout for").selectOption({ label: "Everyone" });
   await adminPage.getByRole("button", { name: "Arrange its layout" }).click();
   await expect(adminPage.getByRole("heading", { name: "Helpdesk dashboard for everyone" })).toBeVisible();
+  // Phase 384: the arranger draws more widgets now; wait until it is live before clicking.
+  await expect(arranger(adminPage)).toHaveAttribute("data-ready", "true");
   await arranger(adminPage).getByRole("button", { name: "Remove Requests approaching SLA violation" }).click();
   await arranger(adminPage).getByRole("button", { name: "Save layout" }).click();
   await expect(adminPage.getByRole("status")).toHaveText("The standard layout is saved.");
@@ -40,6 +42,7 @@ test("standard layouts set for everyone and for a group reach the right people",
   await adminPage.getByLabel("Set a standard layout for").selectOption({ label: group.name });
   await adminPage.getByRole("button", { name: "Arrange its layout" }).click();
   await expect(adminPage.getByRole("heading", { name: `Helpdesk dashboard for the ${group.name} group` })).toBeVisible();
+  await expect(arranger(adminPage)).toHaveAttribute("data-ready", "true");
   await expect(arranger(adminPage).getByRole("button", { name: "Remove Requests approaching SLA violation" })).toHaveCount(0);
   for (const label of ["My reminders", "Requests approaching SLA violation"]) {
     await arranger(adminPage).getByLabel("Add a widget").selectOption({ label });

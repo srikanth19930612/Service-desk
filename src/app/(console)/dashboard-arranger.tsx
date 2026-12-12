@@ -7,7 +7,7 @@
 // layout goes to the server as JSON and is read there like any stored layout.
 import { ChevronDown, ChevronUp, GripVertical, Maximize2, Minimize2, Plus, X } from "lucide-react";
 import Link from "next/link";
-import { useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Button, cx } from "@/components/ui";
 import { moveTo } from "@/lib/sortable";
 
@@ -45,7 +45,17 @@ export function DashboardArranger({
   const [over, setOver] = useState<string | null>(null);
   const [adding, setAdding] = useState("");
   const handles = useRef(new Map<string, HTMLButtonElement>());
+  const picker = useRef<HTMLSelectElement>(null);
   const missing = widgets.filter((w) => !order.includes(w.key));
+
+  // A widget chosen before the page finished loading (a slow connection, a long dashboard) is
+  // still in the list when the arranger takes over: keep it, so Add works at once.
+  // `data-ready` marks the arranger as live (a click before that does nothing).
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (picker.current?.value) setAdding(picker.current.value);
+    setReady(true);
+  }, []);
 
   // Moving a widget re-renders the grid and drops the focus: give it back to the handle used.
   useLayoutEffect(() => {
@@ -102,7 +112,7 @@ export function DashboardArranger({
 
   const value = JSON.stringify(order.map((key) => ({ key, size: size[key] ?? "half" })));
   return (
-    <form action={action} aria-label={title}>
+    <form action={action} aria-label={title} data-ready={ready ? "true" : undefined}>
       {Object.entries(hidden).map(([name, v]) => (
         <input key={name} type="hidden" name={name} value={v} />
       ))}
@@ -190,7 +200,7 @@ export function DashboardArranger({
         <div className="mt-4 flex flex-wrap items-end gap-2 rounded-[0.875rem] bg-white p-4 shadow-card">
           <label className="text-[0.8125rem] text-sd-muted">
             <span className="mb-1 block">Add a widget</span>
-            <select value={adding} onChange={(e) => setAdding(e.target.value)} className="h-9 rounded-md border border-sd-input bg-white px-2 text-sm text-sd-text">
+            <select ref={picker} value={adding} onChange={(e) => setAdding(e.target.value)} className="h-9 rounded-md border border-sd-input bg-white px-2 text-sm text-sd-text">
               <option value="">Choose a widget</option>
               {missing.map((w) => (
                 <option key={w.key} value={w.key}>

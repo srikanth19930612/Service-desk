@@ -10,6 +10,10 @@ type WidgetDef = { key: string; label: string; description: string; size: Widget
 /** The Helpdesk dashboard's widgets (requests), as before Phase 367. */
 export const WIDGETS = [
   { key: "kpis", label: "Key numbers", description: "Received, resolved, open backlog, overdue, resolved within target and median time to resolve, against the period before, with a line for each.", size: "full" },
+  { key: "forecast", label: "Incoming requests and the next 7 days", description: "Requests received per day over the last 14 days, and those expected in the next 7 (the average of the same weekday over 4 weeks).", size: "half" },
+  { key: "sla-heatmap", label: "When requests miss their target", description: "Requests raised in the last 30 days by weekday and hour: the share that missed their resolution target, or how many were raised.", size: "half" },
+  { key: "workload", label: "Technician workload", description: "Open and overdue requests for each technician, against the team's average.", size: "half" },
+  { key: "ageing", label: "Open requests by age", description: "Open requests by how long ago they were raised, from today to four weeks or more.", size: "half" },
   { key: "tiles", label: "My summary", description: "Counters: my open, overdue and due today, unassigned, on hold, my approvals.", size: "full" },
   { key: "by-technician", label: "Open requests by technician", description: "Open and overdue requests for each technician.", size: "half" },
   { key: "by-priority", label: "Open requests by priority", description: "Bars of open requests per priority.", size: "half" },
@@ -131,6 +135,11 @@ export type LayoutItem = { key: WidgetKey; size: WidgetSize };
 /** Phase 383: the key numbers first, then the reference's Helpdesk dashboard in its order, then the counters. */
 export const DEFAULT_LAYOUT: LayoutItem[] = [
   { key: "kpis", size: "full" },
+  // Phase 384: the analytics after the key numbers.
+  { key: "forecast", size: "half" },
+  { key: "sla-heatmap", size: "half" },
+  { key: "workload", size: "half" },
+  { key: "ageing", size: "half" },
   { key: "by-technician", size: "half" },
   { key: "by-mode", size: "half" },
   { key: "trend", size: "half" },

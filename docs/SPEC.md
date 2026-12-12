@@ -6603,7 +6603,7 @@ Switching a technician off leaves their open requests, tasks and approvals where
   - **Open work:** open requests assigned to them (linked to the request list's Open view filtered to them), open request tasks they own, open problems assigned, open changes they own or manage, open releases they manage or engineer, and approvals of requests, problems, changes and releases waiting on them (theirs and not delegated, or delegated to them). Requesters, who can be manager approvers, see the approvals line only.
   - **Named in setup:** SLA escalations that notify or reassign to them, business rules that set them as technician, custom actions that name them (approvers, task owner, a field update), categories with them as default technician, maintenance schedules (as technician or a task's owner), and organization roles they hold, each linked to its page.
 - **Once they are switched off** the panel says so and that automation no longer gives them work, but what is listed stays with them until handed on.
-- **Not built:** a one-step "hand on their open requests" (the reference's behaviour when a technician is switched off or deleted was not checked; to be built to match it). CAB membership and votes, and purchase order approvals, are not listed (CAB membership and purchase approvals came in Phase 308). The counts other than open requests are not linked, as their lists have no filter by person yet (Phase 302 links the problem, change and release counts; Phase 314 lists the tasks and approvals).
+- **Not built:** a one-step "hand on their open requests" (the reference's behaviour when a technician is switched off or deleted was not checked; to be built to match it). (Phase 301 builds it as the reference does: switching off leaves the work in place, and "Change to requester" unassigns their unfinished requests, problems and changes.) CAB membership and votes, and purchase order approvals, are not listed (CAB membership and purchase approvals came in Phase 308). The counts other than open requests are not linked, as their lists have no filter by person yet (Phase 302 links the problem, change and release counts; Phase 314 lists the tasks and approvals).
 - **No migration and no new setting.**
 - **Tests:**
   - **Integration tests:** a technician switched off with an open and a closed request, a task, an approval, an SLA escalation, a business rule, a custom action, a category default and an organization role gets the right counts and links (the closed request and an unrelated action left out); a requester gets the approvals line only, and someone with nothing gets nothing.
@@ -7327,7 +7327,7 @@ The reference's request approval emails can carry Approve and Reject buttons ins
 - **What a button does:** it opens My approvals with that request's approval first, highlighted, and the decision chosen. The approver signs in if needed (the form or Microsoft sign-in returns to the same address) and presses Submit decision, with a comment if they like. Opening the link records nothing: mail scanners open every link in an email.
 - **No authority in the link:** the page lists only the signed-in person's own pending approvals (their own, those they cover, those delegated to them). Someone else who opens a forwarded link sees only "Request N has nothing waiting for your decision"; the page never looks the request up by number. Our choice over the reference, whose forums report that a forwarded approval email let someone else decide.
 - **Stored templates:** the migration gives the three emails the new wording only where the stored text is still exactly the old default; a template an admin changed is left alone (add `{{approval.buttons}}` to it by hand).
-- **Not built:** buttons in problem, change and release approval emails (they still link to the record), and approving by replying to the email.
+- **Not built:** buttons in problem, change and release approval emails (they still link to the record), and approving by replying to the email. (Phase 348 adds the buttons to problem, change and release approval emails.)
 - **Tests:**
   - **Integration tests:** the approval email's text has both links and its HTML both buttons, and sending it decides nothing; the buttons come from the request number only, whatever values the template is given; the three default templates; the migration upgrades the old default and leaves a changed template alone; the address gives only a request number and a known decision; the request's approval goes first and a request not among the person's approvals is found nowhere. Removing the button path, the migration's "still the old default" check, or the decision check each fails a test.
   - **Browser tests:** signed out, the Reject link goes through sign-in to the approval with Reject chosen, still pending until Submit decision, then rejected; a person who is not the approver opens the link and sees nothing of the request, and it stays pending.
@@ -7360,6 +7360,1314 @@ The reference sells live chat as an add-on: requesters chat from the portal with
 - **Tests:**
   - **Integration tests:** starting is refused while chat is off, while nobody is online, when the only representative's page went quiet, and when the only one online is not a representative; a second start returns the same chat; a follow-up must be the requester's own request; another requester, a technician who is not a representative (with and without a team) and a representative of another team cannot read; only the agent writes once picked up, nobody after the end; of two simultaneous Accepts exactly one wins; polling returns only messages after the one asked for; the request raised from a chat has the requester, the agent, the Chat mode and the conversation, and is raised once, by the agent only; a chat goes onto the requester's own request as an internal note and never onto someone else's. Removing the representative check, the team check, the waiting condition on Accept or the message cursor each fails a test.
   - **Browser test:** with nobody online the requester is told to raise a request; the technician goes online; the requester starts a chat and waits; the technician accepts it from the queue; a message goes each way; the technician raises a request from the chat (via Chat, with the conversation) and the requester's chat shows its number; the technician ends the chat and the requester's side closes, still readable, with a link to the request.
+
+## Phase 346 — The portal as an installable app
+
+The reference offers requesters iOS and Android apps and Teams and Slack bots; our portal could not even be installed. This phase makes the desk installable from the browser on phones, tablets and computers, with no app store and no setup. No migration.
+
+- **The app:** a web app manifest names it after the portal's title (Portal settings), or the instance's name when there is none, with a short name of at most 12 characters for the home screen. It opens at the desk's address, which takes requesters to the portal and technicians to the console, in its own window, in the accent colour (Appearance). iPhones and iPads get the same name and icon.
+- **Icons:** 180, 192 and 512 pixel PNGs drawn from the instance's logo on white when it is a PNG or JPEG, else its first letter on the accent colour; a maskable 512 pixel icon keeps the mark inside the middle of the square for launchers that crop it.
+- **Offline page:** a service worker answers a page load that fails for lack of a connection with a plain "You are offline" page with Try again. It stores nothing: pages hold people's requests, so every page still comes from the server, and nothing but page loads passes through it.
+- **Install the app** (account menu, portal and console; /portal/install): an Install button when the browser offers one (Chrome and Edge), else the steps for the device: Safari's Add to Home Screen on iPhone and iPad, the browser menu on Android, the address bar or menu on a computer. Once installed, the page says so.
+- **Public:** the manifest, the icons and the service worker load without signing in (browsers fetch them without the session cookie). They show only the desk's name and logo, as the sign-in page does. The content security policy allows workers and manifests from the desk itself.
+- **Install needs HTTPS** (browsers refuse to install a site over plain http, localhost apart).
+- **Fixed alongside:** on a phone, the portal scrolled sideways whenever a requester had approvals waiting: the hidden screen-reader count on the Approvals tab escaped the scrolling tab row. Each tab now holds it.
+- **Not built:** native iOS and Android apps in the app stores; Teams and Slack bots (each needs an app registration in the organisation's Microsoft 365 or Slack); push notifications; pages kept for reading offline.
+- **Tests:**
+  - **Integration tests:** the app is named after the portal title, else the instance, and shortened at a word; only 180, 192 and 512 pixel icons are served (100, 0192 and others get a 404); the offline page and /sw.js escape the name; the worker is valid script that handles only page loads and uses no cache; the manifest opens at / standalone with its three icons and follows a cleared title; icons are PNGs, the logo changes the icon and a WebP logo falls back to the letter; the manifest, icons and worker pass the sign-in check while /portal/install and look-alike paths do not; the policy allows worker and manifest sources from the desk. Escaping, the size list, the public worker path, the logo types and the worker source in the policy each fail a test when removed.
+  - **Browser tests:** the manifest, an icon and the worker load signed out; on the portal the worker controls the page; with the connection off a reload shows the offline page and Try again, back online, brings the portal back; the account menu opens Install the app with the desktop steps; an iPhone gets the Safari steps, and the portal home, requests, catalog and install pages fit a 375 pixel screen without scrolling sideways.
+
+## Phase 347 — Live chat follow-ups: privacy, files and canned replies
+
+Phase 345's live chat left three gaps: anonymizing a requester (Privacy settings) did not touch their chats, nobody could send a screenshot or a log in a chat, and representatives typed every greeting by hand. Migration `20261225090000_phase347_chat_files` (a chat message's files; a third kind of reply template).
+
+- **Privacy:** anonymizing a person deletes the chats they asked for, with every message and file in them; the files leave storage once the change is saved. Chats they answered as a representative stay, under their new name. Where a chat was copied onto a request (the description of a request raised from a chat, or the internal note that added a chat to a request), the lines the person wrote ("[time] Name: …") show the new name, in a formatted description's text too; only that chat text is changed. The anonymize panel on the person's page says their chats will be deleted. The PII log says how many chats were deleted and how many chat copies were changed. Running it again changes nothing.
+- **Files in a chat:** the requester and the representative in the chat attach files to a message (Attach), or send files alone, while the chat is open: at most 10 files, 10 MB each and 25 MB in all a message, and the types blocked everywhere else (programs, scripts, web pages, disk images) are refused. Each file shows in the chat with its size and downloads through the usual download route, but only for the people who may read the chat: its requester, and the chat representatives who may see it (any, or those of the team it was routed to). A file in a chat belongs to no request or other record, so no record's permission reaches it.
+- **Files onto the request:** raising a request from the chat gives the request a copy of every file, and adding the chat to a request puts copies on the internal note. The copies count as added by the representative, who put the chat on the request; the transcript says who sent each file ("[Files: …]" after their message). The chat keeps its own files.
+- **Canned replies:** reply templates (Setup › Reply and resolution templates) gain a third use, Live chat, with the placeholders {{requester.name}}, {{chat.topic}} and {{me.name}}, and the same groups as the other templates. The representative writing in a chat picks one from Canned reply under the messages: it is filled in and put in the message box to be edited, and nothing is sent until Send. Requesters and representatives only reading a chat get none.
+- **Not built:** pasting or dragging an image straight into the chat (Attach only); canned replies for requesters; deleting one message or file.
+- **Tests:**
+  - **Integration tests:** a message carries files or is files alone, its update lists them with sizes and the transcript names them; an empty message, a blocked type, another requester, a representative not in the chat and any file once the chat ended are refused with no file kept; a chat file has no record owner, alone or beside a request or project; raising a request copies the files onto it and the copy is readable while the chat keeps its own; adding the chat to a request puts copies on the internal note; a representative gets the active Live chat templates open to them, filled in, and no reply templates, while one outside the team gets only the open template; anonymizing a requester deletes their chat, messages, file rows and stored files, keeps the request's copy, shows the new name in the description and logs one deletion, and a second run logs nothing more; anonymizing a representative keeps the chat they answered and puts the new name in the chat note, the requester's lines unchanged. Deleting the chats, the new name in copies, the write check, the template scope, the record-owner rule, the copies on the request and the blocked types each fail a test when removed.
+  - **Browser tests:** a representative picks the canned reply, which fills the message box with the requester's and their own name and sends nothing until Send; the requester has no canned replies; the requester attaches a file and sends it alone; both the requester and the representative download it, while another requester and a technician who is not a representative get a 404 (fails when the chat check is removed from the download route); the request raised from the chat names the file and holds its own copy; once the chat ends the requester can attach nothing.
+
+## Phase 348 — Approve and Reject buttons in problem, change and release approval emails
+
+Phase 343 put Approve and Reject buttons in request approval emails; the emails asking for a problem, change or release approval still carried only a link to the record. No migration and no new setting: these emails have fixed wording, not templates.
+
+- **Which emails:** "Approval needed" when a problem's approval level, or a change's or release's stage level, is sent to its approvers (and to the people standing in for them); "Approval needed" to the person an approval was delegated to (Phase 262); and "Approval back with you" when a change or release manager takes a delegation back (Phase 263). Each now shows Approve and Reject buttons (in the plain-text mail, the two links), then links to the record and to all the reader's approvals. Mails that only report something (approved, rejected, delegated away from the approver) have no buttons.
+- **What a button does:** as for requests, it opens My approvals with that record's approval at the top of the page, highlighted, and the decision chosen. The approver signs in if needed and presses Submit decision. Opening the link records nothing.
+- **One address per kind:** the links read `/approvals?problem=N`, `?change=N` or `?release=N` (with `&decision=approve` or `reject`), beside Phase 343's `?request=N`. Each module numbers its own records, so a problem and a request with the same number are never confused: an address names exactly one kind, and two kinds at once focus nothing.
+- **No authority in the link:** the page looks only among the signed-in person's own pending approvals (their own, those they cover, those delegated to them). Anyone else sees only "Problem N has nothing waiting for your decision", never the record's title.
+- **The bell:** the in-app notice made from an "Approval needed" email when a level is sent still opens the record, as before. The notices of the delegate's email and of "Approval back with you" now open the record too; they used to open My approvals, which the email's buttons now open instead.
+- **Not built:** buttons for CAB votes and for change and release stage sign-offs (My approvals lists them as before, without an email focus); approving by replying to the email. A change level's button opened after the level was decided says the change has nothing waiting, even when its CAB vote is listed further down. (Phase 349 adds the CAB vote and sign-off buttons, and a change's button now finds its CAB vote.)
+- **Tests:**
+  - **Integration tests:** for a problem, a change and a release, the "Approval needed" email has both links and both buttons for that record, keeps the record and all-approvals links, its bell notice still opens the record, and sending it decides nothing; the delegate's email and the "Approval back with you" email carry the buttons, the "Approval delegated" notice does not; the buttons come from the kind and number only and the rest of the email is escaped; the address gives exactly one kind, a number and a known decision (none, two kinds or a bad number give nothing; Phase 343's request reading is unchanged); a problem address focuses problem 12 and never request 12, and the other way round. Removing the kind check, the "exactly one kind" check, the buttons, the record link coming first, or the buttons from any of the mails fails a test.
+  - **Browser tests:** signed out, a problem's Reject link goes through sign-in to My approvals, where the problem's card comes straight after the notice, ahead of a release approval also waiting on the technician, with Reject chosen; it stays pending until Submit decision, then is rejected. Someone who is not the approver opens the link and sees "Problem N has nothing waiting for your decision" and nothing of the problem. Without the reordering, or without the problem focus, the first test fails.
+
+## Phase 349 — Decision buttons for CAB votes and stage sign-offs
+
+Phases 343 and 348 put Approve and Reject buttons in the emails that ask for a request, problem, change or release approval. A CAB member voting on a change, or someone who signs off a change's or release's stage, still got only a link to the record or to My approvals. No migration, no new setting, and no new email: the buttons go into mails these people already get.
+
+- **Which emails:** a change's or release's status mail (the roles a status emails, set per status; "Waiting for CAB" tells the CAB, the owner and the manager by default), and the mail telling someone they were given a role on a change or release. Their wording stays the admin's (Admin > Notification templates), and a template that is switched off still sends nothing.
+- **Who gets buttons:** only the readers with a decision waiting on that record when the mail goes out, as their My approvals lists it:
+  - A vote in the change's current CAB round, not cast yet, gets **Approve** and **Reject**. This covers their own vote and one they decide for an away voter they cover. The away voter then gets none, since their page does not list it either.
+  - The sign-off of the record's current stage gets one **Sign off** button, when a role they hold may give it and nobody has yet. A sign-off has nothing to choose.
+  - The owner, the manager and anyone else reading the same news get the mail as before, without buttons, in a mail of their own.
+  - Nothing waits on a record in the trash or closed.
+- **Links and the bell:**
+  - Approve and Reject open `/approvals?change=N&decision=approve` or `reject`. Sign off opens `/approvals?change=N` or `?release=N`.
+  - The buttons come after the mail's own link, so the bell notice opens what it did before: the record for technicians, My approvals for a CAB member who is not one.
+  - A mail that had no link (a release mail to someone who is not a technician) now links to My approvals on that record, and its bell notice opens that.
+- **My approvals:**
+  - The same addresses also pick out the change's CAB vote and the change's or release's stage sign-off. They match the kind as well as the number: `?change=12` never picks release 12's sign-off.
+  - Sections holding a picked card come first, so that card sits right under the notice even when other approvals wait on the person.
+  - A CAB vote's card starts with the email's decision.
+  - For a sign-off, the notice names its own button: "Check it below and press Sign off stage". Nothing is recorded until the person presses it.
+  - Phase 348's open point is closed: a change level's button opened after the level was decided now finds the change's CAB vote when one waits on the person.
+- **Not built:**
+  - A mail of its own telling sign-off approvers that a stage waits on them. They hear of it only through the status mails their role is on, as before; an approver whose role no status emails gets no mail. (Built in Phase 350.)
+  - Buttons in mails that only report something, such as an approval action on a change or an edit after CAB.
+  - Approving by replying to the email.
+- **Tests:**
+  - **Integration tests:**
+    - A change entering CAB evaluation: a technician voter's status mail has the change's link, then Approve and Reject for that change. A voter who is not a technician gets My approvals, then the buttons.
+    - Delegation: the person covering an away voter gets the buttons and the away voter does not. The owner's mail has none, and the bell notices open what they did before. Sending decides nothing.
+    - A voter who has voted gets no buttons in a later role mail. A rejected round, sent back and voted on again, brings them back.
+    - With the template switched off, no mail is sent.
+    - Sign-offs: a technician given a change's approver role gets one Sign off and no Reject, and none once they have signed off.
+    - A requester holding a release role that signs off Submission gets Sign off in the role mail and in the status mail, with My approvals on that release as the mail's link and the bell's. None comes once they have signed off, and none on a cancelled release.
+    - The focus: a sign-off is matched by kind as well as number, a CAB vote by its change's number, and sections holding a focused card come first.
+    - Removing any of the following fails a test: the vote buttons; matching votes as the page does (delegation); the "not yet signed off" check; the "closed records wait on nobody" check; the link coming before the buttons; My approvals as the link of a mail without one; the "ask" on the change status mail, the change role mail or the release role mail; the release status mail's split; the sign-off kind match; or putting focused sections first.
+  - **Browser tests:**
+    - A CAB vote's Reject link opens My approvals with the vote straight after the notice, ahead of another change's approval waiting on the technician, with Reject chosen. The vote stays pending until Submit decision, then is rejected.
+    - A release's Sign off link opens its Development sign-off straight after the notice, ahead of a CAB vote, and the notice names Sign off stage. The release is signed off only when the button on the page is pressed.
+    - Removing any of the following fails a test: focused sections first, the CAB vote focus, the email's decision on the vote's card, the sign-off focus, or the notice's wording.
+
+## Phase 350 — Stage sign-off needed
+
+Phase 349 put a Sign off button in the change and release mails that already reach a stage's approvers. An approver whose role no status emails still heard nothing. By default that is a change's approver when the change is raised (Submission's status mails only the manager) and its owner when it reaches Implementation (that status mails the implementer). No migration and no new setting.
+
+- **The new rule:** "Stage sign-off needed", one for changes and one for releases (Admin > Notification templates). It is on by default, its wording is the admin's, and it can be switched off like any other. The mail names the stage ({{change.stage}} / {{release.stage}}), carries the move's comment when there is one, and has the Sign off button.
+- **When:** the record enters a stage that needs a sign-off nobody has given. That happens when it is created, moved on to the next stage, or sent back (going back clears the sign-offs it passes, so they are asked again). A status change within a stage, a CAB decision and a cancellation send none, and neither does a record in the trash or closed.
+- **Who:**
+  - The people holding a role that may sign off the stage, as the stage's sign-off and My approvals list them. The CAB role keeps its votes.
+  - Never the person who moved it, and nobody inactive.
+  - Sign-offs are not delegated, so nobody covering an away approver gets it.
+- **One Sign off per move:** someone another mail of the same move already gave Sign off is left out. That other mail is the status mail their role is on, or, for a new release, the mail saying they were given a role. A mail that was switched off gave nobody anything, so they get this one instead.
+- **Links:**
+  - Technicians get the record's link, then Sign off. Others, who cannot open the record, get My approvals on it as the link.
+  - The bell opens the same.
+  - Sign off opens `/approvals?change=N` or `?release=N`, as in Phase 349. Nothing is signed off until the person presses Sign off stage there.
+- **Not built:**
+  - Asking again when a role is given mid-stage while its own mail (the role mail) is switched off.
+  - Asking again when Setup's role grid changes, so that a stage a record already sits in needs a sign-off.
+  - Reminders while a sign-off stays waiting.
+- **Tests:**
+  - **Integration tests:**
+    - A change raised with an approver: the approver gets the mail with the change's link and Sign off, and the bell opens the change. The manager gets only the status mail, without a button. The mover gets nothing, and nothing is signed off.
+    - Nobody is asked when the mover is the approver, or when nobody holds an approving role.
+    - The owner who also implements is asked by the status mail alone. Another implementer leaves the owner this mail. With the status mail switched off, the owner gets this one.
+    - Sent back to Submission, the approver is asked again, with the comment.
+    - With this rule switched off, nothing is sent.
+    - Releases:
+      - A technician given Planning's role while the release sits in Submission is asked when it moves on.
+      - A requester given a Submission role on creation is asked by the role mail alone. When the release is later sent back, they get this mail, with My approvals as the link and the bell's.
+      - With the role mail switched off, they get this mail on creation.
+    - Removing any of the following fails a test:
+      - the ask on a change's creation, move on or send-back;
+      - the same three on releases;
+      - counting the status mail's Sign off, and only a mail that was sent;
+      - counting the release role mail's Sign off;
+      - leaving the mover out;
+      - no record link for those who cannot open it;
+      - the Sign off button;
+      - the stage's name in the mail.
+  - **Browser tests:**
+    - An admin sends a change back to Submission from its page. Its approver's bell shows "Sign-off needed: Submission stage of …" and opens the change. The mail's Sign off address opens My approvals with that sign-off right under the notice, and the stage is signed off only when Sign off stage is pressed.
+    - Setup lists the rule for changes and releases, with the stage placeholder.
+    - Removing any of the following fails a test: the ask when a change is sent back, the technician's link to the change, or the stage placeholder in Setup.
+
+## Phase 351 — Follow an announcement from the portal's lists
+
+From a comparison of the two self-service portals on 2026-12-09. In the reference, each announcement in the home page's widget and in the announcements list has its own Follow button. Ours had the button only on the announcement's own page (Phase 43), so following one meant opening it first. No migration and no new setting.
+
+- **Home page:** each row of the Announcements widget has Follow, or Following once followed.
+- **Announcements list** (`/portal/announcements`): a Follow column with the same button on every row.
+- **The button:**
+  - It is the announcement page's button, so the three places always agree.
+  - Follow takes one press. Following asks before it stops, with the same warning as on the announcement's page.
+  - Its accessible name carries the announcement's title ("Follow Lift maintenance"), since a list has many of them.
+- **Whose:** each person sees their own state only. An announcement the person cannot read is not listed, and cannot be followed from a forged request.
+- **Tests:**
+  - **Integration tests:**
+    - The portal's list gives each reader their own following state, on the full list and on the home widget's short one.
+    - Following twice keeps one follow.
+    - A private announcement cannot be followed by a requester, and nothing is stored for it.
+  - **Browser tests:**
+    - A requester follows an announcement from the home widget. The list and the announcement's page then show Following. Unfollowing from the list asks first, and the home widget goes back to Follow.
+    - Removing the home widget's button or the list's button fails the test.
+
+## Phase 352 — My pending surveys on the portal
+
+From a comparison of the two self-service portals on 2026-12-09. The reference's portal home has a "My pending surveys" widget: the satisfaction surveys sent to the signed-in requester that they have not answered yet, each opening its survey. Ours offered a survey only through the link in its email (`/survey/<token>`), and the portal showed nothing of it. The reference's widget is known from its published help only, not seen live, so this is the plain reading of it. No migration and no new setting.
+
+- **Home page:** a My pending surveys widget lists the signed-in person's own surveys that can still be answered, newest first (the 20 newest). Each row shows the request's subject, its reference and when the survey was sent, with a Take survey button. With none it reads "No surveys are waiting for you."
+- **Which surveys:** those of requests the person is the requester of, not answered yet and not past their last day (Portal settings › Satisfaction survey, Link valid for). These are the rules the emailed link's page applies. A survey of a request in the trash is left out, as the portal leaves that request out everywhere.
+- **Opening one** (`/portal/surveys/<id>`): only a hash of the emailed link's token is kept, so the row cannot lead to that link. The token scheme is unchanged. The row opens the survey signed in, on a portal page with the emailed page's form, texts, languages and messages. An answered survey and an expired one show the emailed page's message for each.
+- **Saving:** the emailed link and the portal page share one saving, so they check the same things: every rating and yes/no question answered, and a survey answered once only. On the portal page the thanks stay on screen, and Home drops the row at once, also when the person returns with the browser's Back button.
+- **Whose:** a requester sees and answers only their own surveys. The page and the saving each look the survey up by its id together with the signed-in person, so somebody else's survey id gives a 404 and a forged save stores nothing, exactly as for an id that does not exist.
+- **Among the home's widgets (Phase 344):** it is a fifth widget in the same list. On the standard home it is on and comes last, as Popular solutions was added in Phase 339; with five widgets the standard home lays them out three to a row. Portal home pages give it a position like the others. A page saved before this phase lists its own widgets, so it shows the new one only once an admin gives it a position; a new page starts with all five.
+- **Follows the survey's switch:** the widget shows only while the satisfaction survey is switched on (Portal settings), as Popular solutions follows the knowledge base. The survey is off until an admin switches it on, so a desk that sends no surveys keeps its four-widget home. (Phase 353 adds a sixth widget after this one, which gives that home five.)
+- **Assumptions:**
+  - "Sent to the requester" means the request's requester: the survey email goes to that person alone. Someone who only raised the request for another person does not get the survey.
+  - The widget's title is not a link: there is no page listing surveys.
+  - Switching the survey off hides the widget. A survey already sent can still be answered by its emailed link or its portal address, because the emailed page never checked the switch and this phase keeps the two alike.
+  - A technician who opens the portal sees their own surveys there, for requests they are the requester of.
+- **Not built:** a page listing every survey, answered ones included; a count of waiting surveys on the portal's tabs; a link to the survey from the request's own page.
+- **Tests:**
+  - **Integration tests:**
+    - The list holds the person's own open surveys, newest first, and leaves out an expired one, an answered one, one of a request in the trash and another requester's.
+    - A survey is found for its own requester only. Somebody else's id reads exactly like an id that does not exist, and a save with it stores nothing. An expired survey of the person's own is refused with the expired message.
+    - The person's own answers are saved once: unanswered questions are asked for, a second save gets the already-answered message, and the survey leaves the list.
+    - A survey answered through its emailed link leaves the list as well.
+    - The widget is last on the standard home, a page may list it or leave it out, and it never shows while the survey is switched off.
+    - Removing the owner check, the unanswered condition, the last-day condition or the trash condition each fails a test.
+  - **Browser test:**
+    - A requester sees their own waiting survey on Home with its reference, subject and sent date, and nothing of a colleague's survey. The colleague's survey address gives a 404.
+    - They open the survey from the row, answer it and see the thanks. The browser's Back button shows Home without the row, and the survey's address then gives the already-answered message with nothing to send.
+    - Setup offers the widget to portal home pages, in the fifth position on a new page. With the survey switched off, Home has no such widget.
+    - Removing the survey-switch check or the refresh of Home after saving each fails the test. So does showing the already-answered message in place of the form once the answers are saved.
+
+## Phase 353 — My consumables on the portal home
+
+From a comparison of the two self-service portals on 2026-12-09. The reference's portal home can show a widget with the consumables issued to the signed-in requester. Ours listed them only on the Assets tab, in its "Consumables given to me" view (Phase 341); the home page showed nothing of them. The reference's widget is known from its published help only, not seen live, so this is the plain reading of it. No migration and no new setting.
+
+- **Home page:** a Consumables given to me widget lists the consumables issued to the signed-in person, newest first (the 20 newest). Each row shows the item's name, the amount it gives now with its unit, the day it was given, and a link to the request it was given for when that request is the person's own. With none it reads "No consumables were given to you.", the Assets tab's own words.
+- **The same list as the Assets tab:** the widget and the tab's view are read by one function, so they always agree. An issue changed later counts at its new amount, an issue taken back to nothing is left out, and issues to a department are not listed.
+- **View all:** the widget's title opens the Assets tab's Consumables given to me view, as the other widgets' titles open their pages. When the person has more than 20, a last row "View all N" opens it too.
+- **Whose:** a requester sees only their own consumables. The widget reads for the signed-in person and takes nothing from the address, so there is no request to forge.
+- **Among the home's widgets (Phase 344):** it is a sixth widget in the same list. On the standard home it is on and comes last, after My pending surveys, as each widget added later does. Portal home pages give it a position like the others. A page saved before this phase lists its own widgets, so it shows the new one only once an admin gives it a position; a new page starts with all six.
+- **Follows the Assets tab:** the widget shows only while the portal's Assets tab is on (Portal settings), as My assets does. The tab's consumables view has no condition of its own (everyone who has the tab has the view), so the widget has none either. The hint on a portal home page's form says so.
+- **The standard home changes:** a desk that has the Assets tab now has one more widget on the standard home, also for people who were given nothing. With the survey off that makes five widgets, laid out three to a row where four stood in one row on wide screens.
+- **Assumptions:**
+  - The reference's widget is taken to list what its Assets tab lists as consumables. Which columns it shows is not known; ours shows the name, quantity, date and request of the Assets tab's view.
+  - The widget carries the Assets tab's name for the same list, "Consumables given to me", not "My consumables", so the title and the page it opens read alike.
+  - It shows when the person has no consumables too, with its empty text, as My assets and My pending surveys do.
+  - A technician who opens the portal sees the consumables issued to them.
+- **Not built:** hiding the widget for someone with no consumables; one row per item with the amounts added up (each issue is its own row, as on the Assets tab); asking for more or handing an item back from the widget; a department's consumables for its head.
+- **Tests:**
+  - **Integration tests:**
+    - The list holds the person's own issues, newest first, at the amount each gives now, with the request only when it is their own. An issue taken back whole, another person's, a department's and stock received are left out.
+    - The widget's list equals the Assets tab's view. Cut to the newest, it still says how many there are.
+    - Each person gets their own only, and someone with none gets an empty list.
+    - The widget carries the Assets tab's name, is last on the standard home, may be listed or left out by a page, and never shows while the Assets tab is hidden.
+    - Removing the cut to the newest or moving the widget up the standard home each fails a test.
+  - **Browser test:**
+    - A requester sees their toner at its changed amount with its unit and day, and their keyboard with the link to their own request. Nothing of a colleague's cable is on the page.
+    - The title opens the Assets tab's view, which lists the same two rows. The colleague's home has the cable and neither of the requester's items.
+    - Setup offers the widget to portal home pages, in the sixth position on a new page. With the Assets tab hidden, Home has no such widget; switched back on, it returns.
+    - Removing the Assets-tab check fails the test.
+
+## Phase 354 — Frequently used templates on the portal home
+
+From a comparison of the two self-service portals on 2026-12-09. The reference's portal home can show a widget with the request templates (service requests and incidents) the signed-in requester uses most, so a frequent request is one click away. Ours reached templates only through the Catalog tab (`/portal/catalog`, then the template's form at `/portal/new/<id>`); the home page had no shortcut to the ones a person raises often. The reference's widget is known from its published help only, not seen live, so this is the plain reading of it. No migration and no new setting.
+
+- **Home page:** a Frequently used templates widget lists up to five request templates, most used first. Each row has the template's name, its kind as an icon (incident or service request), how often the person used it and the day they last did ("Used 3 times · Last on 9 Dec 2026"). The name opens that template's request form, at the address the Catalog's own row has. The title opens the Catalog, as the other widgets' titles open their pages.
+- **Most used:** the requests the signed-in person is the requester of, outside the trash, are counted per template. The most used comes first; a tie is broken by the most recent use, then by name. Requests raised without a template count for nothing.
+- **Only what the Catalog offers now:** the widget ranks the list the Catalog itself is built from (one function reads both), so it never shows a template the Catalog would hide: one that is switched off, kept from requesters, meant for another user group, site or department, or the default template while Portal settings hide it. A template switched back on returns with its old count. Incident and service templates are both listed, as the Catalog lists both.
+- **One query:** the counts and last days come from one grouped query over the person's own requests, one row per template they ever used, however many templates the desk has.
+- **Whose:** each person sees their own counts only. The widget reads for the signed-in person and takes nothing from the address, so there is no request to forge; the form a row opens checks the template again, as it does from the Catalog.
+- **Among the home's widgets (Phase 344):** it is a seventh widget in the same list. On the standard home it is on and comes last, after Consumables given to me, as each widget added later does, so the others keep their places. Portal home pages give it a position like the others, so a desk that wants the shortcut at the top puts it first on a page. A page saved before this phase lists its own widgets, so it shows the new one only once an admin gives it a position; a new page starts with all seven.
+- **Follows the Catalog tab:** the widget shows only while the portal's Catalog tab is on (Portal settings), as the Service request shortcut card does. The hint on a portal home page's form says so.
+- **The standard home changes:** a desk with the Catalog tab now has one more widget on the standard home. With the satisfaction survey off (as it is until an admin switches it on) that makes six, two full rows of three on wide screens. With the survey on it makes seven, the last one alone on a third row.
+- **Assumptions:**
+  - "Uses" are the requests the person is the requester of. A request a technician or a colleague raised for them counts for them; one they raised for somebody else counts for that person.
+  - Someone with no history sees the widget with its empty text, "The templates you use most will be listed here.", and the title still opens the Catalog. It does not fall back to the templates most used across the desk: the neighbouring personal widgets (My assets, My pending surveys, Consumables given to me) show their empty text, a desk-wide list under the same title would mean something else, and counting every request of the desk on each home page load would need an index the Request table does not have. The same text shows when every template the person used has since been hidden.
+  - Requests of any age and any status count, archived ones included; only the trash is left out, as the portal leaves it out everywhere.
+  - Seven widgets on the standard home (with the survey on) is accepted rather than leaving the new one off: a widget that only shows on pages an admin builds would not close the gap for a desk that uses the standard home. A desk that finds seven too many lays out a portal home page.
+  - The widget is called "Frequently used templates": the request form already calls them templates ("Select template"). What the reference calls its widget, how many rows it shows and what each row says are not known.
+  - A technician who opens the portal sees the templates of the requests raised for them.
+- **Not built:** a fallback to the desk's most used templates; a choice of how many rows; counting only recent requests (the last 90 days, say); the template's cost or category on the row; pinning a template by hand; hiding the widget for someone with no history; moving the widget up the standard home.
+- **Tests:**
+  - **Integration tests:**
+    - The list holds the person's most used templates of both kinds, most used first, a tie broken by the most recent use, with each count and last day. It is cut to five.
+    - Requests in the trash and requests without a template are not counted.
+    - A template that is switched off, kept from requesters or meant for another user group is never listed, however often the person used it; one offered to their department is. Every listed template is in the Catalog's list for that person. Switched off, a template leaves the list; switched on, it returns with its count.
+    - A request raised for somebody else counts for that person. Someone who raised nothing gets an empty list.
+    - The ranking alone: uses, then the most recent use, then the name; a use of a template that is not offered is dropped.
+    - The widget is last on the standard home, may be listed or left out by a page, never shows while the Catalog tab is hidden, and makes six on a standard home without the survey.
+    - Removing the trash condition, counting for the person who raised the request, removing the most-recent tie-break or removing the cut to five each fails a test.
+  - **Browser tests:**
+    - A requester of the run's own sees their two templates on Home, the one used last first, each with its count and kind. A switched-off template they used more and a template only a colleague used are not on the page.
+    - The title opens the Catalog, whose row for the template has the widget row's address. From Home, the row opens the template's form; one more request sent from it puts that template first with its new count.
+    - Setup offers the widget to portal home pages, in the seventh position on a new page. With the Catalog tab hidden, Home has no such widget; switched back on, it returns.
+    - Someone who has raised nothing sees the widget's empty text.
+    - Removing the Catalog-tab check fails the test.
+
+## Phase 355 — Print a solution in the portal
+
+From a comparison of the two self-service portals on 2026-12-09. In the reference, a requester reading a solution in the portal can open a print preview of it and print it. Ours had a printable solution page for technicians only (`/print/solutions/<number>`, which sends everyone else back to the portal), and the portal's solution page had no Print button. The reference's print preview is known from its published help only, not seen live, so this is the plain reading of it. No migration and no new setting.
+
+- **Print button:** the portal's solution page (`/portal/solutions/<number>`) has Print next to Raise a request. It opens the printable copy in a new tab, as the console's Print does.
+- **The printable copy** (`/print/portal/solutions/<number>`): laid out for paper like the other print pages, with no portal top bar or tabs around it. It shows the reference, the title, the topic, when the article was last updated, the article's text with its formatting, the names of its files under Attachments, and when it was printed. Its own Print button opens the browser's print dialog and is left off the paper.
+- **Only what the requester is shown:** every item on the copy is on the portal's solution page. The status, visibility, author, approver, created, review and expiry dates, keywords and internal comments of the technicians' print page are not on it. The page is given only the items it prints, so it has nothing else to show.
+- **Who may open it:** exactly the people the portal's solution page opens for. Both pages read the article through one function (`loadPortalSolution`), which gives the article only when the knowledge base is shown to requesters and the article is published, public, not expired, not in the trash and, when it is meant for user groups, the person is in one of them. Anything else answers 404, also for an address typed by hand: a draft, an internal article, another group's article, a number that does not exist and an address that is not a number all read alike.
+- **A new address, not a branch of the old one:** the copy lives under `/print/`, with the other print pages, because every page under `/portal/` is wrapped in the portal's top bar and tabs. It is its own address, apart from the technicians' `/print/solutions/<number>`, so each address has one access rule: the console's (permission and technician groups) on the old one, the portal's on the new one. A technician reading an article in the portal gets the portal's copy by the portal's rule, as they get the portal's page.
+- **Not a reading:** opening the copy does not add to the article's views. The reader was counted when they opened the article's page.
+- **The technicians' print page** is unchanged, and still sends a requester back to the portal.
+- **Assumptions:**
+  - The reference's print preview is taken to show the article as the requester reads it. Which items it prints is not known; ours prints the reference, title, topic, last update, text and file names.
+  - Files are listed by name only: paper cannot follow a link, and the files stay one click away on the article's page.
+  - The views count, the helpful votes and the comments of the article's page are left off the copy: they are about the page's readers, not part of the article.
+  - The copy carries no "printed by" name, unlike the technicians' request print: an article is the same for every reader.
+- **Not built:** printing a request as a requester (not confirmed in the reference; `/print/requests/<number>` stays with technicians); comments on the copy; a choice of what to print; a download as a PDF file other than through the browser's own "Save as PDF"; printing from the solutions list or from search results; sending a requester who opens the technicians' print address on to the portal's copy.
+- **Tests:**
+  - **Integration tests:**
+    - The copy holds the article's reference, title, topic path, last update, text, formatting and file names, and no other item. The internal comment, keywords, review remark, author and status are not in it.
+    - It is the article the portal's page reads, with the same reference, topic and files. An article under no topic has none on the copy.
+    - Reading the copy does not add to the views.
+    - The page and the copy open for the same people: every requester for a published public article; nobody for a draft, an internal, an expired or a trashed one; members only for an article meant for a user group.
+    - A technician gets the portal's rule there: not their own draft, and not another group's article.
+    - An address that is not an article's gives nothing: text, zero, a negative or fractional number, one too long for the database, a number past the last article. The reference itself (`SOL-12`) is taken, as the portal's page takes it.
+    - With the knowledge base hidden from requesters both give nothing, and both return when it is shown again.
+    - Removing the readable-in-the-portal check from the shared function fails two tests.
+  - **Browser test:**
+    - A requester opens an article, presses Print and gets the copy in a new tab with the reference, topic, formatted text and both file names. The copy has no portal bar, no tabs, no links, no vote and no comment box, and none of the internal comment, keyword, author or the technicians' labels.
+    - The copy's Print button asks the browser to print and is hidden in print layout, where the title still shows. Opening the copy twice leaves the views as they were.
+    - A draft, an internal article and another group's article each answer 404 on the portal's page and on the copy's address. So do a text address and an over-long number. The technicians' print address sends the requester to the portal.
+    - A technician still gets the technicians' print page with Status and Author, gets the portal's copy without them, and gets 404 for the draft's copy.
+    - With the knowledge base hidden from requesters the page and the copy both answer 404; shown again, the copy returns.
+    - Removing the Print button from the portal's solution page fails the test.
+
+## Phase 356 — Request list controls in the portal
+
+From a comparison of the two self-service portals on 2026-12-09 (gap 6). In the reference, a requester's request list sorts by a click on a column's head, lets the person pick its columns, and has the rows per page and display density of its other lists. Ours had fixed columns (ID, Subject, Technician, Status and Created, with Requester in the views that hold other people's requests), in the order of the last activity, 20 rows a page. The reference's controls are known from its published help only, not seen live, so this is the plain reading of them. No migration and no new setting: the person's choices go where the console's lists keep theirs.
+
+- **Sort by a column's head** on `/portal/requests`: every head that can order the rows is a link. A click sorts by that column, a second click turns it over, and the head that sorts the rows carries an arrow and `aria-sort` (new on the shared `Table`; the console's lists had none). The first click is A to Z for text and newest first for ID and the dates that have happened (Created, Last updated, Responded on, Resolved on, Completed on); the due dates start with the soonest. Without a sort the list is as before, by the last activity, newest first; when the Last updated column shows, its head says so.
+- **The sorts** (`PORTAL_SORTS`, `src/lib/portal-request-list.ts`) are a fixed list, one per column, reusing the console's ways of ordering (Phases 208 and 213):
+  - **In the database:** ID, Subject, Created, Last updated, Request type and the properties' dates. Empty dates come last either way; ties go by request number, newest first.
+  - **Worked out per request** (`requestSortIds`, among the view's newest 5,000): Requester, Technician, Template, Group, Site, Category, Sub category, Item, Level, Mode, SLA, Department, Created by and Editor by name; Priority, Impact and Urgency in their Setup order.
+  - **Status** goes by the status as the requester reads it ("Waiting" for every status that stops the clock, "Resolved: please confirm"), not by its console name.
+  - Approval status and Attachments have no sort.
+- **Sorting never widens what a person sees.** The page works out which requests the person may see in the view they are on (their own, the department's, the team's, shared, a custom view, a search) exactly as before, and the sort only orders those rows: the count, the ids of a worked-out sort and the page's rows are all read through that same condition. A sort is taken only when its column is offered to this person, so the order of the rows cannot tell what a column the requester's request page hides would hold. Any other value in the address is no sort.
+- **Column chooser** (the console's `ListColumnsMenu`, on the toolbar): the person ticks the columns and puts them in order, by dragging or with the arrow keys, as on the console's lists. ID and Subject are always shown.
+  - **Offered:** only what a requester is shown of a request. The list's own columns (Requester, Technician, Status, Created; and Request type, Last updated and Template, which requesters already see and filter by in Phase 340's views), then each built-in property the admin put on the requester's request page (Phase 103's layout): Approval status and Attachments on the standard layout; Priority, Group, Site, Category, Sub category, Item, Impact, Urgency, Level, Mode, SLA, Due by, Response due by, Responded on, Resolved on, Completed on, Created by, Department and Editor only where the layout has them. A property taken off that page leaves everyone's list, and a column sent by a hand-made form that is not offered is not saved.
+  - **Cells** read as the request's page reads them: the status in the portal's words; Approval status only on the person's own requests and only where requesters see approvals; Attachments counts the request's own files, not those of its messages.
+  - **Until a person chooses,** the list is as it was: Requester only in the views that hold other people's requests. Once they save a choice, their columns show in every view. Reset goes back.
+- **Rows per page** (Table settings, the console's `TableSettings`): 10, 20, 25, 50, 75 or 100. These are the console's choices with the list's own 20 added, which stays the default.
+- **Display density** (Table settings): Compact or Comfort, as on the console's lists (Phase 214).
+- **Where the choices are kept,** as on the console: the sort and rows per page in the address (`sort`, `dir`, `size`), carried by paging, search, the view menu, custom views (opening, Apply, Save, Edit) and the summary filter's clear link; the columns and the density per person, in the same `User.listColumns` and `User.listDensity` values as the console's lists, under a key of its own (`portalRequests`). The density is saved by the console's action; the columns by an action of the portal's (`src/app/portal/requests/list-actions.ts`), because what is offered depends on the requester layout. Both write only the signed-in person's own choice. The list has no refresh frequency.
+- **On a phone** the two icons sit at the right end of the toolbar and their panels open inside the screen (the chooser's panel can now open from its right edge); the table scrolls sideways as before.
+- **Shared code changed, additively:** `Table` takes the heads' `aria-sort`; `SortHead` moved from the console's request table to `src/components/screens.tsx` for both lists; `TableSettings` takes the rows-per-page choices and a density key without a refresh frequency; `ListColumnsMenu` takes a save action and the panel's side; `pageSizeOf` takes the choices; the density lists are the refresh lists plus this one.
+- **Assumptions:**
+  - The reference's portal list is taken to have the same four controls as its technicians' lists; which columns it offers requesters is not known. Ours offers what the requester's request page shows, so the list and the page agree.
+  - Request type, Last updated and Template are offered whatever the layout, because Phase 340's views already let every requester filter by them.
+  - A first click sorts the way a reader most often wants (A to Z, newest first, soonest due first); the reference's first direction is not known.
+  - A person's chosen columns apply to every view of the list, as a console list's do, rather than per view.
+  - 25 and 75 rows are offered because the console's lists offer them; 20 is kept so the list opens as it did.
+  - A sort worked out per request orders the view's newest 5,000 requests, as on the console (Phase 208). A requester's list is far below that.
+- **Not built:** additional fields as columns (the console's Phase 216); the technician's presence or VIP marks; column widths; a sort on Approval status or Attachments; a sort on more than one column; a per-view set of columns; an admin's default columns for all requesters; a refresh frequency; search inside one column; the same controls on the portal's Approvals, Assets, Announcements and Solutions lists.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase356.int.test.ts`):
+    - The columns offered are the list's own, then the properties of the requester layout, under the page's labels; not Group, Site or SLA when the layout leaves them out, and never an additional field or the request ID.
+    - A person's columns are kept in their order under the list's own key; another person keeps the standard set; a forged column is not saved.
+    - When the layout drops a property, it leaves the person's list and its sort is refused; a property still on the layout sorts. Reset gives the standard set.
+    - Approval status and Attachments get no sort.
+    - A sort from the address is one of the list's or nothing: field names, text and repeated values give the list's own order.
+    - A head's second click turns the sort over; with no sort the Last updated head reads newest first.
+    - The sort and rows per page sent back by the view builder's form are checked again; rows per page takes only the list's six choices, and the console's lists keep theirs.
+    - Without a sort the rows are by the last activity. Subject, ID, Technician (unassigned last either way) and Status in the portal's words order both ways.
+    - For the person's own view, the department's view and a custom view, every sort in both directions returns exactly the requests of that view: never another department's, never more than the list's own order gives.
+    - Pages of 2 hold each row once, in order, for a database sort and for worked-out sorts.
+    - A row is read with only what its shown columns need.
+    - The density is the person's own under the list's key; the console's request list and other people keep theirs; the list has no refresh frequency.
+    - Removing the check that a sort's column is offered to the person fails two tests.
+  - **Browser test** (`e2e/phase356.spec.ts`):
+    - A requester's list opens as before, with no head marked. A click on Subject sorts A to Z with `aria-sort="ascending"`; a second click turns it over. Technician puts the one assigned request first. The search stays on.
+    - Table settings offer 10, 20, 25, 50, 75 and 100 with 20 chosen and no refresh frequency. With 10 rows the list shows "1 - 10 of 12"; the next page, a new search and another view keep the sort and the rows per page.
+    - A sort that is not one of the list's, with 5,000 rows per page, gives the list's own order with no head marked.
+    - The chooser says ID and Subject are always shown and has no tick for Subject. Technician off and Last updated on changes the heads; the Last updated head then reads descending, and a click turns it. The arrow key moves Last updated before Created. The choice is there on a fresh visit to another view.
+    - Compact rows stay after a reload.
+    - On a 390-pixel screen both panels open inside the screen and a head still sorts.
+    - Reset gives the standard heads again.
+    - Removing `aria-sort` from the table's heads fails the test.
+
+## Phase 357 — Which requests a requester may view, set per requester
+
+From a comparison of the two self-service portals on 2026-12-09 (gap 7). In the reference, each requester has a setting for the requests they may view in the portal: besides their own, their department's requests, all requests of their site, or their own department's requests across all sites (seen live in its requester settings). Ours had one desk-wide switch (Setup > Portal settings, "Requesters can read requests raised in their department"), the team view of Phase 339 and requests shared with a person; nothing could be set for one requester. One migration (`20261226090000_phase357_request_view_scope`): a nullable column `User.requestViewScope`, empty for everyone, so nothing changes until an admin sets it. No new setting.
+
+- **The per-person setting** (`User.requestViewScope`, text, checked in code like the neighbouring per-person columns; `src/lib/portal-view-scope.ts`):
+  - **Not set** (null): the portal setting decides, as before.
+  - **`own`:** their own requests only, also when the desk-wide switch is on.
+  - **`department_site`:** requests of their department at their site.
+  - **`department`:** requests of their department at all sites (what the desk-wide switch gives everyone).
+  - **`site`:** all requests of their site.
+- **Where it is set:** the requester's page in Setup (Requesters, also opened from the console's Requesters tab), under Reports to: "Requests they may view in the portal", with "Follow the portal setting" as the empty choice and a hint. It is saved and audited with the form's other fields (the `User` audit entry's changes hold `requestViewScope`). A value that is not one of the four is refused. The technician form does not have it, and nothing is stored for a technician (`viewScopeToStore`).
+- **One place decides** (`widerRequests`, pure, in `src/lib/portal-view-scope.ts`): the scope in force for a person and the requests it adds to their own, as a query condition. Its two readers are in `src/lib/portal.ts`:
+  - `portalVisibleWhere` (everything a requester may read): the request list's custom views (Phase 340), the portal's search, the request's page and attachment downloads go through it and follow the scope without knowing about it.
+  - `colleagueRequests` (was `departmentOnlyWhere`): the request list's view of the colleagues' requests, without the person's own, with the scope that names it.
+  - The request page reads the same function once more, only to word its note.
+  - The home page's summary and widgets count the person's own requests (`ownTabWhere`) and never held colleagues' requests; they are unchanged.
+- **What a wider scope gives** is what the department switch has always given, through the same path: reading only. Replying, closing, cancelling and editing stay with the person the request is for and whoever raised it (`portalRequestWhere`, unchanged); internal notes and their files stay hidden; approvals show only where they did. The person's own requests stay fully theirs in every scope.
+- **Wording follows the scope:**
+  - The list's view is "My department's requests", "My department's requests at my site" or "My site's requests", with a matching empty text. Its key in the address is `tab=department` for the two department scopes and `tab=site` for the site scope; the key of a scope the person does not have opens their own open requests.
+  - The request page's note ends "it was raised in your department", "in your department at your site" or "at your site".
+  - Setup > Portal settings says, under the desk-wide switch, that a requester's own choice, when set, takes its place.
+- **Decisions:**
+  - **The request's department and site** are the request's own Department and Site fields (`Request.departmentId`, the field the desk-wide switch has always compared, and `Request.siteId`), each compared with the person's own Department and Site. Both are filled from the requester when a request is raised and can be changed by a technician.
+  - **"At all sites"** means whatever the request's site is. A department of the same name at another site is another department here and is not matched by name.
+  - **No department or no site:** a scope that needs one the person lacks adds nothing, so they see their own only (`department_site` needs both). Requests without a department or site are never matched by "none".
+  - **A technician using the portal** follows the portal setting. The form saves no scope for a technician (it is cleared when a requester is made a technician there), and the rule ignores a stored value on a technician's row, since an import can change a person's type without the form.
+  - **The trash:** a request in the trash is in no scope, as before.
+  - **A stored value that is not one of the four** (written by hand) reads as their own only, never as "not set", which could be wider; the form then shows "Their own requests only".
+  - **The other ways to read a request** (shared, editor, approver, direct reports' requests) are separate and unchanged: `own` narrows only the department switch.
+- **Assumptions:** the reference's choices were seen on its requester form; how it treats a requester without a department or site, and whether its technicians have the setting, was not seen. Its "department" choice is read as the department at the requester's site, since its departments belong to a site.
+- **Not built:** the setting in the user import (it needs a column, its values checked and the technician rule; not a one-line addition) and in bulk (users have no bulk edit); a column or filter for it on the Requesters lists; a default for new requesters other than the portal setting; the setting on the person's own My account page (it is the admin's to set); matching same-named departments across sites; a site or department view of assets by this setting (Phase 342's views go by department head and direct reports).
+- **Tests:**
+  - **Integration tests** (`src/lib/phase357.int.test.ts`):
+    - Pure: the person's own setting wins over the switch either way; not set follows the switch; a value that is not one of the four gives the narrowest scope; a technician follows the switch whatever their row holds; the form stores a requester's choice and nothing for a technician; each scope's condition; a scope that needs a department or site the person lacks adds nothing; the site scope's view and note carry no department wording.
+    - Against the database, with requests in the person's department and site, their department at another site, another department at their site, neither, and one in the trash: not set follows the switch (off: own only; on: the department at any site); `own` with the switch on gives their own only and no colleague view; `department_site`, `department` and `site` each give exactly their requests with the switch off, and the switch being on widens nobody who has a setting.
+    - Nothing in the trash in any scope. A person with no department and no site reads only their own in every scope; a person with a department but no site gets nothing from `department_site` or `site` and still their department from `department`.
+    - A technician with a stored `site` follows the switch.
+    - A custom view stays inside the scope; the rule behind reply, close, cancel and edit stays the person's own; the colleague view never lists their own; one person's setting changes nothing for another.
+    - Removing the requester check from the scope in force fails two tests; reading a value that is not one of the four as not set fails two; dropping the site from `department_site` fails four; leaving the scope out of what a requester may read (`portalVisibleWhere`) fails seven; storing a technician's choice fails one.
+  - **Browser test** (`e2e/phase357.spec.ts`): Setup > Portal settings carries the sentence, and a new technician's form has no such field. The requester's form offers "Follow the portal setting" and the four choices. With "All requests of their site" (stored and audited as `site`), the requester's view menu has "My site's requests" and no department view; the view lists a neighbour's request at the site with who raised it and not the department's request at no site; `tab=department` gives their own open requests. The neighbour's request opens with "it was raised at your site", no message box, no actions and no internal note; its edit page and the department's request answer 404; search finds the one and not the other. With "Their department's requests at all sites" the view is "My department's requests" and holds the other request. With "Their own requests only" both views and both requests are gone (404). "Follow the portal setting" stores it as not set. Naming the site's view after the department fails the test.
+
+## Phase 358 — A Dashboard tab in the portal
+
+From a comparison of the two self-service portals on 2026-12-09 (gap 8). The reference has a "Dashboard" tab beside Home, Requests and Solutions in its requester navigation; it was seen live in its navigation settings, but what the tab shows was not. Ours had no such tab: the home page's My summary counts a requester's requests, and nothing draws them. This phase adds the tab at `/portal/dashboard`, with content of our own design. No migration. One new value in an existing setting: `dashboard` in `portal.navTabs`.
+
+- **The page** (`src/app/portal/dashboard/page.tsx`, "My dashboard") shows the signed-in person's own figures, read-only. Its numbers come from `loadPortalDashboard` (`src/lib/portal-dashboard.ts`).
+- **Whose requests:** the requests the person is the requester of, outside the trash (`dashboardRequestWhere`). Left out: requests they raised for someone else (those count for their requester), their colleagues' and their team's (the wider views of Phases 339 and 357), and requests shared with them. Someone who can see any of those elsewhere reads one line under the heading: "Only the requests raised for you are counted here. The others you can see are under Requests." Everyone else reads "Your own requests at a glance."
+- **Tiles,** each a link:
+  - **My open requests:** not completed yet.
+  - **Waiting on me:** the status requesters read as "Resolved: please confirm", where the desk delivered a fix and waits for the requester's word.
+  - **Overdue:** open and past the "Due by" date. Shown only when the requester's request page (Phase 103's layout) has the Due by property.
+  - **Closed in the last 30 days:** completed or cancelled in that time, not counting the ones still to confirm. The date is the day the request was closed or cancelled, else the day it was resolved.
+  - **Approvals waiting on me:** the count of My approvals (`pendingApprovalCount`), linking to `/approvals`. Shown as the tab row shows Approvals: with the Approvals tab on, or whenever something waits on the person.
+- **A tile's number is its list's total.** The first four tiles open `/portal/requests` with a filter of their own (`filter=mine`, `waiting`, `overdue`, `closed30`; `DASHBOARD_FILTERS`). The list narrows its "My open requests" or "My closed requests" view by the very condition the tile counted (`dashboardFilterWhere`), shows the filter as a chip with a clear link, and carries it through paging, search and sorting like a summary filter. The list's own views are wider (raised by or for the person), so without the filter a request raised for a colleague would be listed but not counted. `filter=overdue` is ignored when requesters are not shown a due date.
+- **Charts,** each with its numbers as text:
+  - **My requests by status:** one bar split by status (the console's `SplitBar`), with a legend naming each status, its count and its share. Statuses read as the portal words them: every status that stops the clock is one "Waiting" part, and Resolved is "Resolved: please confirm". Open statuses come first. A part takes its status's colour, the same as the badge on the list.
+  - **Raised per month:** the last six months, this one last, as columns (`ColumnChart`) and as a table of month and count. Months are cut in the reader's time zone.
+  - **My requests by category:** the five categories the person raises most as bars (`BarChart`) and as a table, the rest as "Other", and requests without a category as "No category" last. Shown only when the requester's request page has the Category property.
+  - **Average time to resolve:** one figure in words ("2 days 8 hours"), from raised to resolved, across the person's requests closed in the last 90 days (cancelled ones and those still to confirm left out). Shown only when there is such a request.
+- **Nothing a requester is not shown elsewhere:** no technician names, no SLA name, no response times and none of the SLA's own state. Overdue compares the due date the request's page shows with the clock; the time to resolve is plain elapsed time, with no working hours and no time on hold taken off.
+- **Queries:** one grouped count by status (the open and waiting tiles are sums of it), one count each for overdue and closed in 30 days, one grouped count by month, one by category with the names of those categories, one average, and the approvals count. No request rows are read for the figures.
+- **Someone with no requests** sees "You have not raised any requests yet." with a Raise a request link (when the Catalog tab is on) in place of the tiles and charts; the approvals tile still shows where it applies.
+- **The tab** is the key `dashboard` in `portal.navTabs`, placed right after Home (`src/components/portal-shell.tsx`), ticked in Setup > Self-service portal with the other tabs.
+  - **Off until an administrator ticks it,** on new and existing desks alike. `navTabs` is a stored list: a list saved before this phase has no `dashboard` key and reads as off, and the default list applies only to a desk that never saved its portal settings. Adding the key to the default would have turned the tab on for those desks only. Left out of the default, it behaves the same everywhere, and a page whose content the reference never showed us does not appear unasked.
+  - **With the tab off the address still answers,** as the other tabs' addresses do: only the tab row hides a switched-off module.
+- **On a phone** the tiles go two to a row and the cards one after the other; the two wide drawings are left out and their tables carry the numbers, and the status bar and its legend stay.
+- **Assumptions:**
+  - The tab exists in the reference; its content is ours. Nothing here is modelled on what the reference's Dashboard shows.
+  - "My requests" is the requester's own (see above), narrower than the list's "My open requests", which also holds what the person raised for others. The tiles' own list filters make up the difference.
+  - "Waiting on me" is the status that asks the requester to confirm. No field records that an On Hold request waits for the requester rather than a supplier, so those are not claimed; "Awaiting update" on the home summary is the opposite (the requester wrote and the desk has not answered).
+  - A paused request past its due date counts as overdue: the page shows the requester that date and nothing about the clock being stopped.
+  - The category chart needs the Category property on the requester layout, which the standard layout does not have, so a desk sees it only after adding it there. The time to resolve and "closed in 30 days" are not tied to the Resolved on and Completed on properties: the request's History tab already tells every requester when the status changed.
+  - Counts are of the request's current category and status; months are by the day it was raised.
+  - The month and category bars are one colour, and every bar is labelled.
+- **Not built:** a date range or any other control on the page; the dashboard as widgets of the home page; figures for the person's team, department or site; approvals by kind; requests waiting on an approver's question; trends of the time to resolve; a per-person switch for the tab; an export or a print view; the tiles' filters as cells of the home summary.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase358.int.test.ts`, 17):
+    - The counts are of the requests the person is the requester of, outside the trash; one raised for someone else counts for its requester.
+    - Each tile's number equals the count of its list, built as the list page builds it; the list's own open view is wider by the request raised for a colleague.
+    - Someone with no requests gets zeros, no parts and no average.
+    - A filter in an address is taken only when it is one of the four.
+    - Overdue and the categories are left out when the requester layout lacks the property, and the layout is read for both.
+    - Statuses are worded as the portal does, paused ones as one Waiting part, open ones first, each with a colour, adding up to the total.
+    - Six months are counted in the reader's zone: a request raised late on the last day of a month in UTC belongs to the next month in India.
+    - The top five categories, Other and No category add up to the total.
+    - The average takes the requests closed in 90 days, without the cancelled one and the one to confirm.
+    - The line about other requests shows for someone who raised for a colleague, was shared a request or has a wider view, and not otherwise.
+    - `dashboard` is accepted in `portal.navTabs`, is not among the defaults, and an older stored list leaves it off.
+    - Tried: removing the trash check, counting what the person raised for others, dropping either layout check, counting cancelled requests in the average, and cutting months in UTC each fail a test.
+  - **Browser test** (`e2e/phase358.spec.ts`, 2):
+    - With the tab off there is no Dashboard tab and the address answers. Ticked, the tab is second, after Home.
+    - A requester with two open requests (one late), one to confirm, one closed and one raised for a colleague reads 2, 1 and 1 on the tiles, the line about other requests, the status parts with their shares, six months with this month's four, and "1 hour" as the time to resolve; no Overdue tile and no category chart while the layout has neither property, and the list ignores `filter=overdue` typed into the address.
+    - With Due by and Category on the layout, Overdue reads 1 and the category table lists the two categories.
+    - Each tile opens the list with its filter's chip and exactly the requests it counted; cleared, the list shows the colleague's request again.
+    - On a 390-pixel screen nothing is wider than the screen, the tables show and the wide drawings do not.
+    - An admin finds Dashboard ticked in Setup, unticks it and saves: the tab is gone and the address still answers.
+    - Someone who has raised nothing sees the empty text and no charts.
+    - Tried: ignoring the tiles' filters on the list, and showing the tab whatever the setting, each fail the test.
+
+## Phase 359 — Accessibility options in My account
+
+From a comparison of the two self-service portals on 2026-12-09 (first half of gap 9; the profile picture is the other half). The reference's Personalize panel gives each person accessibility controls: a reading mask, a stronger focus ring, underlined links, increased contrast, reduced motion, and how long pop-up messages stay. They are known from its published help only; none was seen live. Ours had theme, accent, text size, time zone and date format in My account (Phases 16, 19 and later) and no accessibility options. This phase adds an "Accessibility" group there with all six. One additive migration (`20261227090000_phase359_accessibility`): a nullable JSON column `User.accessibility`. No new setting.
+
+- **Where:** My account (`/account`, shared by requesters and technicians), a group "Accessibility" after Appearance: five checkboxes, each with a line of plain words under it, and for technicians a "Message duration" select. Its own button, "Save accessibility options".
+- **Whose:** each person's own. The server action `saveAccessibility` (`src/app/account/actions.ts`) writes the signed-in person's row and reads no id from the form. The options apply on every page that person opens, portal and console, on any device they sign in on.
+- **Not tied to the appearance switch.** Theme, accent and text size can be fixed for everyone by the organisation (Phase 16); these options are needs, not looks, so the group shows and saves whatever that switch says.
+- **Stored** in `User.accessibility` as one JSON object holding only what is switched on, for example `{ "underlineLinks": true, "messages": "long" }`; with everything off the column is null again. Null is what everyone has until they choose, so nobody's screen changed with this phase. The value is read through a zod shape (`parseAccessibility`, `src/lib/accessibility.ts`): a key that is missing or holds the wrong kind of value reads as off, unknown keys are dropped, and anything that is not an object reads as all off. Saving locks the person's row, as the other per-person settings do (`src/lib/accessibility-store.ts`).
+- **Applied** as the theme and the accent are: the root layout (`src/app/layout.tsx`) reads the person's value and puts one attribute on `<html>` per option switched on (`data-links="underline"`, `data-focus="strong"`, `data-contrast="more"`, `data-motion="reduce"`, `data-messages="long"` or `"stay"`), and `src/app/globals.css` does the rest. The page arrives drawn that way: no flash, and no script for the four CSS options. No component was restyled; the rules sit outside Tailwind's layers, so they win over the components' utility classes. An option that is off adds no attribute.
+- **Underline links:** every link that reads as text is underlined at all times, not only under the pointer. Left as they are: the links of a navigation bar, a tab row or a menu, and links drawn as a button, a tile or a card (a background, a border or a shadow of their own, or a link laid out as a row): their shape already says what they are.
+- **Stronger focus ring:** whatever the keyboard reaches gets a 3px outline in the title colour with a band of the surface colour around it, so one of the two shows on any background, the dark menu included. It replaces the 2px accent ring and a control's own ring or shadow while it has focus. The text editor draws it just inside its frame.
+- **More contrast,** in both themes, by changing the colour values the whole app is drawn from, in the light theme, the dark theme, and "Follow my device" on a device set to dark:
+  - **Light:** body text about 19:1 on a card and 17:1 on the page behind; hints, labels and record numbers about 11:1 (9.7:1 on the page); the faintest grey text (placeholders) 5.8:1 or better; lines and card borders 3.2:1 or better against the surface they are on; the borders of fields, selects and outlined buttons 5.4:1 or better; every accent step one shade darker, so white on a primary button is 5.3:1 or better with any accent; the red, amber, green and sky text and button colours one step darker.
+  - **Dark:** body text about 16:1 on a card; hints and labels 10:1 or better; the faintest grey text 5.9:1 or better; lines 3.4:1 or better; field borders 5:1 or better; primary buttons darker behind their white label, links and status words brighter.
+  - WCAG AA asks 4.5:1 for text and 3:1 for the boundary of a control. The values were computed from the colours, and the browser test measures body text, a hint, a field border and a primary button on the My account page in all three states.
+- **Reduce motion:** transitions take no time and an animation jumps to its end and plays once; smooth scrolling is off. A device set to reduce motion gets the same whether or not the option is ticked, signed in or not. Before this phase the device's setting was not looked at.
+- **Message duration** (technicians): "Standard (about 6 seconds)", "Longer (about 20 seconds)" or "Until I close them".
+  - The app has two messages that close by themselves, both in the console: the notice above the Activities board after a card is moved (or when a move or a column change fails), and the message on a business view's map (its errors already stayed). Both ask one helper (`messageTimeoutMs`, `src/components/message-stay.tsx`, over `messageStayMs` in `src/lib/message-stay.ts`).
+  - With "Until I close them" each shows a "Close message" button beside it, and nothing closes it otherwise except the next message.
+  - No requester page has such a message, so requesters are not shown the select; a value posted without it is not taken, and someone who was a technician keeps what they chose.
+  - Every other message (the green and red lines of a saved form) already stays until the next action, and is not affected.
+- **Reading mask** (`src/components/reading-mask.tsx`, mounted by the root layout only for a person who ticked it): a band across the whole window, 6rem tall (it grows with the text size), follows the pointer; everything above and below is dimmed.
+  - **It takes no clicks and no typing:** the band is drawn over the page with pointer events off and never holds focus, so links, buttons, fields, scrolling and text selection work as without it.
+  - **The keyboard moves it too:** when focus lands on something by the keyboard (or in a field), the band centres on it.
+  - **Above dialogs:** the band is a popover, drawn in the browser's top layer; when a dialog opens over the page the band is put on top again, so the dialog is masked like the rest.
+  - **Nothing is drawn** until the pointer first moves or the keyboard first focuses something: where the person is reading is not known before that.
+  - **Escape hides it** for this browser tab (kept in the tab's session storage, so the next pages stay unmasked), and a "Show reading mask" button appears at the bottom of the page to bring it back. An Escape the page itself uses does not hide it: with a dialog, a drop-down menu or a list of suggestions showing, or when a control marks the key as used, that closes first and the mask stays. Unticking the option in My account removes the mask and the button.
+  - Not printed.
+- **Assumptions:**
+  - The reference's six controls are known by name and one line of help each. This is the plain reading of each; nothing here is modelled on how the reference draws or words them.
+  - "Links in text" is decided by how a link is drawn, in one CSS rule, not link by link. A sortable column heading is a link in text and is underlined.
+  - "Longer" is 20 seconds whatever the message. A message whose own time is longer than that keeps it.
+  - The message duration is offered to technicians only because only console pages have such messages today. A self-closing message added to the portal later should use the same helper, and the select should then be shown to everyone.
+  - Escape hides the mask for the tab and not for good: the setting is the lasting switch. A new tab or a new sign-in shows the mask again.
+  - The band's height, its dimming (55% black) and its accent-coloured edges are fixed.
+  - On a touch screen the band goes where the finger touches; it does not follow a scroll.
+  - In a browser without popovers the band is a fixed box above the page; a modal dialog there is drawn over it.
+  - The sign-in page and the other signed-out pages carry no options (nobody is signed in), except the device's reduce-motion setting.
+  - More contrast changes the shared colour values. Colours a person or an administrator picked (row colours, status and priority colours, category icons, the portal's hero), charts and pictures are left as chosen. The faintest dividers inside a card are decoration and stay faint; every control keeps a border of 3:1 or better.
+- **Not built:**
+  - Following the device's own "more contrast" or forced-colours setting; the option is a switch in My account only.
+  - Organisation-wide defaults for these options, or an administrator setting them for someone else.
+  - A switch for the options outside My account (in the header or the account menu).
+  - A choice of the mask's height, colour or dimming; a reading ruler (a line without dimming).
+  - A duration for the tick the Copy buttons show for a second and a half: it is an icon change, not a message.
+  - The profile picture, the other half of the gap (next phase).
+- **Tests:**
+  - **Integration tests** (`src/lib/phase359.int.test.ts`, 12):
+    - Null, a string, a number, an array and other non-objects read as all off; known keys are kept, a wrong value reads as off, unknown keys are dropped.
+    - Only what is switched on is stored, and nothing when everything is off.
+    - One attribute per option that is on; none for one that is off.
+    - A message gets its own time, 20 seconds for "long" (never less than its own time), and no end for "stay".
+    - A ticked box reads as on, a box not posted as off; the message duration is taken only where it is offered and only when it is on the list.
+    - The action writes the signed-in person's row; another person's id in the form changes nothing, and the two other people stay null.
+    - Everything off puts the column back to null.
+    - A technician sets the message duration; a requester's posted duration is not taken; a former technician keeps theirs.
+    - A broken stored value reads as all off (or as its valid keys), and the next save replaces it.
+    - Tried: taking the duration from any form, dropping the per-key fallback of the shape, storing every key, letting "long" shorten a longer message, accepting a duration that is not on the list, and saving to an id posted in the form each fail a test.
+  - **Browser test** (`e2e/phase359.spec.ts`, 4):
+    - A requester with nothing ticked has no accessibility attribute on the page, is not shown Message duration, and a field border measures under 3:1. With four options ticked the page carries the four attributes at once.
+    - More contrast: body text 7:1 or better, a hint 4.5:1 or better, a field border 3:1 or better and a primary button's label 4.5:1 or better, measured in light, in dark and in "Follow my device" on a dark device.
+    - Underline links: a request's title in the portal list is underlined; the Home tab and the Raise a request button are not.
+    - Stronger focus ring: the first thing Tab reaches has a 3px solid outline and the surrounding band.
+    - Reduce motion: a home tile's slide takes no time; with the attribute taken off it takes time again, and no time once the device asks for less motion.
+    - Reading mask: it appears with the first pointer move, centred on the pointer, and follows it; it spans the window, takes no pointer events, and a field under it can be typed in; Tab centres it on the focused element; a tab under it is clicked and opens; with the account menu open Escape closes the menu and the mask stays; the next Escape hides it, on the next page too, and "Show reading mask" brings it back; unticked, it is gone.
+    - In the console, as a technician: the header's New menu takes Escape and the mask stays; with the Row colours dialog open the mask is still on, a field in the dialog can be filled, and Escape closes the dialog and then the menu while the mask stays.
+    - Message duration on the Activities board: with "Until I close them" the notice is still there 8 seconds after a card moved, with a Close message button that clears it; with "Longer" it is there after 9 seconds and gone by itself later; with "Standard" it is gone within 9 seconds and there is no button.
+    - The two fixture people are put back to everything off when the file ends.
+    - Tried: removing the dark block of More contrast, or its "Follow my device" copy (body text then measures 1:1), not following the device's reduce-motion setting, underlining the links drawn as buttons, letting the mask take pointer events, hiding the mask on any Escape, looking only at drop-down menus before hiding it (the header menu and the dialog are missed), not moving the band with keyboard focus, and the board ignoring the chosen duration each fail a test.
+
+## Phase 360 — A profile picture
+
+From a comparison of the two self-service portals on 2026-12-09 (second half of gap 9; the accessibility options were the first, Phase 359). The reference lets each person upload a profile picture, shown in place of their initials, and lets them pick a navigation layout for the portal. Both are known from its published help only; neither was seen live. Ours showed initials everywhere. This phase adds the picture: a person uploads, replaces and removes their own in My account, it shows in the header of the portal and the console and beside their comments, and an administrator can take one away. One additive migration (`20261228090000_phase360_profile_picture`): three nullable columns on `User`. No new setting. One new route, `GET /avatars/[id]`. The navigation layout choice was left out (see "Not built").
+
+- **Where:** My account (`/account`, shared by requesters and technicians), a group "Profile picture" under the name and e-mail: the current picture or the initials in a round frame, a file field with "Upload picture" (or "Replace picture"), and "Remove picture" once there is one. Removing asks first.
+- **Whose:** each person's own. The server actions `saveMyPicture` and `removeMyPicture` (`src/app/account/actions.ts`) write the signed-in person's row and read no id from the form. Not tied to the appearance switch (Phase 16) or to "requesters may edit their details": a picture is neither a look the organisation fixes nor a directory detail.
+- **What is taken:** PNG, JPEG and WebP, 2 MB at most. Nothing else: not GIF, not SVG, not any other file.
+- **How the type is checked** (`sniffAvatar`, `src/lib/avatar.ts`): from the file's own first bytes, never from its name or from the type the browser states. A PNG starts with the eight bytes of the PNG signature; a JPEG with `FF D8 FF`; a WebP with `RIFF`, four bytes of length, then `WEBP` and a `VP8 `, `VP8L` or `VP8X` chunk. A file that starts any other way is refused with "Use a PNG, JPEG or WebP picture. Other kinds of file, GIF and SVG included, are not taken." A PNG named `.gif` is a PNG; an SVG named `.png` is refused. The checked type is the one stored and the only one ever served. The size is checked from the bytes too; the store (`setAvatar`, `src/lib/avatar-store.ts`) repeats both checks whoever calls it.
+- **Stored:**
+  - **The file** goes through the storage layer into a folder of its own, `avatars/`, under a name the server makes (32 random hex characters, no extension): `saveBufferIn("avatars", …)` in `src/lib/storage.ts`. The uploaded name is not kept anywhere.
+  - **On `User`:** `avatarKey` (where the file is), `avatarType` (the checked type: `image/png`, `image/jpeg` or `image/webp`) and `avatarVersion` (16 random hex characters, new with every upload, carried in the picture's address). All null: no picture, which is what everyone has until they upload one.
+  - **Replacing** writes the new file, points the row at it under a lock on the person's row (as the other per-person settings do), then deletes the old file. If the row cannot be written, the new file is deleted again. **Removing** nulls the three columns and deletes the file.
+  - Only a key of the form `avatars/<32 hex>` is ever read or deleted as a picture, whatever a row holds: a row pointing at another stored file (an attachment's) serves nothing, and removing that "picture" leaves the file alone.
+- **Served** by `GET /avatars/<person's id>?v=<token>` (`src/app/avatars/[id]/route.ts`):
+  - **Signed-in people only.** Any signed-in person may see anyone's picture, since it shows beside the person's name. Without the sign-in cookie the proxy sends the request to the sign-in page, as for every page; with a cookie that is not a session the route answers 401.
+  - **404** for an unknown person, a person without a picture, a stored type that is not one of the three, or a missing file.
+  - **Headers:** `Content-Type` is the stored type; `X-Content-Type-Options: nosniff`; `Content-Disposition: inline` with the fixed name `profile-picture.png`, `.jpg` or `.webp`; `Content-Security-Policy: default-src 'none'; sandbox`, so a picture opened by itself loads nothing and runs nothing. The refusals (401, 404) carry the same policy.
+  - The proxy (`src/proxy.ts`) puts the pages' policy on every response, which would replace the route's stricter one; for addresses under `/avatars/` it now leaves the policy to the route.
+  - **Caching:** private, never shared. With the current token in the address the browser may keep its copy for a day (`private, max-age=86400, immutable`), because a new picture gets a new address; any other address (no token, an old one) is `private, no-cache` and gives the current picture. Refusals are `no-store`.
+- **Shown** by one shared component, `Avatar` (`src/components/avatar.tsx`): a round frame of the caller's size holding the picture, or the initials when there is none. The picture fills the frame and is cropped to it (`object-fit: cover`), never stretched. It is decoration beside a name that is written out, so it is hidden from screen readers. It replaces the two copies of the initials code and is used:
+  - in the header's account menu, on the button and inside the open menu, in the portal and in the console (the signed-in person's own picture; the token travels with the session's user, so the header needs no further read);
+  - beside each comment and reply of the shared comment thread: announcements (portal and console), solutions, projects and their milestones, and tasks;
+  - in My account, and on the person's page in Setup.
+  - Display code reads only the person's id and token; the storage key never leaves the server.
+- **An administrator** with Setup rights over users sees the picture at the top of the person's page (Setup > Users & permissions, technicians and requesters alike) with "Remove profile picture" (`removeUserPicture`, `src/app/(console)/admin/users/actions.ts`). It deletes the file, and the person's initials show again; they can upload another. Only the person sets a picture; only the person and such an administrator remove one.
+- **Audit log:** setting and removing are recorded on the person (`profilePicture: "set"` or `"removed"`) with who did it, the person or the administrator. The file's name is not recorded.
+- **People who leave:**
+  - **Deactivated:** the picture stays, as their name, their comments and their other files do; it still shows beside what they wrote.
+  - **Anonymized** (Phase 252, the only way a person is removed here): the three columns are cleared with their other details and the file is deleted, so the old address answers 404. An anonymized person cannot be given a picture.
+- **Assumptions:**
+  - The reference's picture is known by one line of help. This is the plain reading: one picture per person, uploaded by the person, shown where their initials were.
+  - No image library is installed, so the picture is served exactly as uploaded: not resized, not cropped on the server, not re-encoded. The 2 MB limit is the guard on what every viewer downloads, and the fixed round frame does the cropping. A camera's details inside the file (place, device) are served with it. An animated WebP or PNG is taken and plays.
+  - 2 MB is fixed. A file above the framework's limit for a posted form (26 MB) is refused by the framework before the action runs, without the plain message.
+  - Everyone signed in may see every picture, requesters included: the same people already see each other's names beside comments.
+  - A browser that already holds a picture can still open it by its old address for up to a day after it is removed or replaced. Pages carry the new address, or the initials, at once, and nobody else is given the old picture.
+  - Initials are the first letters of the first two words of the name, as before.
+- **Not built:**
+  - **The navigation layout choice.** The console already gives each technician three layouts (sidebar, icons only, top bar; Phase 96). The portal has one: a top bar with one row of tabs under it, which the choice of which tabs show, the Dashboard tab (Phase 358) and the installable app (Phase 346) are built on. A second portal layout is a second shell to draw and test at every width, with a default of its own beside the console's: not small, and not safe to add beside a picture upload.
+  - The picture in other places that name a person: a request's conversation and notes, the requester's details on a request, technician and requester lists and pickers, approvals, chat, the technician availability list, notifications and e-mails. They keep what they showed.
+  - Cropping or zooming before upload; resizing, re-encoding or stripping a camera's details on the server (each needs an image library).
+  - An organisation switch to turn pictures off; an administrator uploading for someone else; a picture taken from the directory at sign-in with Microsoft.
+  - Telling an animated picture from a still one.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase360.int.test.ts`, 24):
+    - A PNG, a JPEG and the three kinds of WebP are known from their first bytes; a GIF, an SVG, a web page, a BMP, another RIFF file, a cut-off header and an empty file are not. The refusals are in plain words; a file of exactly 2 MB is taken, one byte more is not.
+    - The address carries the id and the token, and there is none without a picture; initials come from the first two words; the signed-in user carries the token.
+    - An upload is stored under `avatars/` with a 32-hex name and the type read from the bytes, whatever the file was called; nobody else's row changes.
+    - A PNG named `.gif` and stated as a GIF is stored as a PNG; a JPEG stated as a PNG as a JPEG.
+    - An SVG, a GIF and a web page stated as PNGs are refused, the picture there was stays, and no file is left behind.
+    - Over 2 MB and a form without a file are refused, by the action and by the store.
+    - Replacing gives a new file and a new token and deletes the old file; removing deletes the file, and removing nothing is no error.
+    - An id posted with the form changes nobody else's picture.
+    - The audit log holds "set" then "removed" for the person.
+    - Serving: 401 signed out; another signed-in person gets the bytes with the stored type, `nosniff`, the fixed inline name, the strict policy and the day's private caching; no token or an old token is `no-cache` and gives the current picture; unknown person, no picture and a removed picture are 404.
+    - Without the cookie the proxy redirects to sign-in; with it the proxy adds no page policy under `/avatars/`, and still adds it to `/account`, `/avatars` and `/avatarsx/1`.
+    - A row changed by hand serves nothing: another type, an attachment's key (a real PNG), a path out of the folder, a missing file; removing the picture then leaves the attachment's file on disk.
+    - An administrator removes a picture, file included, and the audit log names them; someone without the right is refused and the picture stays.
+    - A deactivated person's picture is still served. An anonymized person's columns are cleared, the file is gone, the address is 404, and a new upload for them is refused with no file left behind.
+    - Tried: taking any file as a PNG, not checking the size, serving without the sign-in check, keeping the old file on replace, keeping the file on remove, keeping the new file when the row write fails, reading any key, deleting any key, serving any stored type, saving to an id posted in the form, removing without the Setup right, keeping the file or the columns of an anonymized person, letting an anonymized person upload, the pages' policy on pictures, and caching every address each fail a test.
+  - **Browser test** (`e2e/phase360.spec.ts`, 2):
+    - A requester starts with initials in the header. An SVG named `.png` is refused with the plain message. A red PNG, wider than tall, is saved: the header shows it at once, drawn red, in a round frame as wide as tall with the picture cropped to fill it; its address holds no part of the file's name.
+    - The address answers with `image/png`, `nosniff`, the fixed name, the strict policy and private caching. It shows on the portal home and twice in the open account menu.
+    - A browser without the cookie is sent to sign-in; one with a made-up cookie gets 401.
+    - A blue PNG replaces it: a new address, the header is blue, and the old address is no longer cacheable. Removed: initials again, the address is 404, and so is a made-up person's.
+    - The requester comments on an announcement; the picture shows beside the comment in the portal, and an administrator sees the same picture beside it in the console while their own header still shows initials.
+    - The administrator uploads their own: the console's header shows it.
+    - On the requester's page in Setup the administrator sees the picture and removes it; the administrator's own stays. The requester then has initials in the header and beside the comment, the old address is 404, and the Setup page is not theirs to open.
+    - The two fixture people are left without a picture when the file ends.
+    - Tried: initials in the portal header, in the console header, or beside comments when there is a picture; stretching the picture instead of cropping it; not refreshing the header after a save; serving without the sign-in check; and the proxy putting the pages' policy on the picture each fail a test.
+
+## Phase 361 — Help on request forms: text blocks and a help card
+
+From a comparison of the two self-service portals on 2026-12-09 (first half of gap 10; the catalog layouts are the second half, Phase 362). On the reference a request template's form can carry text blocks placed among its fields (a heading or a note the requester reads while filling in the form, not a field that stores a value) and a help card for the template: a titled block of guidance shown with the form in the portal, which the requester can collapse and open again. Both are known from its published help only; neither was seen live. Ours showed only the template's description. This phase adds both: an administrator places text blocks in a template's form layout and in its requester view, and writes a help card on the template; the portal's form for the template shows the card above the form, open, with its title as the button that collapses it. One additive migration (`20261229090000_phase361_template_help`): two nullable columns on `RequestTemplate`. No new setting. No new route.
+
+- **Text blocks**
+  - **What one is:** an optional heading (one line, 120 characters at most) and an optional text (2000 characters at most, line breaks kept); at least one of the two. It is no field: it has no value, no "hide" or "required" setting, no default, and nothing is stored for it on a request.
+  - **Where an administrator sets them:** the template's page (Setup > Templates > Request templates), in both designers: "Form layout" (the technicians' form) and "Requester view" (the portal's form). Each designer's table lists its blocks as rows among the fields' rows ("Text block 1", "Text block 2", numbered as they come on the form), each with its heading, its text and a "Remove" tick box, and the same section, column and order controls and drag handle as a field.
+  - **Add:** each designer ends with two rows "New text block 1" and "New text block 2", set to "Not on the form". Typing words into one and choosing its section adds the block on Save; the page then offers two fresh rows. A new row left empty is nothing. A layout holds at most 10 blocks; a full one offers no new rows.
+  - **Edit and move:** change the words in the row; change its section, column or order, or drag the row, as for a field. A block with the same order number as a field comes after the field.
+  - **Remove:** tick "Remove", or clear both the heading and the text. "Back to the standard form" and "Back to the usual portal form" put the layout back as a whole, so they take its blocks with it.
+  - **Refused, with the message beside the row, nothing saved and nothing typed lost:** a heading over 120 characters, a text over 2000, a new block with words but no section ("Choose a section for this text block, or clear its text."), and an eleventh block. Nothing is cut short. The limits are checked by the save action; the fields' `maxlength` is only a convenience.
+  - **The two layouts are separate.** A block in the technicians' form is not in the requester view, and the other way round, as their fields already are.
+  - **Stored** inside the layout JSON the template already has (`formLayout`, `requesterLayout`): the block is an item of a section's column like a field, written `text.<id>` (the id is up to 12 lower-case letters and digits; the page gives `t1`, `t2`, …), and the layout gains a `texts` map from id to `{ heading, body }`. A layout without blocks is stored exactly as before, with no `texts`. A template whose designer is arranged as the standard form but holds a block is stored as a layout of its own, since the standard form has none.
+  - **Read safely** (`parseFormLayout`, `parseRequesterLayout` in `src/lib/requests/form-layout.ts`): a block is kept only when a section places it and `texts` has words for it; each once; 10 at most. A key with no words, words no section places, a block that is not two strings, an over-long one, a heading of several lines and an id of another shape are all dropped, and the fields around them are untouched. The parsers already dropped any item they did not know, so code that reads a layout by field name (`requesterShown`, `requesterEditable`, the additional-field helpers, the Phase 287 carry-over) never sees a block: the two lists of a view's fields leave blocks out.
+  - **Shown** by the one component that draws every request form (`RequestFields`, `src/app/(console)/requests/request-fields.tsx`), at the block's place among the fields, as a bordered note: the heading as a heading, the text under it. So a requester view's blocks show on the portal's new-request form and on the portal's edit form, and a form layout's blocks on the technicians' new-request and edit forms.
+  - **Not shown** on a request's own page, in the portal or in the console: those pages do not use the form layouts.
+  - **Validation is as before.** A block posts nothing, and anything posted under a block's name is read by nobody. Required fields are checked from the list of the view's fields, which has no blocks. Form rules act on fields; a block has no wrapper for a rule to show, hide or make mandatory, and no rule can name one.
+- **The help card**
+  - **What it is:** a title (one line, 120 characters at most) and a text (4000 at most, line breaks kept). Both or neither: a title without a text, or a text without a title, is refused with the message beside the empty one.
+  - **Where an administrator sets it:** a group "Help card" on the template's page, between the two designers: "Help card title" and "Help card text". Clearing both removes the card.
+  - **Stored** in two nullable columns of `RequestTemplate`, `helpTitle` and `helpBody` (`src/lib/requests/template-help.ts`). Not in the layout JSON: that column is null for every template on the standard form, and "Back to the usual portal form" clears it as a whole, which would take the card with it. The template's other JSON columns are keyed by field. A save from a page that posts neither field leaves the stored card alone.
+  - **Shown** on the portal's new-request form for the template (`/portal/new/<template>`), above the form and under the page's heading (`TemplateHelpCard`, `src/components/template-help-card.tsx`): the title on a button, the text under it. Open when the page loads.
+  - **Collapse and open:** the title is a real button with `aria-expanded` and `aria-controls`; a click, Enter or Space closes the text and opens it again. Collapsed, only the title's row shows. It is reached with Tab like any button and shows the usual focus ring.
+  - **Not remembered:** every visit to the form starts with the card open. Nothing is kept on the device or on the server.
+  - **Not shown** to technicians, on the portal's edit form, on a request's page, in the catalog's list of templates, or in e-mail.
+- **Plain text only.** Headings, titles and texts are drawn as text: React escapes them, and nothing in them is read as HTML, as formatting or as a link. `<b>` typed into a text shows as `<b>`. Line breaks show because the text is drawn with `white-space: pre-line`; runs of spaces collapse. Text is stored with its line breaks as single line feeds and without space at either end; a line break typed into a heading or a title becomes a space.
+- **Who may save:** the same people as before. Blocks and card are read inside `saveTemplate` (`src/app/(console)/admin/templates/actions.ts`), after its existing check that the person may manage request templates (`admin.templates`); there is no second way to write either.
+- **Audit log:** the template's entry gains the card's title and text when the page posted them. The layouts are not in the entry, as before.
+- **Copying a template:** there is no copy, duplicate, export or import of request templates in this application; templates are made on the template page or by the seed. So nothing had to be taught to carry blocks or card. The seed's templates have neither.
+- **Assumptions:**
+  - The reference's two features are known from its published help. This is the plain reading of both: text among the fields that stores nothing, and one card of guidance per template that the requester can fold away.
+  - The help says the card is shown "beside or above" the form. Ours is above: the portal's form is one column as wide as the page, and above is where it is read before the first field at every width.
+  - Blocks are added through rows the page already offers, two at a time, and not by a button that adds a row at once: the designers are plain form fields sent with Save, and stay usable without scripts.
+  - The limits (10 blocks to a layout; 120, 2000 and 4000 characters) are ours. A note longer than 2000 characters belongs in the card or in a solution.
+  - The technicians' form gets blocks too, since the same component draws both forms. The card is for requesters only, as on the reference.
+  - A block shows whatever form rules do to the fields around it.
+  - A block sits in one column of its section, as a field does. In a section whose other column is empty it takes the full width.
+- **Not built:**
+  - Remembering that a requester collapsed the card.
+  - Formatting in a block or the card: bold, lists, links, pictures. They are plain text.
+  - Form rules that show or hide a text block.
+  - The card on the technicians' forms, on the portal's edit form, or beside the form in a second column.
+  - Text blocks on other forms: problems, changes, releases and tasks.
+  - Adding more than two blocks in one save, and a block that spans both columns of a two-column section.
+  - Copying or exporting templates (there is none; see above).
+  - The catalog's layouts (panel, card, list): Phase 362.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase361.int.test.ts`, 17):
+    - A stored layout keeps its blocks where they were placed, with their words trimmed and their line breaks kept, in both layouts; a block no section places is dropped; every field is still on the technicians' form once.
+    - Blocks are no fields: the lists of a view's shown and editable fields, the additional-field helpers and the reader of a posted portal form never name one.
+    - A layout without blocks parses exactly as before, with no `texts`; a key with no words and words with no key come to nothing.
+    - Over-long and malformed blocks are dropped (a heading or a text one character too long, empty, a number, an object, a list, a string, null, a heading of two lines, ids of another shape) while a block at exactly the limits stays and the fields keep their order.
+    - Odd column contents (objects, numbers, null, lists) and odd `texts` values crash neither parser.
+    - At most 10 blocks to a layout; the ids offered for new rows are the first free ones, and none once the layout is full.
+    - The Phase 287 carry-over of an unlisted additional field keeps the layout's blocks.
+    - What the page posts is read with its words; removed and empty blocks are left out; a heading typed over two lines becomes one.
+    - Too long, no section (empty, 0, 7, a word, 1.5) and an eleventh block are errors against their own field; exactly at the limits is not; a line break counts once however the browser sent it.
+    - A posted block takes its place among the fields, and makes the standard form a layout of its own; without the block the same page stores no layout.
+    - The help card is both parts or none, each within its limit, and a page that posts neither field changes nothing.
+    - `saveTemplate` stores the blocks in the two layouts and the card in its columns.
+    - It refuses a text that is too long, a block with no section and half a card, naming the field, and the stored template is unchanged (its time of last change included).
+    - A technician without the template right, a requester and nobody signed in are refused (through the real session and permission check), for an existing template and a new one; nothing changes and nothing is created.
+    - A block is edited and moved to another section and column, a second is added before the fields, both are removed (tick box, cleared words), "Back to the usual portal form" drops the blocks even when one is too long to save, the card stays through saves that do not post it, and posting both fields empty removes it.
+    - A requester raises a request in the portal from the template: a mandatory description is still asked for, a blank subject is still refused, the request is created, and what was posted under the block's name is stored nowhere.
+    - A technician raises one from the template's form: the mandatory description is still asked for, the request is created with no additional values, and the template's form rules load without naming a block.
+    - Tried: listing blocks among a view's fields, taking stored blocks of any length, no limit of ten when reading, keeping words no section places, saving a text or a heading that is too long, dropping a new block with no section without a word, an eleventh block, ignoring the "Remove" tick box, saving without the template right, not storing the card, not passing the blocks to the requester view or to the form layout, reading the blocks of a layout being put back, saving despite the errors, half a card, a card of any length, and clearing the card when the page does not post it each fail a test.
+  - **Browser test** (`e2e/phase361.spec.ts`, 1; the template is named per run):
+    - An administrator fills a new block in the requester view (a heading, two lines of text holding `<b>`), one in the form layout, and the help card. A second new block with words but no section is refused with its message and nothing typed is lost; cleared, the template saves.
+    - Reopened, the blocks are rows of their designers with their words, and the card's fields hold what was typed.
+    - A requester opens the portal's form: the card is above the form, open, its text on two lines; the block is in the form after the subject and before the description, its heading a heading, its `<b>` shown as typed and not drawn; the technicians' block is not there; the browser reports no duplicate keys and no redrawn page.
+    - The card collapses on a click (the title stays, the text is hidden, `aria-expanded` is false), opens with Enter, collapses with Space, opens with a click.
+    - The requester fills in the subject and the description and submits: the request's page opens with the subject, and shows neither block nor card.
+    - The administrator's new-request form for the template shows the technicians' block and no card; so does the edit form of the request raised; the request's page in the console shows no block.
+    - The block's heading is changed and it is moved below the description; the portal's form follows.
+    - The block is removed and the card cleared; the portal's form shows neither.
+    - Tried: drawing a block's text as HTML, dropping a block's line breaks, leaving blocks out of the form, the card closed when the page loads, dropping the card's line breaks, no `aria-expanded` on the card's button, keeping the card's text on screen when collapsed, the same key for the card and the form, and no card on the portal's form each fail a test.
+  - **Older tests run with this phase:** unit tests of the layouts, the carry-over and the form rules (4 files, 26); integration tests of the requester view, the portal's forms and the template carry-over, with the two phases before this (9 files, 67); browser tests of the template designers, form rules, the portal's forms and the request forms (23 files, 137).
+
+## Phase 362 — The service catalog as panels, cards or a list
+
+From a comparison of the two self-service portals on 2026-12-09 (second half of gap 10; the form's text blocks and help card are Phase 361). On the reference the requester can look at the catalog of request templates in three layouts and switch between them on the catalog page: a panel view (each category a panel holding its templates), a card view (one card per template) and a list view (compact rows). This is known from its published help only; it was not seen live. Ours had one layout, the rows. This phase adds a view control to the portal's catalog (`/portal/catalog`) with Panel, Card and List, each person's own choice, kept across visits and devices. No migration and no new setting: the choice is kept in a column the user record already has.
+
+- **The view control** (`CatalogViewSwitch`, `src/app/portal/catalog/view-switch.tsx`): three joined buttons in the catalog's toolbar, drawn like the request list's layout toggle, in a group named "Layout". Each is a real button named Panel, Card or List; the current one carries `aria-pressed="true"`. Tab reaches each and Enter or Space picks it. A click saves the layout and the page comes back in it, in the category and search the person was on.
+- **The three layouts** draw one set of templates:
+  - **List** is the catalog as it was before this phase: one row per template with its name as the link to its form, its category (when all services or a search is shown), its cost where costs show, and two lines of its description.
+  - **Card:** a grid of cards (one column on a phone, two, then three on a wide screen). A card has the template's kind icon, its name, its category (as in List), three lines of its description and its cost where costs show. The name is the card's one link, and the link covers the whole card.
+  - **Panel:** each group of the tree is a panel with its name as a heading, its icon and its count of services, the category's description when all services are shown, and its templates as links with two lines of description and the cost where costs show. The groups and their order are the tree's: "Report a problem" (incident templates without a category), the service categories in their Setup order and then by name, "Other requests". Two panels to a row on a wide screen. Inside a category of the tree, the panels are that one panel.
+- **The default is List,** so nobody's catalog changes until they choose.
+- **One set of templates for every layout.** The page loads what it loaded before (`visibleTemplates` for the signed-in person's portal profile, `src/lib/portal.ts`), narrows it to the category and search in the address (`catalogMatches`), and each layout only draws that set; the panels are the same templates grouped (`catalogGroups`). No layout has a query of its own, so a template or a category the person may not use is in none of them, a search finds it in none, and a category outside the person's tree still shows all services. The tree, the search box and the count are as before. Grouping, matching and the labels moved from the page into `src/lib/portal-catalog-view.ts` so the page and the tests share them.
+- **Costs** show in a layout only when the portal's "show costs" setting is on and the template has a cost, worded the same in all three.
+- **Where the choice is kept:** in `User.listDensity`, the JSON value that holds a person's display density per list, under a key of its own, `portalCatalog` (for example `{ "requests": "compact", "portalCatalog": "card" }`). The default is stored as nothing. Saving a list's density keeps the catalog's layout (`withDensity`, `src/lib/list-density.ts`), and saving the layout keeps the densities (`withCatalogView`); the save reads and writes under the user row's lock (`saveCatalogView`, `src/lib/portal-catalog-view-store.ts`), so two saves at the same moment both stay.
+- **The save** (`saveCatalogViewAction`, `src/app/portal/catalog/actions.ts`) needs someone signed in and writes only that person's own choice: the form names no person, and a person named in a forged form is ignored. Only one of the three layouts is accepted; an unknown value, no value, two values or a file is refused with "Choose Panel, Card or List." and nothing is written. A stored value that is not one of the three reads as the default.
+- **Assumptions:**
+  - The reference's three views are known from its published help. This is the plain reading: the same catalog drawn three ways, switched on the page, the choice the requester's own.
+  - The help does not say which view a new requester gets. Ours is List, the layout the catalog had, so the phase changes nothing for anyone who does not touch the control.
+  - A card shows the template's kind icon. Templates have no picture of their own in this application, so there is none to show.
+  - The choice follows the person, not the device: it is on their user record, as their lists' columns and densities are.
+- **Not built:**
+  - An organisation-wide default layout, or a layout per requester group.
+  - A `?view=` address parameter for one visit.
+  - A picture per template or per category.
+  - The three layouts on the portal home's "Frequently used templates" widget or in the template picker of the new-request form.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase362.int.test.ts`, 15):
+    - The layouts are Panel, Card and List, and List is the default; a stored value reads as the default unless one of the three is there.
+    - The layout is stored beside the densities, which stay as they were; the default is stored as nothing; a list's density saved over the same value keeps the layout.
+    - A person's layout is the list until they choose; it is saved for them and leaves another person's alone; anything but the three is refused and nothing is written; the layout and the densities do not disturb each other.
+    - The view control's save writes the signed-in person's own choice whatever else the form names; it refuses an unknown layout, none, two at once and a file, and saves nothing; it needs someone signed in.
+    - What the layouts draw is the templates the person may use, the same set for all three; a template hidden from the person is in none; the groups are the tree's (incidents, the categories in their Setup order, the rest); the category and the search narrow every layout the same way.
+  - **Browser test** (`e2e/phase362.spec.ts`, 1; the categories and templates are named per run):
+    - A requester opens the catalog in List with List pressed and finds the run's template with its category, description and link to its form; a template only another department may use, and its category, are nowhere on the page.
+    - With the portal's costs off and then on, the template's cost is absent and then present in each of the three layouts.
+    - Card: one card for the template with one link; a click anywhere on the card opens its form. Panel: the category is a panel named by a heading with its description, holding the template's link; inside the category the panels are that one panel.
+    - The search stays in the address when the layout changes and narrows every layout; a search for the hidden template finds nothing in any layout, and its category's own address shows all services without it.
+    - By keyboard: a focused button is picked with Enter, the next with Space.
+    - The last layout is there after a reload and in a second browser signed in as the same requester at phone width, where the control and the cards stay inside the screen; another person's catalog is still List.
+  - **Older tests run with this phase:** the Phase 356 integration test with this one (2 files, 27); browser tests of the portal, the frequently used templates and the portal's request list with this one (4 files, 17).
+
+## Phase 363 — Asset self-audit in the portal
+
+From a comparison of the two self-service portals on 2026-12-09 (gap 11). On the reference a technician who runs an asset audit can leave part of it to the people who hold the assets: a requester sees, among the assets assigned to them, the ones being audited, and marks each Audited (they have it) or Missing. This is known from its published help only; it was not seen live. Ours had the physical audit of Phase 15, which only technicians could answer: by scanning a tag or marking an item by hand. This phase adds a switch per audit, "Ask the people who hold these assets to confirm them", and the two answers on the portal's Assets tab (`/portal/assets`, the "My assets" view). Migration `20261230090000_phase363_audit_holder_answers` is additive: `AssetAudit.askHolders` (boolean, off for every existing audit), `AssetAuditItem.holderId` and `holderAnsweredAt`, and an index on `AssetAuditItem.assetId`. No new setting and no new route.
+
+- **The switch** is per audit and off unless ticked, so an audit is the technicians' own as before. It is a checkbox on the "Start an audit" form (`/assets/audits`) and, with a Save button, on an open audit's page (`/assets/audits/[id]`). Turning it on or off needs what running an audit needs (edit access to assets) and an open audit (`setAskHolders`, `src/lib/assets/audits.ts`). Off, the portal stops asking at once and takes no more answers; the answers already given stay on their items. The list of audits shows "Holders are asked" under an open audit that asks.
+- **What the requester sees** (`myAuditQuestions`, `src/lib/portal-assets.ts`): while an open audit with the switch on holds an item for an asset assigned to the signed-in person, that asset's row on "My assets" gets an "Audit" column with "Being audited:" and the audit's name, and two buttons, "Audited" and "Missing", with an optional note. The column is there only while some audit asks the person something. Above the list a short notice says how many of their assets wait for an answer ("2 assets are waiting for your answer in an asset audit."), counted once per asset however many audits ask.
+- **Answering:** "Audited" records the item as found, by the holder, at that moment; "Missing" records it as missing. The note (up to 300 characters) is kept with the answer. Afterwards the row shows "Audited" or "Missing", "(your answer, date)" and their note, and the same two buttons under "Change to:", for as long as the audit is open and no technician has recorded the item.
+- **The buttons** are real submit buttons in a form per item, reached with Tab and pressed with Enter or Space. Every row has the same two words, so each button's accessible name carries the asset: "Mark Laptop (TAG-1) as Audited", "Report Laptop (TAG-1) as Missing". The note field is labelled "Note for Laptop (optional)".
+- **The checks are on the server** (`answerAsHolder`, called by `answerAudit` in `src/app/portal/assets/actions.ts`); the item named in the form is only a claim:
+  - Someone must be signed in; nobody signed in is sent to sign in.
+  - The item must belong to an audit that is open and has the switch on.
+  - The item's asset must be assigned to the signed-in person at that moment, by the rule the "My assets" view lists by. Both use one function (`myAssetsWhere`), so there is no second rule: an asset reassigned or handed in after the audit started is no longer its former holder's to answer, and a deleted asset is nobody's.
+  - The answer must be one of the two values the form posts; anything else, none, two at once or a file is refused with "Choose Audited or Missing.".
+  - A note over 300 characters is refused beside the field, not cut.
+  - The item must be waiting or hold a holder's answer; one a technician has recorded is settled.
+  - Every reason an item is not the person's to answer gives the same refusal, "This asset is not waiting for your answer.", so the answer tells a stranger nothing about audits or other people's assets.
+  - The write repeats the same conditions, so a technician's mark or a closing audit that lands between the check and the write wins.
+- **Only the holder answers.** A department head or a manager who sees other people's assets in the portal (the department and team views of Phase 342) is asked nothing about them and is refused if they post an answer for one. Those views show no audit column.
+- **What the requester does not see:** the questions carry the audit's name and the person's own item, nothing else. There is no list of audits, no other item and no other person's asset in the portal, and the audit's console page is not theirs to open. When an asset moves to a new holder during the audit, the new holder is asked afresh: they do not see the former holder's answer or note, and their answer replaces it.
+- **The technician's mark wins.** A technician can still record any item as before, and doing so takes the holder's answer, and the holder's note, off the item:
+  - Scanning the tag of an asset its holder reported missing, or confirmed, records it as found by the technician. (Scanning an asset a technician already found still answers "was already found".)
+  - "Missing" on an item the holder confirmed, or "Confirm missing" on one the holder reported, records it as missing with nobody as its finder.
+  - The holder's row then shows the result only, "Audited (recorded by the IT team)" or "Missing (recorded by the IT team)", with no buttons and no note field.
+  - "Undo" puts the item back to not checked, and the holder is asked again.
+- **What the technician sees** on the audit's page:
+  - A card "Answers from the people who hold the assets" with the switch and a line of counts (`holderCounts`): how many items stand as reported missing by their holder, how many as confirmed by their holder, and, while the audit asks, how many held assets nobody has checked yet. The first two are links to the Missing and Found lists narrowed to holders' answers (`?show=MISSING&by=holder`, `?show=FOUND&by=holder`), so what holders reported missing is one click away.
+  - On each item whose status is a holder's answer: "Marked Missing by the holder: name · date and time" (or "Marked Audited"), and their note as "Holder's note:".
+  - A holder's answers count in the audit's Found, Missing and Progress figures like any other mark.
+- **Closing** is as before: whatever nobody checked, holder or technician, is recorded as missing, and the answers given stay. A closed audit leaves the requester's Assets tab.
+- **Asset history:** a holder's answer writes the same "Physical audit" entry (`asset.audited`) a technician's mark writes, with the requester as the one who did it and wording that says so: `Confirmed by the holder in audit "name"` or `Reported missing by the holder in audit "name"`, with the note under it. Each change of answer writes its own entry.
+- **Telling the holders:** when an audit starts asking, each person who holds an asset the audit has not checked yet gets one in-app notice, "Asset audit: please confirm the assets you hold", naming the audit and linking to `/portal/assets`. One per person however many of the audit's assets they hold, and only the first time the audit starts asking: turning the switch off and on again tells nobody twice, also after they deleted the notice (the audit's log keeps that it asked, `audit.holders_asked`). People who are inactive or on "do not disturb" get none, as with every notice; they are still asked on the Assets tab. No e-mail.
+- **Portal home:** the "My assets" widget gets one line while something waits, "1 asset is waiting for your answer in an asset audit.", linking to the Assets tab. Nothing else on the home page changes.
+- **Why two columns on the item:** an item already has who found it and when, but a holder's "Missing" has nobody as its finder, so a yes/no flag alone could not say who reported it or when. `holderId` and `holderAnsweredAt` are set together by a holder's answer and cleared together by a technician's mark; empty means a technician's mark or no answer. The index on `assetId` is for the Assets tab, which looks a person's audit items up by their assets on every visit.
+- **Assumptions** (the reference's behaviour is read from its published help):
+  - The words are the help's: "Audited" and "Missing". The console keeps its own "Found" for the same status.
+  - The help reads as a choice made for an audit, not for the whole organisation, so the switch is per audit and off by default.
+  - Only the person an asset is assigned to answers for it. The help speaks of users auditing the assets assigned to them, and says nothing of a head or a manager answering for others.
+  - The help does not say what happens when a technician and a holder both record the same item. Ours: the technician's mark wins and the holder can no longer change it, because the technician is the one who answers for the audit.
+  - A holder may change their answer while the audit is open (an asset found again the next day), and each change is in the asset's history.
+  - The note is optional for both answers.
+- **Not built:**
+  - E-mail to the holders, a reminder for those who have not answered, and a notice to someone who receives an asset after the audit started asking (they are asked on the Assets tab all the same).
+  - A head or a manager answering for their people, and audit status in the department and team views.
+  - A page of audits, past answers or closed audits for the requester.
+  - A default for the switch in Setup.
+  - Anything that follows from a holder's "Missing" by itself: no request is raised and the asset's state does not change, as with a technician's "Missing".
+  - A notice to the holder when a technician replaces their answer.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase363.int.test.ts`, 17):
+    - The words are Audited and Missing; a question waits, is answered or is recorded, and an earlier holder's answer leaves the new holder waiting; each waiting asset is counted once.
+    - With the switch off nothing is offered, nobody is told and the answer is refused; an audit switched off again stops asking and keeps the answers given; only someone who may run audits turns the switch, and only while the audit is open.
+    - With the switch on the holder is asked about their own assets only, confirms one (found by them, at that moment, note kept, history entry by them), reports one missing, and changes the answer back and forth with a history entry each time.
+    - An answer that is not one of the two, none, two at once or a file is refused; a note one character over the limit or a file as a note is refused; a note exactly at the limit is kept whole.
+    - Another requester, the head of the holder's department and the holder's manager (who both see the asset in the portal) are refused and asked nothing; nobody signed in is sent to sign in; an asset nobody holds and an item that does not exist give the same refusal.
+    - After the asset moves to someone else the former holder is refused and no longer asked; the new holder is asked without the former holder's answer or note, and their answer replaces it; a handed-in or deleted asset is nobody's.
+    - A closed audit refuses every answer and asks nothing.
+    - A technician's scan replaces a holder's "Missing" and a holder's "Audited" (not "already found"), a technician's "Missing" replaces a holder's "Audited" and leaves nobody as finder; the holder then sees the result and is refused; "Undo" asks the holder again.
+    - The counts of the audit and of the holders' answers are right at each step; closing turns what nobody checked into missing and keeps the answers; an audit nobody answered closes as before.
+    - Each holder gets one notice when an audit starts with the switch on, also when they hold two of its assets; off and on again tells nobody twice, also after the notice was deleted; turned on later, it tells only people with something left to answer who are active and not on do-not-disturb.
+    - Removing the "assigned to the signed-in person" condition from the answer fails 2 of them, the "open and asking" condition 3, the "not recorded by a technician" condition 1; so do removing the note limit (1), the once-per-audit check of the notices (1), the clearing of the holder's answer by a technician's "Missing" or "Undo" (2), the replacing of a holder's "Audited" by a scan (1), the "open and asking" condition from what the Assets tab asks (3), and the hiding of a former holder's note (1).
+  - **Browser test** (`e2e/phase363.spec.ts`, 1; the site, assets and audit are named per run):
+    - An administrator starts an audit of the run's site with the switch ticked (it is unticked at first); the audit's page shows the switch on and two held assets not answered yet.
+    - The requester has the notice in their notifications and the line on the home page's "My assets" widget, which leads to the Assets tab; there the notice says 1 asset waits, and their laptop's row names the audit and has the two buttons named with the asset.
+    - "Audited" is pressed from the keyboard (focus, Enter): the row shows their answer and the notice is gone. They fill in a note and press "Missing": the row shows Missing and the note.
+    - The administrator follows "1 reported missing by their holder" to the narrowed list and sees who answered, when, and the note; scanning the tag records the asset as found, and the item is no longer a holder's answer and has no note.
+    - The requester's row then reads "Audited (recorded by the IT team)" with no buttons, no note field and no note; the audit's console page is not theirs to open.
+    - The other requester's dock, in the same audit, is on none of the requester's pages at any step.
+    - After the audit is closed the requester's Assets tab has the laptop and no audit column.
+  - **Older tests run with this phase:** the integration tests of Phases 15, 74, 341, 342, 352 and 353 with this one (7 files, 50). Browser tests of the audits, the assets and the portal with this one (8 files, 22): 18 passed in the first run; three of `e2e/assets.spec.ts` were slow on a first load there and passed in a second run; one of `e2e/phase37.spec.ts` (the Solutions tab in the portal's module row) fails in this database, where that tab is switched off in the stored settings, which this phase does not touch.
+
+## Phase 364 — Raising changes in the portal
+
+From a comparison of the two self-service portals on 2026-12-09 (gap 12, first half). On the reference a requester who holds a change role can raise a change from the self-service portal and follow the changes they raised. This is known from its published help only; it was not seen live. Ours let a requester meet changes only as an approver (My approvals, `/approvals`): raising and reading changes was the console's alone. This phase gives a requester the right through a role, a short form in the portal, a list of the changes they raised and a read-only page for each. No migration: the schema is unchanged. What is new is a system role, "Change requester", a value `changes` in the existing setting `portal.navTabs` (no new setting), and three routes: `/portal/changes`, `/portal/changes/new` and `/portal/changes/[number]`. Projects in the portal are the second half of the gap (Phase 365) and are not part of this phase.
+
+- **Who may raise a change:** a person whose roles grant the permission `changes.create` (`mayRaiseChanges`, `src/lib/portal-changes.ts`). A technician who visits the portal follows the same rule.
+- **How a requester gets the right:** a box on their own form in Setup > Users, "May raise changes in the portal", with the other boxes at the foot of the form.
+  - Before this phase an administrator could give a requester no role at all: every save of a requester's form put their roles back to "Requester" alone, and the roles list on the form is the technicians'.
+  - Ticked, the save gives the person the system role "Change requester" beside "Requester" (a `UserRole` row, as every role is held); unticked, it takes the role away. A requester never holds any other role: role ids a requester's form carries are not read.
+  - The role grants one permission, `changes.create` (scope: own), and nothing else. It is defined with the other system roles (`SYSTEM_ROLES`, `src/lib/permissions.ts`), so the seed creates it on a new desk. A desk that was already running gets it the first time an administrator ticks the box (`changeRequesterRoleId`): production runs migrations and not the seed, and this way no migration has to carry rows.
+  - Setup > Roles lists it as a system role, which cannot be changed or deleted. It is not offered among a technician's roles.
+  - A requester made a technician gets the roles picked on the technician's form; a technician changed to a requester is left with "Requester" alone, so the box is ticked again if they should raise changes. The user import leaves an existing requester's roles as they are.
+- **The console stays closed to them.** Three things keep it so:
+  - The console's layout sends everyone who is not a technician to the portal, whatever their roles grant (unchanged, `src/app/(console)/layout.tsx`). That covers every console page: the change list, the calendar, a change's page and its edit page, the new-change form.
+  - The console's server actions check permissions and not the kind of user. Until now no requester held a change permission, so that was enough. With `changes.create` in a requester's hands, the console's own create action (`saveChange`) would have taken the full form from them, with an owner, a template, a workflow and roles. It now refuses anyone who is not a technician, and the new-change page (`/changes/new`) checks the same for itself.
+  - Everything else in the console asks for `view`, `edit`, `delete`, `assign`, `close` or `approve` on the change, none of which the role grants: the list, the calendar and the change's page read nothing for them, and editing, copying, moving, cancelling and deleting refuse as before. No other module reads `changes.create`, and the role grants nothing in any other module.
+  - Unchanged: a requester named in a change role or sitting on a CAB still signs off and votes from My approvals, as before this phase.
+- **The form** (`/portal/changes/new`, "Raise a change"): Title, Description, Change type (the active types), Reason for change (the active reasons), Planned start and Planned end. Only the title is required, as on the console's form. The two dates are the change's scheduled start and end, read in the person's own time zone.
+  - The action (`raisePortalChange`, `src/app/portal/changes/actions.ts`) reads these six fields and nothing else that is posted, and creates the change through the same function the console uses (`createChange`), so the number, the history entry, the notifications and the rules are those of any change.
+  - The person is recorded as the change's requester, in the field the console uses (`requesterId`), and as the one who created it.
+  - Everything else is what a technician's new change of that type starts with: the type's default workflow (the general one without a type), its first stage and that stage's default status. No owner, group, template, priority, risk, approver, CAB or role is set.
+  - The checks are the console's (a title, at most 250 characters; the end after the start; whatever else `createChange` refuses comes back with its message), plus two of the portal's own: a type or a reason that is not among the choices offered is refused, and so is a date that cannot be read. Each error shows beside its field and what was typed stays.
+  - Without the right the page sends the person to "You don't have access to this page", also by its address, and the action answers "You cannot raise changes.".
+- **The list** (`/portal/changes`, "My changes"): the changes the signed-in person is the requester of, newest first, 25 to a page: reference, title (the link to its page), type, status, stage and the day it was raised. Someone who may raise changes has a "Raise a change" button there.
+- **The page** (`/portal/changes/[number]`): the reference, title, status, stage and the day it was raised, then the description, the change type, the reason, and the planned start and end. It is to read: there is nothing to press or fill in. None of the desk's own work shows: no notes, work log, tasks, roles, CAB votes, linked records, attachments or history.
+- **Read on the server by "requested by me"** (`myChangesWhere`): the list and the page both ask for changes whose requester is the signed-in person and that are not in the trash. Another person's change, opened by a guessed address, is "not found", exactly as a number that does not exist.
+- **Reading follows authorship, raising follows the right.** Someone whose right was taken away still has the changes they raised in their list and can open each; the button is gone and the form refuses them. A change a technician logged in the console with the person as its requester is in the person's list too, since it is the same field.
+- **The tab:** "Changes" is a new value of `portal.navTabs`, a box in Setup > Portal settings under "Portal navigation", as Dashboard was in Phase 358. It is not among the defaults, and a stored list from before has no such key, so the tab is off on every desk until an administrator ticks it. Ticked, it shows only to people who may raise changes or are the requester of at least one change (`showsChangesTab`); to everyone else the tab row is as before. It sits after Catalog. As with the other tabs, the box hides only the tab: the list answers by its address (it is the person's own), and the form still needs the right.
+- **Assumptions** (the reference's behaviour is read from its published help; it was not seen live):
+  - "A change role" is read as our permission `changes.create`, held through a role. The help does not say which of its roles is meant.
+  - The fields of the form are our reading of what a requester can say about a change: what, why and when. The help does not list them.
+  - The change type is optional, as on the console's form, and every active type is offered, the emergency ones too: the type picks the workflow exactly as it does for a technician, and nobody in the portal can pick a workflow.
+  - Reading follows authorship and not the right, so losing the right hides nothing a person raised.
+  - Form rules and additional fields set up for changes are not applied to the portal's form: they speak of fields the short form does not have. A mandatory additional field is therefore not asked for in the portal.
+  - Mail about a change to its requester is what it was: a requester's copy carries no link, because the console's page is not theirs to open.
+- **Not built:**
+  - Editing, cancelling or commenting on a change from the portal, and attaching files to one.
+  - The change's notes, tasks, approvals, linked records and history on the portal's page.
+  - Search, filters and sorting on the list; changes in the portal's search; a widget on the portal's home page.
+  - Giving the right to many requesters at once: a column in the user import, a rule by department or site, or the directory sync. It is ticked per person.
+  - A link to the portal's page in the mail a requester gets about their change.
+  - Change templates, form rules and additional fields on the portal's form.
+  - Projects in the portal (Phase 365).
+- **Tests:**
+  - **Integration tests** (`src/lib/phase364.int.test.ts`, 14; the actions and pages run with a real session):
+    - The role is defined as granting `changes.create` and nothing else, and the Requester role grants nothing on changes.
+    - A requester without the right is refused by the action and by the form's page, creates nothing and has no tab.
+    - An administrator's save of the requester's form with the box ticked gives them "Change requester" beside "Requester"; the role is a system role with the one permission, and a second save leaves one role, held once.
+    - Their permissions are the Requester's plus `changes.create`: for every module and action in the catalogue, nothing else appears.
+    - Role ids posted with a requester's form give them no role.
+    - With the right the change is created with them as requester and creator, with the type, reason and dates from the form, and with the workflow, stage and status a technician's new change of that type gets; an owner, another requester, a priority, a workflow and a template posted with the form are not read; the history holds one "created" entry by them.
+    - Errors come back per field and nothing is created: an empty title, a type that does not exist, a reason that is switched off, two unreadable dates, the end before the start, a title that is too long. A title alone is enough.
+    - Each person lists and opens only their own changes; another requester and one with neither right nor change get nothing, and the page answers "not found" for someone else's number and for a number that is not one.
+    - A change a technician logged in the person's name is in their list and gives them the tab; in the trash it leaves both.
+    - A signed-out caller is sent to sign in by the action and both pages.
+    - A requester who holds the right: the console's layout sends them to the portal; nothing is readable for them under any change permission; the new-change page refuses; the console's create, edit, copy, advance, cancel and delete actions refuse, and nothing changes. A technician passes the same layout and creates through the same action.
+    - After the box is unticked the person raises nothing more, still lists and opens what they raised, and keeps the tab while it is ticked in Setup.
+    - The tab's value is accepted by the setting and is not among its defaults.
+    - Removing the technician-only check from the console's create action fails 2 of them, and from its new-change page 1. Removing the right from the portal's raise fails 3, from its form's page 2. Removing "requested by me" from what the list and page read fails 3, the trash condition 1. Ignoring the box when the requester's form is saved fails 8. Removing the check of the reason against the choices fails 1. Showing the tab without its key fails 2, without the right or a change 3. A second permission on the role fails 1.
+  - **Browser test** (`e2e/phase364.spec.ts`, 1; two requesters and the change are named per run):
+    - Before anything is ticked the requester has no Changes tab and the form's address says they have no access.
+    - An administrator ticks "Changes" in Setup > Portal settings: still no tab. They tick "May raise changes in the portal" on the requester's form: the box stays ticked when the form is opened again, and a new technician's form offers neither the box nor the role.
+    - The requester has the tab, an empty list and the button. The form has none of the console's fields; sent empty it asks for a title, and with the end before the start it says so and keeps what was typed.
+    - Raised, the change opens on its own page with its reference, title, description, type, reason and stage, with no button and no field, and none of the desk's sections; it is in the list with its reference, type and stage, and the link opens the page again.
+    - The change's console page, the change list, the new-change form and the change's edit page all send the requester to the portal.
+    - A technician opens the change in the console and sees it was requested by the requester.
+    - Another requester has no tab, gets "not found" (404) for the change's portal address, and has an empty list without the button.
+    - The administrator unticks the box: the requester still has the tab, the change in their list and its page, no button, and no access to the form. On a phone the page is no wider than the screen.
+    - The run's task (`p364` in `e2e/db-tasks.ts`) keeps the portal's tabs aside and puts them back, and removes the run's changes.
+  - **Older tests run with this phase:** the integration tests of the change service and of Phases 8, 139, 274, 282, 301, 334, 349, 350, 357, 358 and 363 with this one (13 files, 140), and the unit tests of the permission catalogue (1 file, 4). Browser tests of the changes, the portal, Setup, the Requesters tab and Phases 37, 301, 339, 357, 358 and 363 with this one (11 files, 56): all passed in one run.
+
+## Phase 365 — Projects in the portal for their members
+
+From a comparison of the two self-service portals on 2026-12-09 (gap 12, second half; Phase 364 was the first). On the reference a requester who holds a role in a project can view that project from the self-service portal. This is known from its published help only; it was not seen live. Ours showed projects in the console alone: a requester added to a project as a member had nowhere to see it. This phase gives a requester who is an active member of a project a list of their projects in the portal and a read-only page for each, showing as much as their project role lets them view. No migration: the schema is unchanged. What is new is a value `projects` in the existing setting `portal.navTabs` (no new setting) and two routes: `/portal/projects` and `/portal/projects/[number]`.
+
+- **Who sees a project:** a person of user type Requester who is an active member of it, while it is not in the trash (`myProjectsWhere`, `src/lib/portal-projects.ts`). A member on the bench (the Members tab's user status "Inactive", Phase 185) sees nothing of that project, and neither does someone taken off it.
+  - It is membership only. The project manager is always an active member (Phase 185), so a manager who is a requester sees the project through that. The person who created a project sees it in the portal only while they are an active member of it; the console's rule that a creator has access without being a member is not carried over.
+- **How much they see** is the console's own rule, asked as "a member who may change nothing". The rule of `projectAccess` was lifted out of its database reads into a pure function, `accessFrom` (`src/lib/projects/service.ts`); the console calls it through `projectAccess` exactly as before, and the portal calls it with the person's membership and no right to edit or delete (`MEMBER_VIEW_ONLY`). There is no second rule.
+  - The project itself: always.
+  - Its milestones: only when the person's project role has View on milestones. Its tasks: only when it has View on tasks. A role with neither still shows the project.
+  - A role whose visibility is "Milestones they own" shows only the milestones the person owns, the tasks in those and the person's own tasks; "Tasks they own" shows only the person's own tasks. These are the console's `seesMilestone` and `seesTask`, unchanged.
+  - A manager or creator who is an active member sees everything, unnarrowed, as in the console.
+  - With the built-in roles as they are installed: Project manager, Team member and Stakeholder show the project, its milestones and its tasks; Team leader shows the milestones the person owns with their tasks, and the person's own tasks; Project admin shows everything. What a role shows follows its boxes in Setup > Project management > Project roles, so an administrator who changes them changes the portal's view with them.
+  - A role for "all projects" (Project admin) counts in the portal as the role of that one membership: it opens no project the person is not a member of.
+  - Nothing can be changed from the portal whatever the role grants: Add, Edit, Delete and Full control are not read there.
+- **How a requester becomes a member:** as anyone does, and nothing had to change. The person picker of a project's Members tab searches every active user, requesters included, and the action behind it (`setMember`) asks only for an active person and an active role. The members of a project template are picked the same way and are added when a project is made from the template. The project import adds only the manager, who must be a technician. Stakeholder is the natural role for a requester, and any role can be given.
+  - A technician changed to a requester is put on the bench of the projects they are a member of (as before this phase), so the manager makes them active again if they should follow the project in the portal.
+- **The console stays closed to them, and no action had to be closed.** Membership and a project role were never enough there:
+  - The console's layout sends everyone who is not a technician to the portal (unchanged, `src/app/(console)/layout.tsx`). That covers `/projects`, a project's page and every tab and page under it.
+  - Every console action on a project, its milestones, tasks, members, comments, notes, time and files starts from `projectAccess` (or `projectWhereFor`), which answers "nothing" for a person without the module permission `projects.view`. A requester holds only the Requester role (and "Change requester", Phase 364), neither of which grants anything on projects, so a project role alone opens nothing: not even the built-in Project admin role. The task pages refuse non-technicians besides.
+- **The list** (`/portal/projects`, "My projects"): the person's projects, newest first, 25 to a page: reference, project code, title (the link to its page), status, project manager, planned start, planned end and progress. Progress is the figure of the console's list: the manager's own percentage when they set one, else the tasks' progress.
+- **The page** (`/portal/projects/[number]`): the reference, title, status, project manager and the person's own project role; the description; code, status, manager, progress, planned start and end; then Milestones (title, status, planned start and end) and Tasks (title, status, owner's name, the milestone it belongs to, planned start and end). The person's own tasks carry a "Your task" mark. A section the role does not show says so in one line instead. A task names its milestone only when that milestone is among the ones the person sees.
+  - It is to read: there is nothing to press or fill in.
+  - Never shown, and not read for the page: comments and notes, costs and budget, hours and time sheets, attachments, the members (only the manager and the owners of the tasks shown are named), linked requests, changes and releases, history, the Gantt chart, the board and the resource views. The loader hands the page the fields listed above and nothing else: no cost, no hours, no ids of people.
+  - Milestones in the trash, and the tasks that went with them, are not shown.
+- **Read on the server by membership.** The list and the page both ask for projects that are not in the trash and that the signed-in requester is an active member of. A project the person is not an active member of, opened by a guessed address, is "not found" (404), exactly as a number that does not exist.
+- **The tab:** "Projects" is a new value of `portal.navTabs`, a box in Setup > Portal settings under "Portal navigation", as Changes was in Phase 364. It is not among the defaults, and a stored list from before has no such key, so the tab is off on every desk until an administrator ticks it. Ticked, it shows only to requesters who are an active member of at least one project that is not in the trash (`showsProjectsTab`); to everyone else the tab row is as before. It sits after Changes. As with the other tabs, the box hides only the tab: the list answers by its address, since it holds only the person's own projects.
+- **Technicians:** the portal's view is for requesters. A technician has no Projects tab in the portal, and both addresses send them to the console's project list, where their own permissions decide.
+- **Assumptions** (the reference's behaviour is read from its published help; it was not seen live):
+  - "Holding a role in a project" is read as active membership with a project role.
+  - What each role shows follows that role's own View boxes as they are set in Setup. The help does not say what a requester sees of a project.
+  - The portal reads the role's View boxes for milestones and tasks. The console's own project page narrows by the role's visibility but shows milestones and tasks to every member it lets in; that is left as it is.
+  - The task owner's name is shown, as the task list of any project shows it; no other member is listed.
+  - The project's progress is shown to every member, also to one whose role does not show tasks: it is one figure about the project.
+- **Not built:**
+  - Changing anything from the portal: a task's status or progress, comments, files.
+  - Raising or proposing a project from the portal.
+  - Notifications written for requester members. The mails every member already gets (added to a project, its status changed) still carry the console's link, which sends a requester to the portal's home page.
+  - Technicians using the portal's view of projects.
+  - Search, filters and sorting on the list; projects in the portal's search; a widget on the portal's home page.
+  - A page per milestone or task, the Gantt chart, the board, and the description of a milestone or a task.
+  - Adding requesters as members in bulk, or through the project import.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase365.int.test.ts`, 19; the pages and actions run with a real session):
+    - The tab's value is accepted by the setting and is not among its defaults.
+    - An administrator adds a requester to a project through the Members tab's own action, with the Stakeholder role; the person stays a requester and can own a task.
+    - A requester with no membership has no tab and an empty list. The page answers the same "not found" for a project that is not theirs, a number that does not exist, and a number that is not one; a member of one project gets it for another.
+    - An active member with the Stakeholder role has the tab once its key is ticked (and not without the key), their project in the list with its reference, code, status, manager, dates and progress, and on the page the project, its two milestones and its three tasks with owner, milestone and status; their own task is marked. A milestone and a task in the trash are not there.
+    - What the loaders return holds exactly the fields listed above. The project's estimated cost and hours, its comment, the id of the project, the names of the members who own none of the tasks shown and the id of every person are not in it.
+    - Progress is the manager's figure when set, else the tasks' progress weighted by estimate; a role without tasks reads the same figure.
+    - A role without View on tasks gets no tasks; without View on milestones no milestones, and its tasks then name no milestone; with neither, the project alone.
+    - A role that sees its own tasks gets only the person's own task. A role that sees its own milestones gets that milestone, its task, and the person's own task in another milestone without that milestone's name.
+    - The rule itself: a member who may change nothing gets View and nothing else, with the role's narrowing; no membership gives nothing; a manager gets everything unnarrowed; without the module's view permission the rule gives nothing.
+    - A requester holding the "all projects" Project admin role on one project sees that one in full and is refused the other.
+    - A requester member, with the Stakeholder role and with the Project admin role: the console's layout sends them to the portal; nothing is readable for them under view, edit or delete; they hold no permission on projects; and fourteen calls of the console's actions refuse (save and create a project, close, delete, add and remove a member, the members' bulk action, add a milestone, the milestones' bulk action, add and edit a task, delete a task, the tasks' bulk close and delete), after which the project, its members, milestones and tasks are as they were. The manager passes the same layout and adds a milestone through the same action.
+    - A member on the bench has no tab, an empty list and "not found", and all of it back when active again; taken off the project, the same as never a member.
+    - A technician member has no tab and an empty list, and both addresses send them to the console.
+    - A signed-out caller is sent to sign in by both pages.
+    - A project in the trash leaves the tab, the list and the page of every member; a member of another project keeps the tab and that project.
+    - Removing the bench condition from what the list and page read fails 1 of them, the trash condition 1, and membership itself 12. Showing tasks without the role's View box fails 1, and milestones 1. Removing the narrowing to the person's own tasks fails 2, to their own milestones 1; naming a milestone the person does not see fails 2. Showing the tab without its key fails 1, without a membership 4. Serving technicians fails 1. Reading tasks in the trash fails 5, milestones in the trash 4. Removing the console layout's check fails 1; letting a project role stand in for the module permission in `projectAccess` fails 3.
+  - **Browser test** (`e2e/phase365.spec.ts`, 1; two requesters and the project are named per run):
+    - Before anything the requester has no Projects tab and the project's portal address is "not found" (404).
+    - An administrator ticks "Projects" in Setup > Portal settings: still no tab and still 404. They then pick the requester in the project's Members tab, by name, with the Stakeholder role: the member's row shows the role and "Active".
+    - The requester has the tab and the project in "My projects" with its reference, code, status, manager and progress; the link opens the page.
+    - The page shows the reference, title, description, manager, the person's role, the milestone and both tasks; their own task carries "Your task", its owner, its milestone and its status, and the manager's task does not carry the mark. There is no button, field or tick box, and no comment, cost, or section for members, comments, notes, attachments, history or time. On a phone the page is no wider than the screen.
+    - The project's console page, its Members tab, the project list and the new-project form all send the requester to the portal.
+    - Another requester has no tab, gets 404 for the project's portal address, and has an empty list.
+    - Once the run's task puts the member on the bench, the tab is gone, the page is 404 and the list is empty.
+    - The run's task (`p365` in `e2e/db-tasks.ts`) makes the two requesters and a project with a milestone, two tasks, a comment and an estimated cost, keeps the portal's tabs aside and puts them back, and removes the run's project.
+  - **Older tests run with this phase:** every integration test that reads the project service, project members or the portal's tabs, with this one (59 files, 383), and the unit tests of the permission catalogue and of the project, member, milestone and task lists (6 files, 39). Browser tests of the projects, project statuses and roles, the Members tab (Phases 38, 146, 185, 186 and 323), the portal and Phases 37, 339, 358 and 364 with this one (12 files, 42): all passed in one run.
+
+## Phase 366 — Backups on a schedule set in Setup
+
+Asked for on 2026-12-11: an administrator should set when the backups run, how long they are kept and where they go, in the tool and not in a hard-coded cron line on the server. Until now `scripts/backup.sh` ran only when the server's owner ran it or put it in cron. The live server had no backup timer: its backups came from manual runs only.
+
+- **Setup > Backups** (`/admin/backups`, Data group, permission `admin.data` manage):
+  - **Schedule:** "Back up on a schedule" (off by default); "Every day" or "On these days" with the weekdays; "At", a time in the desk's zone (`appTimeZone()`, named on the page); "Keep backups for (days)", 1 to 3650 (default 14); "Folder on the server", empty for the installation's own `backups` folder.
+  - **Back up now:** asks for one backup at once, into the folder and for the days saved.
+  - **The server's backup timer:** when it last checked in, and a warning when it never has or has stopped. The next scheduled backup, or that scheduled backups are off.
+  - **Backups asked for:** the 20 newest, with when, by whom (or "Schedule"), the folder, the status (Waiting for the server, Running, Done, Failed, Not picked up), when it finished, and the backup's name or the reason it failed.
+- **The app plans, the server makes.** The web and worker containers cannot reach the database dump or the attachments archive on the host, and should not, so the app never makes a backup itself.
+  - The worker's new job `backups.queue` runs every five minutes. When a scheduled time has passed, it queues a backup for it, once (`BackupJob.slotAt` is unique; a second worker's attempt is ignored). Only the newest passed time counts: a timer that was down for days makes one backup, not one per missed day.
+  - A schedule switched on or changed counts from that moment (`since` in the setting): a time already passed today waits for its next turn. Changing only the days kept or the folder keeps the schedule's start.
+  - The same job closes what the timer left: a backup still waiting after a day becomes "Not picked up" (the timer is not installed or not running), and one still running after 12 hours becomes "Failed".
+  - "Back up now" is refused while a backup waits or runs, so two never pile up.
+  - The server's backup timer is `scripts/backup.sh --queue`, from the host's cron every five minutes (docs/DEPLOYMENT.md, section 5). Each run checks in (the setting `backupTimer`), takes the oldest waiting backup (`FOR UPDATE SKIP LOCKED`), makes it with the folder and days kept that were saved when it was asked for, and marks it Done with the backup's name, or Failed with the last lines of the error. The values it writes go through psql variables, never into the SQL text.
+  - `scripts/backup.sh` without `--queue` behaves as before, for servers that keep their own cron line.
+- **Folders:**
+  - The server's owner lists the folders that may hold backups in `BACKUP_FOLDERS` in `.env.deploy`, separated by ":". An administrator may choose any folder inside one of them; without the setting, only the installation's own `backups` folder.
+  - A folder must be a full path of letters, digits, dots, dashes, underscores and "/", with no "." or ".." parts, at most 200 characters. Temporary and system folders (`/tmp`, `/var/tmp`, `/dev`, `/proc`, `/sys`, `/run`, `/etc`, `/boot`, `/bin`, `/sbin`, `/usr`, `/lib`) are refused whatever `BACKUP_FOLDERS` says.
+  - The timer checks the folder again where it is used: the same rules, inside `BACKUP_FOLDERS` as the host's `.env.deploy` has it, and, once created, its real path (links resolved) still inside that folder. A folder that fails is not written to, and the backup is marked Failed with the reason.
+  - Backups are written with `umask 077`: readable by the server account only.
+- **Keeping:** after each backup, files older than the days kept are deleted from that folder, but only the script's own files (`db-*.dump`, `storage-*.tar.gz`) and never the two newest of each kind. Before this phase every old backup could be deleted when backups stopped for longer than the days kept.
+- **Each backup records its folder** (`BackupRun.folder`, the full path with links resolved; empty for backups from before). `scripts/restore-drill.sh` and `scripts/backup-offsite.sh`, run without `BACKUP_DIR`, use the folder of the newest backup, so a drill after a change of folder proves the newest backup and not an old one left in `./backups`. A database without the column (a backup taken just before the upgrade) is recorded without it. After the folder is changed, the backups left in the old one are not deleted any more: the server's owner removes them.- **System status** follows the schedule. With backups on a schedule, the newest backup may be as old as the longest stretch between two scheduled times plus a day (2 days for every day, 8 for once a week), instead of 2 days. In production a schedule whose timer has never checked in, or last did more than 15 minutes ago, is a problem, announced like the others.
+- **Recorded:** saving the settings writes an audit entry (`Setting.backups`, without the internal `since`); "Back up now" writes `backup.requested` on the backup asked for.
+- **Not built** (planned next, in this order): the fixed retention periods (trash, notifications, system log) as settings; incremental and off-site copies made by the app (the Azure upload script remains); a load test with ten years of data; deleting old requests or mail, if ever.
+  - Restoring from Setup. Restores stay a command on the server (`scripts/restore.sh`), as they replace the live data.
+  - Choosing a folder by browsing the server's disk.
+  - Notifying anyone of a failed backup other than through System status.
+  - Running the off-site copy as part of the schedule: it stays its own cron line at a fixed time, which does not move when an administrator changes the schedule (docs/SERVER-SETUP-AZURE.md, step 8). Scheduled jobs list the new job as "Scheduled backups queued for the server".
+- **Tests:**
+  - **Unit tests** (`src/lib/backups/schedule.test.ts`, 15; `src/lib/monitoring/checks.test.ts`, 1 more):
+    - The latest scheduled time: today's once passed, yesterday's before, the exact minute counted; the chosen weekdays; a single weekday a week back; nothing while off, without a day or with an unreadable time; nothing before the schedule was saved.
+    - The desk's zone across a clock change (London, back in October), and a day when the clock skips the chosen time (still that day).
+    - The next scheduled time; the longest gap between times (1 every day, 7 once a week, 4 for Monday and Friday, 3 for Monday, Wednesday and Friday).
+    - The allowed folders read from `BACKUP_FOLDERS`, unusable entries left out; the installation's own folder always allowed; a folder inside an allowed one allowed and normalised; a neighbour with the same prefix, a folder outside, "..", a relative path, spaces, shell characters, temporary and system folders refused, and every folder when none is allowed.
+    - System status: the schedule's gap plus a day; in production a timer that never checked in, or last did an hour ago, is a problem; outside production the timer is not asked for.
+  - **Integration tests** (`src/lib/phase366.int.test.ts`, 9):
+    - A folder outside the allowed ones, a system folder, a week without a day, an unreadable time and a count of 0 are refused and nothing is saved; with no allowed folder only the installation's own is accepted.
+    - Saving stores the days sorted and once, the folder normalised and the start of the schedule, and writes the audit entry; changing only the days kept keeps the start, a new time moves it; daily keeps the chosen days.
+    - "Back up now" queues one backup with the saved folder and days kept and an audit entry, is refused while it waits and while it runs, and is accepted again once it is done.
+    - The worker's turn queues the scheduled time once (again and once done: still one), nothing while off or before the first time after saving, closes a backup waiting more than a day and one running more than 12 hours, and leaves a newer one waiting.
+    - The timer's check-in is read and called late after 15 minutes; in production a schedule without a check-in, or with one an hour old, makes the Backups check a problem, and a fresh check-in clears it.
+    - Removing the folder check fails 2 of them; letting "Back up now" through while one waits 1; counting times before the schedule was saved 1 (and 1 unit test); not closing backups left waiting 1; not asking for the timer in production 1 (and 1 unit test).
+  - **Browser test** (`e2e/phase366.spec.ts`, 1): on Setup > Backups, the timer has never checked in and backups are off; a folder the server does not allow and a week without a day are refused; every day six hours from now, kept 30 days, is saved and shown again after a reload with its next time; "Back up now" waits for the server and a second is refused; once the run's task plays the timer, the page shows its check-in and the backup Done with its name; the next one Failed with its reason; switched off again, no next time. The run's task (`p366` in `e2e/db-tasks.ts`) keeps the settings aside and puts them back, and removes the backups the run asked for. Setup > Backups was added to the list of admin pages that must open (`e2e/requests.spec.ts`).
+  - **Older tests run with this phase:** the System status tests (`src/lib/phase166.int.test.ts`, `e2e/phase166.spec.ts`), every admin page of `e2e/requests.spec.ts` (93 with Phase 366's), all unit tests (172 files, 1038) and the full integration suite (341 files, 1698).
+  - **Scripts:** `bash -n` on `backup.sh`, `restore-drill.sh` and `backup-offsite.sh`. The timer (`backup.sh --queue`) was run against the development database through a stand-in for `docker compose`: with nothing waiting it only checks in; a backup asked for into an allowed folder was made, marked Done with its name and recorded with its folder; a folder outside `BACKUP_FOLDERS` and `/etc/...` were marked Failed with the reason and nothing was written. On the live server it is tried when the cron line is installed.
+
+## Phase 367 — Problems, Changes, Assets and Projects dashboards
+
+Asked for on 2026-12-11: Home had only the Helpdesk dashboard. The reference ships a dashboard per module, switched from a drop-down above the widgets (help only: the demo instance asked for a sign-in). The comparison and the gaps left are in the dashboard notes kept with this batch.
+
+- **The switcher.** Below the greeting, "<Name> dashboard" opens a menu of the dashboards the person may see: Helpdesk, Problems, Changes, Assets, Projects. A dashboard is offered when the person may view its module (Helpdesk: requests). The chosen one is in the address (`/?dashboard=problems`; the Helpdesk is plain `/`), so a link or a bookmark opens it. Someone who may view none of the modules sees "You do not have access to any dashboard." The heading's hidden text names the dashboard for screen readers.
+- **The filter.** The Site filter is on every dashboard; the Group filter (all, no group, a technician group) only on Helpdesk, Problems and Changes: assets and projects have no technician group. The switcher keeps the site (and the group where the next dashboard has one). The New button follows the dashboard: New problem, New change, New asset, New project, shown only to people who may create one.
+- **What each shows.** Each number counts only what the person may view (the module's view scope, as on its list), narrowed by the filter; deleted records never count.
+  - **Problems** (the standard layout in this order): a row of counters per status (Open, In progress, Pending, Resolved, Closed, Cancelled) and Unassigned and open; open problems by category, impact, urgency and priority (donuts); problems without update (open, not updated since the start of the day a week ago, the 8 oldest, and "All (n)"); closed problems by closure code. Also offered: open problems by technician (bars).
+  - **Changes:** counters for Open, Waiting for CAB, Approved, Not approved and Starting in the next 7 days; open changes by impact, priority, category and type; approved and not approved changes by type (a table). Also offered: open changes by stage, and changes scheduled in the next 7 days. "Open" is a change not completed, as on the list.
+  - **Assets:** counters for all assets, IT, non-IT, in use, in store and on loan; assets by site, by state and by product type. Also offered: warranty ending in 60 days.
+  - **Projects:** counters for Pending, Open, On hold, Past their end date and Completed (by the statuses' kind as Setup sets it); pending projects by type and by priority; projects by status; projects over their estimate (time logged or cost above the estimate, as the project's page works them out).
+- **Every number opens its records.** Each counter, donut slice, legend entry, bar and table number is a link to the module's list showing exactly the records it counts, with the dashboard's site and group kept:
+  - Problems, Changes and Projects open their list with an applied custom view (`cv=`), the same conditions the number was counted with, read back by the list through the same catalogue. Records without a value ("Not set", "Unassigned") open as "is empty".
+  - Changes' custom views gained the CAB status (Not requested, Waiting for CAB, Approved by CAB, Rejected by CAB) for this.
+  - Assets open the asset list with its own filters. The asset list's filter gained Site (any, no site, a site) and State; its views and filters moved to one place (`src/lib/assets/list-filter.ts`) shared with the dashboard, so the two cannot drift.
+- **Customise per dashboard.** The gear opens Customise for the dashboard shown ("Customise your Problems dashboard"); saving or going back to the standard layout changes that dashboard only. The layouts are kept together in `User.dashboardLayout`, one per dashboard; a layout saved before this phase (a plain list) is read as the Helpdesk's. No migration.
+- **Code:** the dashboards and their widgets are listed in `src/lib/dashboard-layout.ts` (`DASHBOARDS`); the counting and the list addresses in `src/lib/dashboard-modules.ts`; the widgets in `src/app/(console)/dashboard-module-widgets.tsx`; the frame, counters and charts shared with the Helpdesk widgets moved to `dashboard-charts.tsx`.
+- **Not built** (in the dashboard notes as follow-ups): the reference's Software, Release, Purchase, Contract and CMDB dashboards; dashboards of one's own, shared with users or groups; widgets from saved reports; a pop-up of the records behind a number (the list opens instead); switching a widget's chart type.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboard-layout.test.ts`, 4 more): a layout per dashboard, an older plain list read as the Helpdesk's, another dashboard's widgets dropped, a widget once; saving and resetting one dashboard keeps the others; the Customise form read for one dashboard; each dashboard's standard layout uses only its own widgets.
+  - **Integration tests** (`src/lib/phase367.int.test.ts`, 7): every widget of the four dashboards is rendered as Home renders it, and every number that is a link is checked against the list it opens, read the way that list reads its address, for the same person: with a site and a group, with "No group", with all groups, for a technician whose scope is their group (the problems of no group and of another group stay out, their own assigned problem counts), on Changes, Projects and Assets with a site; deleted problems and assets stay out; someone who may view none of the modules gets no numbers. The fixed counts are checked too (open, in progress, unassigned and open, without update, by priority; open, waiting for CAB, starting this week; pending, past their end date, completed; all and IT assets).
+  - **Browser test** (`e2e/phase367.spec.ts`, 1): from the Helpdesk the switcher opens Problems; with the run's site and group, Open shows the two open problems and Unassigned and open opens the list with only that problem; the switcher keeps the site and group on Changes, where Waiting for CAB opens the one change waiting; Assets has no Group filter, keeps the site, and Total assets opens the asset list with that site and its two assets; hiding a widget in Customise on Projects removes it there and leaves the Helpdesk's widgets as they were. The run's task (`p367` in `e2e/db-tasks.ts`) makes the site, group and records and removes them, with the administrator's Projects layout.
+  - **Older tests run with this phase:** the browser tests that open Home or Customise (`auth`, `phase9`, `phase13`, `phase14`, `phase16`, `phase18`, `phase19`, `phase22`, `phase23`, `phase35`, `phase85`, `phase91`, `phase96`: 33, all passed; the request board's card move failed once in the long run on a slow first compile and passed alone).
+
+## Phase 368 — Arranging the dashboard on the dashboard
+
+Asked for on 2026-12-11: widgets were put in order by typing numbers on the Customise page. The reference arranges its dashboards in an edit mode on the dashboard itself, by drag and drop (help only).
+
+- **Arrange widgets.** A button beside Customise on Home (and "Arrange widgets" in every widget's menu) opens the dashboard in arrange mode (`?arrange=1`, the site and group kept). A bar at the top says how it works and has Cancel and "Save layout". Each widget shows as it will look, with its links and menus asleep, inside a dashed frame whose top line holds:
+  - a handle, "Move <widget>": drag it onto another widget to take that widget's place, or focus it and use the arrow keys (up or left: earlier; down or right: later), Home and End for the first and last place; the focus stays on the handle and each move is announced ("<widget> moved to place 2 of 11.");
+  - its place ("2 of 11"), and buttons to move it earlier and later (for touch screens, where dragging does not work);
+  - a width switch, "Full width: <widget>" (pressed: full width);
+  - Remove (not for the last widget: a dashboard keeps one at least).
+- Widgets not on the dashboard are listed under "Add a widget"; one added goes at the end and shows as it will look. Every widget the dashboard offers is drawn in arrange mode for this.
+- **Nothing is kept until "Save layout".** Cancel goes back to the dashboard as it was. The layout is sent as JSON and read on the server like a stored one (`layoutFromJson`): widgets the dashboard does not offer and repeats are dropped, and a layout left with none is not stored (the dashboard opens in arrange mode again with "Keep at least one widget on the dashboard."). Only that dashboard's layout changes; the others are kept.
+- **Customise** keeps the widgets to show and their width, listed in the dashboard's order, and no longer asks for order numbers: it points to arranging on the dashboard. A widget shown there for the first time goes at the end.
+- **Code:** `src/app/(console)/dashboard-arranger.tsx` (client; free of any one dashboard, so Setup can reuse it), `src/app/(console)/dashboard/arrange-actions.ts`.
+- **Not built:** resizing to sizes other than half and full width; moving widgets between dashboards.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboard-layout.test.ts`, 1 more): an arranged layout keeps the dashboard's widgets once, in order, with their width; another dashboard's widget, an empty list, text that is not JSON, an object and an overlong value give nothing.
+  - **Browser test** (`e2e/phase368.spec.ts`, 1): Customise has no order numbers and links to arranging; in arrange mode the first widget's handle moves it down one place with the arrow key (focus kept, "2 of 11", the announcement), End and Home take it to the last and first place; dragging the second widget's handle onto the first swaps them; the width switch changes; a widget removed is added back at the end; Cancel keeps nothing; a new order and width are saved and shown again in arrange mode. Run as a technician, put back to the standard layout at both ends.
+  - **Older tests run with this phase:** `e2e/phase14.spec.ts` (its Customise step no longer types an order), `phase13`, `phase19`, `phase91`, `phase367` and `auth` (11, all passed).
+
+## Phase 369 — Standard dashboards set for everyone, a role or a group
+
+Asked for on 2026-12-11: an administrator should be able to set a dashboard for a role, a technician group or everyone, which people get unless they have arranged their own, and can still customise. The reference does not do this (help only): its dashboards are private, public or shared with chosen users and user groups, and nothing is forced per role. This is our own shape, as chosen.
+
+- **Setup > Dashboards** (`/admin/dashboards`, permission `admin.helpdesk` manage). Not in the Setup tree yet: it is reached from Customise ("Set the standard layouts", shown to those who may manage it). A row of the five dashboards; for the chosen one, the standard layouts set, in the order they apply:
+  - each row: who it applies to ("Technician group: …", "Role: …", "Everyone"), how many widgets, when and by whom it was last changed; Edit; Remove (asks first: the people it applied to get the next one that applies);
+  - for groups and roles, arrows to apply one earlier or later than the others of its kind;
+  - "Set a standard layout for" lists Everyone and the active technician groups and roles that have none yet; "Arrange its layout" opens the editor.
+- **The editor** is the arranger of Home (Phase 368), titled "<Dashboard> dashboard for <who>". It starts from the layout set for that audience, else everyone's, else the built-in one. The widgets show the administrator's own data as a preview. Saving stores the layout for that audience and that dashboard only; widgets the dashboard does not offer and repeats are dropped, and a layout with none is refused.
+- **Which applies.** A person who has not arranged or customised a dashboard gets, for that dashboard:
+  1. the layout of a technician group they are in; with several, the one highest in the list (the lowest rank), then by name;
+  2. else the layout of a role they hold; with several, the same way;
+  3. else everyone's;
+  4. else the built-in standard layout.
+  Their own layout always comes first. Arranging or customising makes the shown layout their own; "Back to the standard layout" returns to the one that applies.
+- **Customise** says where the layout comes from: "You see the standard layout set for the <name> group." (or role, everyone, the built-in one), or "You see your own layout. 'Back to the standard layout' gives you …".
+- **Data:** a new table `DashboardDefault` (migration `20261231100000_phase369_dashboard_defaults`): the dashboard, the audience (`target`: "everyone", "role:<id>", "group:<id>", one per dashboard), the role or group (deleting it removes its layouts), the rank, the layout (JSON, as a person's), who changed it last and when. Each change writes an audit entry (`DashboardDefault`, create, update or delete).
+- **Code:** `src/lib/dashboard-defaults.ts`; the widgets are drawn for Home and the editor by one function (`src/app/(console)/dashboard-nodes.tsx`).
+- **Not built:** an entry in the Setup tree (the Setup navigation was being changed by another batch: add it when the two meet); layouts per site or per department; locking a layout so people cannot change it; the reference's sharing of a dashboard with chosen users.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase369.int.test.ts`, 9): the built-in layout when none is set, everyone's once set, one's own above it (another dashboard's own layout does not count); a role's above everyone's and a group's above a role's; among two roles the lower rank wins although the name comes later, the arrows swap them (the first cannot move up), and with the same rank the name decides; the same among groups, and saving a group's layout again keeps its place; a stored layout without any of the dashboard's widgets is passed over; a role that is gone and an empty layout are refused, the changes are recorded and removing a layout gives the next one; deleting a role removes its layout; the editor's starting layout; only well-formed audiences are read. Dropping the rank from the order fails 2 of them.
+  - **Browser test** (`e2e/phase369.spec.ts`, 1): the administrator sets the Helpdesk dashboard for everyone without "Requests approaching SLA violation", then for a technician group, starting from everyone's, with "My reminders" and that widget added; the technician in the group sees both and Customise names the group; the editor (not in it) sees neither and Customise says everyone's; the editor's own layout comes first and "Back to the standard layout" returns to everyone's; once the group's layout is removed the technician gets everyone's. The run's task (`p369` in `e2e/db-tasks.ts`) keeps the Helpdesk's standard layouts aside and puts them back.
+  - **Older tests run with this phase:** `src/lib/phase367.int.test.ts`; `e2e/phase14.spec.ts`, `phase91`, `phase367`, `phase368` and `auth` (14, all passed), as Home now draws its widgets through the shared function.
+
+## Phase 370 — Wall screen
+
+Asked for on 2026-12-11: a dashboard for a team's TV, full screen without the console around it, refreshing on its own at a chosen interval. The reference has nothing like it on Home (help only): its dashboards refresh when the page is reloaded.
+
+- **Opening it.** A "Wall screen" button (a monitor icon) beside "Arrange widgets" on Home opens `/wall` with the same dashboard, site and group. The address carries them (`dashboard`, `site`, `group`) and the refresh (`refresh`, seconds), so a TV's bookmark keeps the whole screen.
+- **What it shows.** No menus, sidebar or header of the console: a dark band with the dashboard's name, its filter ("All sites", a site, "No site", the group), when the numbers were last read ("Updated 3:09:01 pm"), the controls and "Leave the wall screen" (back to Home with the same dashboard and filter); below it the person's layout for that dashboard (their own, else the standard one of Phase 369), widgets at half or full width as on Home. Each counter, bar and slice still opens its list.
+- **Refresh.** Off, every 30 seconds, 1, 2, 5 (the default), 10, 15 or 30 minutes. The page reads its numbers again in place, without reloading or flashing; "Refresh now" does it at once. While the tab is hidden it waits, and catches up when shown. Each reading counts within the signed-in person's scope again, so a change in what they may see shows at the next refresh.
+- **Full screen.** "Full screen" asks the browser for full screen; "Leave full screen" (or Esc) ends it. The button says which (`aria-pressed`).
+- **When the session ends.** The next reading finds no session and goes to sign in, then straight back to the same wall screen, refresh included. A requester gets the portal; a person who may see no dashboard gets Home.
+- **Code:** `src/app/wall/` (outside the console's layout), `src/lib/wall.ts` (refresh choices, address).
+- **Not built:** a screen that needs no sign-in (a TV still signs in as a person, whose scope it shows); rotating through several dashboards; a dark theme for the widgets.
+- **Tests:**
+  - **Unit tests** (`src/lib/wall.test.ts`, 2): only the offered refresh choices are read (5 minutes otherwise); the address keeps the dashboard, the site, the group only where the dashboard has one, a refresh other than the default, and drops values that are not ids.
+  - **Browser test** (`e2e/phase370.spec.ts`, 1): from Home's Problems dashboard with "No site", "Wall screen" opens it with that dashboard and filter and without the console's "Raise a request"; choosing "Every 30 seconds" puts it in the address, and 31 seconds on the page's clock it reads its numbers again; full screen on and off; with the session cookie replaced by an ended one, a reload goes to sign in and, once signed in, back to the same wall screen with the same refresh; "Leave the wall screen" returns to Home's Problems dashboard with "No site".
+
+## Phase 371 — Dashboard numbers open their requests
+
+Asked for on 2026-12-11: every bar, slice, line point and counter of the Helpdesk dashboard opens the matching list, keeping the dashboard's site and group, where a matching list exists. The reference opens a list from some of its widgets only (help only).
+
+- **Every link opens the requests the number counts**, with the dashboard's site (`site`) and group (`group`), and with "All" time (`range=all`): the person's own Time Filter on the list (Phase 238) no longer narrows what a dashboard number opens.
+  - **Counters:** My open, My overdue, My due today, Unassigned, On hold and Awaiting my update open their views as before, now with the site and group. My approvals opens the approvals page as before (it counts every pending approval of the person, with no site or group).
+  - **Open requests by technician:** the name and the Open number open that technician's open requests; On hold and Overdue open those of theirs ("Unassigned" for none).
+  - **Open requests by priority:** each bar opens its priority; "Not set" now opens the requests without one (it opened all requests before).
+  - **Open requests by mode:** each slice and legend entry opens the open requests of that mode, or with none ("Not recorded"), through the list's advanced filter.
+  - **Requests received in the last 20 days:** each day opens the requests received that day, whatever their status.
+  - **Requests completed in the last 20 days:** each day opens the requests completed that day (resolved then, or closed then without a resolution time).
+  - **The trend (Requests last week and the other periods):** each point opens its requests: Inbound those received that day, Overdue those due that day and past their target, Completed those completed that day.
+  - **Requests approaching SLA violation:** each column opens the open requests due within its band (up to 60, 60–120, 120–180 minutes from now), on the clock and not yet overdue.
+  - **SLA violated requests, Unassigned and open requests:** as before, now with the site and group. **Unassigned requests** and **Overdue** get an "All" link with the site and group.
+- **The request list** reads the new filters from the address, shows each as a chip that removes it ("Received on 9 Dec 2026 ×", "Completed on …", "Past the resolution target ×", "Due within 60 minutes ×"), and keeps them in saved views. Site joins the list's filters (with "No site"), and Priority gets "Not set".
+- **Counting changes so the numbers match their lists:**
+  - The Helpdesk dashboard leaves archived requests out, as the request list does. Received, Completed and the trend no longer count them.
+  - "Requests completed in the last 20 days" dates a request by its resolution time, else its closing time, in both its fetch and its days, so the title's total is the sum of the bars.
+  - A Helpdesk address with `site=none` (the wall screen's "No site") counts the requests without a site; it counted none before.
+- **Code:** `src/lib/requests/sla-bands.ts` (the bands, "past target" and "completed on", shared by the widgets and the list); `listHref` in `src/app/(console)/dashboard-widgets.tsx`.
+- **Not built:**
+  - "SLA violations by technician (30 days)" stays without links: it counts either target missed over a rolling 30 days, and no list reads that.
+  - The "Problems and changes" counters keep their links and count every site, as before.
+  - "Due in the next 4 hours" has no list of its own: its rows open their requests.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase371.int.test.ts`, 5): every counting widget is rendered as Home renders it, and every linked number is checked against the list it opens, read as the list page reads it (its address, the person's Time Filter, its query): with a site; with a site and a group; with a site and no group; without a site; and across the whole help desk (each run checks more than 30 linked numbers). The fixtures include an archived request, one closed without a resolution time after missing its target, requests due in each band, and requests quiet for 12 days under the person's Last 24 hours. Without "All" time the list would hide two of them. The new filters read only days, the offered bands and "1". Leaving archived requests on the dashboard, or dating completed requests by resolution alone, fails 3 of them.
+  - **Browser test** (`e2e/phase371.spec.ts`, 1): with the administrator's Time Filter at Last 24 hours, Home narrowed to the run's site: the Unassigned counter opens the one unassigned request; Not set in Open requests by priority opens both open requests; the 60-minute column opens the request due in half an hour, shows "Due within 60 minutes ×", and the chip widens the list again; yesterday's Completed point opens the request resolved yesterday; the list's Site filter holds the site.
+  - **Older tests run with this phase:** `e2e/phase91.spec.ts` now expects `/requests?view=overdue&range=all` for "SLA violated". Integration tests touching the request list, the trend and the dashboards (`phase17`, `19`, `27`, `33`, `34`, `62`, `77`, `79`, `80`, `91`, `221`, `222`, `234`, `238`, `242`, `367`, `369`) and the list's unit tests all pass.
+
+## Phase 372 — Fixes found while writing the user guides
+
+Asked for on 2026-12-11, after the admin guide, operations guide and user SOPs (docs/guides) were written against the desk: "Yes, fix them", for the problems the writers met.
+
+- **Requests no one has routed yet reach the desk.** A portal request with no template, category or rule group had no group and no technician, so a technician whose role sees requests "in their group" (the Technician role's default) never saw it; only administrators did. The GROUP scope of `requestWhereFor` (src/lib/requests/scope.ts) now also covers requests with no group and no technician (`UNROUTED`), for every action but delete. Asked of the user, who chose this over a "group for new requests" setting. Requests in another group, or given to a technician without a group, stay out of reach.
+- **Approvers are found by name.** A request's Approvals tab offered every active person in three long multi-selects, cut at the first 500 names. Each stage now has a searchable people picker (`MultiUserPicker`, src/components/multi-user-picker.tsx): type two letters, pick from the matches (`/api/users/search`), remove with ×; each person chosen posts the same field (`stage1`..`stage3`) as before.
+- **Setup search finds pages by their initials and word starts.** "sla" found Survey trans·la·tions and not Service level agreements. A page now matches when every word typed starts a word of its name ("serv lev") or the search starts its initials ("sla", "cmdb"); only when nothing matches that way do matches inside a word count (`searchSetup`, admin/nav.ts).
+- **The Setup gear shows.** Its white base background beat the tint meant for Setup, so the icon was white on white; the button's colours are now set once for each state.
+- **Inline fields show their whole value.** The request's Properties panel sized its inline selects before the desk's font loaded, so "Service Desk" read "Service Desl". An invisible copy of the options, laid out in the real font, now sets each one's width.
+- **Names agree.** The Setup tree's "Notification templates" is "Notification rules", as on the page and everywhere else. The resolution's status hint no longer says Closed cannot be reopened: which completed statuses a requester's reply reopens is set in Request settings.
+- **Docs.** docs/DEPLOYMENT.md and docs/SERVER-SETUP-AZURE.md agree on the off-site copy's cron line (an hour after the scheduled backups), give the backup age rule with a schedule, and name Setup > Helpdesk > Request settings and My account.
+- **Tests:** scope.test.ts (unrouted requests in the GROUP scope, never for delete), nav-search.test.ts (initials, word starts, the inside-a-word fallback); phase99.int.test.ts reports on its own group only; e2e phase60 and phase261 pick approvers with the new picker (`pickPerson` in e2e/helpers.ts).
+
+## Phase 373 — Releases, Purchases, Contracts, CMDB and Software dashboards
+
+Asked for on 2026-12-11, from the dashboard gaps list: Home gets the reference's other module dashboards wherever this product keeps the data. All five modules have their data here, so none is left out. As in Phase 367, the switcher lists a dashboard only for those who may view its module, and each counts only what the person may see.
+
+- **Releases** (release view right; site and group filters): Releases overview (Open, Without a release manager, Starting in the next 7 days, Past the scheduled end, Completed in the last 30 days), and open releases by stage, status, type, priority and release manager. Open means not completed. Every number opens the release list through its custom-view criteria.
+- **Purchases** (purchase view right; site filter, no group): Purchase orders overview (Waiting for approval, Approved, Ordered, Partly received, Past the required date), Purchase orders by status, Open purchase orders by vendor and by cost center, and Orders expected in the next 7 days (a list with an "All" link). Open means not received, closed, cancelled or rejected. Every number opens the purchase order list through its custom-view criteria.
+- **Contracts** (contract view right; site filter): Contracts overview (Open, Expiring in 30 days, Expiring in 7 days, Expired in the last 7 days, Yet to be active, Drafts), Open contracts by type and by vendor, and Contracts expiring in the next 30 days. Each tile opens the matching contract-list view. The contract list now also reads `site` (one of the contract's sites, or `none`), `type` and `vendor` from the address, shows each as a chip that removes it, and keeps them across its views and pages.
+- **CMDB** (asset view right, as the CMDB list; site filter): CMDB overview (Configuration items, In service, End of life), and configuration items by type, state and site. The CMDB list now reads `site` (or `none`) beside its type and state, keeps it in its search, state filter and paging, and shows it as a chip. The list's type, state and site go through one helper (`ciFilterWhere`), which the dashboard uses too.
+- **Software** (asset view right, as the software page; no site filter, because licence compliance counts across every site): Software overview (Licences, Licences expiring in 30 days, More installs than seats, Installed without a licence, Not-allowed software installed), Software titles by compliance and by category. The software page now reads `compliance`, `category` (or `none`) and `licences=expiring` from the address and shows each as a chip.
+- **Home and the wall screen** take the five dashboards: their New button opens New release, New licence, New CI, New purchase order or New contract; Customise, the arranger and Setup > Dashboards list their widgets like the others'.
+- **Code:** `src/app/(console)/dashboard-more-widgets.tsx` (the widgets); `src/lib/contracts/list-filter.ts`, `src/lib/cmdb/list-filter.ts`, `src/lib/assets/software-filter.ts` (the lists' new filters, shared with the dashboards); `src/components/filter-chips.tsx`. `CvModule` in `src/lib/dashboard-modules.ts` now covers releases and purchases.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase373.int.test.ts`, 5): every widget of the five dashboards is rendered as Home renders it, and every linked number is checked against the list it opens, read as that list reads its address, for the same person. The test runs with no filter, with a site, with "No site", and for releases with a group and "No group". It also counts the fixture exactly on the test's own sites: deleted releases, trashed orders and deleted contracts and CIs stay out. A group-scoped technician counts only their group's releases, and the lists agree. A person without the view right gets no numbers. Leaving the site out of the CMDB counts fails 2 of them.
+  - **Browser test** (`e2e/phase373.spec.ts`, 1): narrowed to the run's site and group, Releases' Open opens the one open release; Purchases shows no group filter and Waiting for approval opens the one order waiting; Contracts' Expiring in 7 days opens that view at the site with its chip; CMDB opens the site's CI and its chip widens the list again; Software has no site filter and its expiring tile opens the licence. Customise (Contracts), arranging on Home (Releases) and Setup > Dashboards (CMDB, for everyone) list the new widgets.
+  - `src/lib/phase367.int.test.ts` passes the new scopes; `e2e/phase367.spec.ts` passes.
+
+## Phase 374 — Custom dashboards of one's own
+
+Asked for on 2026-12-11, from the dashboard gaps list: technicians make dashboards of their own, copy any dashboard they may see, and share theirs privately, with everyone or with chosen people and groups, as the reference does.
+
+- **Making one:** Home's dashboard switcher has **New dashboard** and **Copy this dashboard** (any built-in or custom dashboard the person sees). A copy of a built-in dashboard takes its widgets as the person sees them now (their own layout, else the standard one set for them); a copy of a custom one takes its widgets and description. Every new dashboard is private to its maker, and shares are never copied.
+- **Editing** (`/dashboard/custom/<id>`, owner only):
+  - The name and a description.
+  - Who sees it: **Only me** (private), **Every technician** (public), or **Chosen technicians and groups** (shared). Shares can be technicians by name and technician groups; anyone who is not a technician is left out.
+  - The widgets: any widget of any built-in dashboard whose module the owner may view, each half or full width, moved up or down, removed, at most 40. The same widget may appear twice. Enter in a field saves.
+  - **Save dashboard**, **Save and view**, and **Delete dashboard** (with a confirmation).
+  - Anyone else who opens the page gets **Copy dashboard** with a name for the copy.
+- **Viewing:** custom dashboards appear in the switcher under **Custom dashboards**: the person's own first, then the others with their maker's name.
+  - A custom dashboard has the Site and Group filters, and each widget uses those its own dashboard has.
+  - Every widget counts with the viewer's own scope, exactly as the same widget does on the viewer's own built-in dashboard, so a dashboard shared by someone who sees everything shows each person only their numbers.
+  - A widget whose records the viewer may not see shows "You do not have access to these records." and no numbers.
+  - The widget menus lead to **Edit dashboard**. Home shows Edit (owner) or Copy (others) in place of Arrange and Customise, and no New button.
+  - The **wall screen** shows custom dashboards (`/wall?dashboard=d:<id>`).
+- **Who sees what** is decided in one place (`src/lib/dashboards/custom.ts`):
+  - The owner, every technician for a public dashboard, and for a shared one the technicians named and the members of the technician groups named. Requesters see none.
+  - A dashboard one may not see reads exactly like one that does not exist: Home and the wall show the person's first built-in dashboard, and the edit page is not found.
+  - Only the owner edits, shares or deletes a dashboard. A dashboard goes with its owner's account.
+  - The built-in Arrange and Customise actions refuse a custom dashboard.
+- **Data:** tables `Dashboard` (name, description, owner, visibility, widgets as a list of instances `{ id, kind, key, size }`) and `DashboardShare` (a technician or a technician group). Migration `20261231110000_phase374_custom_dashboards`.
+- **Not built:** arranging a custom dashboard by drag and drop on Home (its order is set on its editing page); administrators editing other people's dashboards.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/instances.test.ts`, 9): instances keep known widgets, each id once, at most 40, the same widget twice; `d:<id>` addresses; the editor's move, remove and add, and the limit.
+  - **Integration tests** (`src/lib/phase374.int.test.ts`, 4):
+    - Who sees which of five dashboards (private, public, shared by name, by group, with another group): the owner, a viewer, a group member, a stranger and a requester. Unseen and unknown ids read as none.
+    - On a public dashboard made by someone who sees everything, every widget's numbers and links for a group-scoped viewer equal those on the viewer's own built-in dashboards (no filter, a site, a site and group). The owner sees 2 open releases at the test's site, the viewer 1.
+    - A member without the request or contract right sees those widgets as not available, with no numbers.
+    - Widget menus lead to the dashboard's editing page.
+  - **Browser test** (`e2e/phase374.spec.ts`, 1):
+    - The administrator copies the Releases dashboard, adds Unassigned and open requests, moves it up, removes a widget, shares the dashboard with a technician group and views it.
+    - Home has no Arrange or Customise there. The Group filter keeps the dashboard, and the wall screen shows its name.
+    - A technician in the group finds it under Custom dashboards with the maker's name, cannot edit it, and copies it.
+    - Once the administrator deletes it, it is gone for the technician, and their copy stays.
+  - **Older tests run with this phase:** browser tests `phase14`, `91`, `367`–`371` and `373` (11) pass. Integration tests `phase367`, `369`, `371` and `373` pass, as do all unit tests.
+
+## Phase 375 — Link, note and group widgets on custom dashboards
+
+Asked for on 2026-12-11, from the dashboard gaps list: URL and text widgets and grouped widgets, as the reference has, on the custom dashboards of Phase 374.
+
+- **Link:** a title and a web address, shown as a card with the address and an **Open <site>** button that opens it in a new tab.
+  - Only `https://` and `http://` addresses are kept, at most 500 characters, without a user name or password in them; `javascript:`, `data:` and the like are refused.
+  - The link opens with `noopener noreferrer`, and no referrer is sent.
+  - **Decided, 2026-12-11:** links open in a new tab, by the user's choice. Showing the page inside the dashboard would mean loosening the console's security policy (frames from sites administrators list); the user chose to keep the policy as it is.
+- **Note:** a title and up to 2,000 characters of plain text, line breaks kept. What looks like markup is shown as text, never run.
+- **Group:** a title and up to 6 built-in widgets, shown one at a time.
+  - Tabs choose the widget, with the arrow keys, Home and End.
+  - Without script every widget of the group shows.
+  - Each widget counts as it does elsewhere, with the viewer's scope.
+- **Editing** (`/dashboard/custom/<id>`):
+  - Below the widget list: **Add a widget**, **Add a link**, **Add a note**, and **Add a group of widgets, shown one at a time** (its title and first widget).
+  - Each link, note and group is edited in its row (title, address, text). A group's row lists its widgets, each with a remove button, and a choice to **Add to group**. A group whose last widget is removed goes.
+  - A link whose address is made unsafe, or a note whose text is emptied, in place is not saved: the editor says so, and nothing of the widgets changes (name and sharing still save).
+  - Links, notes and groups count toward the 40 widgets; every widget on the dashboard, groups' included, has its own id.
+- **Data:** no new tables. Widgets of a custom dashboard (`Dashboard.widgets`) are now one of `widget`, `url`, `text` or `group`.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/instances.test.ts`, 13; 4 new):
+    - Safe addresses: http and https only, no credentials, at most 500 characters.
+    - Links, notes and groups are kept or dropped by what they need; text stays text; ids are unique across groups.
+    - The editor adds links, notes and groups, adds widgets to a group up to 6, removes them, and drops an emptied group.
+    - A link or note made invalid in place keeps the stored widgets.
+  - **Browser test** (`e2e/phase375.spec.ts`, 1):
+    - An unsafe address is refused.
+    - On Home: the link opens the page in a new tab; the note's `<b>` is shown as text; the group's tabs switch the widget, with the arrow keys too.
+    - A link made unsafe in place is not saved.
+  - **Older tests run with this phase:** browser test `phase374` (its "Add a widget" choice is now inside a group of fields), integration test `phase374`, and all unit tests.
+
+## Phase 376 — Executive views on the portal dashboard
+
+Asked for on 2026-12-11, from the dashboard gaps list: an executive dashboard for requesters, as the reference has. It builds on the portal's Dashboard tab (Phase 358) and on who may read which requests in the portal (Phases 339 and 357).
+
+- **Who gets it:** a person who, under **Requests**, has their department's requests (at all sites or at their site), their site's requests, or their team's requests (people who report to them, when they are allowed to see those). Each of those is a view of the Dashboard tab. Anyone else sees the Dashboard tab as before.
+- **Choosing a view:** buttons above the figures (**Dashboard view**): **My dashboard**, then the person's wider views, named as the list tabs are (for example **My department's requests**, **My team's requests**). The address keeps it (`/portal/dashboard?view=department`); a view the person does not have reads as **My dashboard**.
+- **What a view counts:** exactly the requests of the list tab of the same name. Requests the person raised or is the requester of are left out, as on that tab; so is the trash.
+- **Figures:**
+  - **All requests**, open and closed, opens that list tab. Its parts are not links, because the wider tabs take no filter: **Open**, **Waiting for confirmation** (resolved, waiting for the requester), **Overdue** (only where requesters are shown the due date), and **Closed in the last 30 days**.
+  - The same charts as **My dashboard**: requests by status in the portal's wording, average time to resolve, by category (only where requesters are shown the category), and raised per month.
+  - Nothing is shown that the requester layout does not show requesters (no technician, priority or group).
+- **How it is counted:** each view is described once, as a query condition and as the same condition in SQL for the per-month and time-to-resolve figures.
+- **Known gap, carried over from the list:** the list tab's "not raised by me" leaves out a colleague's request that records no one as having raised it (an unknown raiser reads as unknown). The view follows the list, so such a request is in neither. Reported as a follow-up.
+- **Not built:** a desk-wide view for requesters, and figures for problems, changes or assets; requesters do not see those in the portal.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase376.int.test.ts`, 5):
+    - Which views each person gets: department, department at site, site, team, none (own scope), and the portal switch for someone with no setting of their own.
+    - A view's condition is the list tab's own.
+    - Every figure in every view equals the same requests counted by query: total, months, time to resolve.
+    - Exact totals: own, trash and the request raised by the person are left out.
+    - The person's own view is unchanged.
+    - A check that dropping the own-request exclusion from the SQL makes it fail.
+  - **Browser test** (`e2e/phase376.spec.ts`, 1):
+    - A requester with department and team views switches between them.
+    - Each **All requests** equals its list's requests and opens that list.
+    - A view the person does not have reads as their own.
+  - **Older tests run with this phase:** browser tests `phase357` and `phase358` (3), integration tests `phase357` and `phase358`, and all unit tests.
+
+## Phase 377 — Drill-down pop-up with Pick up and Assign
+
+Asked for on 2026-12-11, from the dashboard gaps list: a number on a dashboard opens its records in a pop-up, with Pick up and Assign in place, as the reference does, keeping the way to the list.
+
+- **Where:** on Home, every number, bar, slice or link on a dashboard (built-in or custom) that opens the requests list. A click with Ctrl, Shift, Alt or the middle button still opens the list itself, as a link does. Other links (problems, changes, assets and the rest) open their pages as before. Not on the wall screen, and not while arranging.
+- **The pop-up:**
+  - Titled with what was clicked (for example "12 Unassigned").
+  - Says how many requests there are, and shows the first 20 in the list's order: number (a link to the request), subject, status, technician (or group, or Unassigned), and due by.
+  - It reads the list's own address with the list's own rules: its view, filters and column searches, and the person's Time Filter. Its total is the number clicked, and **Go to list** opens that same address.
+  - Escape and ✕ close it.
+- **Pick up and Assign:**
+  - **Pick up** shows on unassigned requests; **Assign** (a technician and/or a group) on every request, in both cases only where the person may assign it.
+  - Both go through the requests list's own bulk action, so the same rights, rules, SLA and notifications apply, and a request someone else picked up meanwhile is reported, not taken.
+  - The pop-up then reads its requests again, and the dashboard's numbers update behind it.
+- **Not built:** the pop-up for problems, changes, releases and other records (their numbers open their lists as before).
+- **Tests:**
+  - **Integration tests** (`src/lib/phase377.int.test.ts`, 4):
+    - Only the requests list's address on this site is read; others, other sites and `javascript:` are not.
+    - For every number on the Helpdesk dashboard that opens the requests list, the pop-up's total is the number. This is checked for a technician who sees every request and one who sees their group's.
+    - Pick up and Assign follow the assign right: all, group (with unrouted requests and their own), and none for someone who only reads.
+    - A check that reading the rights from "view" instead of "assign" makes it fail.
+  - **Browser test** (`e2e/phase377.spec.ts`, 1):
+    - The administrator clicks Unassigned on the Helpdesk dashboard. The pop-up totals it, and one request is picked up and another assigned to the E2E technician, each confirmed in the database.
+    - The dashboard's number drops by two.
+    - Escape closes the pop-up; **Go to list** opens the tile's own address; a Ctrl-click opens the list in a new tab.
+  - **Older tests run with this phase:** browser tests `phase9`, `phase14`, `phase91`, `phase367`–`phase371` and `phase373`, and all unit tests. `phase371` clicked Helpdesk numbers straight to their lists; it now goes through the pop-up's **Go to list**.
+
+## Phase 378 — Chart type, width and background on custom dashboards
+
+Asked for on 2026-12-11, from the dashboard gaps list: a chart type switch per widget, a fixed or fluid layout, and a background colour, as the reference offers on its own dashboards.
+
+- **Where:** custom dashboards only (Phase 374); the built-in dashboards keep their look. The editor has a **Look** section, and each widget row a chart choice where it offers one.
+- **Chart per widget:**
+  - Widgets that count records by one property (by priority, mode, category, impact, urgency, stage, status, type, site, state, vendor, cost center, manager, compliance and the like) can be drawn as a **Donut** or as **Bars**. Each starts on the chart it has on its own dashboard. Widgets inside a group have the choice too.
+  - Counters, lists, trends over time, and charts that set a part against its whole (SLA violated against open, unassigned against open, approved against not approved) do not offer it: a donut would read wrongly.
+  - Every slice or bar still opens its records, as before, so the Phase 377 pop-up works either way.
+  - Only a choice other than the widget's own chart is stored; anything else is dropped when read.
+- **Width:** **Fluid** (the page's width, as before) or **Fixed** (centred, at most 1,200 pixels).
+- **Background:** None, Grey, Indigo, Teal, Amber or Rose: a soft tint behind the widgets, which stay white. Only these names are stored; nothing typed reaches a class or a style.
+- Both apply on Home and on the wall screen. A copy of a dashboard keeps its width, background and charts.
+- **Schema:** `Dashboard.width` (default `fluid`) and `Dashboard.background` (default `none`); migration `20261231120000_phase378_dashboard_look`. The widgets' chart choice is kept in the widgets list itself.
+- **Not built:** chart types beyond donut and bars (lines, areas, tables), and any free colour picker.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/look.test.ts`, 5): widths and tints are kept only by name; the classes for a fixed width and a tint; the switch is offered only on widgets that exist and not on counts against a whole or series over time; a widget keeps a chart only where it offers one and it differs from its own (groups included); the editor reads each row's chart.
+  - **Browser test** (`e2e/phase378.spec.ts`, 1): the administrator adds "Open requests by priority" (offered the switch, on Bars) and "Unassigned and open requests" (not offered), draws the first as a donut on a fixed, teal dashboard, and sees both on Home; a copy keeps chart, width and background; Bars, Fluid and None bring the list back. A check that ignoring the stored chart makes it fail.
+  - **Older tests run with this phase:** browser tests `phase367`, `phase368`, `phase370` (wall screen), `phase373`–`phase375` and `phase377`, and all unit tests. A type that had grown too complex for the checker in `src/lib/dashboard-modules.ts` (after the new columns) is now declared.
+
+## Phase 379 — Favourite and pinned dashboards
+
+Asked for on 2026-12-11, from the dashboard gaps list: favourite and pinned dashboards on the toolbar. The reference's help names both without saying more, so they are read plainly: a favourite is listed first when switching dashboards, and a pinned dashboard is a link on the Home toolbar. Home still opens on Helpdesk.
+
+- **On Home,** next to the dashboard's name: a star (**Favourite dashboard**) and a pin (**Pin dashboard to the toolbar**), each a toggle button for the dashboard shown, built-in or custom. Not while arranging.
+- **Favourites** are listed first in the dashboard switcher, under "Favourites", in the order they were starred.
+- **Pinned dashboards** are links in a row above the widgets, in the order they were pinned; the one shown is highlighted.
+- **Each person's own,** kept on their user record; at most 10 of each (past that, Home says so and nothing is added).
+- **Who may mark what:** a built-in dashboard needs the view right of its module, and a custom one must be one the person may see (their own, public, or shared with them or their group). The same rules apply when showing them: a dashboard deleted, unshared or out of reach since drops out of both lists.
+- After a change Home returns to the same dashboard, with its site and group; only a Home address is followed back.
+- **Schema:** `User.dashboardMarks` (`{ favourites, pinned }`); migration `20261231130000_phase379_dashboard_marks`. The view scopes of the dashboards moved to `src/lib/dashboards/scopes.ts` so the check can use them.
+- **Not built:** reordering favourites or pins (take one off and add it again), and a choice of the dashboard Home opens on.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/marks.test.ts`, 5): dashboard names (built-in and custom only); reading stored marks (well-formed, once each, in order, at most 10); adding at the end, taking off, refusing past 10; dropping dashboards no longer visible; going back only to a Home address.
+  - **Integration tests** (`src/lib/phase379.int.test.ts`, 3): built-in dashboards need the module's view right; custom ones must be visible (own, public, shared by group; not another's private one, not for a requester, not one that does not exist); anything else is refused. A check that letting any custom dashboard through makes it fail.
+  - **Browser test** (`e2e/phase379.spec.ts`, 1): the administrator stars Helpdesk, pins Releases, and stars and pins a custom dashboard; the switcher and the pinned row list them in order; a pin switches dashboards; deleting the custom dashboard drops it from both; the pin and star come off. Without clearing the browser's copies of Home after a change, the star stayed unpressed on a custom dashboard; that is what the test caught.
+  - **Older tests run with this phase:** browser tests `phase9`, `phase14`, `phase91`, `phase367`–`phase370`, `phase374`, `phase377` and `phase378`; integration tests `phase367`, `phase369`, `phase371`, `phase373`, `phase374` and `phase377`; all unit tests.
+
+## Phase 380 — Saved reports on custom dashboards
+
+Asked for on 2026-12-11, from the dashboard gaps list: widgets from saved reports, as the reference lets a dashboard show a report.
+
+- **Adding one:** the custom dashboard editor has **Add a saved report**, offering the reports its owner may open (their own, then shared ones), with a width. Only someone with the reports view right sees it; with no saved reports it links to building one. At most 6 reports on a dashboard, since each is run when the dashboard is drawn. A report is added only if the owner may open it.
+- **What it shows:** the report's name, its data set and period, and a compact form of it:
+  - a summary: its first 8 rows as bars, each opening the report's own drill-down (where the Report settings allow links), and the number of records;
+  - a matrix: each row's total across the columns, as bars;
+  - a report over time: its periods as columns;
+  - a list: its first 8 records, each a link, and the number of records.
+  - **Open the report** opens the full report.
+- **Who sees it:** each report is run for the person looking at the dashboard, with their own rights and scope, never the owner's. Someone who may not open the report (no reports view right, or it is neither theirs nor shared) sees "This report is not available to you." and nothing of it, not even its name. Someone who may open it but not see its records sees the report's own message saying so. A report deleted since reads the same as one not available.
+- Applies on Home and on the wall screen. Copies of the dashboard keep their reports, under the same rule.
+- **Schema:** none; a report widget keeps the report's id in the dashboard's widgets list.
+- **Not built:** reports inside groups of widgets, and a chart choice for report widgets (they draw as above).
+- **Setup entry:** Setup > Layouts > **Dashboards** now opens Phase 369's standard dashboard layouts (until now reached only from Customise).
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/report-instances.test.ts`, 2): a report is kept only by a well-formed id, at most 6 per dashboard; the editor adds one, keeps it on save, and says when none is chosen or the dashboard has 6.
+  - **Integration tests** (`src/lib/phase380.int.test.ts`, 3): on one public dashboard with a private and a shared report, the owner sees both, another technician only the shared one (the private one without its name), and someone without the reports right neither; the report is run as the viewer (the owner's count matches the report's; a viewer who may not see requests gets the report's own message); the editor offers, and the add check allows, only reports the owner may open. A check that letting anyone with the reports right open every report makes it fail.
+  - **Browser test** (`e2e/phase380.spec.ts`, 1): the administrator adds their private report to a dashboard every technician sees, and sees it with its link; the E2E technician sees the dashboard but not the report; once it is shared they see it, counting fewer records (their group's) than the administrator, and its link opens the report.
+  - **Older tests run with this phase:** browser tests `phase370`, `phase374`, `phase375`, `phase378` and `phase379`; integration tests `phase374`, `phase379`, `reports/run` and `reports/library`; all unit tests.
+
+## Phase 381 — Data retention set in Setup
+
+Planned next in Phase 366 ("the fixed retention periods as settings"), after the question of 2026-12-11: an administrator should set how long the tool keeps what its clean-ups delete. Phases 373 to 380 are held by the dashboards work on its own branch, so this phase is 381.
+
+- **Setup > Data retention** (`/admin/retention`, Data group after Backups, permission `admin.data` manage). Each period is in days, 1 to 3650 (ten years):
+  - **Keep in the trash for:** contracts, projects, project milestones and purchase orders in the trash are deleted for good this long after they went (until now fixed at 30 days), by the daily trash clean-ups from 03:30.
+  - **Keep read notifications for** (was 90) and **Keep all notifications for**, read or not (was 365): bell notifications, deleted by the hourly clean-up. All notifications must be kept at least as long as read ones.
+  - **Keep System log entries for** (was 90), deleted by the hourly clean-up. The System log page says the period it keeps.
+  - **Kept with no time limit**, as information: records not in the trash with their conversations, notes, history and attachments, mail and the audit log; closed requests can be archived (read-only, not deleted) in Request settings; backups are kept as set in Backups. Deleting old requests or mail is not built.
+- **The defaults are the old fixed periods** (30, 90, 365, 90). The values live in the setting `retention`: no migration, and a server keeps exactly its old behaviour until an administrator saves other values, so no count query is needed before deploying.
+- **A shorter period asks first.** Saving one that would delete what is already older lists, per kind, what the next clean-ups would delete ("In the trash: 1 contract, 3 purchase orders, deleted for good at the daily trash clean-ups, from 03:30."; bell notifications; System log entries) and saves nothing until "Save anyway and delete them at the next clean-ups" is ticked. Longer periods, or shorter ones with nothing to delete, save at once.
+- **Recorded:** a save that changes something writes an audit entry (`Setting.retention`) with each changed period's old and new value.
+- **The purges and the pages follow the setting:** `purgeTrashedContracts`, `purgeTrashedProjects`, `purgeTrashedMilestones`, `purgeTrashedPurchases`, `purgeNotifications` and `purgeSystemLog` read it when they run (each takes its own days for tests); the trash notes and Delete questions on contracts, projects, milestones and purchase orders, and the System log's description, print it. The scheduled jobs are now named "Trashed contracts deleted for good" and so on, without the number. Shared code: `src/lib/retention.ts`; the confirmation box is `ConfirmLinesBox` in `src/components/action-form.tsx`.
+- **Not built:** a period per module for the trash (one period covers all four); "never delete" (3650 days is the longest); deleting old requests, mail, attachments or audit entries.
+- **Tests:**
+  - **Unit tests** (`src/lib/retention.test.ts`, 6): the defaults; periods outside 1 to 3650 whole days refused; days counted back from now, the milestone cutoff with and without days; only shortened periods named; the notification clean-up's condition; counts in the singular and plural.
+  - **Integration tests** (`src/lib/phase381.int.test.ts`, 6): the defaults with nothing saved; out-of-range periods and all notifications kept less than read ones refused, nothing saved; longer periods saved at once with an audit entry of what changed; trashed contracts and purchase orders deleted after the days set (kept 60 days they stay 45 days on, a purge's own 30 days still deletes them); read and unread notifications and System log entries likewise; a shorter period lists what it would delete per kind, saves nothing, and saves once confirmed. The purges sweep the whole development database, so the test's rows date from 2000, every purge runs at a moment in 2000, and no period shorter than the defaults is left saved. A/B: the contract purge ignoring the setting fails 1; saving shorter periods without asking fails 2.
+  - **Browser test** (`e2e/phase381.spec.ts`, 1): the page shows the defaults; all notifications kept less than read ones is refused; a shorter System log period lists the old entry the run's task added and saves nothing without the box; back to 90 days it saves, and a reload shows the values; the System log says "Kept 90 days". The run never saves a shorter period, so the trash texts the older specs read stay at 30 days. The run's task (`p381` in `e2e/db-tasks.ts`) keeps the saved periods aside and puts them back. Setup > Data retention was added to the admin pages that must open (`e2e/requests.spec.ts`).
+  - **Older tests run with this phase:** the trash specs and integration tests of contracts, projects, milestones and purchase orders (Phases 153, 189, 190, 192) and the System log's (Phase 88).
+
+## Phase 382 — Off-site backup copies set in Setup > Backups
+
+Planned next in Phase 366 ("the off-site copy as part of the schedule"). Until now a server copied its backups to Azure storage only from a cron line of its own, set up by hand and timed an hour after the backup; the page knew nothing of the copies.
+
+- **Setup > Backups, Schedule, "Off-site copy":** a box "Copy each backup to Azure storage" (off by default), the storage account and the container (default `servicedesk-backups`). Names are lowercased; an account is 3 to 24 lowercase letters and digits, a container 3 to 63 lowercase letters, digits and single hyphens, starting and ending with a letter or digit. They are checked only while the box is ticked.
+- **The server's owner lists the accounts that may be used,** in `BACKUP_OFFSITE_ACCOUNTS` (`.env.deploy`, several separated by ":"). With none listed, switching the copy on is refused and the page says so ("The server allows no off-site copy yet ..."); an account not listed is refused with the ones that are. An administrator can choose among them but cannot send backups anywhere else.
+- **Each backup keeps its destination as it was when asked for** (Back up now, and each scheduled time): new nullable columns on `BackupJob` (`offsiteAccount`, `offsiteContainer`, `offsiteStatus` RUNNING/DONE/FAILED, `offsiteStartedAt`, `offsiteFinishedAt`, `offsiteError`; migration `20261231140000_phase382_backup_offsite`). The audit entry of Back up now names it. A destination the owner has since removed is not used: the backup records "No off-site copy: ..." and makes none.
+- **The backup timer makes the copy right after the backup** (`scripts/backup.sh --queue`): once the backup is Done it checks the account and container again (the same name rules, and the account against `BACKUP_OFFSITE_ACCOUNTS` from the environment or `.env.deploy`), runs `scripts/backup-offsite.sh` on that backup's folder with the names passed as environment variables, and records Copied, or Copy failed with the last lines the script printed. Values reach SQL only as psql variables. A failed copy makes the timer exit 1, so cron mail and `backups/backup.log` show it; the backup itself stays Done. The timer now takes a lock (`backups/.timer.lock`, with `flock` where installed) so a slow copy and the next five-minute run never work at once.
+- **A copy left running is closed:** the worker's turn marks a copy still Copying after 12 hours as failed ("The off-site copy did not finish within 12 hours. See backups/backup.log on the server.").
+- **The page's list of backups** has a column "Off-site copy": Copying, Copied or Copy failed with the reason, "After the backup" while the backup waits, "Not made" when the destination was refused, with the account and container.
+- **Deploying:** the Azure CLI on the server and the VM's managed identity with the role Storage Blob Data Contributor on the container, as for the separate cron line (docs/SERVER-SETUP-AZURE.md, step 8; docs/DEPLOYMENT.md, section 5). A server that keeps its separate off-site cron line can drop it once the copy is on in Setup; kept, it only repeats work, as the script never overwrites a file.
+- **Not built:** copies to anything other than Azure Blob storage; deleting old copies from the container (the storage account's own lifecycle rules do that); a second copy of an older backup on demand.
+- **Tests:**
+  - **Unit tests** (`src/lib/backups/schedule.test.ts`, 4 more): the allowed accounts read from the variable, leaving out what is not an account name; an allowed account and container accepted; every account refused when none is listed; bad names and unlisted accounts refused.
+  - **Integration tests** (`src/lib/phase382.int.test.ts`, 7): off by default; an unlisted account, every account when none is listed, and a bad container refused, nothing saved, and no check while off; an allowed destination saved lowercased with an audit entry; Back up now keeps the destination and names it in the audit, none when off; an account removed since is not used and the backup says why; a scheduled backup keeps it; a copy running 13 hours is closed, one running an hour is left. A/B: not checking the destination again when a backup is asked for fails 1.
+  - **The timer with stand-ins** (run by hand: real `scripts/backup.sh --queue` against the development database, a stand-in for `docker compose` and one for the Azure CLI that copies into a folder; nothing reaches Azure), 15 checks: a copy to a listed account is Copied with both times and both files in the container, signed in with the managed identity; an unlisted account, an identity that cannot sign in, and account or container names with shell characters are Copy failed with the reason, and nothing is run from the names; no copy asked for leaves the column empty; with the lock held the waiting backup is left for the next run while the timer still checks in.
+  - **Browser test** (`e2e/phase382.spec.ts`, 1): the development server lists no account, so the page says so, switching the copy on is refused with the reason, what was typed stays, nothing is saved, and the list has the "Off-site copy" column. It adds no backups, as the Phase 366 spec reads the newest one.
+  - **Older tests run with this phase:** Phase 366's integration tests (each saved setting now carries the copy, off) and browser test, and the admin pages that must open.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

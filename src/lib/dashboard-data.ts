@@ -3,6 +3,9 @@
 import { DateTime } from "luxon";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { approachingWhere, completedInWhere, missedWhere, SLA_BANDS } from "@/lib/requests/sla-bands";
+
+export { SLA_BANDS };
 
 export const TREND_PERIODS = {
   "last-week": "Requests last week",
@@ -43,14 +46,14 @@ export async function requestTrend(scope: Prisma.RequestWhereInput, days: DateTi
         AND: [
           scope,
           { resolutionDueAt: { gte: from, lt: end } },
-          { OR: [{ isOverdue: true }, { status: { statusType: "IN_PROGRESS" }, slaPausedAt: null, resolutionDueAt: { lt: now } }] },
+          missedWhere(now),
         ],
       },
       select: { resolutionDueAt: true },
       take: 50_000,
     }),
     db.request.findMany({
-      where: { AND: [scope, { status: { statusType: "COMPLETED" } }, { OR: [{ resolvedAt: { gte: from, lt: end } }, { resolvedAt: null, closedAt: { gte: from, lt: end } }] }] },
+      where: { AND: [scope, { status: { statusType: "COMPLETED" } }, completedInWhere({ gte: from, lt: end })] },
       select: { resolvedAt: true, closedAt: true },
       take: 50_000,
     }),
@@ -71,18 +74,13 @@ export async function requestTrend(scope: Prisma.RequestWhereInput, days: DateTi
   ];
 }
 
-/** The reference's three bands: open requests due within 60, 60–120 and 120–180 minutes. */
-export const SLA_BANDS = [60, 120, 180] as const;
 
 /** Open requests on the clock, not yet overdue, by how soon their resolution is due. */
 export async function approachingSla(open: Prisma.RequestWhereInput, now: Date) {
   return Promise.all(
     SLA_BANDS.map(async (mins, i) => {
-      const lo = i === 0 ? 0 : SLA_BANDS[i - 1];
-      const value = await db.request.count({
-        where: { AND: [open, { slaPausedAt: null, isOverdue: false, resolutionDueAt: { gte: new Date(now.getTime() + lo * 60_000), lt: new Date(now.getTime() + mins * 60_000) } }] },
-      });
-      return { minutes: mins, from: lo, value };
+      const value = await db.request.count({ where: { AND: [open, approachingWhere(mins, now)] } });
+      return { minutes: mins, from: i === 0 ? 0 : SLA_BANDS[i - 1], value };
     }),
   );
 }

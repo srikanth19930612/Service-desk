@@ -510,3 +510,238 @@ html[data-font="small"] {
 html[data-font="large"] {
   font-size: 17px;
 }
+
+/*
+ * --- Phase 359: accessibility options (My account) ---
+ * Each one is a data attribute the root layout puts on <html> for the signed-in person, as it does
+ * for the theme and the accent. These rules sit outside Tailwind's layers, so they win over the
+ * utility classes of every component and no component is restyled.
+ */
+
+/*
+ * Underline links: every link that reads as text. Left alone are the links of a navigation bar or
+ * a menu, and links drawn as a button, a tab or a tile (a background, a border or a shadow, or a
+ * link that fills its row): their shape already says what they are.
+ */
+:root[data-links="underline"] a[href]:not(nav a, [role="tablist"] a, [role="menu"] a, details[data-menu] a, [class*="bg-"], [class*="border"], [class*="shadow"], [class~="flex"], [class~="grid"]) {
+  text-decoration-line: underline;
+  text-underline-offset: 0.15em;
+}
+
+/*
+ * Stronger focus ring: 3px in the title colour with a band of the surface colour around it, so one
+ * of the two shows on any background (the dark menu included). It replaces a control's own ring.
+ */
+:root[data-focus="strong"] :focus-visible {
+  outline: 3px solid var(--color-sd-title) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 7px var(--color-sd-surface) !important;
+}
+/* The text editor's frame would cut an outside ring off: draw it just inside. */
+:root[data-focus="strong"] .rich-text-editor:focus-visible {
+  outline-offset: -3px !important;
+  box-shadow: none !important;
+}
+
+/*
+ * Reduce motion: the person's own switch, and the device's setting whether or not it is on.
+ * Transitions take no time at all (a tiny time would still make every change of every element a
+ * transition); an animation jumps to its end and plays once.
+ */
+:root[data-motion="reduce"] *,
+:root[data-motion="reduce"] *::before,
+:root[data-motion="reduce"] *::after {
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/*
+ * More contrast, light: darker text (body 19:1 on a card, hints and labels 11:1, the faintest
+ * grey 5.8:1 or better), lines that stand 3.2:1 or better against the surface they are on (field
+ * borders 5.4:1 or better), and every accent step a shade darker (white on a primary button 5.3:1
+ * or better with any accent). The dark blocks below set the same names again: they must, or these
+ * light values would show through in dark.
+ */
+:root[data-contrast="more"] {
+  --color-sd-text: oklch(17% 0.03 292);
+  --color-sd-title: oklch(12% 0.03 292);
+  --color-sd-muted: oklch(36% 0.035 292);
+  --color-sd-ref: oklch(36% 0.035 292);
+  --color-sd-label: oklch(36% 0.035 292);
+  --color-sd-border: oklch(62% 0.025 292);
+  --color-sd-input: oklch(50% 0.03 292);
+  --color-sd-nav-fg: oklch(17% 0.03 292);
+  --color-sd-nav-muted: oklch(36% 0.035 292);
+  --color-sd-nav-line: oklch(62% 0.025 292);
+  --color-sd-ink-fg: oklch(99% 0.003 292);
+  --color-sd-ink-muted: oklch(88% 0.015 292);
+  --color-sd-ink-line: oklch(62% 0.025 292);
+  --color-sd-hero-frame: oklch(62% 0.025 292);
+  --color-slate-200: oklch(62% 0.025 292);
+  --color-slate-300: oklch(50% 0.03 292);
+  --color-slate-400: oklch(48% 0.03 292);
+  --color-slate-500: oklch(40% 0.032 292);
+  --color-slate-600: oklch(34% 0.032 292);
+  --color-slate-700: oklch(27% 0.032 292);
+  --color-slate-800: oklch(20% 0.03 292);
+  --color-slate-900: oklch(15% 0.03 292);
+  --color-indigo-500: var(--accent-600);
+  --color-indigo-600: var(--accent-700);
+  --color-indigo-700: var(--accent-800);
+  --color-indigo-800: var(--accent-900);
+  --color-red-600: oklch(50.5% 0.213 27.518);
+  --color-red-700: oklch(44.4% 0.177 26.899);
+  --color-amber-600: oklch(55.5% 0.163 48.998);
+  --color-amber-700: oklch(47.3% 0.137 46.201);
+  --color-green-600: oklch(52.7% 0.154 150.069);
+  --color-green-700: oklch(44.8% 0.119 151.328);
+  --color-sky-600: oklch(50% 0.134 242.749);
+  --color-sky-700: oklch(44.3% 0.11 240.79);
+}
+
+/*
+ * More contrast, dark: brighter text (body 16:1 on a card, hints and labels 10:1 or better, the
+ * faintest grey 5.9:1 or better), lines 3.4:1 or better (field borders 5:1 or better), darker
+ * primary buttons and brighter links. As with the dark theme itself, the same values appear
+ * twice: for "Dark", and for "Follow my device" on a device set to dark.
+ */
+:root[data-contrast="more"][data-theme="dark"] {
+  --color-sd-text: oklch(97% 0.005 292);
+  --color-sd-title: oklch(100% 0 0);
+  --color-sd-muted: oklch(86% 0.014 292);
+  --color-sd-ref: oklch(86% 0.014 292);
+  --color-sd-label: oklch(86% 0.014 292);
+  --color-sd-border: oklch(56% 0.025 292);
+  --color-sd-input: oklch(66% 0.025 292);
+  --color-sd-nav-fg: oklch(97% 0.005 292);
+  --color-sd-nav-muted: oklch(86% 0.014 292);
+  --color-sd-nav-line: oklch(56% 0.025 292);
+  --color-sd-ink-fg: oklch(99% 0.003 292);
+  --color-sd-ink-muted: oklch(88% 0.015 292);
+  --color-sd-ink-line: oklch(56% 0.025 292);
+  --color-sd-hero-frame: oklch(56% 0.025 292);
+  --color-slate-200: oklch(56% 0.025 292);
+  --color-slate-300: oklch(66% 0.025 292);
+  --color-slate-400: oklch(70% 0.022 292);
+  --color-slate-500: oklch(78% 0.02 292);
+  --color-slate-600: oklch(86% 0.014 292);
+  --color-slate-700: oklch(93% 0.01 292);
+  --color-slate-800: oklch(97% 0.005 292);
+  --color-slate-900: oklch(99% 0.003 292);
+  --color-indigo-500: var(--accent-400);
+  --color-indigo-600: var(--accent-700);
+  --color-indigo-700: var(--accent-200);
+  --color-indigo-800: var(--accent-100);
+  --color-red-600: oklch(50.5% 0.213 27.518);
+  --color-red-700: oklch(88.5% 0.062 18.334);
+  --color-amber-600: oklch(55.5% 0.163 48.998);
+  --color-amber-700: oklch(92.4% 0.12 95.746);
+  --color-green-600: oklch(52.7% 0.154 150.069);
+  --color-green-700: oklch(92.5% 0.084 155.995);
+  --color-sky-600: oklch(50% 0.134 242.749);
+  --color-sky-700: oklch(90.1% 0.058 230.902);
+}
+:root[data-contrast="more"][data-theme="dark"] .text-indigo-600 { color: var(--accent-300); }
+:root[data-contrast="more"][data-theme="dark"] .text-red-600 { color: oklch(80.8% 0.114 19.571); }
+:root[data-contrast="more"][data-theme="dark"] .text-amber-600 { color: oklch(87.9% 0.169 91.605); }
+:root[data-contrast="more"][data-theme="dark"] .text-green-600 { color: oklch(87.1% 0.15 154.449); }
+:root[data-contrast="more"][data-theme="dark"] .text-sky-600 { color: oklch(82.8% 0.111 230.318); }
+/* A primary or danger button under the pointer stays dark behind its white label. */
+:root[data-contrast="more"][data-theme="dark"] .hover\:bg-indigo-700:hover { background-color: var(--accent-800); }
+:root[data-contrast="more"][data-theme="dark"] .hover\:bg-red-700:hover { background-color: oklch(44.4% 0.177 26.899); }
+
+@media (prefers-color-scheme: dark) {
+  :root[data-contrast="more"][data-theme="system"] {
+    --color-sd-text: oklch(97% 0.005 292);
+    --color-sd-title: oklch(100% 0 0);
+    --color-sd-muted: oklch(86% 0.014 292);
+    --color-sd-ref: oklch(86% 0.014 292);
+    --color-sd-label: oklch(86% 0.014 292);
+    --color-sd-border: oklch(56% 0.025 292);
+    --color-sd-input: oklch(66% 0.025 292);
+    --color-sd-nav-fg: oklch(97% 0.005 292);
+    --color-sd-nav-muted: oklch(86% 0.014 292);
+    --color-sd-nav-line: oklch(56% 0.025 292);
+    --color-sd-ink-fg: oklch(99% 0.003 292);
+    --color-sd-ink-muted: oklch(88% 0.015 292);
+    --color-sd-ink-line: oklch(56% 0.025 292);
+    --color-sd-hero-frame: oklch(56% 0.025 292);
+    --color-slate-200: oklch(56% 0.025 292);
+    --color-slate-300: oklch(66% 0.025 292);
+    --color-slate-400: oklch(70% 0.022 292);
+    --color-slate-500: oklch(78% 0.02 292);
+    --color-slate-600: oklch(86% 0.014 292);
+    --color-slate-700: oklch(93% 0.01 292);
+    --color-slate-800: oklch(97% 0.005 292);
+    --color-slate-900: oklch(99% 0.003 292);
+    --color-indigo-500: var(--accent-400);
+    --color-indigo-600: var(--accent-700);
+    --color-indigo-700: var(--accent-200);
+    --color-indigo-800: var(--accent-100);
+    --color-red-600: oklch(50.5% 0.213 27.518);
+    --color-red-700: oklch(88.5% 0.062 18.334);
+    --color-amber-600: oklch(55.5% 0.163 48.998);
+    --color-amber-700: oklch(92.4% 0.12 95.746);
+    --color-green-600: oklch(52.7% 0.154 150.069);
+    --color-green-700: oklch(92.5% 0.084 155.995);
+    --color-sky-600: oklch(50% 0.134 242.749);
+    --color-sky-700: oklch(90.1% 0.058 230.902);
+  }
+  :root[data-contrast="more"][data-theme="system"] .text-indigo-600 { color: var(--accent-300); }
+  :root[data-contrast="more"][data-theme="system"] .text-red-600 { color: oklch(80.8% 0.114 19.571); }
+  :root[data-contrast="more"][data-theme="system"] .text-amber-600 { color: oklch(87.9% 0.169 91.605); }
+  :root[data-contrast="more"][data-theme="system"] .text-green-600 { color: oklch(87.1% 0.15 154.449); }
+  :root[data-contrast="more"][data-theme="system"] .text-sky-600 { color: oklch(82.8% 0.111 230.318); }
+  /* A primary or danger button under the pointer stays dark behind its white label. */
+  :root[data-contrast="more"][data-theme="system"] .hover\:bg-indigo-700:hover { background-color: var(--accent-800); }
+  :root[data-contrast="more"][data-theme="system"] .hover\:bg-red-700:hover { background-color: oklch(44.4% 0.177 26.899); }
+}
+
+/*
+ * Reading mask (src/components/reading-mask.tsx): a band as wide as the window that the script
+ * moves with the pointer; its shadow dims everything above and below. It never takes a click. As a
+ * popover it is drawn in the browser's top layer, above modal dialogs; the rules below undo the
+ * browser's own popover box.
+ */
+.reading-mask {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 2147483647;
+  width: auto;
+  height: 6rem;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  border-block: 2px solid var(--accent-500);
+  background: transparent;
+  box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.55);
+  pointer-events: none;
+}
+/* A browser without popovers: hidden until the script shows it. */
+@supports not selector(:popover-open) {
+  .reading-mask {
+    display: none;
+  }
+}
+@media print {
+  .reading-mask {
+    display: none !important;
+  }
+}

@@ -174,14 +174,16 @@ const KINDS: Record<AttachmentKind, KindDef> = {
 
 const isTechnician = (user: AttachmentUser) => user.userType === "TECHNICIAN";
 
-type OwnerColumns = { requestId: string | null; commentId: string | null; solutionId: string | null } & Record<Column, string | null>;
+type OwnerColumns = { requestId: string | null; commentId: string | null; solutionId: string | null; chatMessageId?: string | null } & Record<Column, string | null>;
 
 /**
  * Who a file belongs to: one of the kinds above, "other" for a request, comment or solution file
  * (the download route checks those as before), or null when it has no owner or more than one of
- * of them, so one record's permission never covers another's file.
+ * of them, so one record's permission never covers another's file. A live chat file (Phase 347) is
+ * never a record's: the download route checks the chat itself.
  */
 export function attachmentOwner(a: OwnerColumns): { kind: AttachmentKind; id: string } | "other" | null {
+  if (a.chatMessageId) return null;
   const mine = ATTACHMENT_KINDS.filter((k) => a[KINDS[k].column]);
   if (!mine.length) return a.requestId || a.commentId || a.solutionId ? "other" : null;
   if (mine.length > 1 || a.requestId || a.commentId || a.solutionId) return null;

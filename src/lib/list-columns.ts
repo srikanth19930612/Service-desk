@@ -1,4 +1,4 @@
-// The column choosers of the contract, maintenance, Activities, change, release, problem, project, project task and purchase order lists: which columns each list
+// The column choosers of the contract, maintenance, Activities, change, release, problem, project, project task and purchase order lists, and of the portal's request list (Phase 356): which columns each list
 // can show, and each person's own choice of them, in the order they put them. The record's ID
 // and name are always shown.
 export type ListColumn = { key: string; label: string; default: boolean };
@@ -300,6 +300,23 @@ export const LIST_COLUMN_SETS = {
       off(MAINTENANCE_COMMON.created),
       MAINTENANCE_COMMON.lastRun,
       MAINTENANCE_COMMON.runs,
+    ],
+  },
+  // Phase 356: the portal's request list (a requester's own choice, as on the console's lists). These
+  // are what every requester already sees of a request: the list's four columns until now, then the
+  // request type, last update and template. The properties an admin adds to the requester's request
+  // page are offered after them (portal-request-list.ts), as a list's additional fields are.
+  portalRequests: {
+    path: "/portal/requests",
+    always: "ID and Subject",
+    columns: [
+      { key: "requester", label: "Requester", default: true },
+      { key: "technician", label: "Technician", default: true },
+      { key: "status", label: "Status", default: true },
+      { key: "createdAt", label: "Created", default: true },
+      { key: "kind", label: "Request type", default: false },
+      { key: "lastActivityAt", label: "Last updated", default: false },
+      { key: "template", label: "Template", default: false },
     ],
   },
 } satisfies Record<string, { path: string; always: string; columns: ListColumn[] }>;

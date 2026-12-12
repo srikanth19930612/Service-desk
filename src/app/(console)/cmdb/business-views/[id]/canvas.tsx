@@ -4,6 +4,7 @@ import { ChevronDown, Maximize, Minus, MoreVertical, Plus, X } from "lucide-reac
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { ConfirmButton } from "@/components/action-form";
+import { CloseMessage, messageTimeoutMs } from "@/components/message-stay";
 import { Button, cx, listToolButton, menuItem, Table, Td } from "@/components/ui";
 import { bounds, edgeLine, layoutGraph, MAX_VIEW_CIS, NODE_H, NODE_W, VIEW_LAYOUTS, visibleGraph, type Point, type ViewEdge, type ViewLayout } from "@/lib/cmdb/business-view-graph";
 import type { ViewCi } from "@/lib/cmdb/business-views";
@@ -124,7 +125,10 @@ export function BusinessViewCanvas({
   // Messages go after a few seconds so they do not hide CIs; errors stay until the next one.
   useEffect(() => {
     if (!message || message.error) return;
-    const t = setTimeout(() => setMessage(null), 6000);
+    // Phase 359: the person's Message duration (My account); null keeps it until they close it.
+    const stay = messageTimeoutMs(6000);
+    if (stay === null) return;
+    const t = setTimeout(() => setMessage(null), stay);
     return () => clearTimeout(t);
   }, [message]);
 
@@ -576,6 +580,7 @@ export function BusinessViewCanvas({
           <p role="status" aria-live="polite" className={cx("rounded-md px-2.5 py-1 text-xs empty:hidden", message?.error ? "bg-red-50 text-red-700" : "bg-sd-surface/95 text-sd-text shadow")}>
             {message?.text ?? ""}
           </p>
+          {message ? <CloseMessage onClose={() => setMessage(null)} className="pointer-events-auto rounded-md bg-sd-surface/95 px-2.5 py-1 text-xs font-semibold text-sd-text underline shadow" /> : null}
         </div>
       </div>
 

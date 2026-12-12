@@ -13,25 +13,17 @@ import { UserPicker } from "@/components/user-picker";
 import { MAX_BULK } from "@/lib/assets/bulk";
 import { groupsWithCounts, groupWhere } from "@/lib/assets/groups";
 import { loadAssetOptions } from "@/lib/assets/options";
+import { ASSET_VIEWS, assetFilterWhere, parseAssetListParams, type AssetView } from "@/lib/assets/list-filter";
 import { assetWhereFor } from "@/lib/assets/scope";
-import { assetTree, assetTreeNodes, isKind, KIND_LABEL } from "@/lib/assets/tree";
+import { assetTree, assetTreeNodes, KIND_LABEL } from "@/lib/assets/tree";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formatDateTime } from "@/lib/time";
 import { bulkAssetAction } from "./actions";
 import { pageNumber } from "@/lib/record-number";
 
-const VIEWS = {
-  all: "All",
-  in_store: "In store",
-  in_use: "In use",
-  loans: "On loan",
-  overdue: "Overdue loans",
-  warranty: "Warranty ending (60 days)",
-  unconfirmed: "Not yet confirmed",
-  trash: "Trash",
-} as const;
-type View = keyof typeof VIEWS;
+const VIEWS = ASSET_VIEWS;
+type View = AssetView;
 const PAGE_SIZE = MAX_BULK;
 
 const selectClass = "h-[2rem] w-full rounded border border-sd-input bg-white px-2 text-[0.8667rem] text-sd-text";
@@ -42,24 +34,14 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
   const scope = assetWhereFor(user, "view");
   if (!scope) redirect("/forbidden");
   const sp = await searchParams;
-  const view = (typeof sp.view === "string" && sp.view in VIEWS ? sp.view : "all") as View;
+  // Phase 367: the views and filters are shared with the Assets dashboard (site and state are new).
+  const params = parseAssetListParams(sp);
+  const { view, type, kind, site, state } = params;
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
-  const type = typeof sp.type === "string" ? sp.type : "";
-  const kind = isKind(sp.kind) ? sp.kind : null;
   const group = typeof sp.group === "string" ? sp.group : "";
   const page = pageNumber(sp.page);
   const now = new Date();
 
-  const byView: Record<View, Prisma.AssetWhereInput> = {
-    all: {},
-    in_store: { state: { systemKey: "in_store" } },
-    in_use: { state: { systemKey: "in_use" } },
-    loans: { loans: { some: { returnedAt: null } } },
-    overdue: { loans: { some: { returnedAt: null, dueAt: { lt: now } } } },
-    warranty: { warrantyExpiry: { gte: now, lte: new Date(now.getTime() + 60 * 86_400_000) } },
-    unconfirmed: { acknowledgements: { some: { status: { in: ["PENDING", "REJECTED"] } } } },
-    trash: {},
-  };
   const deleteScope = assetWhereFor(user, "delete");
   const base: Prisma.AssetWhereInput = view === "trash" ? (deleteScope ? { ...deleteScope, isDeleted: true } : { id: "-" }) : scope;
   const search: Prisma.AssetWhereInput = q
@@ -76,11 +58,11 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
   // A dynamic group filters by its conditions; a static one by its members.
   const chosenGroup = group ? await db.assetGroup.findUnique({ where: { id: group }, select: { id: true, kind: true, criteria: true } }) : null;
   const where: Prisma.AssetWhereInput = {
-    AND: [base, byView[view], search, type ? { product: { productTypeId: type } } : {}, kind ? { product: { productType: { kind } } } : {}, group ? (chosenGroup ? groupWhere(chosenGroup) : { id: "-" }) : {}],
+    AND: [base, assetFilterWhere(params, now), search, group ? (chosenGroup ? groupWhere(chosenGroup) : { id: "-" }) : {}],
   };
   const canBulk = can(user, "assets", "edit") && view !== "trash";
   const canCreate = can(user, "assets", "create");
-  const [rows, total, types, tree, options, groups] = await Promise.all([
+  const [rows, total, types, tree, options, groups, sites, states] = await Promise.all([
     db.asset.findMany({
       where,
       orderBy: [{ tag: "asc" }],
@@ -99,9 +81,11 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
     assetTree(user),
     canBulk ? loadAssetOptions() : null,
     groupsWithCounts(user),
+    db.site.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.assetState.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
   ]);
   const qs = (patch: Record<string, string | number | null>) => {
-    const p = new URLSearchParams({ view, ...(q ? { q } : {}), ...(type ? { type } : {}), ...(kind ? { kind } : {}), ...(group ? { group } : {}) });
+    const p = new URLSearchParams({ view, ...(q ? { q } : {}), ...(type ? { type } : {}), ...(kind ? { kind } : {}), ...(group ? { group } : {}), ...(site ? { site } : {}), ...(state ? { state } : {}) });
     for (const [k, v] of Object.entries(patch)) {
       if (v === null) p.delete(k);
       else p.set(k, String(v));
@@ -203,12 +187,29 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
         }
         filter={
           <>
-            <FilterPanel active={Boolean(type)}>
+            <FilterPanel active={Boolean(type || site || state)}>
               <form className="flex flex-wrap items-center gap-2">
                 <input type="hidden" name="view" value={view} />
                 {q ? <input type="hidden" name="q" value={q} /> : null}
                 {kind ? <input type="hidden" name="kind" value={kind} /> : null}
                 {group ? <input type="hidden" name="group" value={group} /> : null}
+                <AutoSubmitSelect name="site" defaultValue={site} aria-label="Site" className="h-[2rem] rounded border border-sd-input bg-white px-2 text-[0.8667rem] text-sd-text">
+                  <option value="">All sites</option>
+                  <option value="none">No site</option>
+                  {sites.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name}
+                    </option>
+                  ))}
+                </AutoSubmitSelect>
+                <AutoSubmitSelect name="state" defaultValue={state} aria-label="State" className="h-[2rem] rounded border border-sd-input bg-white px-2 text-[0.8667rem] text-sd-text">
+                  <option value="">All states</option>
+                  {states.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name}
+                    </option>
+                  ))}
+                </AutoSubmitSelect>
                 <AutoSubmitSelect name="type" defaultValue={type} aria-label="Product type" className="h-[2rem] rounded border border-sd-input bg-white px-2 text-[0.8667rem] text-sd-text">
                   <option value="">All types</option>
                   {types.map((t) => (
@@ -222,7 +223,7 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
                 </noscript>
               </form>
             </FilterPanel>
-            <ToolbarSearch label="Search assets" value={q} keep={{ view, kind: kind ?? "", type, group }} />
+            <ToolbarSearch label="Search assets" value={q} keep={{ view, kind: kind ?? "", type, group, site, state }} />
           </>
         }
       >

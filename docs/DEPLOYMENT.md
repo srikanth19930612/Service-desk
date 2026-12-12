@@ -54,7 +54,7 @@ scripts/check-lockfile.sh
 docker compose --env-file .env.deploy -f docker-compose.prod.yml up -d --build
 docker compose --env-file .env.deploy -f docker-compose.prod.yml run --rm migrate npm run db:seed
 ```
-Sign in at `https://<DOMAIN>` and change the administrator's password under Account. Then
+Sign in at `https://<DOMAIN>` and change the administrator's password under My account (the menu behind your initials). Then
 remove `SEED_ADMIN_PASSWORD` from `.env.deploy`; the seed never changes an existing
 administrator's password, so it is not needed again. The app warns at every start while it is
 still there.
@@ -97,7 +97,7 @@ or change what a release needs; they are applied in order and recorded in the da
   the worker log say so.
 - **Incoming:** set `IMAP_*` to a mailbox used only by the service desk. New mail becomes a
   request; replies are threaded onto their request. Turn new requests from email off in
-  Admin → Request settings if you only want replies.
+  Setup > Helpdesk > Request settings if you only want replies.
 - **Check the settings** without sending anything:
   ```bash
   docker compose --env-file .env.deploy -f docker-compose.prod.yml run --rm migrate npm run mail:check
@@ -111,7 +111,45 @@ or change what a release needs; they are applied in order and recorded in the da
 [`scripts/backup.sh`](../scripts/backup.sh) writes two files into `./backups`: a database
 dump (`db-<time>.dump`) and the attachments (`storage-<time>.tar.gz`). It checks the dump can
 be read, records the backup in the database (Setup > System status lists the newest, and
-warns when it is more than 2 days old), and keeps 14 days (`KEEP_DAYS`).
+warns when it is more than 2 days old; with a schedule in Setup > Backups, when it is older than the
+longest gap between two scheduled backups plus a day), and keeps 14 days (`KEEP_DAYS`).
+It never deletes the two newest backups, nor any file it did not write.
+
+**Backups on the schedule set in Setup > Backups (recommended).** An administrator chooses
+there when backups run (every day or on chosen days, at a time in the desk's zone), how many days
+they are kept, and the folder they go into; "Back up now" asks for one at once. The app cannot
+make a backup itself: the server's backup timer does, so install it once, from cron:
+```bash
+*/5 * * * *  cd /opt/servicedesk && scripts/backup.sh --queue >> backups/backup.log 2>&1
+```
+Every five minutes it checks in (Setup > Backups shows when it last did; System status calls it a
+problem when backups are scheduled and it stops), and makes any backup the schedule or "Back up
+now" asked for. A backup it cannot make is marked failed on Setup > Backups with the reason.
+
+The folder is the installation's own `backups` unless the server's owner allows others: list
+them in `.env.deploy`, separated by `:`, and restart the stack (`up -d`):
+```bash
+BACKUP_FOLDERS=/mnt/backups:/srv/servicedesk-backups
+```
+An administrator can then choose any folder inside one of these. Temporary and system folders
+(`/tmp`, `/etc`, `/usr` and the like) are never allowed, and the timer checks the folder again,
+links resolved, before it writes. Mount a second disk or a network share there to keep backups
+off the system disk.
+
+Each backup records its folder, so `scripts/restore-drill.sh` and `scripts/backup-offsite.sh`, run
+without `BACKUP_DIR`, use the folder of the newest backup. After the folder is changed, the
+backups left in the old one are no longer deleted after their days: remove them by hand once the
+new folder holds enough.
+
+The off-site copy can be part of the schedule (Phase 382): list the Azure storage accounts that may be
+used in `BACKUP_OFFSITE_ACCOUNTS` in `.env.deploy` (separated by ":"), restart the stack, and switch the
+copy on in Setup > Backups. The timer then runs `scripts/backup-offsite.sh` right after each backup and the
+page shows each copy's outcome. It needs the Azure CLI on the server and the VM's managed identity with the
+role Storage Blob Data Contributor on the container (docs/SERVER-SETUP-AZURE.md, step 8). Without it, run
+the copy from cron on its own line, an hour after the scheduled time (for backups at 02:15:
+`15 3 * * *  cd /opt/servicedesk && BACKUP_STORAGE_ACCOUNT=<account> scripts/backup-offsite.sh >> backups/backup.log 2>&1`).
+
+**Without the schedule**, run the script nightly from cron instead (do not use both):
 ```bash
 scripts/backup.sh
 # nightly, from cron:
@@ -140,7 +178,7 @@ start.
 
 **Restore drill.** Prove a backup restores without touching the live desk:
 ```bash
-scripts/restore-drill.sh                       # the newest backup in ./backups
+scripts/restore-drill.sh                       # the newest backup, in the folder it was written to
 DRILL_KEY_FILE=/safe/place/settings-key.env scripts/restore-drill.sh   # with the key copy you keep
 ```
 - It restores the backup into a throwaway copy (`docker-compose.drill.yml`, project
@@ -209,7 +247,9 @@ Keep `.env.deploy` readable by root only, keep the server patched, and allow onl
   - outgoing mail (mail waiting more than 30 minutes, or given up on in the last 24 hours);
   - the incoming mailbox (3 failed reads in a row, or settings that cannot be used);
   - the Microsoft Entra sync (the last run failed, or the nightly run is 2 days late);
-  - backups (the newest older than 2 days; none recorded 2 days after this check started);
+  - backups (the newest older than 2 days, or with a schedule in Setup > Backups older than the longest gap
+    between two scheduled backups plus a day; none recorded 2 days after this check started; in
+    production, the backup timer not checked in for 15 minutes while a schedule is on);
   - the attachment storage disk (85% full or more).
 - **Alerts.** A problem seen on two checks in a row is announced once to everyone whose role
   may manage Setup > Data: in the bell and by mail. Outgoing mail problems go to the bell

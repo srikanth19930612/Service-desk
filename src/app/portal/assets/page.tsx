@@ -7,9 +7,12 @@ import { incidentTemplate, loadPortalProfile, visibleTemplates } from "@/lib/por
 import {
   ASSET_VIEWS,
   assetViewsFor,
+  AUDIT_WORDS,
+  auditsWaiting,
   departmentAssets,
   matchesReceipt,
   myAssets,
+  myAuditQuestions,
   myConsumables,
   myLicences,
   oversight,
@@ -18,12 +21,14 @@ import {
   RECEIPT_FILTERS,
   teamAssets,
   type AssetView,
+  type AuditQuestion,
   type ReceiptFilter,
 } from "@/lib/portal-assets";
 import { getSetting } from "@/lib/settings";
 import { formatRef } from "@/lib/requests/ref";
 import { formatDate } from "@/lib/time";
-import { acknowledgeAsset } from "./actions";
+import { HOLDER_NOTE_MAX } from "@/lib/assets/audits";
+import { acknowledgeAsset, answerAudit } from "./actions";
 
 const day = (d: Date | null | undefined) => (d ? formatDate(d) : "—");
 
@@ -67,8 +72,11 @@ export default async function MyAssetsPage({ searchParams }: PageProps<"/portal/
   const view: AssetView = allowed.includes(asked) ? asked : "assets";
   const receipt = view === "assets" ? parseReceipt(sp.receipt) : "all";
   const others = view === "department" ? await departmentAssets(scope.departments.map((d) => d.id)) : view === "team" ? await teamAssets(scope.reports) : [];
-  const [assets, consumables, licences, incident, settings] = await Promise.all([
+  const [assets, questions, consumables, licences, incident, settings] = await Promise.all([
     myAssets(user.id),
+    // Phase 363: the open audits that ask this person about their own assets. Their own view only:
+    // the department and team views never carry a question or an answer.
+    view === "assets" ? myAuditQuestions(user.id) : ([] as AuditQuestion[]),
     myConsumables(user.id),
     myLicences(user.id),
     // "Report an issue" opens the incident template the requester may use; the form checks the asset is theirs.
@@ -79,6 +87,8 @@ export default async function MyAssetsPage({ searchParams }: PageProps<"/portal/
   ]);
   const shown = view === "loans" ? assets.filter((a) => a.loan) : assets.filter((a) => matchesReceipt(a.receipt?.status, receipt));
   const pending = view === "assets" && (receipt === "all" || receipt === "waiting") ? assets.filter((a) => a.receipt?.status === "PENDING") : [];
+  const questionsOf = Map.groupBy(questions, (q) => q.assetId);
+  const waiting = auditsWaiting(questions);
   const total = view === "consumables" ? consumables.length : view === "licences" ? licences.length : view === "department" || view === "team" ? others.length : shown.length;
   const views = allowed.map((v) => ({ key: v, label: ASSET_VIEWS[v], href: href(v) }));
   const note =
@@ -111,6 +121,20 @@ export default async function MyAssetsPage({ searchParams }: PageProps<"/portal/
       paging={<Paging total={total} page={1} size={Math.max(1, total)} hrefFor={() => href(view, receipt)} />}
       below={<p className="text-[0.8rem] text-sd-muted">{note}</p>}
     >
+      {waiting ? (
+        // Not a div.rounded-lg: those are the receipt bands below.
+        <p data-audit-notice className="mx-4 mb-3 rounded-md border border-sd-border bg-amber-50 px-3 py-2 text-[0.8667rem] text-sd-text md:mx-6">
+          {waiting === 1 ? "1 asset is" : `${waiting} assets are`} waiting for your answer in an asset audit. Mark each one {AUDIT_WORDS.FOUND} if you have it, or {AUDIT_WORDS.MISSING} if you do not.
+          {receipt !== "all" ? (
+            <>
+              {" "}
+              <Link href={href("assets")} className="text-sd-ref underline">
+                Show all my assets
+              </Link>
+            </>
+          ) : null}
+        </p>
+      ) : null}
       {pending.length ? (
         <div className="space-y-2 px-4 pb-3 md:px-6">
           {/* Each band is the only div.rounded-lg on the page: the tests find an asset's receipt by it. */}
@@ -203,6 +227,8 @@ export default async function MyAssetsPage({ searchParams }: PageProps<"/portal/
             view === "loans" ? "Lent on" : "Assigned on",
             "Return by",
             "Receipt",
+            // Phase 363: only while an audit asks this person about something of theirs.
+            ...(questions.length ? ["Audit"] : []),
             <span key="r" className="sr-only">
               Report
             </span>,
@@ -223,6 +249,11 @@ export default async function MyAssetsPage({ searchParams }: PageProps<"/portal/
               <Td className="whitespace-nowrap">{day(view === "loans" ? a.loan?.loanedAt : a.assignedAt)}</Td>
               <Td className="whitespace-nowrap">{day(a.loan?.dueAt)}</Td>
               <Td>{(a.receipt && RECEIPT[a.receipt.status]) ?? "—"}</Td>
+              {questions.length ? (
+                <Td>
+                  {questionsOf.get(a.id)?.map((q) => <AuditCell key={q.itemId} q={q} name={a.name} tag={a.tag} />) ?? "—"}
+                </Td>
+              ) : null}
               <Td>
                 {incident ? (
                   <Link
@@ -239,5 +270,48 @@ export default async function MyAssetsPage({ searchParams }: PageProps<"/portal/
         </Table>
       )}
     </ListScreen>
+  );
+}
+
+const auditButton = "rounded-md border px-2.5 py-1 text-[0.8rem] font-medium";
+
+/**
+ * Phase 363: one audit's question about one of the person's assets. Waiting: the two answers.
+ * Answered: their answer, which they may change while the audit is open. Recorded by a technician:
+ * the result only. The buttons are named with the asset, since every row has the same two.
+ */
+function AuditCell({ q, name, tag }: { q: AuditQuestion; name: string; tag: string }) {
+  const noteId = `audit-note-${q.itemId}`;
+  return (
+    <div data-audit-item={q.state} className="min-w-[14rem] py-1 text-[0.8rem]">
+      <p className="text-sd-muted">Being audited: {q.audit}</p>
+      {q.result ? (
+        <p data-audit-result className="mt-0.5 text-sd-text">
+          <span className="font-semibold">{AUDIT_WORDS[q.result]}</span>
+          {q.state === "answered" ? ` (your answer${q.answeredAt ? `, ${formatDate(q.answeredAt)}` : ""})` : " (recorded by the IT team)"}
+          {q.note ? <span className="block text-sd-muted">Your note: {q.note}</span> : null}
+        </p>
+      ) : null}
+      {q.state === "recorded" ? null : (
+        <ActionForm action={answerAudit.bind(null, q.itemId)} hideSubmit className="mt-1.5 space-y-1.5">
+          <div>
+            <label htmlFor={noteId} className="block text-sd-muted">
+              Note for {name} (optional)
+            </label>
+            <input id={noteId} name="note" defaultValue={q.note ?? ""} maxLength={HOLDER_NOTE_MAX} className="mt-0.5 h-[1.75rem] w-full rounded-md border border-sd-input bg-white px-2 text-[0.8rem] text-sd-text" />
+            <FieldError name="note" />
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {q.state === "answered" ? <span className="text-sd-muted">Change to:</span> : null}
+            <button type="submit" name="answer" value="audited" aria-label={`Mark ${name} (${tag}) as ${AUDIT_WORDS.FOUND}`} className={cx(auditButton, "border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700")}>
+              {AUDIT_WORDS.FOUND}
+            </button>
+            <button type="submit" name="answer" value="missing" aria-label={`Report ${name} (${tag}) as ${AUDIT_WORDS.MISSING}`} className={cx(auditButton, "border-slate-300 bg-white text-sd-text hover:bg-slate-50")}>
+              {AUDIT_WORDS.MISSING}
+            </button>
+          </div>
+        </ActionForm>
+      )}
+    </div>
   );
 }

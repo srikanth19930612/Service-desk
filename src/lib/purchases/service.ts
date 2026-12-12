@@ -10,6 +10,7 @@ import * as z from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { createAsset } from "@/lib/assets/service";
 import { db } from "@/lib/db";
+import { daysBefore, trashDays } from "@/lib/retention";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { notifyOrderParties, notifyPurchaseRequester, notifyRequestTechnician } from "./notices";
@@ -495,9 +496,9 @@ export async function deletePurchasesForGood(user: ScopedUser, ids: string[], ac
   return done;
 }
 
-/** Phase 192: deletes for good the orders trashed more than PURCHASE_TRASH_DAYS ago (the worker runs it daily). */
-export async function purgeTrashedPurchases(now = new Date()) {
-  const before = new Date(now.getTime() - PURCHASE_TRASH_DAYS * 86_400_000);
+/** Phase 192: deletes for good the orders trashed more than the days kept ago (the worker runs it daily; Phase 381: days from Setup > Data retention). */
+export async function purgeTrashedPurchases(now = new Date(), days?: number) {
+  const before = daysBefore(now, days ?? (await trashDays()));
   const old = await db.purchaseOrder.findMany({ where: { deletedAt: { lt: before } }, select: { id: true } });
   let done = 0;
   for (const { id } of old) if (await deletePurchaseForGood(id, null)) done++;

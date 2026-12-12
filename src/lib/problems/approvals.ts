@@ -9,6 +9,7 @@
 // closed or canceled); their delegates may decide for them.
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
+import { levelApprovalMail } from "@/lib/approval-mail";
 import { levelOutcome, RULE_LABEL, type LevelRule } from "@/lib/approval-rule";
 import { db } from "@/lib/db";
 import { actingForApproval, delegatesOf, type ApprovalScope } from "@/lib/delegation";
@@ -36,7 +37,7 @@ const asWorkActor = (a: ProblemActor) => ({ id: a.id, type: a.type, name: a.name
 
 export async function problemLink(tx: Tx, problemId: string) {
   const [p, itsm] = await Promise.all([tx.problem.findUniqueOrThrow({ where: { id: problemId }, select: { number: true, title: true, technician: { select: { email: true, isActive: true } } } }), getSetting("itsm", tx)]);
-  return { ref: `${itsm.problemPrefix}${p.number}`, title: p.title, url: `${appUrl()}/problems/${p.number}?tab=approvals`, technician: p.technician?.isActive ? p.technician.email : null };
+  return { number: p.number, ref: `${itsm.problemPrefix}${p.number}`, title: p.title, url: `${appUrl()}/problems/${p.number}?tab=approvals`, technician: p.technician?.isActive ? p.technician.email : null };
 }
 
 /**
@@ -71,16 +72,16 @@ export async function settleProblemApproval(tx: Tx, problemId: string, actor: Pr
           const delegates = await delegatesOf(tx, approvers.map((a) => a.id));
           const to = [...new Set([...approvers.map((a) => a.email), ...delegates.map((d) => d.email)])];
           if (to.length) {
-            await enqueueEmail(
-              {
-                to,
-                subject: `Approval needed: ${link.ref} ${link.title}`.slice(0, 250),
-                text: `${actor.name ?? "Someone"} asks for your approval of ${link.ref} "${link.title}" (${waiting.name}, ${RULE_LABEL[waiting.rule].toLowerCase()}).\n\n${link.url}`,
-                entityType: "Problem",
-                entityId: problemId,
-              },
-              tx,
-            );
+            // Phase 348: with Approve and Reject buttons, as request approval emails (Phase 343).
+            const mail = levelApprovalMail({
+              kind: "problem",
+              number: link.number,
+              ref: link.ref,
+              recordUrl: link.url,
+              subject: `Approval needed: ${link.ref} ${link.title}`.slice(0, 250),
+              lead: `${actor.name ?? "Someone"} asks for your approval of ${link.ref} "${link.title}" (${waiting.name}, ${RULE_LABEL[waiting.rule].toLowerCase()}).`,
+            });
+            await enqueueEmail({ to, ...mail, entityType: "Problem", entityId: problemId }, tx);
           }
         }
       }

@@ -19,11 +19,23 @@ describe("requestWhereFor", () => {
     }
   });
 
-  it("limits GROUP scope to the user's groups plus their own requests", () => {
+  it("limits GROUP scope to the user's groups, unrouted requests and their own requests", () => {
     expect(requestWhereFor(user("GROUP"), "view")).toEqual({
       isDeleted: false,
-      OR: [{ requesterId: "u1" }, { createdById: "u1" }, { technicianId: "u1" }, { shares: { some: { userId: "u1" } } }, { groupId: { in: ["g1"] } }],
+      OR: [
+        { requesterId: "u1" },
+        { createdById: "u1" },
+        { technicianId: "u1" },
+        { shares: { some: { userId: "u1" } } },
+        { groupId: { in: ["g1"] } },
+        { groupId: null, technicianId: null },
+      ],
     });
+  });
+
+  it("never lets GROUP scope delete unrouted requests", () => {
+    const deleter = { ...user("GROUP"), grants: [{ module: "requests", action: "delete", scope: "GROUP" as const }] };
+    expect(requestWhereFor(deleter, "delete")?.OR).not.toContainEqual({ groupId: null, technicianId: null });
   });
 
   it("limits SITE scope to the user's sites", () => {

@@ -214,11 +214,19 @@ export const SETTINGS = {
     ),
     /** People can change their own phone, mobile and job title on My account. */
     allowProfileEdit: z.boolean().default(false),
-    /** Portal tabs shown beside Home (the reference's requester navigation settings). */
+    /**
+     * Portal tabs shown beside Home (the reference's requester navigation settings). Phase 358:
+     * "dashboard" is a tab too, and is not among the defaults: a list saved before it has no such
+     * key and reads as off, so it is off on every desk until an administrator ticks it.
+     * Phase 364: "changes" likewise; ticked, the tab still shows only to people who may raise
+     * changes in the portal or have raised one (lib/portal-changes.ts). Phase 365: "projects"
+     * likewise; ticked, the tab shows only to requesters who are an active member of a project
+     * (lib/portal-projects.ts).
+     */
     navTabs: z.preprocess(
       (v) => (v === undefined ? undefined : (Array.isArray(v) ? v : [v]).filter((x) => x !== "")),
       z
-        .array(z.enum(["catalog", "requests", "assets", "solutions", "announcements", "reminders", "approvals"]))
+        .array(z.enum(["dashboard", "catalog", "requests", "changes", "projects", "assets", "solutions", "announcements", "reminders", "approvals"]))
         .default(["catalog", "requests", "assets", "solutions", "announcements", "reminders", "approvals"]),
     ),
     /** Extra links in the portal bar, one per line as "Label | https://…". */
@@ -594,6 +602,40 @@ export const SETTINGS = {
     considerAvailability: z.boolean().default(true),
     excludeTechnicianIds: z.array(z.string()).default([]),
     excludeCriteria: CriteriaSchema.default({ match: "all", conditions: [] }),
+  }),
+  /** Phase 366: Setup > Backups. The server's backup timer (scripts/backup.sh --queue) makes what the worker queues. */
+  backups: z.object({
+    enabled: z.boolean().default(false),
+    frequency: z.enum(["daily", "weekly"]).default("daily"),
+    /** 0 = Sunday ... 6 = Saturday; used when weekly. */
+    weekdays: z.array(z.number().int().min(0).max(6)).default([]),
+    /** "HH:MM" in the desk's time zone. */
+    time: z.string().default("02:15"),
+    keepDays: z.number().int().min(1).max(3650).default(14),
+    /** "" = the installation's own backups folder; otherwise a full path inside BACKUP_FOLDERS. */
+    folder: z.string().default(""),
+    /** Scheduled times before this one never count (switched on or changed then). */
+    since: z.string().optional(),
+    /** Phase 382: copy each backup to Azure storage right after it is made (scripts/backup-offsite.sh). */
+    offsite: z.boolean().default(false),
+    /** A storage account listed in BACKUP_OFFSITE_ACCOUNTS on the server. */
+    offsiteAccount: z.string().default(""),
+    offsiteContainer: z.string().default("servicedesk-backups"),
+  }),
+  /** Phase 366: written by the server's backup timer each time it checks in. */
+  backupTimer: z.object({
+    lastSeenAt: z.string().nullable().default(null),
+  }),
+  /** Phase 381: Setup > Data retention. How long the worker's clean-ups keep things (days, 1 to 3650). */
+  retention: z.object({
+    /** Trashed contracts, projects, milestones and purchase orders, before they go for good. */
+    trashDays: z.number().int().min(1).max(3650).default(30),
+    /** Bell notifications once read. */
+    notificationReadDays: z.number().int().min(1).max(3650).default(90),
+    /** Bell notifications whether read or not; never shorter than the read ones'. */
+    notificationUnreadDays: z.number().int().min(1).max(3650).default(365),
+    /** Setup > System log entries. */
+    systemLogDays: z.number().int().min(1).max(3650).default(90),
   }),
 } as const;
 

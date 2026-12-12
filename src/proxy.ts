@@ -1,7 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 // Optimistic check only: real session validation happens in getCurrentUser().
-const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password", "/survey", "/instance-logo", "/auth/entra"];
+// The app manifest, its icons and the service worker (Phase 346) are fetched by the browser itself,
+// without the sign-in cookie; they show only the desk's name and logo, as the sign-in page does.
+const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password", "/survey", "/instance-logo", "/auth/entra", "/manifest.webmanifest", "/app-icon", "/sw.js"];
+
+// Phase 360: a profile picture is a file a person uploaded. Its route answers with a stricter policy
+// of its own (nothing loads, nothing runs); the pages' policy set here would replace it on the way out.
+const OWN_POLICY_PATHS = ["/avatars"];
 
 /**
  * Content Security Policy with a fresh nonce per request. Next.js adds the nonce to its own
@@ -19,6 +25,9 @@ function contentSecurityPolicy(nonce: string, https: boolean) {
     "img-src 'self' data: blob:",
     "font-src 'self'",
     "connect-src 'self'",
+    // The service worker (/sw.js): 'strict-dynamic' above would not cover it.
+    "worker-src 'self'",
+    "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -33,8 +42,9 @@ export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const csp = contentSecurityPolicy(nonce, https);
 
-  const secure = (response: NextResponse) => {
-    response.headers.set("Content-Security-Policy", csp);
+  const ownPolicy = OWN_POLICY_PATHS.some((p) => pathname.startsWith(`${p}/`));
+  const secure = (response: NextResponse, pagePolicy = true) => {
+    if (pagePolicy) response.headers.set("Content-Security-Policy", csp);
     // Only over TLS: HSTS on plain http would lock browsers out of a site without a certificate.
     if (https) response.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
     return response;
@@ -49,7 +59,7 @@ export function proxy(request: NextRequest) {
   const headers = new Headers(request.headers);
   headers.set("x-nonce", nonce);
   headers.set("Content-Security-Policy", csp);
-  return secure(NextResponse.next({ request: { headers } }));
+  return secure(NextResponse.next({ request: { headers } }), !ownPolicy);
 }
 
 export const config = {

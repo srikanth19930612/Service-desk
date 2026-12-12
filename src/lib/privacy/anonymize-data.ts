@@ -9,6 +9,8 @@ import { parseQuestions } from "@/lib/requests/catalog";
 import { CUSTOM_PREFIX } from "@/lib/requests/custom-fields";
 import { recordHistory } from "@/lib/requests/history";
 import { getSetting, saveSetting } from "@/lib/settings";
+import { removeAvatarFile } from "@/lib/avatar-store";
+import { removeFiles, type StoredFile } from "@/lib/storage";
 import { logPii, listOf } from "./pii-log";
 import { anonymizedEmail, CLEARED_DETAILS, eraseAnswers, randomName, scrubFieldChanges, scrubUserChanges, withoutKeys } from "./anonymize";
 
@@ -155,12 +157,56 @@ async function replaceAddress(tx: Prisma.TransactionClient, from: string, to: st
   }
 }
 
+/** How a live chat is written onto a request (src/lib/chat/service.ts). */
+const CHAT_REQUEST_START = "Raised from a live chat.";
+const CHAT_NOTE_START = "Live chat:";
+
+/**
+ * Phase 347: live chats. The chats the person asked for are deleted with their messages and files
+ * (the files themselves go once the transaction is done, so the caller removes `files`). A chat
+ * copied onto a request stays there, but each line by the person (the transcript writes
+ * "[time] Name: message") shows their new name. Only text the chat wrote is touched: request
+ * descriptions it raised and the notes it added.
+ */
+async function scrubChats(tx: Prisma.TransactionClient, userId: string, oldName: string | null, newName: string) {
+  const chats = await tx.chatSession.findMany({
+    where: { OR: [{ requesterId: userId }, { agentId: userId }, { messages: { some: { authorId: userId } } }] },
+    select: { id: true, requesterId: true, requestId: true },
+  });
+  const own = chats.filter((c) => c.requesterId === userId).map((c) => c.id);
+  const files = own.length
+    ? await tx.attachment.findMany({ where: { chatMessage: { sessionId: { in: own } } }, select: { storageKey: true, fileName: true, mimeType: true, size: true } })
+    : [];
+  if (own.length) await tx.chatSession.deleteMany({ where: { id: { in: own } } });
+
+  let rewritten = 0;
+  const requestIds = [...new Set(chats.map((c) => c.requestId).filter((id): id is string => Boolean(id)))];
+  if (oldName && oldName !== newName && requestIds.length) {
+    const from = `] ${oldName}: `;
+    const to = `] ${newName}: `;
+    const swap = (text: string) => text.split(from).join(to);
+    for (const r of await tx.request.findMany({ where: { id: { in: requestIds }, description: { startsWith: CHAT_REQUEST_START } }, select: { id: true, description: true, descriptionHtml: true } })) {
+      if (!r.description?.includes(from)) continue;
+      // Written together, so a formatted description keeps its formatting (a write of the text alone clears it).
+      await tx.request.update({ where: { id: r.id }, data: { description: swap(r.description), ...(r.descriptionHtml ? { descriptionHtml: swap(r.descriptionHtml) } : {}) } });
+      rewritten++;
+    }
+    for (const c of await tx.requestComment.findMany({ where: { requestId: { in: requestIds }, body: { startsWith: CHAT_NOTE_START } }, select: { id: true, body: true, bodyHtml: true } })) {
+      if (!c.body.includes(from)) continue;
+      await tx.requestComment.update({ where: { id: c.id }, data: { body: swap(c.body), ...(c.bodyHtml ? { bodyHtml: swap(c.bodyHtml) } : {}) } });
+      rewritten++;
+    }
+  }
+  return { deleted: own.length, files, rewritten };
+}
+
 /**
  * Anonymizes a person: their name is replaced (by `name`, or "Anonymized user" and six letters),
  * their address by one no mail reaches, their other details cleared, and they can no longer sign
  * in. The user fields, request fields and template answers marked as PII to erase lose their
  * values, on the person and on every request they raised (trashed and archived ones too), and the
- * history of those requests no longer shows the erased values. Running it again finishes an erase
+ * history of those requests no longer shows the erased values. Their live chats are deleted, and
+ * chat copies on requests show the new name (Phase 347). Running it again finishes an erase
  * that stopped half way; the name given the first time stays.
  */
 export async function anonymizeUser(userId: string, actor: { id: string }, name?: string) {
@@ -175,10 +221,13 @@ export async function anonymizeUser(userId: string, actor: { id: string }, name?
   const userKeys = userFields.map((f) => f.key);
   const newEmail = anonymizedEmail(userId);
   const actorRef = { id: actor.id, type: "user" as const };
+  let chatFiles: StoredFile[] = [];
+  let pictureKey: string | null = null;
 
   // 1. The person, their sign-in, their own audit entries and their address in stored mail.
   await db.$transaction(async (tx) => {
-    const current = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true, customFields: true, anonymizedAt: true } });
+    const current = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true, customFields: true, anonymizedAt: true, avatarKey: true } });
+    pictureKey = current.avatarKey;
     const fields = withoutKeys(current.customFields, userKeys);
     shownAs = current.anonymizedAt ? current.name : (name?.trim() || randomName()).slice(0, 120);
     await tx.user.update({
@@ -205,9 +254,21 @@ export async function anonymizeUser(userId: string, actor: { id: string }, name?
       if (s.touched) await tx.auditLog.update({ where: { id: e.id }, data: { changes: s.changes as Prisma.InputJsonValue } });
     }
     if (user.email.toLowerCase() !== newEmail) await replaceAddress(tx, user.email, newEmail);
+    const chats = await scrubChats(tx, userId, current.anonymizedAt ? null : current.name, shownAs);
+    chatFiles = chats.files;
+    if (chats.deleted) {
+      await logPii({ message: `${chats.deleted} live ${chats.deleted === 1 ? "chat" : "chats"} of "${shownAs}" deleted, with their messages and files.`, module: "Users", subModule, action: "Delete", actorId: actor.id }, tx);
+    }
+    if (chats.rewritten) {
+      await logPii({ message: `Name of "${shownAs}" replaced in ${chats.rewritten} live chat ${chats.rewritten === 1 ? "copy" : "copies"} on requests.`, module: "Requests", subModule: "Privacy", action: "Erase", actorId: actor.id }, tx);
+    }
     // No values: the entry says what was done, not what was there.
     await audit({ actorId: actor.id, action: "anonymize", entityType: "User", entityId: userId, changes: { erasedUserFields: userFields.map((f) => f.label) } }, tx);
   });
+  // The chat files leave storage only once their rows are gone for good.
+  if (chatFiles.length) await removeFiles(chatFiles);
+  // Phase 360: so does their profile picture (the row no longer points at it).
+  await removeAvatarFile(pictureKey);
 
   // 2. Their requests, a page at a time so one with thousands of requests is no single transaction.
   const keys = requestFields.map((f) => f.key);

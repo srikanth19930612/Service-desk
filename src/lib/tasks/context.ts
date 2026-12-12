@@ -104,7 +104,7 @@ export function taskCommentsFor(kind: TaskPageKind, id: string) {
     where: { [COLUMN[kind]]: id, parentId: null },
     orderBy: { createdAt: "asc" },
     take: 500,
-    include: { author: { select: { id: true, name: true } }, replies: { orderBy: { createdAt: "asc" }, include: { author: { select: { id: true, name: true } } } } },
+    include: { author: { select: { id: true, name: true, avatarVersion: true } }, replies: { orderBy: { createdAt: "asc" }, include: { author: { select: { id: true, name: true, avatarVersion: true } } } } },
   });
 }
 

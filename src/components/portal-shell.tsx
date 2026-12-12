@@ -9,10 +9,13 @@ import { MenuCloser } from "@/components/menu-closer";
 import { PortalNav } from "@/components/portal-nav";
 import { UserMenu } from "@/components/user-menu";
 import type { CurrentUser } from "@/lib/auth/session";
+import { avatarSrc } from "@/lib/avatar";
 import { pendingApprovalCount } from "@/lib/my-approvals";
 import { unreadCount } from "@/lib/notifications";
 import { instanceSettings } from "@/lib/instance";
 import { parseLinks } from "@/lib/portal";
+import { showsChangesTab } from "@/lib/portal-changes";
+import { showsProjectsTab } from "@/lib/portal-projects";
 import { getSetting } from "@/lib/settings";
 
 /** One rail entry when `on`, none otherwise. */
@@ -31,10 +34,18 @@ export async function PortalShell({ user, children }: { user: CurrentUser; child
   const pending = await pendingApprovalCount(user.id);
   const unread = await unreadCount(user.id);
   const tabs = new Set(portal.navTabs);
+  // Phase 364: ticked in Setup, and only for a person who may raise changes or has raised one.
+  const changesTab = await showsChangesTab(user, portal.navTabs);
+  // Phase 365: ticked in Setup, and only for a requester who is an active member of a project.
+  const projectsTab = await showsProjectsTab(user, portal.navTabs);
   const main: RailItem[] = [
     { href: "/portal", label: "Home", icon: "house", exact: true },
+    // Phase 358: the person's own figures, off until an administrator ticks the tab.
+    ...when(tabs.has("dashboard"), { href: "/portal/dashboard", label: "Dashboard", icon: "chart" }),
     ...when(tabs.has("requests"), { href: "/portal/requests", label: "Requests", icon: "ticket" }),
     ...when(tabs.has("catalog"), { href: "/portal/catalog", label: "Catalog", icon: "cart", also: ["/portal/new"] }),
+    ...when(changesTab, { href: "/portal/changes", label: "Changes", icon: "repeat" }),
+    ...when(projectsTab, { href: "/portal/projects", label: "Projects", icon: "briefcase" }),
     ...when(kb.portalSearch && tabs.has("solutions"), { href: "/portal/solutions", label: "Solutions", icon: "book" }),
     ...when(tabs.has("assets"), { href: "/portal/assets", label: "Assets", icon: "monitor" }),
     // Shown while anything waits on the person (request approvals and CAB votes), even with the tab off.
@@ -57,7 +68,12 @@ export async function PortalShell({ user, children }: { user: CurrentUser; child
           <HeaderTools createItems={[]} searchAction="/portal/search" />
           <div className="flex shrink-0 items-center gap-1.5">
             <NotificationBell href="/portal/notifications" unread={unread} />
-            <UserMenu name={user.name} email={user.email} links={user.userType === "TECHNICIAN" ? [{ href: "/", label: "Technician console" }] : undefined} />
+            <UserMenu
+              name={user.name}
+              email={user.email}
+              picture={avatarSrc(user)}
+              links={[...(user.userType === "TECHNICIAN" ? [{ href: "/", label: "Technician console" }] : []), { href: "/portal/install", label: "Install the app" }]}
+            />
           </div>
         </header>
         <PortalNav items={main} />

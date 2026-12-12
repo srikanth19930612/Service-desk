@@ -2,6 +2,7 @@
 // reference's Assets tab does (assets, loaned assets, consumables and software licences), with the
 // assets filtered by whether they confirmed receipt. Only the person's own items; licence keys are
 // never read. Server only.
+import type { Prisma } from "@/generated/prisma/client";
 import { allocated } from "@/lib/consumables";
 import { db } from "@/lib/db";
 
@@ -37,11 +38,20 @@ export function matchesReceipt(latest: string | null | undefined, filter: Receip
   return latest === RECEIPT_STATUS[filter];
 }
 
+/**
+ * The rule of "My assets": which assets are a person's own right now. Phase 363: the asset audit's
+ * questions and answers go by this same rule, so a person is asked about exactly what the view lists.
+ */
+export const myAssetsWhere = (userId: string) => ({ userId, isDeleted: false }) satisfies Prisma.AssetWhereInput;
+
+/** The same rule for everybody at once: the assets that are on some person's "My assets". */
+export const SOMEBODYS_ASSET = { userId: { not: null }, isDeleted: false } satisfies Prisma.AssetWhereInput;
+
 /** The person's assets (lent ones included: lending makes the borrower the holder), with the loan's return date. */
 export async function myAssets(userId: string) {
   const [assets, loans] = await Promise.all([
     db.asset.findMany({
-      where: { userId, isDeleted: false },
+      where: myAssetsWhere(userId),
       orderBy: { name: "asc" },
       select: {
         id: true,
@@ -87,6 +97,19 @@ export async function myConsumables(userId: string) {
       request: i.request && !i.request.isDeleted && (i.request.requesterId === userId || i.request.createdById === userId) ? { number: i.request.number, kind: i.request.kind } : null,
     }))
     .filter((i) => i.quantity > 0);
+}
+
+/** How many issues the home's widget lists before it points to the Assets tab for the rest. */
+export const HOME_CONSUMABLES = 20;
+
+/**
+ * Phase 353: the home widget's share of the Assets tab's consumables view: the newest issues, and
+ * how many the view holds in all. Read through myConsumables, so the widget and the view agree on
+ * whose issues count, on their amounts and on the request each may name.
+ */
+export async function homeConsumables(userId: string, take = HOME_CONSUMABLES) {
+  const all = await myConsumables(userId);
+  return { items: all.slice(0, take), total: all.length };
 }
 
 /** Software licences allocated to the person themself (not to a computer they hold). Never the key. */
@@ -180,3 +203,67 @@ export async function teamAssets(reportIds: string[]) {
   const rows = await db.asset.findMany({ where: { isDeleted: false, userId: { in: reportIds } }, orderBy: { name: "asc" }, select: OTHERS_SELECT });
   return rows.map(toOthers);
 }
+
+/**
+ * Phase 363: the asset audit in the portal. While an open audit asks the people who hold its assets
+ * to confirm them, each of a person's own assets in it carries a question: do you have it?
+ */
+export const AUDIT_WORDS = { FOUND: "Audited", MISSING: "Missing" } as const;
+
+/** The audits a holder may answer in: open, and switched on to ask the holders. */
+export const ASKING_AUDIT = { status: "OPEN", askHolders: true } as const satisfies Prisma.AssetAuditWhereInput;
+
+/**
+ * The items a holder may still answer: not checked yet, or holding a holder's own answer. An item a
+ * technician has recorded (a status with no holder beside it) is settled: the technician's mark wins.
+ */
+export const HOLDER_MAY_ANSWER = { OR: [{ status: "PENDING" }, { holderId: { not: null } }] } satisfies Prisma.AssetAuditItemWhereInput;
+
+export type AuditQuestion = {
+  itemId: string;
+  assetId: string;
+  audit: string;
+  /** waiting: the person has not answered; answered: the status is their own answer; recorded: a technician's mark. */
+  state: "waiting" | "answered" | "recorded";
+  /** The result to show (never for a waiting question, whose status may be a former holder's answer). */
+  result: keyof typeof AUDIT_WORDS | null;
+  /** The person's own note, only with their own answer. */
+  note: string | null;
+  answeredAt: Date | null;
+};
+
+/** Where one audit item stands for the person looking at it. Pure. */
+export function auditQuestionState(item: { status: string; holderId: string | null }, userId: string): AuditQuestion["state"] {
+  if (item.status === "PENDING") return "waiting";
+  if (item.holderId === userId) return "answered";
+  // Someone who held the asset earlier answered; the person who holds it now has not.
+  return item.holderId ? "waiting" : "recorded";
+}
+
+/**
+ * The audit questions on the person's own assets (the assets of "My assets", by its rule), in audits
+ * that are open and ask the holders. Nothing else of an audit is read: not its other items, its
+ * site or group, its notes, or who started it.
+ */
+export async function myAuditQuestions(userId: string): Promise<AuditQuestion[]> {
+  const items = await db.assetAuditItem.findMany({
+    where: { audit: ASKING_AUDIT, asset: myAssetsWhere(userId) },
+    orderBy: [{ audit: { createdAt: "asc" } }, { id: "asc" }],
+    select: { id: true, assetId: true, status: true, note: true, holderId: true, holderAnsweredAt: true, audit: { select: { name: true } } },
+  });
+  return items.map((i) => {
+    const state = auditQuestionState(i, userId);
+    return {
+      itemId: i.id,
+      assetId: i.assetId,
+      audit: i.audit.name,
+      state,
+      result: state !== "waiting" && (i.status === "FOUND" || i.status === "MISSING") ? i.status : null,
+      note: state === "answered" ? i.note : null,
+      answeredAt: state === "answered" ? i.holderAnsweredAt : null,
+    };
+  });
+}
+
+/** How many of the person's assets wait for their answer in an audit (each asset once). */
+export const auditsWaiting = (questions: AuditQuestion[]) => new Set(questions.filter((q) => q.state === "waiting").map((q) => q.assetId)).size;

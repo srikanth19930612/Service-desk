@@ -5,7 +5,9 @@
 import type { ReactNode } from "react";
 import { Lock, LockOpen, Reply } from "lucide-react";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { Avatar } from "@/components/avatar";
 import { Checkbox, Field, Textarea } from "@/components/ui";
+import { avatarSrc } from "@/lib/avatar";
 import type { FormState } from "@/lib/form";
 import { formatDateTime } from "@/lib/time";
 
@@ -15,7 +17,8 @@ type ButtonAction = () => Promise<FormState>;
 export type ThreadComment = {
   id: string;
   authorId: string | null;
-  author: { name: string } | null;
+  /** With `id` and `avatarVersion` the author's profile picture shows (Phase 360); without, their initials. */
+  author: { name: string; id?: string; avatarVersion?: string | null } | null;
   body: string;
   showToRequester: boolean;
   createdAt: Date;
@@ -44,12 +47,8 @@ function CommentForm({ action, idPrefix, tech, submitLabel, body = "", shown = f
 
 const linkish = "h-auto! min-h-0! px-1.5! py-0.5! text-[0.8rem]! font-normal! text-slate-600! hover:bg-slate-100!";
 
-const initials = (name: string | undefined) =>
-  (name ?? "?")
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? "")
-    .join("");
+/** The author's picture, when the caller read what it takes to find it. */
+const pictureOf = (author: ThreadComment["author"]) => (author?.id ? avatarSrc({ id: author.id, avatarVersion: author.avatarVersion }) : null);
 
 export function CommentThread({
   headingId,
@@ -157,18 +156,14 @@ export function CommentThread({
           {comments.map((c) => (
             <li key={c.id} className="rounded-md border border-sd-border bg-white p-3">
               <div className="flex gap-3">
-                <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[0.7333rem] font-medium text-slate-600">
-                  {initials(c.author?.name)}
-                </span>
+                <Avatar name={c.author?.name} src={pictureOf(c.author)} className="h-8 w-8 bg-slate-100 text-[0.7333rem] font-medium text-slate-600" />
                 {entry(c, null)}
               </div>
               {c.replies?.length ? (
                 <ol className="mt-3 space-y-3 border-l-2 border-slate-100 pl-4 sm:ml-11">
                   {c.replies.map((r) => (
                     <li key={r.id} className="flex gap-3">
-                      <span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[0.7333rem] font-medium text-slate-600">
-                        {initials(r.author?.name)}
-                      </span>
+                      <Avatar name={r.author?.name} src={pictureOf(r.author)} className="h-7 w-7 bg-slate-100 text-[0.7333rem] font-medium text-slate-600" />
                       {entry(r, c.id)}
                     </li>
                   ))}

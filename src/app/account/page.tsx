@@ -2,7 +2,7 @@ import { saveProfile } from "@/app/portal/actions";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth/session";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
+import { Checkbox, Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
 import { appTimeZone, dateTimeFormatExample, formatDateTime } from "@/lib/time";
 import { leaveDayDefaults } from "@/lib/leave";
 import { ACCENTS, FONT_SIZES, NAV_BACKGROUNDS, NAV_STYLES, THEMES } from "@/lib/appearance";
@@ -12,7 +12,10 @@ import { getSetting } from "@/lib/settings";
 import { db } from "@/lib/db";
 import { delegationRefusal } from "@/lib/delegation";
 import { backupChoices, currentBackups } from "@/lib/requests/request-backup";
-import { addDelegationAction, addMyBackupAction, addMyLeave, endDelegationAction, endMyBackupAction, removeMyLeave, saveAppearance, saveMyDateTimeFormat, saveMyTabs, saveMyTimeZone } from "./actions";
+import { addDelegationAction, addMyBackupAction, addMyLeave, endDelegationAction, endMyBackupAction, removeMyLeave, removeMyPicture, saveAccessibility, saveAppearance, saveMyDateTimeFormat, saveMyPicture, saveMyTabs, saveMyTimeZone } from "./actions";
+import { Avatar } from "@/components/avatar";
+import { AVATAR_ACCEPT, avatarSrc } from "@/lib/avatar";
+import { MESSAGE_DURATIONS, parseAccessibility, type Accessibility } from "@/lib/accessibility";
 import { DATE_TIME_FORMATS } from "@/lib/date-format";
 import { instanceSettings } from "@/lib/instance";
 import { ChangePasswordForm } from "./change-password-form";
@@ -22,6 +25,19 @@ import { openSetup, qrDataUrl, requiredForUser, SETUP_COOKIE } from "@/lib/auth/
 import { canSealSecrets } from "@/lib/secret-box";
 import { TwoFactorPanel } from "./two-factor-panel";
 
+/** Phase 359: the Accessibility switches, as the form lists them. */
+const ACCESS_OPTIONS: { name: Exclude<keyof Accessibility, "messages">; label: string; hint: string }[] = [
+  { name: "underlineLinks", label: "Underline links", hint: "Links in text are always underlined, so they do not rely on colour alone." },
+  { name: "strongFocus", label: "Stronger focus ring", hint: "A thicker outline, dark and light together, shows where the keyboard is." },
+  { name: "moreContrast", label: "More contrast", hint: "Darker text and stronger borders in the light theme; brighter ones in the dark theme." },
+  { name: "reduceMotion", label: "Reduce motion", hint: "No animations or sliding effects. A device set to reduce motion is followed whether or not this is ticked." },
+  {
+    name: "readingMask",
+    label: "Reading mask",
+    hint: "A band follows the pointer and the keyboard, and the rest of the page is dimmed, for reading line by line. Clicks and typing work as usual. Esc hides it; the Show reading mask button at the bottom of the page brings it back.",
+  },
+];
+
 export default async function AccountPage({ searchParams }: PageProps<"/account">) {
   const user = await requireUser();
   // ?leave=yyyy-mm-dd: the availability chart's "Mark unavailability" on your own row.
@@ -29,7 +45,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
   const now = new Date();
   const isTechnician = user.userType === "TECHNICIAN";
   const [look, given, received, leave, types, org, navSetting, portalSettings, me] = await Promise.all([
-    db.user.findUnique({ where: { id: user.id }, select: { uiTheme: true, uiAccent: true, uiFontSize: true, uiNav: true, uiNavBg: true, navTabs: true } }),
+    db.user.findUnique({ where: { id: user.id }, select: { uiTheme: true, uiAccent: true, uiFontSize: true, uiNav: true, uiNavBg: true, navTabs: true, accessibility: true } }),
     db.approvalDelegation.findMany({ where: { delegatorId: user.id, endsAt: { gt: now } }, orderBy: { startsAt: "asc" }, include: { delegate: { select: { name: true, email: true } } } }),
     db.approvalDelegation.findMany({ where: { delegateId: user.id, endsAt: { gt: now } }, orderBy: { startsAt: "asc" }, include: { delegator: { select: { name: true } } } }),
     isTechnician ? db.technicianUnavailability.findMany({ where: { userId: user.id, endsAt: { gt: now } }, orderBy: { startsAt: "asc" }, include: { type: { select: { name: true } } } }) : [],
@@ -54,6 +70,8 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
   const setupSecret = twoFactor.totpEnabledAt ? null : openSetup((await cookies()).get(SETUP_COOKIE)?.value, user.id);
   const setup = setupSecret ? { qr: await qrDataUrl(setupSecret, user.email, instance.name), key: groupSecret(setupSecret) } : null;
   const orgDefault = (label: string) => ({ value: "", label: `Organisation default (${label})` });
+  const access = parseAccessibility(look?.accessibility);
+  const picture = avatarSrc(user);
   return (
     <>
       {/* First on the page, so the header bar reaches the edges of the content area. */}
@@ -65,6 +83,26 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
           <dt className="text-slate-500">Email</dt>
           <dd>{user.email}</dd>
         </dl>
+        {/* Phase 360: the person's own picture, shown in place of their initials. */}
+        <h2 id="profile-picture" className="mt-8 mb-2 text-lg font-semibold">
+          Profile picture
+        </h2>
+        <p className="mb-3 text-sm text-slate-600">Shown in a round frame in place of your initials, at the top of every page and beside your comments. Anyone signed in can see it.</p>
+        <div className="flex flex-wrap items-start gap-4">
+          <Avatar name={user.name} src={picture} className="h-20 w-20 bg-linear-to-br from-indigo-500 to-sd-coral text-2xl font-bold text-white" />
+          <div className="min-w-0 space-y-3">
+            <ActionForm action={saveMyPicture} submitLabel={picture ? "Replace picture" : "Upload picture"} className="max-w-md space-y-3">
+              <Field label={picture ? "New picture" : "Picture"} name="picture" id="profile-picture-file" hint="PNG, JPEG or WebP, 2 MB at most. It is shown as uploaded, cropped to a circle: a square picture fits best.">
+                <input id="profile-picture-file" name="picture" type="file" accept={AVATAR_ACCEPT} className="block text-sm" />
+              </Field>
+            </ActionForm>
+            {picture ? (
+              <div className="flex">
+                <ConfirmButton action={removeMyPicture} label="Remove picture" variant="secondary" confirm="Remove your profile picture? Your initials show instead." />
+              </div>
+            ) : null}
+          </div>
+        </div>
         {portalSettings.allowProfileEdit ? (
           <>
             <h2 className="mt-8 mb-4 text-lg font-semibold">My details</h2>
@@ -129,6 +167,26 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
         ) : (
           <p className="text-sm text-slate-600">Your organisation sets the theme, colour and text size for everyone.</p>
         )}
+        {/* Phase 359: each person's own, whatever the organisation says about appearance. */}
+        <h2 id="accessibility" className="mt-8 mb-2 text-lg font-semibold">
+          Accessibility
+        </h2>
+        <p className="mb-3 text-sm text-slate-600">These options are yours alone. They apply on every page, wherever you sign in.</p>
+        <ActionForm action={saveAccessibility} submitLabel="Save accessibility options" className="max-w-xl space-y-3">
+          {ACCESS_OPTIONS.map((o) => (
+            <div key={o.name}>
+              <Checkbox name={o.name} defaultChecked={access[o.name]} aria-describedby={`access-${o.name}-hint`} label={o.label} />
+              <p id={`access-${o.name}-hint`} className="mt-0.5 ml-6 text-xs text-sd-muted">
+                {o.hint}
+              </p>
+            </div>
+          ))}
+          {isTechnician ? (
+            <Field label="Message duration" name="messages" id="access-messages" hint="How long the short messages that go away by themselves stay on screen: on the Activities board and on a business view's map.">
+              <Select id="access-messages" name="messages" defaultValue={access.messages} options={Object.entries(MESSAGE_DURATIONS).map(([value, label]) => ({ value, label }))} />
+            </Field>
+          ) : null}
+        </ActionForm>
         {isTechnician && org.allowPersonal ? (
           <>
             <h2 className="mt-8 mb-2 text-lg font-semibold">Navigation tabs</h2>

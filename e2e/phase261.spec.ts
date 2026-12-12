@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL, E2E_EDITOR_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { pickPerson, signIn } from "./helpers";
 
 // Phase 261: the reference's ad-hoc delegation of one approval: with it on, an approver hands a
 // pending request approval to someone from My approvals, sees who has it, takes it back, and
@@ -34,9 +34,7 @@ test("an approver delegates one approval, takes it back and decides it", async (
     await save(true);
     const number = await newRequest(page, subject);
     await page.goto(`/requests/${number}?tab=approvals`);
-    const stage1 = page.getByLabel("Stage 1 approvers");
-    const me = await stage1.locator("option", { hasText: E2E_ADMIN_EMAIL }).getAttribute("value");
-    await stage1.selectOption(me!);
+    await pickPerson(page, "Stage 1 approvers", E2E_ADMIN_EMAIL);
     await page.getByRole("button", { name: "Send for approval" }).click();
     await expect(page.getByText("waiting for decisions")).toBeVisible();
 

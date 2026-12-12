@@ -47,7 +47,11 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
   {
     title: "Layouts",
     module: "admin.helpdesk",
-    links: [{ href: "/admin/request-layout", label: "Request details page" }],
+    links: [
+      { href: "/admin/request-layout", label: "Request details page" },
+      // Phase 369's standard dashboard layouts, given a Setup entry in Phase 380.
+      { href: "/admin/dashboards", label: "Dashboards" },
+    ],
   },
   {
     title: "Helpdesk",
@@ -174,7 +178,7 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
       { href: "/admin/global-variables", label: "Global variables" },
       { href: "/admin/auto-assign", label: "Technician auto-assign" },
       { href: "/admin/closure-rules", label: "Closure rules" },
-      { href: "/admin/notifications", label: "Notification templates" },
+      { href: "/admin/notifications", label: "Notification rules" },
       { href: "/admin/delegation", label: "Delegation" },
       { href: "/admin/leave", label: "Technician leave" },
       { href: "/admin/lookups/unavailability-types", label: "Unavailability types" },
@@ -188,6 +192,8 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
       { href: "/admin/system-log", label: "System log" },
       { href: "/admin/pii-log", label: "PII log" },
       { href: "/admin/system-status", label: "System status" },
+      { href: "/admin/backups", label: "Backups" },
+      { href: "/admin/retention", label: "Data retention" },
       { href: "/admin/export-data", label: "Export data" },
       { href: "/admin/mailbox", label: "Mailbox" },
       { href: "/admin/mail-filter", label: "Mail filter" },
@@ -197,13 +203,33 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
   },
 ];
 
-/** The groups whose title or pages match the search, each keeping only the matching pages. */
+const words = (text: string) => text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+
+/**
+ * Whether a name matches the search well: every word typed starts a word of the name ("serv lev"
+ * finds Service level agreements), or the search starts the name's initials ("sla", "cmdb").
+ */
+function strongMatch(name: string, needle: string) {
+  const own = words(name);
+  const typed = words(needle);
+  if (typed.length && typed.every((t) => own.some((w) => w.startsWith(t)))) return true;
+  const initials = own.map((w) => w[0]).join("");
+  const compact = needle.replace(/[^a-z0-9]/g, "");
+  return compact.length >= 2 && initials.startsWith(compact);
+}
+
+/**
+ * The groups whose title or pages match the search, each keeping only the matching pages. Word
+ * and initial matches win; only when there are none do matches inside a word count, so "sla"
+ * finds Service level agreements rather than Survey trans·la·tions.
+ */
 export function searchSetup(groups: SetupGroup[], query: string): SetupGroup[] {
   const needle = query.trim().toLowerCase();
   if (!needle) return groups;
-  return groups
-    .map((g) => ({ ...g, links: g.links.filter((l) => l.label.toLowerCase().includes(needle) || g.title.toLowerCase().includes(needle)) }))
-    .filter((g) => g.links.length);
+  const pick = (test: (name: string) => boolean) =>
+    groups.map((g) => ({ ...g, links: g.links.filter((l) => test(l.label) || test(g.title)) })).filter((g) => g.links.length);
+  const strong = pick((name) => strongMatch(name, needle));
+  return strong.length ? strong : pick((name) => name.toLowerCase().includes(needle));
 }
 
 /**

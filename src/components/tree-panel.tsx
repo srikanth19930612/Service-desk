@@ -136,6 +136,12 @@ const TREE_ICON: Record<string, LucideIcon> = {
   wrench: Wrench,
 };
 
+/** Phase 362: one of the tree's icons by its name, for a heading that names a node of the tree (the catalog's panels). Nothing for a name the set lacks. */
+export function TreeIcon({ name, className }: { name: string; className?: string }) {
+  const Icon = Object.hasOwn(TREE_ICON, name) ? TREE_ICON[name] : undefined;
+  return Icon ? <Icon className={className} aria-hidden /> : null;
+}
+
 export type TreeNode = {
   key: string;
   label: string;

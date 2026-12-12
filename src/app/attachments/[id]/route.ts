@@ -1,5 +1,7 @@
 import { can, getCurrentUser } from "@/lib/auth/session";
+import { chatAccess } from "@/lib/chat/service";
 import { db } from "@/lib/db";
+import { getSetting } from "@/lib/settings";
 import { portalVisibleWhere, requesterMaySeeSolution } from "@/lib/portal";
 import { attachmentOwner, recordAttachmentAccess } from "@/lib/record-attachments";
 import { oneRequestWhere } from "@/lib/requests/scope";
@@ -15,9 +17,18 @@ export async function GET(_: Request, ctx: RouteContext<"/attachments/[id]">) {
     include: {
       comment: { select: { requestId: true, kind: true, isPublic: true } },
       solution: { select: { status: true, isPublic: true, isDeleted: true, expiresAt: true, userGroupIds: true } },
+      chatMessage: { select: { session: { select: { id: true, requesterId: true, agentId: true, groupId: true, status: true } } } },
     },
   });
   if (!attachment) return new Response("Not found", { status: 404 });
+
+  // Phase 347: a live chat file goes to whoever may read the chat (its requester, and the chat
+  // representatives who may see it); a chat file that also names another owner is nobody's.
+  if (attachment.chatMessage) {
+    if (attachmentOwner({ ...attachment, chatMessageId: null }) !== null) return new Response("Not found", { status: 404 });
+    if (!chatAccess(user, attachment.chatMessage.session, await getSetting("chat")).read) return new Response("Not found", { status: 404 });
+    return download(attachment);
+  }
 
   // Phase 179: a problem, change, release or project file (Phase 181: milestone or project task
   // file) goes by that record's own access; a file with no owner, or with more than one, is
@@ -44,6 +55,10 @@ export async function GET(_: Request, ctx: RouteContext<"/attachments/[id]">) {
     }
   }
 
+  return download(attachment);
+}
+
+async function download(attachment: { storageKey: string; fileName: string }) {
   let data: Buffer;
   try {
     data = await readStoredFile(attachment.storageKey);

@@ -2855,6 +2855,200 @@ async function p376(what: string | undefined, arg: string | undefined) {
 
 /** Phase 375: link, note and group widgets. "off" removes the phase's custom dashboards. */
 /**
+ * Phase 383: the Helpdesk key numbers. "on RUN": a site "E2E P383 RUN" with three requests: "now"
+ * raised an hour ago and resolved within target half an hour later; "late" raised two days ago,
+ * open, unassigned and past its target; "before" raised nine days ago and resolved a day later
+ * within target (the 7 days before). Prints { site, name } after "P383 ". "off": removes them.
+ */
+async function p383(what: string | undefined, run: string | undefined) {
+  const NAME = "E2E P383";
+  if (what === "off") {
+    const reqs = await db.request.findMany({ where: { subject: { startsWith: NAME } }, select: { id: true } });
+    await db.auditLog.deleteMany({ where: { entityId: { in: reqs.map((r) => r.id) } } });
+    await db.request.deleteMany({ where: { id: { in: reqs.map((r) => r.id) } } });
+    await db.site.deleteMany({ where: { name: { startsWith: NAME } } });
+    return;
+  }
+  if (what !== "on" || !run) throw new Error("Usage: p383 on RUN | off");
+  const label = `${NAME} ${run}`;
+  const site = await db.site.create({ data: { name: label } });
+  const requester = await db.user.findFirstOrThrow({ where: { userType: "REQUESTER", isActive: true }, select: { id: true } });
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL }, select: { id: true } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const resolved = await db.status.findUniqueOrThrow({ where: { systemKey: "resolved" } });
+  const now = Date.now();
+  const hour = 3_600_000;
+  const rows = [
+    { name: "now", statusId: resolved.id, technicianId: tech.id, createdAt: new Date(now - hour), resolvedAt: new Date(now - hour / 2), resolutionDueAt: new Date(now + 2 * hour), isOverdue: false },
+    { name: "late", statusId: open.id, technicianId: null, createdAt: new Date(now - 48 * hour), resolvedAt: null, resolutionDueAt: new Date(now - 24 * hour), isOverdue: true },
+    { name: "before", statusId: resolved.id, technicianId: tech.id, createdAt: new Date(now - 9 * 24 * hour), resolvedAt: new Date(now - 8 * 24 * hour), resolutionDueAt: new Date(now - 7 * 24 * hour), isOverdue: false },
+  ];
+  for (const { name, ...r } of rows) {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    await db.request.create({ data: { ...r, number: Number(nextval), subject: `${label} ${name}`, requesterId: requester.id, siteId: site.id, priorityId: null, lastActivityAt: r.createdAt } });
+  }
+  console.log(`P383 ${JSON.stringify({ site: site.id, name: label })}`);
+}
+
+/**
+ * Phase 387: "What stands out" and the alert levels. "on RUN": keeps the saved alert levels
+ * aside (and clears them), then a site of its own with four open, unassigned requests raised two
+ * days ago and past their target ("o1" to "o4"); prints the site and the run's name. "off" removes
+ * the requests and puts the alert levels back as they were.
+ */
+async function p387(what: string | undefined, run: string | undefined) {
+  const NAME = "E2E P387";
+  const SAVED = "e2e.p387";
+  if (what === "off") {
+    const reqs = await db.request.findMany({ where: { subject: { startsWith: NAME } }, select: { id: true } });
+    await db.auditLog.deleteMany({ where: { entityId: { in: reqs.map((r) => r.id) } } });
+    await db.request.deleteMany({ where: { id: { in: reqs.map((r) => r.id) } } });
+    await db.site.deleteMany({ where: { name: { startsWith: NAME } } });
+    const saved = await db.setting.findUnique({ where: { key: SAVED } });
+    if (!saved) return;
+    const value = (saved.value as { levels: unknown }).levels;
+    if (value === null || value === undefined) await db.setting.deleteMany({ where: { key: "dashboardAlerts" } });
+    else await db.setting.upsert({ where: { key: "dashboardAlerts" }, create: { key: "dashboardAlerts", value: value as never }, update: { value: value as never } });
+    await db.setting.delete({ where: { key: SAVED } });
+    return;
+  }
+  if (what !== "on" || !run) throw new Error("Usage: p387 on RUN | off");
+  if (!(await db.setting.findUnique({ where: { key: SAVED } }))) {
+    const row = await db.setting.findUnique({ where: { key: "dashboardAlerts" } });
+    await db.setting.create({ data: { key: SAVED, value: { levels: (row?.value ?? null) as never } } });
+  }
+  await db.setting.deleteMany({ where: { key: "dashboardAlerts" } });
+  const label = `${NAME} ${run}`;
+  const site = await db.site.create({ data: { name: label } });
+  const requester = await db.user.findFirstOrThrow({ where: { userType: "REQUESTER", isActive: true }, select: { id: true } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const now = Date.now();
+  const day = 86_400_000;
+  for (const name of ["o1", "o2", "o3", "o4"]) {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    const createdAt = new Date(now - 2 * day);
+    await db.request.create({ data: { statusId: open.id, number: Number(nextval), subject: `${label} ${name}`, requesterId: requester.id, siteId: site.id, priorityId: null, technicianId: null, createdAt, lastActivityAt: createdAt, resolutionDueAt: new Date(now - day), isOverdue: true } });
+  }
+  console.log(`P387 ${JSON.stringify({ site: site.id, name: label })}`);
+}
+
+/**
+ * Phase 386: cross-filtering and live updates. "on RUN": a site of its own with three open
+ * requests raised today: two of High priority with the E2E technician ("h1", "h2"), one of Low
+ * priority unassigned ("l1"); prints the site, the run's name and the technician's name.
+ * "add RUN" adds one more of High priority with the technician ("h3"). "off" removes them.
+ */
+async function p386(what: string | undefined, run: string | undefined) {
+  const NAME = "E2E P386";
+  if (what === "off") {
+    const reqs = await db.request.findMany({ where: { subject: { startsWith: NAME } }, select: { id: true } });
+    await db.auditLog.deleteMany({ where: { entityId: { in: reqs.map((r) => r.id) } } });
+    await db.request.deleteMany({ where: { id: { in: reqs.map((r) => r.id) } } });
+    await db.site.deleteMany({ where: { name: { startsWith: NAME } } });
+    return;
+  }
+  if ((what !== "on" && what !== "add") || !run) throw new Error("Usage: p386 on|add RUN | off");
+  const label = `${NAME} ${run}`;
+  const site = what === "on" ? await db.site.create({ data: { name: label } }) : await db.site.findFirstOrThrow({ where: { name: label } });
+  const requester = await db.user.findFirstOrThrow({ where: { userType: "REQUESTER", isActive: true }, select: { id: true } });
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL }, select: { id: true, name: true } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const high = await db.priority.findFirstOrThrow({ where: { name: "High" } });
+  const low = await db.priority.findFirstOrThrow({ where: { name: "Low" } });
+  const now = Date.now();
+  const rows =
+    what === "on"
+      ? [
+          { name: "h1", priorityId: high.id, technicianId: tech.id },
+          { name: "h2", priorityId: high.id, technicianId: tech.id },
+          { name: "l1", priorityId: low.id, technicianId: null },
+        ]
+      : [{ name: "h3", priorityId: high.id, technicianId: tech.id }];
+  for (const { name, ...r } of rows) {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    const createdAt = new Date(now - 60_000);
+    await db.request.create({ data: { ...r, statusId: open.id, number: Number(nextval), subject: `${label} ${name}`, requesterId: requester.id, siteId: site.id, createdAt, lastActivityAt: createdAt, resolutionDueAt: new Date(now + 86_400_000) } });
+  }
+  console.log(`P386 ${JSON.stringify({ site: site.id, name: label, tech: tech.name })}`);
+}
+
+/**
+ * Phase 385: the dashboard's period. "on RUN": a site of its own with three requests: open and
+ * raised 2 hours ago ("now"), raised 10 days ago and resolved 9 days ago ("ten"), open and raised
+ * 40 days ago ("forty"); prints the site, the run's name and the days 12 and 8 days ago in the
+ * desk's time zone (a custom period around "ten"). "off" removes them.
+ */
+async function p385(what: string | undefined, run: string | undefined) {
+  const NAME = "E2E P385";
+  if (what === "off") {
+    const reqs = await db.request.findMany({ where: { subject: { startsWith: NAME } }, select: { id: true } });
+    await db.auditLog.deleteMany({ where: { entityId: { in: reqs.map((r) => r.id) } } });
+    await db.request.deleteMany({ where: { id: { in: reqs.map((r) => r.id) } } });
+    await db.site.deleteMany({ where: { name: { startsWith: NAME } } });
+    return;
+  }
+  if (what !== "on" || !run) throw new Error("Usage: p385 on RUN | off");
+  const label = `${NAME} ${run}`;
+  const site = await db.site.create({ data: { name: label } });
+  const requester = await db.user.findFirstOrThrow({ where: { userType: "REQUESTER", isActive: true }, select: { id: true } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const resolved = await db.status.findUniqueOrThrow({ where: { systemKey: "resolved" } });
+  const now = Date.now();
+  const hour = 3_600_000;
+  const day = 24 * hour;
+  const rows = [
+    { name: "now", statusId: open.id, createdAt: new Date(now - 2 * hour), resolvedAt: null, resolutionDueAt: new Date(now + day), isOverdue: false },
+    { name: "ten", statusId: resolved.id, createdAt: new Date(now - 10 * day), resolvedAt: new Date(now - 9 * day), resolutionDueAt: new Date(now - 8 * day), isOverdue: false },
+    { name: "forty", statusId: open.id, createdAt: new Date(now - 40 * day), resolvedAt: null, resolutionDueAt: new Date(now + day), isOverdue: false },
+  ];
+  for (const { name, ...r } of rows) {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    await db.request.create({ data: { ...r, number: Number(nextval), subject: `${label} ${name}`, requesterId: requester.id, siteId: site.id, priorityId: null, lastActivityAt: r.createdAt } });
+  }
+  const zone = process.env.APP_TIME_ZONE || process.env.TZ || "Asia/Kolkata";
+  const dayOf = (ms: number) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
+  console.log(`P385 ${JSON.stringify({ site: site.id, name: label, start: dayOf(now - 12 * day), end: dayOf(now - 8 * day) })}`);
+}
+
+/**
+ * Phase 384: the Helpdesk analytics. "on RUN": a site of its own with four open requests, three
+ * the E2E technician's (raised today and overdue, 4 days ago, 20 days ago) and one the E2E
+ * administrator's (40 days ago); prints the site, the run's name and the technician's name.
+ * "off" removes them.
+ */
+async function p384(what: string | undefined, run: string | undefined) {
+  const NAME = "E2E P384";
+  if (what === "off") {
+    const reqs = await db.request.findMany({ where: { subject: { startsWith: NAME } }, select: { id: true } });
+    await db.auditLog.deleteMany({ where: { entityId: { in: reqs.map((r) => r.id) } } });
+    await db.request.deleteMany({ where: { id: { in: reqs.map((r) => r.id) } } });
+    await db.site.deleteMany({ where: { name: { startsWith: NAME } } });
+    return;
+  }
+  if (what !== "on" || !run) throw new Error("Usage: p384 on RUN | off");
+  const label = `${NAME} ${run}`;
+  const site = await db.site.create({ data: { name: label } });
+  const requester = await db.user.findFirstOrThrow({ where: { userType: "REQUESTER", isActive: true }, select: { id: true } });
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL }, select: { id: true, name: true } });
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL }, select: { id: true } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const now = Date.now();
+  const hour = 3_600_000;
+  const day = 24 * hour;
+  const rows = [
+    { name: "today", technicianId: tech.id, createdAt: new Date(now - hour), resolutionDueAt: new Date(now - hour / 2), isOverdue: true },
+    { name: "four", technicianId: tech.id, createdAt: new Date(now - 4 * day), resolutionDueAt: new Date(now + day), isOverdue: false },
+    { name: "twenty", technicianId: tech.id, createdAt: new Date(now - 20 * day), resolutionDueAt: new Date(now + day), isOverdue: false },
+    { name: "forty", technicianId: admin.id, createdAt: new Date(now - 40 * day), resolutionDueAt: new Date(now + day), isOverdue: false },
+  ];
+  for (const { name, ...r } of rows) {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    await db.request.create({ data: { ...r, statusId: open.id, number: Number(nextval), subject: `${label} ${name}`, requesterId: requester.id, siteId: site.id, priorityId: null, lastActivityAt: r.createdAt } });
+  }
+  console.log(`P384 ${JSON.stringify({ site: site.id, name: label, tech: tech.name })}`);
+}
+
+/**
  * Phase 380: saved reports on custom dashboards. "on RUN": a private saved report of the E2E
  * administrator's (requests by priority, all time); prints its id and name. "share RUN" shares it.
  * "off" removes the phase's reports and custom dashboards.
@@ -3232,6 +3426,16 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p357"
                                                                                                                       ? p357(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p387"
+                                                                                                                      ? p387(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p386"
+                                                                                                                      ? p386(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p385"
+                                                                                                                      ? p385(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p384"
+                                                                                                                      ? p384(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p383"
+                                                                                                                      ? p383(process.argv[3], process.argv[4])
                                                                                                                     : task === "p380"
                                                                                                                       ? p380(process.argv[3], process.argv[4])
                                                                                                                     : task === "p379"

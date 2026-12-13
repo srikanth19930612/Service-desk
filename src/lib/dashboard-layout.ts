@@ -9,6 +9,12 @@ type WidgetDef = { key: string; label: string; description: string; size: Widget
 
 /** The Helpdesk dashboard's widgets (requests), as before Phase 367. */
 export const WIDGETS = [
+  { key: "kpis", label: "Key numbers", description: "Received, resolved, open backlog, overdue, resolved within target and median time to resolve, against the period before, with a line for each.", size: "full" },
+  { key: "insights", label: "What stands out", description: "Alert levels reached, and call-outs on what moved against the period before: overdue rising, a busy day, a heavy workload, requests waiting for a technician.", size: "full" },
+  { key: "forecast", label: "Incoming requests and the next 7 days", description: "Requests received per day over the last 14 days, and those expected in the next 7 (the average of the same weekday over 4 weeks).", size: "half" },
+  { key: "sla-heatmap", label: "When requests miss their target", description: "Requests raised in the last 30 days by weekday and hour: the share that missed their resolution target, or how many were raised.", size: "half" },
+  { key: "workload", label: "Technician workload", description: "Open and overdue requests for each technician, against the team's average.", size: "half" },
+  { key: "ageing", label: "Open requests by age", description: "Open requests by how long ago they were raised, from today to four weeks or more.", size: "half" },
   { key: "tiles", label: "My summary", description: "Counters: my open, overdue and due today, unassigned, on hold, my approvals.", size: "full" },
   { key: "by-technician", label: "Open requests by technician", description: "Open and overdue requests for each technician.", size: "half" },
   { key: "by-priority", label: "Open requests by priority", description: "Bars of open requests per priority.", size: "half" },
@@ -127,8 +133,16 @@ export type WidgetKey =
   | (typeof SOFTWARE_WIDGETS)[number]["key"];
 export type LayoutItem = { key: WidgetKey; size: WidgetSize };
 
-/** The reference's Helpdesk dashboard in its order, then the counters. */
+/** Phase 383: the key numbers first, then the reference's Helpdesk dashboard in its order, then the counters. */
 export const DEFAULT_LAYOUT: LayoutItem[] = [
+  { key: "kpis", size: "full" },
+  // Phase 387: what stands out, under the key numbers.
+  { key: "insights", size: "full" },
+  // Phase 384: the analytics after the key numbers.
+  { key: "forecast", size: "half" },
+  { key: "sla-heatmap", size: "half" },
+  { key: "workload", size: "half" },
+  { key: "ageing", size: "half" },
   { key: "by-technician", size: "half" },
   { key: "by-mode", size: "half" },
   { key: "trend", size: "half" },
@@ -237,4 +251,23 @@ export function layoutFromForm(get: (name: string) => string | null, dashboard: 
     .filter(({ w }) => get(`show_${w.key}`) === "on")
     .sort((a, b) => (Number.isFinite(a.order) ? a.order : 999) - (Number.isFinite(b.order) ? b.order : 999) || a.i - b.i)
     .map(({ w }) => ({ key: w.key as WidgetKey, size: get(`size_${w.key}`) === "full" ? "full" : "half" }));
+}
+
+/**
+ * Phase 383: how wide each widget is drawn in the two-column grid: as laid out, except that a
+ * half-width widget left alone on the last row stretches across it, so the grid ends square.
+ */
+export function drawnSizes(sizes: readonly WidgetSize[]): WidgetSize[] {
+  let column = 0;
+  let lastAlone = -1;
+  sizes.forEach((size, i) => {
+    if (size === "full") {
+      column = 0;
+      lastAlone = -1;
+    } else {
+      lastAlone = column === 0 ? i : -1;
+      column = column === 0 ? 1 : 0;
+    }
+  });
+  return sizes.map((size, i) => (i === lastAlone && i === sizes.length - 1 ? "full" : size));
 }

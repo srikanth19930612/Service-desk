@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, useTransition, type MouseEvent, type React
 import { bulkAction } from "./requests/actions";
 import { drillAction } from "./dashboard/drill-actions";
 import type { Drill } from "@/lib/dashboards/drill";
+import { crossFilterOf, crossFiltersIn } from "@/lib/dashboards/cross-filter";
 import type { FormState } from "@/lib/form";
 
 const small = "inline-flex h-7 items-center rounded-md border border-sd-border bg-white px-2 text-[0.75rem] font-semibold text-sd-text hover:border-indigo-400 hover:text-indigo-700 disabled:opacity-50";
@@ -49,6 +50,16 @@ export function DrillDown({ children }: { children: ReactNode }) {
       }
       setDrill(d);
     });
+  };
+
+  // Phase 386: what the number would filter the dashboard by (Home only; none already set).
+  const here = typeof window === "undefined" ? null : new URL(window.location.href);
+  const cross = target && here?.pathname === "/" ? crossFilterOf(target.href, crossFiltersIn(Object.fromEntries(here.searchParams))) : null;
+  const filterDashboard = () => {
+    if (!cross || !here) return;
+    here.searchParams.set(cross.key, cross.value);
+    setTarget(null);
+    router.push(`${here.pathname}?${here.searchParams.toString()}`);
   };
 
   const onClickCapture = (e: MouseEvent<HTMLDivElement>) => {
@@ -186,6 +197,12 @@ export function DrillDown({ children }: { children: ReactNode }) {
               </>
             ) : null}
             <div className="flex flex-wrap items-center justify-end gap-3 border-t border-sd-border pt-3">
+              {/* Phase 386: a number of one priority or technician can narrow the whole dashboard. */}
+              {cross ? (
+                <button type="button" onClick={filterDashboard} className="mr-auto text-sm font-semibold text-indigo-700 hover:underline">
+                  Filter the dashboard by this
+                </button>
+              ) : null}
               <Link href={target.href} onClick={close} className="text-sm font-semibold text-indigo-700 hover:underline">
                 Go to list
               </Link>

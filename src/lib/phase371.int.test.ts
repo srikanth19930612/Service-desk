@@ -8,7 +8,7 @@ import { isValidElement } from "react";
 import Link from "next/link";
 import { DateTime } from "luxon";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { Bars, Columns, Donut, Lines, Tile } from "@/app/(console)/dashboard-charts";
+import { Bars, Columns, Donut, Lines, Share, Tile } from "@/app/(console)/dashboard-charts";
 import { widgetNodes } from "@/app/(console)/dashboard-nodes";
 import type { CurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -34,7 +34,7 @@ const atDay = (daysAgo: number, hour = 10) => today.minus({ days: daysAgo }).set
 const inMinutes = (m: number) => new Date(now.getTime() + m * 60_000);
 
 /** The widgets that count requests (the others hold lists, reminders, tasks or people). */
-const COUNTING = ["tiles", "by-technician", "by-priority", "by-mode", "received", "completed", "trend", "approaching-sla", "sla-violated", "unassigned-open", "sla-by-technician"] as const;
+const COUNTING = ["tiles", "by-technician", "by-priority", "by-mode", "received", "completed", "trend", "approaching-sla", "sla-violated", "unassigned-open", "sla-by-technician", "kpis", "forecast", "ageing", "workload"] as const;
 
 let actor: Actor;
 let tech = { id: "" };
@@ -68,6 +68,12 @@ async function walk(node: unknown, out: Found[]): Promise<void> {
     for (const r of props.rows as { key: string; label: string; value: number }[]) if (href && r.key !== "other") out.push({ href: href(r.key), value: r.value, label: r.label });
     return;
   }
+  // Phase 383: a part against its whole, each linked to its list.
+  if (type === Share) {
+    out.push({ href: props.partHref as string, value: props.part as number, label: props.partLabel as string });
+    out.push({ href: props.wholeHref as string, value: props.whole as number, label: props.wholeLabel as string });
+    return;
+  }
   if (type === Lines) {
     const href = props.href as ((s: string, d: string) => string) | undefined;
     const days = props.days as DateTime[];
@@ -77,8 +83,10 @@ async function walk(node: unknown, out: Found[]): Promise<void> {
   }
   if (type === Link) {
     const aria = String(props["aria-label"] ?? "");
-    const m = /: (\d+)$/.exec(aria);
-    if (m) out.push({ href: props.href as string, value: Number(m[1]), label: aria });
+    // "Label: N"; a workload row "Name: N open, …"; a forecast day "…: N received"; a key number that
+    // counts requests "Received: N, …" (rates and times open lists whose total is not the figure).
+    const m = /: (\d+)$/.exec(aria) ?? /: (\d+) open, /.exec(aria) ?? /: (\d+) received$/.exec(aria) ?? /^(?:Received|Resolved|Open backlog|Overdue): ([\d,]+)(?:,|$)/.exec(aria);
+    if (m) out.push({ href: props.href as string, value: Number(m[1].replace(/,/g, "")), label: aria });
     return;
   }
   if (typeof type === "function") return walk(await (type as (p: unknown) => unknown)(props), out);

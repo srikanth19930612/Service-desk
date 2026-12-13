@@ -5,6 +5,9 @@ import type { CurrentUser } from "@/lib/auth/session";
 import type { FrameTarget } from "./dashboard-charts";
 import { dashboardScopes } from "@/lib/dashboards/scopes";
 import { trendPeriod } from "@/lib/dashboard-data";
+import { heatMode } from "@/lib/dashboards/analytics";
+import type { CrossKey } from "@/lib/dashboards/cross-filter";
+import type { DashboardRange } from "@/lib/dashboards/range";
 import type { DashboardKey, HelpdeskWidgetKey, WidgetKey } from "@/lib/dashboard-layout";
 import { dashboardClock } from "@/lib/dashboard-modules";
 import { getSetting } from "@/lib/settings";
@@ -22,7 +25,7 @@ export { dashboardScopes };
 export async function widgetNodes(
   user: CurrentUser,
   dashboard: DashboardKey,
-  opts: { siteId: string; groupId: string; trend?: unknown; frame?: FrameTarget; chart?: ChartKind },
+  opts: { siteId: string; groupId: string; trend?: unknown; heat?: unknown; range?: DashboardRange; cross?: Partial<Record<CrossKey, string>>; frame?: FrameTarget; chart?: ChartKind },
 ): Promise<(key: string) => React.ReactNode> {
   const scopes = dashboardScopes(user);
   const { siteId, groupId } = opts;
@@ -30,11 +33,21 @@ export async function widgetNodes(
     if (!scopes.requests) return () => null;
     // Widgets show requests in the person's scope, narrowed to one site and/or group if chosen
     // ("none": without one). Phase 371: archived requests stay out, as on the request list.
+    // Phase 386: a priority or technician chosen from a number ("Filter the dashboard by this")
+    // narrows every widget, and its links keep it (the request list reads the same names).
+    const { priority, technician } = opts.cross ?? {};
     const scope = {
-      AND: [scopes.requests, { archivedAt: null }, ...(siteId ? [{ siteId: siteId === "none" ? null : siteId }] : []), ...(groupId ? [{ groupId: groupId === "none" ? null : groupId }] : [])],
+      AND: [
+        scopes.requests,
+        { archivedAt: null },
+        ...(siteId ? [{ siteId: siteId === "none" ? null : siteId }] : []),
+        ...(groupId ? [{ groupId: groupId === "none" ? null : groupId }] : []),
+        ...(priority ? [{ priorityId: priority === "none" ? null : priority }] : []),
+        ...(technician ? [{ technicianId: technician === "none" ? null : technician }] : []),
+      ],
     };
-    const filters = { ...(siteId ? { site: siteId } : {}), ...(groupId ? { group: groupId } : {}) };
-    const ctx = dashboardCtx(user, scope, await getSetting("requests"), { trend: trendPeriod(opts.trend), filters, frame: opts.frame, chart: opts.chart });
+    const filters = { ...(siteId ? { site: siteId } : {}), ...(groupId ? { group: groupId } : {}), ...(priority ? { priority } : {}), ...(technician ? { technician } : {}) };
+    const ctx = dashboardCtx(user, scope, await getSetting("requests"), { trend: trendPeriod(opts.trend), heat: heatMode(opts.heat), range: opts.range, filters, frame: opts.frame, chart: opts.chart });
     return function helpdeskWidget(key: string) {
       return <Widget k={key as HelpdeskWidgetKey} ctx={ctx} />;
     };

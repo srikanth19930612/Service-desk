@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { CriteriaSchema } from "@/lib/requests/criteria";
 import { DATE_TIME_FORMATS } from "@/lib/date-format";
 import { PEOPLE_SCOPE_KEYS } from "@/lib/portal-scope";
+import { alertLevelsSchema } from "@/lib/dashboards/insights";
 
 const statusKey = z.enum(["open", "in_progress", "on_hold", "resolved", "closed", "canceled"]);
 
@@ -637,6 +638,8 @@ export const SETTINGS = {
     /** Setup > System log entries. */
     systemLogDays: z.number().int().min(1).max(3650).default(90),
   }),
+  /** Phase 387: Setup > Dashboards > Alert levels. A level per Helpdesk number, absent for none. */
+  dashboardAlerts: alertLevelsSchema,
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS;

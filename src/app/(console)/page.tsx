@@ -1,18 +1,21 @@
 import { DateTime } from "luxon";
-import { ChevronDown, Copy, LayoutGrid, MapPin, Monitor, Pencil, Pin, Plus, Settings, Star, Users } from "lucide-react";
+import { CalendarDays, ChevronDown, X, Copy, GitCompare, LayoutGrid, MapPin, Monitor, Pencil, Pin, Plus, Settings, Star, Users } from "lucide-react";
 import Form from "next/form";
 import Link from "next/link";
 import { HomeTabs } from "@/components/home-tabs";
 import { AutoSubmitSelect } from "@/components/screens-client";
 import { ButtonLink, cx, menuItem, PageHeader } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
-import { DASHBOARD_KEYS, DASHBOARDS, isDashboardKey, type DashboardKey } from "@/lib/dashboard-layout";
+import { DASHBOARD_KEYS, DASHBOARDS, drawnSizes, isDashboardKey, type DashboardKey } from "@/lib/dashboard-layout";
 import { db } from "@/lib/db";
 import { appTimeZone } from "@/lib/time";
 import { layoutFor } from "@/lib/dashboard-defaults";
 import { wallHref } from "@/lib/wall";
 import { dashboardFor, visibleDashboards } from "@/lib/dashboards/custom";
-import { customIdOf, customKey } from "@/lib/dashboards/instances";
+import { builtInWidgets, customIdOf, customKey } from "@/lib/dashboards/instances";
+import { COMPARES, dashboardRange, MAX_CUSTOM_DAYS, RANGES } from "@/lib/dashboards/range";
+import { crossFiltersIn } from "@/lib/dashboards/cross-filter";
+import { LiveRefresh } from "./dashboard-live";
 import { customNodes } from "./custom-dashboard-nodes";
 import { DrillDown } from "./dashboard-drill";
 import { lookClasses } from "@/lib/dashboards/look";
@@ -114,9 +117,29 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
     );
   };
 
+  // Phase 385: the period of the key numbers and what they are compared with (period, start,
+  // end, compare in the address); the controls show only where the key numbers are.
+  const range = dashboardRange(sp, new Date(), appTimeZone());
+  // Phase 386: a priority or technician set from a number's pop-up, on Helpdesk numbers only.
+  const cross = custom || dashboard === "helpdesk" ? crossFiltersIn(sp) : {};
+  const [crossPriority, crossTechnician] = await Promise.all([
+    cross.priority && cross.priority !== "none" ? db.priority.findUnique({ where: { id: cross.priority }, select: { name: true } }) : null,
+    cross.technician && cross.technician !== "none" ? db.user.findUnique({ where: { id: cross.technician }, select: { name: true } }) : null,
+  ]);
+  const chips = [
+    ...(cross.priority ? [{ key: "priority", label: `Priority: ${cross.priority === "none" ? "Not set" : (crossPriority?.name ?? "Unknown")}` }] : []),
+    ...(cross.technician ? [{ key: "technician", label: `Technician: ${cross.technician === "none" ? "Unassigned" : (crossTechnician?.name ?? "Unknown")}` }] : []),
+  ];
+  /** Home's current address without one of its parameters (a chip's ×). */
+  const without = (key: string) => {
+    const q = new URLSearchParams(Object.entries(sp).flatMap(([k, v]) => (typeof v === "string" && k !== key ? [[k, v]] : [])));
+    const s = q.toString();
+    return s ? `/?${s}` : "/";
+  };
+  const hasKeyNumbers = custom ? builtInWidgets(custom.widgets).some((w) => w.key === "kpis") : dashboard === "helpdesk" && layout.some((w) => w.key === "kpis");
   // Every widget's content.
-  const nodeOf = await widgetNodes(user, dashboard, { siteId, groupId, trend: sp.trend });
-  const customNodeOf = custom ? await customNodes(user, custom.widgets, { siteId, groupId, trend: sp.trend, frame: current }) : null;
+  const nodeOf = await widgetNodes(user, dashboard, { siteId, groupId, trend: sp.trend, heat: sp.heat, range, cross });
+  const customNodeOf = custom ? await customNodes(user, custom.widgets, { siteId, groupId, trend: sp.trend, heat: sp.heat, range, cross, frame: current }) : null;
   // Phase 368: arranging on the dashboard itself. Every widget it offers is drawn, so one added
   // back shows as it will look. Custom dashboards are arranged on their editing page.
   const arranging = !custom && sp.arrange === "1";
@@ -142,8 +165,8 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
     custom.widgets.length ? (
       // Phase 378: the dashboard's own width and background.
       <div className={cx("grid gap-4 lg:grid-cols-2", lookClasses(custom.width, custom.background))} data-look={`${custom.width} ${custom.background}`}>
-        {custom.widgets.map((w) => (
-          <div key={w.id} className={w.size === "full" ? "lg:col-span-2" : undefined}>
+        {custom.widgets.map((w, i, all) => (
+          <div key={w.id} className={drawnSizes(all.map((x) => x.size))[i] === "full" ? "lg:col-span-2" : undefined}>
             {customNodeOf!(w)}
           </div>
         ))}
@@ -160,8 +183,8 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
     )
   ) : (
     <div className="grid gap-4 lg:grid-cols-2">
-      {layout.map((w) => (
-        <div key={w.key} className={w.size === "full" ? "lg:col-span-2" : undefined}>
+      {layout.map((w, i, all) => (
+        <div key={w.key} className={drawnSizes(all.map((x) => x.size))[i] === "full" ? "lg:col-span-2" : undefined}>
           {nodeOf(w.key)}
         </div>
       ))}
@@ -283,6 +306,43 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
                   {caret}
                 </span>
               ) : null}
+              {hasKeyNumbers ? (
+                <>
+                  <span className="relative flex items-center">
+                    <CalendarDays className="pointer-events-none absolute left-2.5 h-4 w-4 text-indigo-500" aria-hidden />
+                    <AutoSubmitSelect name="period" aria-label="Period" defaultValue={range.range === "custom" ? "custom" : range.range} className={filterSelect}>
+                      {(Object.keys(RANGES) as (keyof typeof RANGES)[])
+                        .filter((k) => k !== "custom" || range.range === "custom")
+                        .map((k) => (
+                          <option key={k} value={k}>
+                            {k === "custom" ? range.label : k === "last-month" && range.range === "last-month" ? range.label : RANGES[k]}
+                          </option>
+                        ))}
+                    </AutoSubmitSelect>
+                    {caret}
+                  </span>
+                  <span className="relative flex items-center">
+                    <GitCompare className="pointer-events-none absolute left-2.5 h-4 w-4 text-indigo-500" aria-hidden />
+                    <AutoSubmitSelect name="compare" aria-label="Compare with" defaultValue={range.compare} className={filterSelect}>
+                      {(Object.keys(COMPARES) as (keyof typeof COMPARES)[]).map((k) => (
+                        <option key={k} value={k}>
+                          {k === "previous" ? "Against the period before" : k === "year" ? "Against last year" : COMPARES[k]}
+                        </option>
+                      ))}
+                    </AutoSubmitSelect>
+                    {caret}
+                  </span>
+                  {range.range === "custom" ? (
+                    <>
+                      <input type="hidden" name="start" value={range.params.start} />
+                      <input type="hidden" name="end" value={range.params.end} />
+                    </>
+                  ) : null}
+                  {Object.entries(cross).map(([k, v]) => (
+                    <input key={k} type="hidden" name={k} value={v} />
+                  ))}
+                </>
+              ) : null}
               {siteId || groupId ? (
                 <Link href={current === "helpdesk" ? "/" : `/?dashboard=${current}`} className="flex items-center px-2.5 text-[0.8125rem] font-medium text-indigo-700 hover:underline">
                   Clear
@@ -295,6 +355,35 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
               </button>
             </noscript>
           </Form>
+          {hasKeyNumbers ? (
+            <details data-menu="custom-dates" className="relative">
+              <summary className="inline-flex h-10 cursor-pointer list-none items-center gap-1.5 rounded-[0.75rem] bg-white px-3 text-[0.8125rem] font-semibold text-sd-text shadow-card hover:text-indigo-700 [&::-webkit-details-marker]:hidden">
+                Custom dates
+              </summary>
+              <Form action="/" prefetch={false} aria-label="Custom dates" className="absolute right-0 top-full z-30 mt-1 w-72 space-y-3 rounded-[0.875rem] border border-sd-border bg-white p-4 shadow-pop">
+                {current !== "helpdesk" ? <input type="hidden" name="dashboard" value={current} /> : null}
+                {siteId ? <input type="hidden" name="site" value={siteId} /> : null}
+                {groupId ? <input type="hidden" name="group" value={groupId} /> : null}
+                {range.compare !== "previous" ? <input type="hidden" name="compare" value={range.compare} /> : null}
+                {Object.entries(cross).map(([k, v]) => (
+                  <input key={k} type="hidden" name={k} value={v} />
+                ))}
+                <input type="hidden" name="period" value="custom" />
+                <label className="block text-[0.8125rem] text-sd-muted">
+                  <span className="mb-1 block font-medium text-sd-text">From</span>
+                  <input type="date" name="start" required defaultValue={range.from} max={now.toISODate()!} className="h-9 w-full rounded-md border border-sd-input bg-white px-2 text-sm text-sd-text" />
+                </label>
+                <label className="block text-[0.8125rem] text-sd-muted">
+                  <span className="mb-1 block font-medium text-sd-text">To</span>
+                  <input type="date" name="end" required defaultValue={range.to} className="h-9 w-full rounded-md border border-sd-input bg-white px-2 text-sm text-sd-text" />
+                </label>
+                <p className="text-[0.75rem] text-sd-muted">Both days included, up to {MAX_CUSTOM_DAYS} days.</p>
+                <button type="submit" className="inline-flex h-9 items-center rounded-[0.75rem] bg-indigo-600 px-4 text-[0.8125rem] font-bold text-white hover:bg-indigo-700">
+                  Show these dates
+                </button>
+              </Form>
+            </details>
+          ) : null}
           {arranging ? null : (
             <Link
               href={wallHref(current, { site: siteId, group: groupId })}
@@ -368,6 +457,29 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
         </nav>
       ) : null}
       {/* Phase 377: a number that opens the requests list opens its records in a pop-up first. */}
+      {arranging ? null : (
+        <div className="-mt-2 mb-4 flex flex-wrap items-center gap-2">
+          {chips.length ? (
+            <ul aria-label="Dashboard filtered by" className="flex flex-wrap items-center gap-2">
+              {chips.map((c) => (
+                <li key={c.key}>
+                  <Link
+                    href={without(c.key)}
+                    aria-label={`Remove the filter ${c.label}`}
+                    className="inline-flex h-7 items-center gap-1 rounded-full bg-indigo-50 pl-3 pr-2 text-[0.75rem] font-semibold text-indigo-800 hover:bg-indigo-100"
+                  >
+                    {c.label}
+                    <X className="h-3.5 w-3.5" aria-hidden />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <span className="ml-auto">
+            <LiveRefresh zone={appTimeZone()} drawnAt={new Date().toISOString()} />
+          </span>
+        </div>
+      )}
       {arranging ? body : <DrillDown>{body}</DrillDown>}
     </div>
   );

@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { Bars, Columns, Donut, Tile } from "@/app/(console)/dashboard-charts";
+import { Bars, Columns, Donut, Share, Tile } from "@/app/(console)/dashboard-charts";
 import { widgetNodes } from "@/app/(console)/dashboard-nodes";
 import type { CurrentUser } from "@/lib/auth/session";
 import { DASHBOARDS } from "@/lib/dashboard-layout";
@@ -35,6 +35,12 @@ async function walk(node: unknown, out: Found[]): Promise<void> {
   const props = node.props as Record<string, unknown>;
   if (type === Tile) {
     out.push({ href: props.href as string, value: props.value as number, label: props.label as string });
+    return;
+  }
+  // Phase 383: a part against its whole, each linked to its list.
+  if (type === Share) {
+    out.push({ href: props.partHref as string, value: props.part as number, label: props.partLabel as string });
+    out.push({ href: props.wholeHref as string, value: props.whole as number, label: props.wholeLabel as string });
     return;
   }
   if (type === Donut || type === Bars || type === Columns) {

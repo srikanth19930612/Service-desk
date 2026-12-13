@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DASHBOARDS, DASHBOARD_KEYS, DEFAULT_LAYOUT, isDashboardKey, layoutFromForm, layoutFromJson, ownLayout, parseLayout, withLayout } from "./dashboard-layout";
+import { DASHBOARDS, DASHBOARD_KEYS, DEFAULT_LAYOUT, drawnSizes, isDashboardKey, layoutFromForm, layoutFromJson, ownLayout, parseLayout, withLayout } from "./dashboard-layout";
 
 describe("dashboard layout", () => {
   it("keeps known widgets once and falls back to the standard layout", () => {
@@ -71,5 +71,15 @@ describe("dashboard layout", () => {
     expect(layoutFromJson("not json", "helpdesk")).toBeNull();
     expect(layoutFromJson(JSON.stringify({ key: "overdue" }), "helpdesk")).toBeNull();
     expect(layoutFromJson(JSON.stringify([{ key: "overdue" }]) + " ".repeat(10_001), "helpdesk")).toBeNull();
+  });
+});
+
+describe("drawn sizes (Phase 383)", () => {
+  it("stretches a half widget left alone on the last row", () => {
+    expect(drawnSizes(["full", "half", "half", "half"])).toEqual(["full", "half", "half", "full"]);
+    expect(drawnSizes(["half", "half"])).toEqual(["half", "half"]);
+    expect(drawnSizes(["half", "full"])).toEqual(["half", "full"]);
+    expect(drawnSizes(["half"])).toEqual(["full"]);
+    expect(drawnSizes([])).toEqual([]);
   });
 });

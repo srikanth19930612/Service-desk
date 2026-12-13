@@ -180,6 +180,12 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
   const view = (Object.hasOwn(VIEWS, s("view")) ? s("view") : "open") as ViewKey;
   const { sort, dir } = requestSortOf(s("sort"), s("dir"));
   const day = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) && DateTime.fromISO(v).isValid ? v : "");
+  // Phase 383: a day, or a span of days "yyyy-mm-dd..yyyy-mm-dd" (both included, as the key numbers link them).
+  const daysParam = (v: string) => {
+    const [a, b, ...rest] = v.split("..");
+    if (rest.length || !day(a)) return "";
+    return b === undefined ? a : day(b) && b >= a ? `${a}..${b}` : "";
+  };
   const cs: ListParams["cs"] = {};
   for (const key of COLUMN_SEARCH) {
     const v = s(columnSearchParam(key)).trim().slice(0, 100);
@@ -200,8 +206,8 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
     to: day(s("to")),
     adv: parseAdvanced(s("adv")),
     due: day(s("due")),
-    created: day(s("created")),
-    completed: day(s("completed")),
+    created: daysParam(s("created")),
+    completed: daysParam(s("completed")),
     missed: s("missed") === "1",
     approaching: isSlaBand(Number(s("approaching"))) ? Number(s("approaching")) : 0,
     siteId: s("site"),
@@ -404,8 +410,8 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
   filters.push(...columnSearchWhere(p.cs, extra.searchIds));
   filters.push(...fieldSearchWhere(p.csf, extra.fieldDefs ?? []));
   const daySpan = (v: string) => {
-    const d = DateTime.fromISO(v, { zone: ZONE }).startOf("day");
-    return { gte: d.toJSDate(), lt: d.plus({ days: 1 }).toJSDate() };
+    const [a, b = a] = v.split("..");
+    return { gte: DateTime.fromISO(a, { zone: ZONE }).startOf("day").toJSDate(), lt: DateTime.fromISO(b, { zone: ZONE }).startOf("day").plus({ days: 1 }).toJSDate() };
   };
   if (p.due) filters.push({ resolutionDueAt: daySpan(p.due) });
   // Phase 371: the Home dashboard's links, each counting as its widget does.

@@ -4,8 +4,13 @@ import { AlarmClock, CalendarClock, CircleCheck, CirclePause, Inbox, MessageSqua
 import type { Prisma } from "@/generated/prisma/client";
 import { ReminderList } from "@/components/reminders";
 import { cx, menuItem } from "@/components/ui";
+import type { HeatMode } from "@/lib/dashboards/analytics";
+import { dashboardRange, type DashboardRange } from "@/lib/dashboards/range";
 import type { ChartKind } from "@/lib/dashboards/look";
-import { Bars, Chart, Columns, Frame, type FrameTarget, Lines, Tile } from "./dashboard-charts";
+import { AllClear, Bars, Chart, Columns, Frame, type FrameTarget, Lines, Share, Tile } from "./dashboard-charts";
+import { Ageing, Forecast, Heatmap, Workload } from "./dashboard-analytics";
+import { Insights } from "./dashboard-insights";
+import { KeyNumbers } from "./dashboard-kpis";
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { approachingSla, requestTrend, TREND_PERIODS, trendDays, type TrendPeriod } from "@/lib/dashboard-data";
@@ -38,13 +43,17 @@ export type WidgetCtx = {
   dashboard: FrameTarget;
   /** Phase 378: the chart a custom dashboard chose for a widget that counts by category. */
   chart?: ChartKind;
+  /** Phase 384: what the heatmap shows. */
+  heat: HeatMode;
+  /** Phase 385: the period the key numbers cover and what they are compared with. */
+  range: DashboardRange;
 };
 
 export function dashboardCtx(
   user: CurrentUser,
   scope: Prisma.RequestWhereInput,
   settings: Settings,
-  opts: { trend?: TrendPeriod; filters?: Record<string, string>; frame?: FrameTarget; chart?: ChartKind } = {},
+  opts: { trend?: TrendPeriod; heat?: HeatMode; range?: DashboardRange; filters?: Record<string, string>; frame?: FrameTarget; chart?: ChartKind } = {},
 ): WidgetCtx {
   const now = new Date();
   return {
@@ -56,6 +65,8 @@ export function dashboardCtx(
     filters: opts.filters ?? {},
     dashboard: opts.frame ?? "helpdesk",
     chart: opts.chart,
+    heat: opts.heat ?? "missed",
+    range: opts.range ?? dashboardRange({}, now, appTimeZone()),
     open: { AND: [scope, { status: { statusType: "IN_PROGRESS" as const } }] },
     overdue: { OR: [{ isOverdue: true }, { slaPausedAt: null, resolutionDueAt: { lt: now } }] },
   };
@@ -70,11 +81,23 @@ export function listHref(ctx: Pick<WidgetCtx, "filters">, params: Record<string,
 }
 
 /** Phase 371: an advanced-filter condition for the list (fields the list has no own filter for). */
-const advOf = (field: string, value: string) => JSON.stringify({ match: "all", conditions: [value === "none" ? { field, operator: "isEmpty" } : { field, operator: "is", value }] });
+export const advOf = (field: string, value: string) => JSON.stringify({ match: "all", conditions: [value === "none" ? { field, operator: "isEmpty" } : { field, operator: "is", value }] });
 
 /** Renders one widget; each one loads only its own data. */
 export function Widget({ k, ctx }: { k: HelpdeskWidgetKey; ctx: WidgetCtx }) {
   switch (k) {
+    case "kpis":
+      return <KeyNumbers ctx={ctx} />;
+    case "insights":
+      return <Insights ctx={ctx} />;
+    case "forecast":
+      return <Forecast ctx={ctx} />;
+    case "sla-heatmap":
+      return <Heatmap ctx={ctx} />;
+    case "ageing":
+      return <Ageing ctx={ctx} />;
+    case "workload":
+      return <Workload ctx={ctx} />;
     case "tiles":
       return <Tiles ctx={ctx} />;
     case "by-technician":
@@ -315,8 +338,9 @@ async function Completed({ ctx }: { ctx: WidgetCtx }) {
   );
 }
 
-const dashboardHref = (ctx: WidgetCtx, extra: Record<string, string>) => {
-  const q = new URLSearchParams({ ...ctx.filters, ...extra }).toString();
+export const dashboardHref = (ctx: Pick<WidgetCtx, "filters" | "range">, extra: Record<string, string>) => {
+  // Phase 385: the chosen period stays (it is not in `filters`, which the request list reads).
+  const q = new URLSearchParams({ ...ctx.filters, ...ctx.range.params, ...extra }).toString();
   return q ? `/?${q}` : "/";
 };
 
@@ -365,8 +389,33 @@ async function ApproachingSla({ ctx }: { ctx: WidgetCtx }) {
   }));
   return (
     <Frame dashboard={ctx.dashboard} title="Requests approaching SLA violation">
-      <Columns label="Open requests due within 60, 60 to 120 and 120 to 180 minutes" rows={rows} tone="indigo" href={(k) => listHref(ctx, { approaching: k })} />
+      {rows.some((r) => r.value) ? (
+        <Columns label="Open requests due within 60, 60 to 120 and 120 to 180 minutes" rows={rows} tone="indigo" href={(k) => listHref(ctx, { approaching: k })} />
+      ) : (
+        <NextDue ctx={ctx} />
+      )}
     </Frame>
+  );
+}
+
+/** Phase 383: nothing due in the next 3 hours: say so, and list the next requests that are due. */
+async function NextDue({ ctx }: { ctx: WidgetCtx }) {
+  const rows = await db.request.findMany({
+    where: { AND: [ctx.open, { slaPausedAt: null, resolutionDueAt: { gt: ctx.now } }] },
+    orderBy: { resolutionDueAt: "asc" },
+    take: 4,
+    include: listInclude,
+  });
+  return (
+    <div className="space-y-3">
+      <AllClear>No open request reaches its target in the next 3 hours.</AllClear>
+      {rows.length ? (
+        <div>
+          <p className="mb-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-sd-muted">Next due</p>
+          <RequestList rows={rows} settings={ctx.settings} empty="" />
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -374,13 +423,15 @@ async function SlaViolated({ ctx }: { ctx: WidgetCtx }) {
   const [violated, open] = await Promise.all([db.request.count({ where: { AND: [ctx.open, ctx.overdue] } }), db.request.count({ where: ctx.open })]);
   return (
     <Frame dashboard={ctx.dashboard} title="SLA violated requests">
-      <Bars
-        label="Open requests past their resolution target, and all open requests"
-        rows={[
-          { key: "overdue", label: "SLA violated", value: violated },
-          { key: "open", label: "Open", value: open },
-        ]}
-        href={(k) => listHref(ctx, { view: k })}
+      <Share
+        part={violated}
+        whole={open}
+        partLabel="SLA violated"
+        wholeLabel="Open"
+        tone={violated ? "red" : "indigo"}
+        sentence={violated ? "Open requests past their resolution target." : "No open request is past its resolution target."}
+        partHref={listHref(ctx, { view: "overdue" })}
+        wholeHref={listHref(ctx, { view: "open" })}
       />
     </Frame>
   );
@@ -390,13 +441,15 @@ async function UnassignedOpen({ ctx }: { ctx: WidgetCtx }) {
   const [unassigned, open] = await Promise.all([db.request.count({ where: { AND: [ctx.open, { technicianId: null }] } }), db.request.count({ where: ctx.open })]);
   return (
     <Frame dashboard={ctx.dashboard} title="Unassigned and open requests">
-      <Bars
-        label="Open requests with no technician, and all open requests"
-        rows={[
-          { key: "unassigned", label: "Unassigned", value: unassigned },
-          { key: "open", label: "Open", value: open },
-        ]}
-        href={(k) => listHref(ctx, { view: k })}
+      <Share
+        part={unassigned}
+        whole={open}
+        partLabel="Unassigned"
+        wholeLabel="Open"
+        tone={unassigned ? "amber" : "indigo"}
+        sentence={unassigned ? "Open requests no technician has picked up." : "Every open request has a technician."}
+        partHref={listHref(ctx, { view: "unassigned" })}
+        wholeHref={listHref(ctx, { view: "open" })}
       />
     </Frame>
   );

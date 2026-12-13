@@ -46,6 +46,11 @@ import { deleteViewAction, saveViewAction, setTimeFilterAction } from "./view-ac
 
 /** Phase 221: a group's view under My groups, as a favourite's key. */
 const groupViewKey = (id: string) => `grp_${id}`;
+/** Phase 383: a received or completed day, or a span of days, as the filter chip says it. */
+const daysLabel = (v: string) => {
+  const [a, b] = v.split("..").map((d) => DateTime.fromISO(d).toFormat("d LLL yyyy"));
+  return b ? `${a} to ${b}` : `on ${a}`;
+};
 
 /** A 25px icon button at the right end of the toolbar (export, rows per page). */
 const iconTool = "inline-flex h-[1.6667rem] w-[1.6667rem] items-center justify-center rounded text-slate-600 hover:bg-slate-100";
@@ -229,8 +234,8 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
       ) : null}
       {/* Phase 371: what a Home dashboard link narrowed the list to, each removable. */}
       {[
-        p.created ? { label: `Received on ${DateTime.fromISO(p.created).toFormat("d LLL yyyy")}`, what: "received day", patch: { created: "" } } : null,
-        p.completed ? { label: `Completed on ${DateTime.fromISO(p.completed).toFormat("d LLL yyyy")}`, what: "completed day", patch: { completed: "" } } : null,
+        p.created ? { label: `Received ${daysLabel(p.created)}`, what: "received day", patch: { created: "" } } : null,
+        p.completed ? { label: `Completed ${daysLabel(p.completed)}`, what: "completed day", patch: { completed: "" } } : null,
         p.missed ? { label: "Past the resolution target", what: "past target", patch: { missed: false } } : null,
         p.approaching ? { label: `Due within ${p.approaching === 60 ? "60" : `${p.approaching - 60}–${p.approaching}`} minutes`, what: "approaching target", patch: { approaching: 0 } } : null,
       ]

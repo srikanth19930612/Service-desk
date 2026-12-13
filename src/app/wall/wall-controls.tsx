@@ -3,12 +3,12 @@
 // Phase 370: the wall screen's controls: how often it refreshes (kept in the address, so a TV's
 // bookmark keeps it), full screen, and when the numbers were last read. A refresh reloads the
 // page's data in place (no flash); while the tab is hidden it waits, and catches up when shown.
-import { Maximize, Minimize, RefreshCw } from "lucide-react";
+import { Maximize, Minimize, Moon, RefreshCw } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { REFRESH_CHOICES } from "@/lib/wall";
+import { REFRESH_CHOICES, type WallTheme } from "@/lib/wall";
 
-export function WallControls({ refresh, updatedAt, updatedLabel }: { refresh: number; updatedAt: string; updatedLabel: string }) {
+export function WallControls({ refresh, theme, updatedAt, updatedLabel }: { refresh: number; theme: WallTheme; updatedAt: string; updatedLabel: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -48,6 +48,14 @@ export function WallControls({ refresh, updatedAt, updatedLabel }: { refresh: nu
     next.set("refresh", String(seconds));
     router.replace(`${pathname}?${next.toString()}`);
   };
+  // Phase 383: dark screen on or off (off: the person's own theme), kept in the address.
+  const toggleDark = () => {
+    const next = new URLSearchParams(params.toString());
+    if (theme === "dark") next.set("theme", "own");
+    else next.delete("theme");
+    const q = next.toString();
+    router.replace(q ? `${pathname}?${q}` : pathname);
+  };
   const toggleFull = () => {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void document.documentElement.requestFullscreen?.().catch(() => undefined);
@@ -77,6 +85,10 @@ export function WallControls({ refresh, updatedAt, updatedLabel }: { refresh: nu
       </label>
       <button type="button" className={button} onClick={() => router.refresh()}>
         Refresh now
+      </button>
+      <button type="button" className={button} onClick={toggleDark} aria-pressed={theme === "dark"}>
+        <Moon className="h-4 w-4" aria-hidden />
+        Dark screen
       </button>
       <button type="button" className={button} onClick={toggleFull} aria-pressed={full}>
         {full ? <Minimize className="h-4 w-4" aria-hidden /> : <Maximize className="h-4 w-4" aria-hidden />}

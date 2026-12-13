@@ -226,7 +226,9 @@ select option {
  * device" on a device set to dark.
  */
 
-:root[data-theme="dark"] {
+/* Phase 383: a wall screen set to dark is dark whatever the person's own theme. */
+:root[data-theme="dark"],
+:root:has([data-wall-theme="dark"]) {
   color-scheme: dark;
   --color-sd-surface: oklch(21% 0.02 292);
   --color-sd-canvas: oklch(15.5% 0.018 292);
@@ -308,13 +310,13 @@ select option {
   --color-sky-900: oklch(95.1% 0.026 236.824);
   --color-sky-950: oklch(97.7% 0.013 236.62);
 }
-:root[data-theme="dark"] .bg-white { background-color: oklch(21% 0.02 292); }
-:root[data-theme="dark"] .hover\:bg-white:hover { background-color: oklch(21% 0.02 292); }
-:root[data-theme="dark"] .text-indigo-600 { color: var(--accent-400); }
-:root[data-theme="dark"] .text-red-600 { color: oklch(70.4% 0.191 22.216); }
-:root[data-theme="dark"] .text-amber-600 { color: oklch(82.8% 0.189 84.429); }
-:root[data-theme="dark"] .text-green-600 { color: oklch(79.2% 0.209 151.711); }
-:root[data-theme="dark"] .text-sky-600 { color: oklch(74.6% 0.16 232.661); }
+:root[data-theme="dark"] .bg-white, :root:has([data-wall-theme="dark"]) .bg-white { background-color: oklch(21% 0.02 292); }
+:root[data-theme="dark"] .hover\:bg-white:hover, :root:has([data-wall-theme="dark"]) .hover\:bg-white:hover { background-color: oklch(21% 0.02 292); }
+:root[data-theme="dark"] .text-indigo-600, :root:has([data-wall-theme="dark"]) .text-indigo-600 { color: var(--accent-400); }
+:root[data-theme="dark"] .text-red-600, :root:has([data-wall-theme="dark"]) .text-red-600 { color: oklch(70.4% 0.191 22.216); }
+:root[data-theme="dark"] .text-amber-600, :root:has([data-wall-theme="dark"]) .text-amber-600 { color: oklch(82.8% 0.189 84.429); }
+:root[data-theme="dark"] .text-green-600, :root:has([data-wall-theme="dark"]) .text-green-600 { color: oklch(79.2% 0.209 151.711); }
+:root[data-theme="dark"] .text-sky-600, :root:has([data-wall-theme="dark"]) .text-sky-600 { color: oklch(74.6% 0.16 232.661); }
 
 @media (prefers-color-scheme: dark) {
   :root[data-theme="system"] {

@@ -9,10 +9,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/session";
 import { layoutFor } from "@/lib/dashboard-defaults";
-import { DASHBOARD_KEYS, DASHBOARDS, isDashboardKey, type DashboardKey } from "@/lib/dashboard-layout";
+import { DASHBOARD_KEYS, DASHBOARDS, drawnSizes, isDashboardKey, type DashboardKey } from "@/lib/dashboard-layout";
 import { db } from "@/lib/db";
 import { appTimeZone } from "@/lib/time";
-import { parseRefresh, wallHref } from "@/lib/wall";
+import { parseRefresh, parseWallTheme, wallHref } from "@/lib/wall";
 import { dashboardFor } from "@/lib/dashboards/custom";
 import { customIdOf, customKey } from "@/lib/dashboards/instances";
 import { customNodes } from "../(console)/custom-dashboard-nodes";
@@ -27,13 +27,14 @@ const ID = /^[A-Za-z0-9_-]{1,40}$/;
 export default async function WallPage({ searchParams }: PageProps<"/wall">) {
   const sp = await searchParams;
   const refresh = parseRefresh(sp.refresh);
+  const theme = parseWallTheme(sp.theme);
   const asked: DashboardKey = isDashboardKey(sp.dashboard) ? sp.dashboard : "helpdesk";
   // Phase 374: a custom dashboard ("d:<id>") the person may see.
   const customId = customIdOf(sp.dashboard);
   const siteId = typeof sp.site === "string" && (ID.test(sp.site) || sp.site === "none") ? sp.site : "";
   const user = await getCurrentUser();
   // Signed out (the session ended while the screen ran): sign in, then back to this very screen.
-  if (!user) redirect(`/login?next=${encodeURIComponent(wallHref(customId ? customKey(customId) : asked, { site: siteId, group: typeof sp.group === "string" ? sp.group : "", refresh }))}`);
+  if (!user) redirect(`/login?next=${encodeURIComponent(wallHref(customId ? customKey(customId) : asked, { site: siteId, group: typeof sp.group === "string" ? sp.group : "", refresh, theme }))}`);
   if (user.userType !== "TECHNICIAN") redirect("/portal");
 
   const scopes = dashboardScopes(user);
@@ -61,13 +62,14 @@ export default async function WallPage({ searchParams }: PageProps<"/wall">) {
   const home = `/${new URLSearchParams({ ...(current === "helpdesk" ? {} : { dashboard: current }), ...(siteId ? { site: siteId } : {}), ...(groupId ? { group: groupId } : {}) }).toString().replace(/^(?=.)/, "?")}`;
 
   return (
-    <main className="min-h-screen bg-sd-canvas">
-      <header className="flex flex-wrap items-center gap-x-6 gap-y-3 bg-slate-900 px-6 py-4">
+    // Phase 383: dark unless the person chose their own theme for this screen.
+    <main className="min-h-screen bg-sd-canvas" data-wall-theme={theme === "dark" ? "dark" : undefined}>
+      <header className="flex flex-wrap items-center gap-x-6 gap-y-3 bg-sd-ink px-6 py-4">
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-extrabold tracking-[-0.02em] text-white">{custom ? custom.name : `${def.label} dashboard`}</h1>
           <p className="text-sm text-white/75">{filter}</p>
         </div>
-        <WallControls refresh={refresh} updatedAt={now.toISO()!} updatedLabel={now.toLocaleString(DateTime.TIME_WITH_SECONDS)} />
+        <WallControls refresh={refresh} theme={theme} updatedAt={now.toISO()!} updatedLabel={now.toLocaleString(DateTime.TIME_WITH_SECONDS)} />
         <Link href={home} className="text-sm font-medium text-white/85 underline-offset-2 hover:underline">
           Leave the wall screen
         </Link>
@@ -75,13 +77,13 @@ export default async function WallPage({ searchParams }: PageProps<"/wall">) {
       <div className="p-6">
       <div className={custom ? `grid gap-4 lg:grid-cols-2 ${lookClasses(custom.width, custom.background)}` : "grid gap-4 lg:grid-cols-2"}>
         {custom
-          ? custom.widgets.map((w) => (
-              <div key={w.id} className={w.size === "full" ? "lg:col-span-2" : undefined}>
+          ? custom.widgets.map((w, i, all) => (
+              <div key={w.id} className={drawnSizes(all.map((x) => x.size))[i] === "full" ? "lg:col-span-2" : undefined}>
                 {customNodeOf!(w)}
               </div>
             ))
-          : layout.map((w) => (
-              <div key={w.key} className={w.size === "full" ? "lg:col-span-2" : undefined}>
+          : layout.map((w, i, all) => (
+              <div key={w.key} className={drawnSizes(all.map((x) => x.size))[i] === "full" ? "lg:col-span-2" : undefined}>
                 {nodeOf(w.key)}
               </div>
             ))}

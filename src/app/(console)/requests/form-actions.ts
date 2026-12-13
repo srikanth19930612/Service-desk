@@ -4,7 +4,7 @@ import { oneAssetWhere } from "@/lib/assets/scope";
 import { linkRequestAsset } from "@/lib/cmdb/links";
 import { redirect } from "next/navigation";
 import * as z from "zod";
-import { requireUser } from "@/lib/auth/session";
+import { requireTechnician, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
 import { fromLocalInput, toLocalInput } from "@/lib/local-time";
@@ -53,7 +53,9 @@ function errorState(err: unknown): FormState {
 }
 
 export async function createRequestAction(templateId: string | null, kind: "INCIDENT" | "SERVICE_REQUEST", _: FormState, formData: FormData): Promise<FormState> {
-  const user = await requireUser();
+  // SEC-17: the console's form sets every field (requester, technician, SLA, people to notify).
+  // Requesters hold "requests create" for the portal's own form, not this one.
+  const user = await requireTechnician();
   if (!user.grants.some((g) => g.module === "requests" && g.action === "create")) return { error: "You cannot create requests." };
   const descriptionHtml = takeRichText(formData, "description");
   const { fields, badEmails } = toFields(formToObject(formData));
@@ -130,7 +132,8 @@ export async function quickIncidentAction(_: FormState, formData: FormData): Pro
 }
 
 export async function updateRequestAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
-  const user = await requireUser();
+  // SEC-17: as for creating, the console's edit form is for technicians.
+  const user = await requireTechnician();
   const where = oneRequestWhere(user, "edit", id);
   if (!where || !(await db.request.findFirst({ where, select: { id: true } }))) return { error: "You cannot edit this request." };
   const descriptionHtml = takeRichText(formData, "description");

@@ -42,11 +42,33 @@ function coerce(key: SettingKey, raw: Record<string, unknown>) {
   return out;
 }
 
-export async function saveSettingsForm(key: "requests" | "closure" | "approvals" | "portal" | "survey" | "solutions" | "itsm" | "assets" | "operations" | "appearance", _: FormState, formData: FormData): Promise<FormState> {
+/**
+ * SEC-20: the settings this shared save may write, each with the Setup right its own page needs.
+ * The key is bound in the page, but a bound argument is not sealed: the browser can send any key.
+ * Without this list, "Helpdesk settings" could overwrite two-factor, mail, Microsoft sign-in,
+ * backups or retention. Every other setting has its own page and action.
+ */
+const SHARED_SAVE_RIGHTS = new Map<string, string>([
+  ["requests", "admin.helpdesk"],
+  ["closure", "admin.helpdesk"],
+  ["approvals", "admin.helpdesk"],
+  ["itsm", "admin.helpdesk"],
+  ["portal", "admin.portal"],
+  ["survey", "admin.portal"],
+  ["assets", "admin.assets"],
+  ["operations", "admin.assets"],
+  ["appearance", "admin.organization"],
+]);
+
+type SharedSaveKey = "requests" | "closure" | "approvals" | "portal" | "survey" | "solutions" | "itsm" | "assets" | "operations" | "appearance";
+
+export async function saveSettingsForm(key: SharedSaveKey, _: FormState, formData: FormData): Promise<FormState> {
   // Solutions have their own page and action (Setup > Solution configuration).
   if (key === "solutions") return { error: "Use Setup > Solution configuration." };
+  const right = SHARED_SAVE_RIGHTS.get(key);
+  if (!right) return { error: "These settings are saved on their own page." };
   const portalArea = key === "portal" || key === "survey";
-  const admin = await requireAdmin(portalArea ? "admin.portal" : key === "assets" || key === "operations" ? "admin.assets" : key === "appearance" ? "admin.organization" : "admin.helpdesk");
+  const admin = await requireAdmin(right);
   const schema = SETTINGS[key] as z.ZodType;
   const parsed = schema.safeParse(coerce(key, formToObject(formData)));
   if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors as Record<string, string[]> };

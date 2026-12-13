@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { AREA_HEADER, areaOf } from "@/lib/auth/area";
 
 // Optimistic check only: real session validation happens in getCurrentUser().
 // The app manifest, its icons and the service worker (Phase 346) are fetched by the browser itself,
@@ -59,6 +60,8 @@ export function proxy(request: NextRequest) {
   const headers = new Headers(request.headers);
   headers.set("x-nonce", nonce);
   headers.set("Content-Security-Policy", csp);
+  // SEC-19: the area of this address, read by requireUser(); replaces any value the browser sent.
+  headers.set(AREA_HEADER, areaOf(pathname));
   return secure(NextResponse.next({ request: { headers } }), !ownPolicy);
 }
 

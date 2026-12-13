@@ -20,7 +20,7 @@ import { deleteNote, editNote } from "@/lib/requests/note-edits";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as z from "zod";
-import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
+import { can, requireTechnician, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { seenOptions } from "@/lib/edit-collisions";
 import { formToObject, type FormState } from "@/lib/form";
@@ -64,9 +64,13 @@ import { escapeHtml, textToHtml } from "@/lib/rich-text/text";
 
 const actorOf = (u: CurrentUser): Actor => ({ id: u.id, name: u.name, type: "user" });
 
-/** Loads the request if the user may perform `action` on it; otherwise null. */
+/**
+ * Loads the request if the user may perform `action` on it; otherwise null. Technicians only
+ * (SEC-18): a requester's own request is in their scope, so without this they could post staff
+ * notes or run other console actions on it. Approvals (used from /approvals) do not come here.
+ */
 async function guard(id: string, action: string) {
-  const user = await requireUser();
+  const user = await requireTechnician();
   const where = oneRequestWhere(user, action, id);
   const request = where ? await db.request.findFirst({ where, select: { id: true, number: true } }) : null;
   return { user, request };
@@ -81,7 +85,7 @@ const refresh = (number: number) => revalidatePath(`/requests/${number}`);
 
 /** Phase 316: removes one of a request's own files (its side panel's Attachments). */
 export async function removeRequestFileAction(attachmentId: string): Promise<FormState> {
-  const user = await requireUser();
+  const user = await requireTechnician(); // console only (SEC-18)
   const r = await removeRequestFile(user, attachmentId);
   if ("error" in r) return { error: r.error };
   refresh(r.number);
@@ -90,7 +94,7 @@ export async function removeRequestFileAction(attachmentId: string): Promise<For
 
 /** Phase 318: changes the text of one of the person's own notes. */
 export async function editNoteAction(commentId: string, _: FormState, formData: FormData): Promise<FormState> {
-  const user = await requireUser();
+  const user = await requireTechnician(); // console only (SEC-18)
   const bodyHtml = takeRichText(formData, "body");
   // Phase 321: the note's visibility and files, as on its Add form.
   const files = formFiles(formData);
@@ -115,7 +119,7 @@ export async function editNoteAction(commentId: string, _: FormState, formData: 
 
 /** Phase 318: deletes a note (its author, or someone who may delete the request). */
 export async function deleteNoteAction(commentId: string): Promise<FormState> {
-  const user = await requireUser();
+  const user = await requireTechnician(); // console only (SEC-18)
   const r = await deleteNote(user, commentId);
   if ("error" in r) return { error: r.error };
   refresh(r.number);
@@ -401,7 +405,7 @@ export async function trash(id: string): Promise<FormState> {
 
 /** Brings an archived request back to the working lists (needs edit rights on it). */
 export async function unarchive(id: string): Promise<FormState> {
-  const user = await requireUser();
+  const user = await requireTechnician(); // console only (SEC-18)
   // The edit scope, counting archived requests (the normal edit scope leaves them out).
   const where = oneRequestWhere(user, "edit", id, { includeArchived: true });
   const request = where ? await db.request.findFirst({ where, select: { id: true, number: true } }) : null;

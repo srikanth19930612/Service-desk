@@ -173,6 +173,12 @@ model User {
   purchaseDecisions          PurchaseApproval[]         @relation("PurchaseDecider")
   /// Home dashboard: widget keys and sizes in order (null: the standard layout).
   dashboardLayout            Json?
+  /// Phase 379: favourite and pinned dashboards, { favourites, pinned } (see src/lib/dashboards/marks.ts).
+  dashboardMarks             Json?
+  dashboardDefaultsSet       DashboardDefault[]         @relation("DashboardDefaultUpdatedBy")
+  /// Phase 374: custom dashboards this person made, and those shared with them by name.
+  dashboardsOwned            Dashboard[]                @relation("DashboardOwner")
+  dashboardShares            DashboardShare[]
   sharedRequests             RequestShare[]             @relation("ShareWith")
   sharesMade                 RequestShare[]             @relation("ShareBy")
   reportFolders              ReportFolder[]
@@ -398,6 +404,8 @@ model Role {
   isSystem    Boolean          @default(false)
   permissions RolePermission[]
   users       UserRole[]
+  /// Phase 369: standard dashboard layouts set for this role.
+  dashboardDefaults DashboardDefault[]
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
 }
@@ -435,6 +443,10 @@ model UserRole {
 
 /// Support queue that requests are assigned to.
 model TechnicianGroup {
+  /// Phase 369: standard dashboard layouts set for this group.
+  dashboardDefaults    DashboardDefault[]
+  /// Phase 374: custom dashboards shared with this group.
+  dashboardShares      DashboardShare[]
   workTasksG           WorkTask[]              @relation("WorkTaskGroup")
   chatSessions         ChatSession[]
   projectTasksG        ProjectTask[]           @relation("ProjectTaskGroup")
@@ -5358,6 +5370,15 @@ model BackupJob {
   /// The backup's name (its time stamp) when done; the reason when it failed.
   runName       String?
   error         String?
+  /// Phase 382: the Azure storage account and container to copy it to, as set when it was asked
+  /// for; null: no off-site copy. The timer records the copy's outcome after making the backup.
+  offsiteAccount    String?
+  offsiteContainer  String?
+  /// "RUNNING", "DONE" or "FAILED"; null: no copy (yet).
+  offsiteStatus     String?
+  offsiteStartedAt  DateTime?
+  offsiteFinishedAt DateTime?
+  offsiteError      String?
 
   @@index([status, requestedAt])
 }
@@ -5953,4 +5974,75 @@ model RequestStatusSchedule {
   createdAt   DateTime  @default(now())
 
   @@index([runAt])
+}
+
+/// Phase 369: a standard dashboard layout an administrator sets for everyone, a role or a technician
+/// group. People without a layout of their own get the one that applies to them: their technician
+/// group's (the lowest rank first, then the name), else their role's (the same), else everyone's,
+/// else the built-in one. `target` is "everyone", "role:<id>" or "group:<id>", one per dashboard.
+model DashboardDefault {
+  id          String           @id @default(cuid())
+  dashboard   String
+  target      String
+  roleId      String?
+  role        Role?            @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  groupId     String?
+  group       TechnicianGroup? @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  /// Which applies first when a person has several groups (or roles): the lowest.
+  rank        Int              @default(0)
+  layout      Json
+  updatedById String?
+  updatedBy   User?            @relation("DashboardDefaultUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@unique([dashboard, target])
+  @@index([roleId])
+  @@index([groupId])
+}
+
+enum DashboardVisibility {
+  PRIVATE
+  PUBLIC
+  SHARED
+}
+
+/// Phase 374: a custom dashboard of a technician's own: private, public (every technician) or
+/// shared with chosen technicians and technician groups. Its widgets are a list of instances
+/// ({ id, kind, key, size }); each counts with the viewer's own scope.
+model Dashboard {
+  id          String              @id @default(cuid())
+  name        String
+  description String?
+  ownerId     String
+  /// A dashboard goes with its owner.
+  owner       User                @relation("DashboardOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  visibility  DashboardVisibility @default(PRIVATE)
+  widgets     Json                @default("[]")
+  /// Phase 378: "fluid" (the page's width) or "fixed" (centred, at most 75rem).
+  width       String              @default("fluid")
+  /// Phase 378: a background tint behind the widgets, by key (see src/lib/dashboards/look.ts); "none" for none.
+  background  String              @default("none")
+  shares      DashboardShare[]
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  @@index([ownerId])
+  @@index([visibility])
+}
+
+/// Phase 374: one technician or technician group a SHARED dashboard is shared with.
+model DashboardShare {
+  id          String           @id @default(cuid())
+  dashboardId String
+  dashboard   Dashboard        @relation(fields: [dashboardId], references: [id], onDelete: Cascade)
+  userId      String?
+  user        User?            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  groupId     String?
+  group       TechnicianGroup? @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([dashboardId, userId])
+  @@unique([dashboardId, groupId])
+  @@index([userId])
+  @@index([groupId])
 }

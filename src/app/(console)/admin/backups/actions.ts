@@ -16,6 +16,9 @@ export async function saveBackups(_: FormState, formData: FormData): Promise<For
       time: String(formData.get("time") ?? ""),
       keepDays: String(formData.get("keepDays") ?? ""),
       folder: String(formData.get("folder") ?? ""),
+      offsite: formData.get("offsite") === "on",
+      offsiteAccount: String(formData.get("offsiteAccount") ?? ""),
+      offsiteContainer: String(formData.get("offsiteContainer") ?? ""),
     },
     admin,
   );

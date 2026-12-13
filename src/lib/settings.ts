@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { CriteriaSchema } from "@/lib/requests/criteria";
 import { DATE_TIME_FORMATS } from "@/lib/date-format";
 import { PEOPLE_SCOPE_KEYS } from "@/lib/portal-scope";
+import { alertLevelsSchema } from "@/lib/dashboards/insights";
 
 const statusKey = z.enum(["open", "in_progress", "on_hold", "resolved", "closed", "canceled"]);
 
@@ -616,11 +617,29 @@ export const SETTINGS = {
     folder: z.string().default(""),
     /** Scheduled times before this one never count (switched on or changed then). */
     since: z.string().optional(),
+    /** Phase 382: copy each backup to Azure storage right after it is made (scripts/backup-offsite.sh). */
+    offsite: z.boolean().default(false),
+    /** A storage account listed in BACKUP_OFFSITE_ACCOUNTS on the server. */
+    offsiteAccount: z.string().default(""),
+    offsiteContainer: z.string().default("servicedesk-backups"),
   }),
   /** Phase 366: written by the server's backup timer each time it checks in. */
   backupTimer: z.object({
     lastSeenAt: z.string().nullable().default(null),
   }),
+  /** Phase 381: Setup > Data retention. How long the worker's clean-ups keep things (days, 1 to 3650). */
+  retention: z.object({
+    /** Trashed contracts, projects, milestones and purchase orders, before they go for good. */
+    trashDays: z.number().int().min(1).max(3650).default(30),
+    /** Bell notifications once read. */
+    notificationReadDays: z.number().int().min(1).max(3650).default(90),
+    /** Bell notifications whether read or not; never shorter than the read ones'. */
+    notificationUnreadDays: z.number().int().min(1).max(3650).default(365),
+    /** Setup > System log entries. */
+    systemLogDays: z.number().int().min(1).max(3650).default(90),
+  }),
+  /** Phase 387: Setup > Dashboards > Alert levels. A level per Helpdesk number, absent for none. */
+  dashboardAlerts: alertLevelsSchema,
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS;

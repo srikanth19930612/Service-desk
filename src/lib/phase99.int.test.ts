@@ -12,6 +12,7 @@ const P = "INTP99 ";
 let viewer: CurrentUser;
 let asha = "";
 let bala = "";
+let groupId = "";
 
 async function cleanup() {
   const reqs = await db.request.findMany({ where: { subject: { startsWith: P } }, select: { id: true } });
@@ -25,7 +26,7 @@ beforeAll(async () => {
   asha = (await db.user.create({ data: { email: `asha${MARK}`, name: "P99 Asha", userType: "TECHNICIAN" } })).id;
   bala = (await db.user.create({ data: { email: `bala${MARK}`, name: "P99 Bala", userType: "TECHNICIAN" } })).id;
   const requester = await db.user.create({ data: { email: `req${MARK}`, name: "P99 Requester" } });
-  const groupId = (await db.technicianGroup.create({ data: { name: `${P}Desk` } })).id;
+  groupId = (await db.technicianGroup.create({ data: { name: `${P}Desk` } })).id;
   const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
   for (const [subject, technicianId, hoursAgo] of [
     [`${P}b old`, bala, 5],
@@ -58,7 +59,8 @@ afterAll(async () => {
 
 describe("grouped lists", () => {
   it("list records by group, groups by name with the empty one last", async () => {
-    const config = ReportConfigSchema.parse({ dataset: "requests", type: "tabular", period: "all", columns: ["subject"], listGroupBy: "technician" });
+    // Its own group only: a group technician also sees requests no one has routed yet (Phase 372).
+    const config = ReportConfigSchema.parse({ dataset: "requests", type: "tabular", period: "all", columns: ["subject"], filters: { group: [groupId] }, listGroupBy: "technician" });
     const outcome = await runReport(config, viewer);
     if (!outcome.ok || outcome.result.kind !== "tabular") throw new Error("expected a list");
     const r = outcome.result;

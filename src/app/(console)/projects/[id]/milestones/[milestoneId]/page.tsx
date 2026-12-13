@@ -14,7 +14,8 @@ import { HistoryTab, TimeSheetSummary } from "@/components/work-tabs";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { scheduleNote } from "@/lib/projects/milestone-list";
-import { LIVE_MILESTONE, LIVE_TASK, MILESTONE_TRASH_DAYS } from "@/lib/projects/trash";
+import { LIVE_MILESTONE, LIVE_TASK } from "@/lib/projects/trash";
+import { trashDays } from "@/lib/retention";
 import { projectAccess, projectProgress, projectRef, seesMilestone, seesTask } from "@/lib/projects/service";
 import { dayIn, myTaskCounts } from "@/lib/projects/summary";
 import { releaseWhereFor } from "@/lib/releases/scope";
@@ -102,7 +103,7 @@ export default async function MilestonePage({ params, searchParams }: PageProps<
               ) : null}
               {access.milestones.edit ? <ConfirmButton action={toggleMilestoneAction.bind(null, id, m.id)} label={m.done ? "Reopen" : "Close"} variant="group" /> : null}
               {access.milestones.delete ? (
-                <ConfirmButton action={deleteMilestoneAction.bind(null, id, m.id)} label="Delete milestone" variant="group" confirm={`Move this milestone and its tasks to the trash? Dependencies between its tasks and other tasks, and its links to releases, are removed. It can be restored from Trashed milestones within ${MILESTONE_TRASH_DAYS} days.`} />
+                <ConfirmButton action={deleteMilestoneAction.bind(null, id, m.id)} label="Delete milestone" variant="group" confirm={`Move this milestone and its tasks to the trash? Dependencies between its tasks and other tasks, and its links to releases, are removed. It can be restored from Trashed milestones within ${await trashDays()} days.`} />
               ) : null}
             </ActionGroup>
           ) : null}

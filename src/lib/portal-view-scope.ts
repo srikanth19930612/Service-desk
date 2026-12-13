@@ -4,7 +4,6 @@
 // department"). A person's own setting (User.requestViewScope), when set, takes that switch's place.
 // Pure: the scope in force for a person, and the requests it adds, as a query condition.
 // portalVisibleWhere and colleagueRequests (src/lib/portal.ts) are the only readers of the result.
-import type { Prisma } from "@/generated/prisma/client";
 
 /** The stored values, with the words the user's form shows for them. */
 export const REQUEST_VIEW_SCOPES = {
@@ -58,7 +57,7 @@ export function viewScopeInForce(person: ViewScopePerson, departmentSwitch: bool
  * portal setting has always compared, and Request.siteId), each compared with the person's own.
  * Whether a request is in the trash is not decided here: the callers leave the trash out.
  */
-export function widerRequests(person: ViewScopePerson, departmentSwitch: boolean): { scope: WiderScope; where: Prisma.RequestWhereInput } | null {
+export function widerRequests(person: ViewScopePerson, departmentSwitch: boolean): { scope: WiderScope; where: { departmentId?: string; siteId?: string } } | null {
   const scope = viewScopeInForce(person, departmentSwitch);
   const { departmentId, siteId } = person;
   switch (scope) {

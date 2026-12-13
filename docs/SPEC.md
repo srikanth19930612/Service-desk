@@ -8306,6 +8306,461 @@ Asked for on 2026-12-11: an administrator should set when the backups run, how l
   - **Older tests run with this phase:** the System status tests (`src/lib/phase166.int.test.ts`, `e2e/phase166.spec.ts`), every admin page of `e2e/requests.spec.ts` (93 with Phase 366's), all unit tests (172 files, 1038) and the full integration suite (341 files, 1698).
   - **Scripts:** `bash -n` on `backup.sh`, `restore-drill.sh` and `backup-offsite.sh`. The timer (`backup.sh --queue`) was run against the development database through a stand-in for `docker compose`: with nothing waiting it only checks in; a backup asked for into an allowed folder was made, marked Done with its name and recorded with its folder; a folder outside `BACKUP_FOLDERS` and `/etc/...` were marked Failed with the reason and nothing was written. On the live server it is tried when the cron line is installed.
 
+## Phase 367 — Problems, Changes, Assets and Projects dashboards
+
+Asked for on 2026-12-11: Home had only the Helpdesk dashboard. The reference ships a dashboard per module, switched from a drop-down above the widgets (help only: the demo instance asked for a sign-in). The comparison and the gaps left are in the dashboard notes kept with this batch.
+
+- **The switcher.** Below the greeting, "<Name> dashboard" opens a menu of the dashboards the person may see: Helpdesk, Problems, Changes, Assets, Projects. A dashboard is offered when the person may view its module (Helpdesk: requests). The chosen one is in the address (`/?dashboard=problems`; the Helpdesk is plain `/`), so a link or a bookmark opens it. Someone who may view none of the modules sees "You do not have access to any dashboard." The heading's hidden text names the dashboard for screen readers.
+- **The filter.** The Site filter is on every dashboard; the Group filter (all, no group, a technician group) only on Helpdesk, Problems and Changes: assets and projects have no technician group. The switcher keeps the site (and the group where the next dashboard has one). The New button follows the dashboard: New problem, New change, New asset, New project, shown only to people who may create one.
+- **What each shows.** Each number counts only what the person may view (the module's view scope, as on its list), narrowed by the filter; deleted records never count.
+  - **Problems** (the standard layout in this order): a row of counters per status (Open, In progress, Pending, Resolved, Closed, Cancelled) and Unassigned and open; open problems by category, impact, urgency and priority (donuts); problems without update (open, not updated since the start of the day a week ago, the 8 oldest, and "All (n)"); closed problems by closure code. Also offered: open problems by technician (bars).
+  - **Changes:** counters for Open, Waiting for CAB, Approved, Not approved and Starting in the next 7 days; open changes by impact, priority, category and type; approved and not approved changes by type (a table). Also offered: open changes by stage, and changes scheduled in the next 7 days. "Open" is a change not completed, as on the list.
+  - **Assets:** counters for all assets, IT, non-IT, in use, in store and on loan; assets by site, by state and by product type. Also offered: warranty ending in 60 days.
+  - **Projects:** counters for Pending, Open, On hold, Past their end date and Completed (by the statuses' kind as Setup sets it); pending projects by type and by priority; projects by status; projects over their estimate (time logged or cost above the estimate, as the project's page works them out).
+- **Every number opens its records.** Each counter, donut slice, legend entry, bar and table number is a link to the module's list showing exactly the records it counts, with the dashboard's site and group kept:
+  - Problems, Changes and Projects open their list with an applied custom view (`cv=`), the same conditions the number was counted with, read back by the list through the same catalogue. Records without a value ("Not set", "Unassigned") open as "is empty".
+  - Changes' custom views gained the CAB status (Not requested, Waiting for CAB, Approved by CAB, Rejected by CAB) for this.
+  - Assets open the asset list with its own filters. The asset list's filter gained Site (any, no site, a site) and State; its views and filters moved to one place (`src/lib/assets/list-filter.ts`) shared with the dashboard, so the two cannot drift.
+- **Customise per dashboard.** The gear opens Customise for the dashboard shown ("Customise your Problems dashboard"); saving or going back to the standard layout changes that dashboard only. The layouts are kept together in `User.dashboardLayout`, one per dashboard; a layout saved before this phase (a plain list) is read as the Helpdesk's. No migration.
+- **Code:** the dashboards and their widgets are listed in `src/lib/dashboard-layout.ts` (`DASHBOARDS`); the counting and the list addresses in `src/lib/dashboard-modules.ts`; the widgets in `src/app/(console)/dashboard-module-widgets.tsx`; the frame, counters and charts shared with the Helpdesk widgets moved to `dashboard-charts.tsx`.
+- **Not built** (in the dashboard notes as follow-ups): the reference's Software, Release, Purchase, Contract and CMDB dashboards; dashboards of one's own, shared with users or groups; widgets from saved reports; a pop-up of the records behind a number (the list opens instead); switching a widget's chart type.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboard-layout.test.ts`, 4 more): a layout per dashboard, an older plain list read as the Helpdesk's, another dashboard's widgets dropped, a widget once; saving and resetting one dashboard keeps the others; the Customise form read for one dashboard; each dashboard's standard layout uses only its own widgets.
+  - **Integration tests** (`src/lib/phase367.int.test.ts`, 7): every widget of the four dashboards is rendered as Home renders it, and every number that is a link is checked against the list it opens, read the way that list reads its address, for the same person: with a site and a group, with "No group", with all groups, for a technician whose scope is their group (the problems of no group and of another group stay out, their own assigned problem counts), on Changes, Projects and Assets with a site; deleted problems and assets stay out; someone who may view none of the modules gets no numbers. The fixed counts are checked too (open, in progress, unassigned and open, without update, by priority; open, waiting for CAB, starting this week; pending, past their end date, completed; all and IT assets).
+  - **Browser test** (`e2e/phase367.spec.ts`, 1): from the Helpdesk the switcher opens Problems; with the run's site and group, Open shows the two open problems and Unassigned and open opens the list with only that problem; the switcher keeps the site and group on Changes, where Waiting for CAB opens the one change waiting; Assets has no Group filter, keeps the site, and Total assets opens the asset list with that site and its two assets; hiding a widget in Customise on Projects removes it there and leaves the Helpdesk's widgets as they were. The run's task (`p367` in `e2e/db-tasks.ts`) makes the site, group and records and removes them, with the administrator's Projects layout.
+  - **Older tests run with this phase:** the browser tests that open Home or Customise (`auth`, `phase9`, `phase13`, `phase14`, `phase16`, `phase18`, `phase19`, `phase22`, `phase23`, `phase35`, `phase85`, `phase91`, `phase96`: 33, all passed; the request board's card move failed once in the long run on a slow first compile and passed alone).
+
+## Phase 368 — Arranging the dashboard on the dashboard
+
+Asked for on 2026-12-11: widgets were put in order by typing numbers on the Customise page. The reference arranges its dashboards in an edit mode on the dashboard itself, by drag and drop (help only).
+
+- **Arrange widgets.** A button beside Customise on Home (and "Arrange widgets" in every widget's menu) opens the dashboard in arrange mode (`?arrange=1`, the site and group kept). A bar at the top says how it works and has Cancel and "Save layout". Each widget shows as it will look, with its links and menus asleep, inside a dashed frame whose top line holds:
+  - a handle, "Move <widget>": drag it onto another widget to take that widget's place, or focus it and use the arrow keys (up or left: earlier; down or right: later), Home and End for the first and last place; the focus stays on the handle and each move is announced ("<widget> moved to place 2 of 11.");
+  - its place ("2 of 11"), and buttons to move it earlier and later (for touch screens, where dragging does not work);
+  - a width switch, "Full width: <widget>" (pressed: full width);
+  - Remove (not for the last widget: a dashboard keeps one at least).
+- Widgets not on the dashboard are listed under "Add a widget"; one added goes at the end and shows as it will look. Every widget the dashboard offers is drawn in arrange mode for this.
+- **Nothing is kept until "Save layout".** Cancel goes back to the dashboard as it was. The layout is sent as JSON and read on the server like a stored one (`layoutFromJson`): widgets the dashboard does not offer and repeats are dropped, and a layout left with none is not stored (the dashboard opens in arrange mode again with "Keep at least one widget on the dashboard."). Only that dashboard's layout changes; the others are kept.
+- **Customise** keeps the widgets to show and their width, listed in the dashboard's order, and no longer asks for order numbers: it points to arranging on the dashboard. A widget shown there for the first time goes at the end.
+- **Code:** `src/app/(console)/dashboard-arranger.tsx` (client; free of any one dashboard, so Setup can reuse it), `src/app/(console)/dashboard/arrange-actions.ts`.
+- **Not built:** resizing to sizes other than half and full width; moving widgets between dashboards.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboard-layout.test.ts`, 1 more): an arranged layout keeps the dashboard's widgets once, in order, with their width; another dashboard's widget, an empty list, text that is not JSON, an object and an overlong value give nothing.
+  - **Browser test** (`e2e/phase368.spec.ts`, 1): Customise has no order numbers and links to arranging; in arrange mode the first widget's handle moves it down one place with the arrow key (focus kept, "2 of 11", the announcement), End and Home take it to the last and first place; dragging the second widget's handle onto the first swaps them; the width switch changes; a widget removed is added back at the end; Cancel keeps nothing; a new order and width are saved and shown again in arrange mode. Run as a technician, put back to the standard layout at both ends.
+  - **Older tests run with this phase:** `e2e/phase14.spec.ts` (its Customise step no longer types an order), `phase13`, `phase19`, `phase91`, `phase367` and `auth` (11, all passed).
+
+## Phase 369 — Standard dashboards set for everyone, a role or a group
+
+Asked for on 2026-12-11: an administrator should be able to set a dashboard for a role, a technician group or everyone, which people get unless they have arranged their own, and can still customise. The reference does not do this (help only): its dashboards are private, public or shared with chosen users and user groups, and nothing is forced per role. This is our own shape, as chosen.
+
+- **Setup > Dashboards** (`/admin/dashboards`, permission `admin.helpdesk` manage). Not in the Setup tree yet: it is reached from Customise ("Set the standard layouts", shown to those who may manage it). A row of the five dashboards; for the chosen one, the standard layouts set, in the order they apply:
+  - each row: who it applies to ("Technician group: …", "Role: …", "Everyone"), how many widgets, when and by whom it was last changed; Edit; Remove (asks first: the people it applied to get the next one that applies);
+  - for groups and roles, arrows to apply one earlier or later than the others of its kind;
+  - "Set a standard layout for" lists Everyone and the active technician groups and roles that have none yet; "Arrange its layout" opens the editor.
+- **The editor** is the arranger of Home (Phase 368), titled "<Dashboard> dashboard for <who>". It starts from the layout set for that audience, else everyone's, else the built-in one. The widgets show the administrator's own data as a preview. Saving stores the layout for that audience and that dashboard only; widgets the dashboard does not offer and repeats are dropped, and a layout with none is refused.
+- **Which applies.** A person who has not arranged or customised a dashboard gets, for that dashboard:
+  1. the layout of a technician group they are in; with several, the one highest in the list (the lowest rank), then by name;
+  2. else the layout of a role they hold; with several, the same way;
+  3. else everyone's;
+  4. else the built-in standard layout.
+  Their own layout always comes first. Arranging or customising makes the shown layout their own; "Back to the standard layout" returns to the one that applies.
+- **Customise** says where the layout comes from: "You see the standard layout set for the <name> group." (or role, everyone, the built-in one), or "You see your own layout. 'Back to the standard layout' gives you …".
+- **Data:** a new table `DashboardDefault` (migration `20261231100000_phase369_dashboard_defaults`): the dashboard, the audience (`target`: "everyone", "role:<id>", "group:<id>", one per dashboard), the role or group (deleting it removes its layouts), the rank, the layout (JSON, as a person's), who changed it last and when. Each change writes an audit entry (`DashboardDefault`, create, update or delete).
+- **Code:** `src/lib/dashboard-defaults.ts`; the widgets are drawn for Home and the editor by one function (`src/app/(console)/dashboard-nodes.tsx`).
+- **Not built:** an entry in the Setup tree (the Setup navigation was being changed by another batch: add it when the two meet); layouts per site or per department; locking a layout so people cannot change it; the reference's sharing of a dashboard with chosen users.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase369.int.test.ts`, 9): the built-in layout when none is set, everyone's once set, one's own above it (another dashboard's own layout does not count); a role's above everyone's and a group's above a role's; among two roles the lower rank wins although the name comes later, the arrows swap them (the first cannot move up), and with the same rank the name decides; the same among groups, and saving a group's layout again keeps its place; a stored layout without any of the dashboard's widgets is passed over; a role that is gone and an empty layout are refused, the changes are recorded and removing a layout gives the next one; deleting a role removes its layout; the editor's starting layout; only well-formed audiences are read. Dropping the rank from the order fails 2 of them.
+  - **Browser test** (`e2e/phase369.spec.ts`, 1): the administrator sets the Helpdesk dashboard for everyone without "Requests approaching SLA violation", then for a technician group, starting from everyone's, with "My reminders" and that widget added; the technician in the group sees both and Customise names the group; the editor (not in it) sees neither and Customise says everyone's; the editor's own layout comes first and "Back to the standard layout" returns to everyone's; once the group's layout is removed the technician gets everyone's. The run's task (`p369` in `e2e/db-tasks.ts`) keeps the Helpdesk's standard layouts aside and puts them back.
+  - **Older tests run with this phase:** `src/lib/phase367.int.test.ts`; `e2e/phase14.spec.ts`, `phase91`, `phase367`, `phase368` and `auth` (14, all passed), as Home now draws its widgets through the shared function.
+
+## Phase 370 — Wall screen
+
+Asked for on 2026-12-11: a dashboard for a team's TV, full screen without the console around it, refreshing on its own at a chosen interval. The reference has nothing like it on Home (help only): its dashboards refresh when the page is reloaded.
+
+- **Opening it.** A "Wall screen" button (a monitor icon) beside "Arrange widgets" on Home opens `/wall` with the same dashboard, site and group. The address carries them (`dashboard`, `site`, `group`) and the refresh (`refresh`, seconds), so a TV's bookmark keeps the whole screen.
+- **What it shows.** No menus, sidebar or header of the console: a dark band with the dashboard's name, its filter ("All sites", a site, "No site", the group), when the numbers were last read ("Updated 3:09:01 pm"), the controls and "Leave the wall screen" (back to Home with the same dashboard and filter); below it the person's layout for that dashboard (their own, else the standard one of Phase 369), widgets at half or full width as on Home. Each counter, bar and slice still opens its list.
+- **Refresh.** Off, every 30 seconds, 1, 2, 5 (the default), 10, 15 or 30 minutes. The page reads its numbers again in place, without reloading or flashing; "Refresh now" does it at once. While the tab is hidden it waits, and catches up when shown. Each reading counts within the signed-in person's scope again, so a change in what they may see shows at the next refresh.
+- **Full screen.** "Full screen" asks the browser for full screen; "Leave full screen" (or Esc) ends it. The button says which (`aria-pressed`).
+- **When the session ends.** The next reading finds no session and goes to sign in, then straight back to the same wall screen, refresh included. A requester gets the portal; a person who may see no dashboard gets Home.
+- **Code:** `src/app/wall/` (outside the console's layout), `src/lib/wall.ts` (refresh choices, address).
+- **Not built:** a screen that needs no sign-in (a TV still signs in as a person, whose scope it shows); rotating through several dashboards; a dark theme for the widgets.
+- **Tests:**
+  - **Unit tests** (`src/lib/wall.test.ts`, 2): only the offered refresh choices are read (5 minutes otherwise); the address keeps the dashboard, the site, the group only where the dashboard has one, a refresh other than the default, and drops values that are not ids.
+  - **Browser test** (`e2e/phase370.spec.ts`, 1): from Home's Problems dashboard with "No site", "Wall screen" opens it with that dashboard and filter and without the console's "Raise a request"; choosing "Every 30 seconds" puts it in the address, and 31 seconds on the page's clock it reads its numbers again; full screen on and off; with the session cookie replaced by an ended one, a reload goes to sign in and, once signed in, back to the same wall screen with the same refresh; "Leave the wall screen" returns to Home's Problems dashboard with "No site".
+
+## Phase 371 — Dashboard numbers open their requests
+
+Asked for on 2026-12-11: every bar, slice, line point and counter of the Helpdesk dashboard opens the matching list, keeping the dashboard's site and group, where a matching list exists. The reference opens a list from some of its widgets only (help only).
+
+- **Every link opens the requests the number counts**, with the dashboard's site (`site`) and group (`group`), and with "All" time (`range=all`): the person's own Time Filter on the list (Phase 238) no longer narrows what a dashboard number opens.
+  - **Counters:** My open, My overdue, My due today, Unassigned, On hold and Awaiting my update open their views as before, now with the site and group. My approvals opens the approvals page as before (it counts every pending approval of the person, with no site or group).
+  - **Open requests by technician:** the name and the Open number open that technician's open requests; On hold and Overdue open those of theirs ("Unassigned" for none).
+  - **Open requests by priority:** each bar opens its priority; "Not set" now opens the requests without one (it opened all requests before).
+  - **Open requests by mode:** each slice and legend entry opens the open requests of that mode, or with none ("Not recorded"), through the list's advanced filter.
+  - **Requests received in the last 20 days:** each day opens the requests received that day, whatever their status.
+  - **Requests completed in the last 20 days:** each day opens the requests completed that day (resolved then, or closed then without a resolution time).
+  - **The trend (Requests last week and the other periods):** each point opens its requests: Inbound those received that day, Overdue those due that day and past their target, Completed those completed that day.
+  - **Requests approaching SLA violation:** each column opens the open requests due within its band (up to 60, 60–120, 120–180 minutes from now), on the clock and not yet overdue.
+  - **SLA violated requests, Unassigned and open requests:** as before, now with the site and group. **Unassigned requests** and **Overdue** get an "All" link with the site and group.
+- **The request list** reads the new filters from the address, shows each as a chip that removes it ("Received on 9 Dec 2026 ×", "Completed on …", "Past the resolution target ×", "Due within 60 minutes ×"), and keeps them in saved views. Site joins the list's filters (with "No site"), and Priority gets "Not set".
+- **Counting changes so the numbers match their lists:**
+  - The Helpdesk dashboard leaves archived requests out, as the request list does. Received, Completed and the trend no longer count them.
+  - "Requests completed in the last 20 days" dates a request by its resolution time, else its closing time, in both its fetch and its days, so the title's total is the sum of the bars.
+  - A Helpdesk address with `site=none` (the wall screen's "No site") counts the requests without a site; it counted none before.
+- **Code:** `src/lib/requests/sla-bands.ts` (the bands, "past target" and "completed on", shared by the widgets and the list); `listHref` in `src/app/(console)/dashboard-widgets.tsx`.
+- **Not built:**
+  - "SLA violations by technician (30 days)" stays without links: it counts either target missed over a rolling 30 days, and no list reads that.
+  - The "Problems and changes" counters keep their links and count every site, as before.
+  - "Due in the next 4 hours" has no list of its own: its rows open their requests.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase371.int.test.ts`, 5): every counting widget is rendered as Home renders it, and every linked number is checked against the list it opens, read as the list page reads it (its address, the person's Time Filter, its query): with a site; with a site and a group; with a site and no group; without a site; and across the whole help desk (each run checks more than 30 linked numbers). The fixtures include an archived request, one closed without a resolution time after missing its target, requests due in each band, and requests quiet for 12 days under the person's Last 24 hours. Without "All" time the list would hide two of them. The new filters read only days, the offered bands and "1". Leaving archived requests on the dashboard, or dating completed requests by resolution alone, fails 3 of them.
+  - **Browser test** (`e2e/phase371.spec.ts`, 1): with the administrator's Time Filter at Last 24 hours, Home narrowed to the run's site: the Unassigned counter opens the one unassigned request; Not set in Open requests by priority opens both open requests; the 60-minute column opens the request due in half an hour, shows "Due within 60 minutes ×", and the chip widens the list again; yesterday's Completed point opens the request resolved yesterday; the list's Site filter holds the site.
+  - **Older tests run with this phase:** `e2e/phase91.spec.ts` now expects `/requests?view=overdue&range=all` for "SLA violated". Integration tests touching the request list, the trend and the dashboards (`phase17`, `19`, `27`, `33`, `34`, `62`, `77`, `79`, `80`, `91`, `221`, `222`, `234`, `238`, `242`, `367`, `369`) and the list's unit tests all pass.
+
+## Phase 372 — Fixes found while writing the user guides
+
+Asked for on 2026-12-11, after the admin guide, operations guide and user SOPs (docs/guides) were written against the desk: "Yes, fix them", for the problems the writers met.
+
+- **Requests no one has routed yet reach the desk.** A portal request with no template, category or rule group had no group and no technician, so a technician whose role sees requests "in their group" (the Technician role's default) never saw it; only administrators did. The GROUP scope of `requestWhereFor` (src/lib/requests/scope.ts) now also covers requests with no group and no technician (`UNROUTED`), for every action but delete. Asked of the user, who chose this over a "group for new requests" setting. Requests in another group, or given to a technician without a group, stay out of reach.
+- **Approvers are found by name.** A request's Approvals tab offered every active person in three long multi-selects, cut at the first 500 names. Each stage now has a searchable people picker (`MultiUserPicker`, src/components/multi-user-picker.tsx): type two letters, pick from the matches (`/api/users/search`), remove with ×; each person chosen posts the same field (`stage1`..`stage3`) as before.
+- **Setup search finds pages by their initials and word starts.** "sla" found Survey trans·la·tions and not Service level agreements. A page now matches when every word typed starts a word of its name ("serv lev") or the search starts its initials ("sla", "cmdb"); only when nothing matches that way do matches inside a word count (`searchSetup`, admin/nav.ts).
+- **The Setup gear shows.** Its white base background beat the tint meant for Setup, so the icon was white on white; the button's colours are now set once for each state.
+- **Inline fields show their whole value.** The request's Properties panel sized its inline selects before the desk's font loaded, so "Service Desk" read "Service Desl". An invisible copy of the options, laid out in the real font, now sets each one's width.
+- **Names agree.** The Setup tree's "Notification templates" is "Notification rules", as on the page and everywhere else. The resolution's status hint no longer says Closed cannot be reopened: which completed statuses a requester's reply reopens is set in Request settings.
+- **Docs.** docs/DEPLOYMENT.md and docs/SERVER-SETUP-AZURE.md agree on the off-site copy's cron line (an hour after the scheduled backups), give the backup age rule with a schedule, and name Setup > Helpdesk > Request settings and My account.
+- **Tests:** scope.test.ts (unrouted requests in the GROUP scope, never for delete), nav-search.test.ts (initials, word starts, the inside-a-word fallback); phase99.int.test.ts reports on its own group only; e2e phase60 and phase261 pick approvers with the new picker (`pickPerson` in e2e/helpers.ts).
+
+## Phase 373 — Releases, Purchases, Contracts, CMDB and Software dashboards
+
+Asked for on 2026-12-11, from the dashboard gaps list: Home gets the reference's other module dashboards wherever this product keeps the data. All five modules have their data here, so none is left out. As in Phase 367, the switcher lists a dashboard only for those who may view its module, and each counts only what the person may see.
+
+- **Releases** (release view right; site and group filters): Releases overview (Open, Without a release manager, Starting in the next 7 days, Past the scheduled end, Completed in the last 30 days), and open releases by stage, status, type, priority and release manager. Open means not completed. Every number opens the release list through its custom-view criteria.
+- **Purchases** (purchase view right; site filter, no group): Purchase orders overview (Waiting for approval, Approved, Ordered, Partly received, Past the required date), Purchase orders by status, Open purchase orders by vendor and by cost center, and Orders expected in the next 7 days (a list with an "All" link). Open means not received, closed, cancelled or rejected. Every number opens the purchase order list through its custom-view criteria.
+- **Contracts** (contract view right; site filter): Contracts overview (Open, Expiring in 30 days, Expiring in 7 days, Expired in the last 7 days, Yet to be active, Drafts), Open contracts by type and by vendor, and Contracts expiring in the next 30 days. Each tile opens the matching contract-list view. The contract list now also reads `site` (one of the contract's sites, or `none`), `type` and `vendor` from the address, shows each as a chip that removes it, and keeps them across its views and pages.
+- **CMDB** (asset view right, as the CMDB list; site filter): CMDB overview (Configuration items, In service, End of life), and configuration items by type, state and site. The CMDB list now reads `site` (or `none`) beside its type and state, keeps it in its search, state filter and paging, and shows it as a chip. The list's type, state and site go through one helper (`ciFilterWhere`), which the dashboard uses too.
+- **Software** (asset view right, as the software page; no site filter, because licence compliance counts across every site): Software overview (Licences, Licences expiring in 30 days, More installs than seats, Installed without a licence, Not-allowed software installed), Software titles by compliance and by category. The software page now reads `compliance`, `category` (or `none`) and `licences=expiring` from the address and shows each as a chip.
+- **Home and the wall screen** take the five dashboards: their New button opens New release, New licence, New CI, New purchase order or New contract; Customise, the arranger and Setup > Dashboards list their widgets like the others'.
+- **Code:** `src/app/(console)/dashboard-more-widgets.tsx` (the widgets); `src/lib/contracts/list-filter.ts`, `src/lib/cmdb/list-filter.ts`, `src/lib/assets/software-filter.ts` (the lists' new filters, shared with the dashboards); `src/components/filter-chips.tsx`. `CvModule` in `src/lib/dashboard-modules.ts` now covers releases and purchases.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase373.int.test.ts`, 5): every widget of the five dashboards is rendered as Home renders it, and every linked number is checked against the list it opens, read as that list reads its address, for the same person. The test runs with no filter, with a site, with "No site", and for releases with a group and "No group". It also counts the fixture exactly on the test's own sites: deleted releases, trashed orders and deleted contracts and CIs stay out. A group-scoped technician counts only their group's releases, and the lists agree. A person without the view right gets no numbers. Leaving the site out of the CMDB counts fails 2 of them.
+  - **Browser test** (`e2e/phase373.spec.ts`, 1): narrowed to the run's site and group, Releases' Open opens the one open release; Purchases shows no group filter and Waiting for approval opens the one order waiting; Contracts' Expiring in 7 days opens that view at the site with its chip; CMDB opens the site's CI and its chip widens the list again; Software has no site filter and its expiring tile opens the licence. Customise (Contracts), arranging on Home (Releases) and Setup > Dashboards (CMDB, for everyone) list the new widgets.
+  - `src/lib/phase367.int.test.ts` passes the new scopes; `e2e/phase367.spec.ts` passes.
+
+## Phase 374 — Custom dashboards of one's own
+
+Asked for on 2026-12-11, from the dashboard gaps list: technicians make dashboards of their own, copy any dashboard they may see, and share theirs privately, with everyone or with chosen people and groups, as the reference does.
+
+- **Making one:** Home's dashboard switcher has **New dashboard** and **Copy this dashboard** (any built-in or custom dashboard the person sees). A copy of a built-in dashboard takes its widgets as the person sees them now (their own layout, else the standard one set for them); a copy of a custom one takes its widgets and description. Every new dashboard is private to its maker, and shares are never copied.
+- **Editing** (`/dashboard/custom/<id>`, owner only):
+  - The name and a description.
+  - Who sees it: **Only me** (private), **Every technician** (public), or **Chosen technicians and groups** (shared). Shares can be technicians by name and technician groups; anyone who is not a technician is left out.
+  - The widgets: any widget of any built-in dashboard whose module the owner may view, each half or full width, moved up or down, removed, at most 40. The same widget may appear twice. Enter in a field saves.
+  - **Save dashboard**, **Save and view**, and **Delete dashboard** (with a confirmation).
+  - Anyone else who opens the page gets **Copy dashboard** with a name for the copy.
+- **Viewing:** custom dashboards appear in the switcher under **Custom dashboards**: the person's own first, then the others with their maker's name.
+  - A custom dashboard has the Site and Group filters, and each widget uses those its own dashboard has.
+  - Every widget counts with the viewer's own scope, exactly as the same widget does on the viewer's own built-in dashboard, so a dashboard shared by someone who sees everything shows each person only their numbers.
+  - A widget whose records the viewer may not see shows "You do not have access to these records." and no numbers.
+  - The widget menus lead to **Edit dashboard**. Home shows Edit (owner) or Copy (others) in place of Arrange and Customise, and no New button.
+  - The **wall screen** shows custom dashboards (`/wall?dashboard=d:<id>`).
+- **Who sees what** is decided in one place (`src/lib/dashboards/custom.ts`):
+  - The owner, every technician for a public dashboard, and for a shared one the technicians named and the members of the technician groups named. Requesters see none.
+  - A dashboard one may not see reads exactly like one that does not exist: Home and the wall show the person's first built-in dashboard, and the edit page is not found.
+  - Only the owner edits, shares or deletes a dashboard. A dashboard goes with its owner's account.
+  - The built-in Arrange and Customise actions refuse a custom dashboard.
+- **Data:** tables `Dashboard` (name, description, owner, visibility, widgets as a list of instances `{ id, kind, key, size }`) and `DashboardShare` (a technician or a technician group). Migration `20261231110000_phase374_custom_dashboards`.
+- **Not built:** arranging a custom dashboard by drag and drop on Home (its order is set on its editing page); administrators editing other people's dashboards.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/instances.test.ts`, 9): instances keep known widgets, each id once, at most 40, the same widget twice; `d:<id>` addresses; the editor's move, remove and add, and the limit.
+  - **Integration tests** (`src/lib/phase374.int.test.ts`, 4):
+    - Who sees which of five dashboards (private, public, shared by name, by group, with another group): the owner, a viewer, a group member, a stranger and a requester. Unseen and unknown ids read as none.
+    - On a public dashboard made by someone who sees everything, every widget's numbers and links for a group-scoped viewer equal those on the viewer's own built-in dashboards (no filter, a site, a site and group). The owner sees 2 open releases at the test's site, the viewer 1.
+    - A member without the request or contract right sees those widgets as not available, with no numbers.
+    - Widget menus lead to the dashboard's editing page.
+  - **Browser test** (`e2e/phase374.spec.ts`, 1):
+    - The administrator copies the Releases dashboard, adds Unassigned and open requests, moves it up, removes a widget, shares the dashboard with a technician group and views it.
+    - Home has no Arrange or Customise there. The Group filter keeps the dashboard, and the wall screen shows its name.
+    - A technician in the group finds it under Custom dashboards with the maker's name, cannot edit it, and copies it.
+    - Once the administrator deletes it, it is gone for the technician, and their copy stays.
+  - **Older tests run with this phase:** browser tests `phase14`, `91`, `367`–`371` and `373` (11) pass. Integration tests `phase367`, `369`, `371` and `373` pass, as do all unit tests.
+
+## Phase 375 — Link, note and group widgets on custom dashboards
+
+Asked for on 2026-12-11, from the dashboard gaps list: URL and text widgets and grouped widgets, as the reference has, on the custom dashboards of Phase 374.
+
+- **Link:** a title and a web address, shown as a card with the address and an **Open <site>** button that opens it in a new tab.
+  - Only `https://` and `http://` addresses are kept, at most 500 characters, without a user name or password in them; `javascript:`, `data:` and the like are refused.
+  - The link opens with `noopener noreferrer`, and no referrer is sent.
+  - **Decided, 2026-12-11:** links open in a new tab, by the user's choice. Showing the page inside the dashboard would mean loosening the console's security policy (frames from sites administrators list); the user chose to keep the policy as it is.
+- **Note:** a title and up to 2,000 characters of plain text, line breaks kept. What looks like markup is shown as text, never run.
+- **Group:** a title and up to 6 built-in widgets, shown one at a time.
+  - Tabs choose the widget, with the arrow keys, Home and End.
+  - Without script every widget of the group shows.
+  - Each widget counts as it does elsewhere, with the viewer's scope.
+- **Editing** (`/dashboard/custom/<id>`):
+  - Below the widget list: **Add a widget**, **Add a link**, **Add a note**, and **Add a group of widgets, shown one at a time** (its title and first widget).
+  - Each link, note and group is edited in its row (title, address, text). A group's row lists its widgets, each with a remove button, and a choice to **Add to group**. A group whose last widget is removed goes.
+  - A link whose address is made unsafe, or a note whose text is emptied, in place is not saved: the editor says so, and nothing of the widgets changes (name and sharing still save).
+  - Links, notes and groups count toward the 40 widgets; every widget on the dashboard, groups' included, has its own id.
+- **Data:** no new tables. Widgets of a custom dashboard (`Dashboard.widgets`) are now one of `widget`, `url`, `text` or `group`.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/instances.test.ts`, 13; 4 new):
+    - Safe addresses: http and https only, no credentials, at most 500 characters.
+    - Links, notes and groups are kept or dropped by what they need; text stays text; ids are unique across groups.
+    - The editor adds links, notes and groups, adds widgets to a group up to 6, removes them, and drops an emptied group.
+    - A link or note made invalid in place keeps the stored widgets.
+  - **Browser test** (`e2e/phase375.spec.ts`, 1):
+    - An unsafe address is refused.
+    - On Home: the link opens the page in a new tab; the note's `<b>` is shown as text; the group's tabs switch the widget, with the arrow keys too.
+    - A link made unsafe in place is not saved.
+  - **Older tests run with this phase:** browser test `phase374` (its "Add a widget" choice is now inside a group of fields), integration test `phase374`, and all unit tests.
+
+## Phase 376 — Executive views on the portal dashboard
+
+Asked for on 2026-12-11, from the dashboard gaps list: an executive dashboard for requesters, as the reference has. It builds on the portal's Dashboard tab (Phase 358) and on who may read which requests in the portal (Phases 339 and 357).
+
+- **Who gets it:** a person who, under **Requests**, has their department's requests (at all sites or at their site), their site's requests, or their team's requests (people who report to them, when they are allowed to see those). Each of those is a view of the Dashboard tab. Anyone else sees the Dashboard tab as before.
+- **Choosing a view:** buttons above the figures (**Dashboard view**): **My dashboard**, then the person's wider views, named as the list tabs are (for example **My department's requests**, **My team's requests**). The address keeps it (`/portal/dashboard?view=department`); a view the person does not have reads as **My dashboard**.
+- **What a view counts:** exactly the requests of the list tab of the same name. Requests the person raised or is the requester of are left out, as on that tab; so is the trash.
+- **Figures:**
+  - **All requests**, open and closed, opens that list tab. Its parts are not links, because the wider tabs take no filter: **Open**, **Waiting for confirmation** (resolved, waiting for the requester), **Overdue** (only where requesters are shown the due date), and **Closed in the last 30 days**.
+  - The same charts as **My dashboard**: requests by status in the portal's wording, average time to resolve, by category (only where requesters are shown the category), and raised per month.
+  - Nothing is shown that the requester layout does not show requesters (no technician, priority or group).
+- **How it is counted:** each view is described once, as a query condition and as the same condition in SQL for the per-month and time-to-resolve figures.
+- **Known gap, carried over from the list:** the list tab's "not raised by me" leaves out a colleague's request that records no one as having raised it (an unknown raiser reads as unknown). The view follows the list, so such a request is in neither. Reported as a follow-up.
+- **Not built:** a desk-wide view for requesters, and figures for problems, changes or assets; requesters do not see those in the portal.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase376.int.test.ts`, 5):
+    - Which views each person gets: department, department at site, site, team, none (own scope), and the portal switch for someone with no setting of their own.
+    - A view's condition is the list tab's own.
+    - Every figure in every view equals the same requests counted by query: total, months, time to resolve.
+    - Exact totals: own, trash and the request raised by the person are left out.
+    - The person's own view is unchanged.
+    - A check that dropping the own-request exclusion from the SQL makes it fail.
+  - **Browser test** (`e2e/phase376.spec.ts`, 1):
+    - A requester with department and team views switches between them.
+    - Each **All requests** equals its list's requests and opens that list.
+    - A view the person does not have reads as their own.
+  - **Older tests run with this phase:** browser tests `phase357` and `phase358` (3), integration tests `phase357` and `phase358`, and all unit tests.
+
+## Phase 377 — Drill-down pop-up with Pick up and Assign
+
+Asked for on 2026-12-11, from the dashboard gaps list: a number on a dashboard opens its records in a pop-up, with Pick up and Assign in place, as the reference does, keeping the way to the list.
+
+- **Where:** on Home, every number, bar, slice or link on a dashboard (built-in or custom) that opens the requests list. A click with Ctrl, Shift, Alt or the middle button still opens the list itself, as a link does. Other links (problems, changes, assets and the rest) open their pages as before. Not on the wall screen, and not while arranging.
+- **The pop-up:**
+  - Titled with what was clicked (for example "12 Unassigned").
+  - Says how many requests there are, and shows the first 20 in the list's order: number (a link to the request), subject, status, technician (or group, or Unassigned), and due by.
+  - It reads the list's own address with the list's own rules: its view, filters and column searches, and the person's Time Filter. Its total is the number clicked, and **Go to list** opens that same address.
+  - Escape and ✕ close it.
+- **Pick up and Assign:**
+  - **Pick up** shows on unassigned requests; **Assign** (a technician and/or a group) on every request, in both cases only where the person may assign it.
+  - Both go through the requests list's own bulk action, so the same rights, rules, SLA and notifications apply, and a request someone else picked up meanwhile is reported, not taken.
+  - The pop-up then reads its requests again, and the dashboard's numbers update behind it.
+- **Not built:** the pop-up for problems, changes, releases and other records (their numbers open their lists as before).
+- **Tests:**
+  - **Integration tests** (`src/lib/phase377.int.test.ts`, 4):
+    - Only the requests list's address on this site is read; others, other sites and `javascript:` are not.
+    - For every number on the Helpdesk dashboard that opens the requests list, the pop-up's total is the number. This is checked for a technician who sees every request and one who sees their group's.
+    - Pick up and Assign follow the assign right: all, group (with unrouted requests and their own), and none for someone who only reads.
+    - A check that reading the rights from "view" instead of "assign" makes it fail.
+  - **Browser test** (`e2e/phase377.spec.ts`, 1):
+    - The administrator clicks Unassigned on the Helpdesk dashboard. The pop-up totals it, and one request is picked up and another assigned to the E2E technician, each confirmed in the database.
+    - The dashboard's number drops by two.
+    - Escape closes the pop-up; **Go to list** opens the tile's own address; a Ctrl-click opens the list in a new tab.
+  - **Older tests run with this phase:** browser tests `phase9`, `phase14`, `phase91`, `phase367`–`phase371` and `phase373`, and all unit tests. `phase371` clicked Helpdesk numbers straight to their lists; it now goes through the pop-up's **Go to list**.
+
+## Phase 378 — Chart type, width and background on custom dashboards
+
+Asked for on 2026-12-11, from the dashboard gaps list: a chart type switch per widget, a fixed or fluid layout, and a background colour, as the reference offers on its own dashboards.
+
+- **Where:** custom dashboards only (Phase 374); the built-in dashboards keep their look. The editor has a **Look** section, and each widget row a chart choice where it offers one.
+- **Chart per widget:**
+  - Widgets that count records by one property (by priority, mode, category, impact, urgency, stage, status, type, site, state, vendor, cost center, manager, compliance and the like) can be drawn as a **Donut** or as **Bars**. Each starts on the chart it has on its own dashboard. Widgets inside a group have the choice too.
+  - Counters, lists, trends over time, and charts that set a part against its whole (SLA violated against open, unassigned against open, approved against not approved) do not offer it: a donut would read wrongly.
+  - Every slice or bar still opens its records, as before, so the Phase 377 pop-up works either way.
+  - Only a choice other than the widget's own chart is stored; anything else is dropped when read.
+- **Width:** **Fluid** (the page's width, as before) or **Fixed** (centred, at most 1,200 pixels).
+- **Background:** None, Grey, Indigo, Teal, Amber or Rose: a soft tint behind the widgets, which stay white. Only these names are stored; nothing typed reaches a class or a style.
+- Both apply on Home and on the wall screen. A copy of a dashboard keeps its width, background and charts.
+- **Schema:** `Dashboard.width` (default `fluid`) and `Dashboard.background` (default `none`); migration `20261231120000_phase378_dashboard_look`. The widgets' chart choice is kept in the widgets list itself.
+- **Not built:** chart types beyond donut and bars (lines, areas, tables), and any free colour picker.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/look.test.ts`, 5): widths and tints are kept only by name; the classes for a fixed width and a tint; the switch is offered only on widgets that exist and not on counts against a whole or series over time; a widget keeps a chart only where it offers one and it differs from its own (groups included); the editor reads each row's chart.
+  - **Browser test** (`e2e/phase378.spec.ts`, 1): the administrator adds "Open requests by priority" (offered the switch, on Bars) and "Unassigned and open requests" (not offered), draws the first as a donut on a fixed, teal dashboard, and sees both on Home; a copy keeps chart, width and background; Bars, Fluid and None bring the list back. A check that ignoring the stored chart makes it fail.
+  - **Older tests run with this phase:** browser tests `phase367`, `phase368`, `phase370` (wall screen), `phase373`–`phase375` and `phase377`, and all unit tests. A type that had grown too complex for the checker in `src/lib/dashboard-modules.ts` (after the new columns) is now declared.
+
+## Phase 379 — Favourite and pinned dashboards
+
+Asked for on 2026-12-11, from the dashboard gaps list: favourite and pinned dashboards on the toolbar. The reference's help names both without saying more, so they are read plainly: a favourite is listed first when switching dashboards, and a pinned dashboard is a link on the Home toolbar. Home still opens on Helpdesk.
+
+- **On Home,** next to the dashboard's name: a star (**Favourite dashboard**) and a pin (**Pin dashboard to the toolbar**), each a toggle button for the dashboard shown, built-in or custom. Not while arranging.
+- **Favourites** are listed first in the dashboard switcher, under "Favourites", in the order they were starred.
+- **Pinned dashboards** are links in a row above the widgets, in the order they were pinned; the one shown is highlighted.
+- **Each person's own,** kept on their user record; at most 10 of each (past that, Home says so and nothing is added).
+- **Who may mark what:** a built-in dashboard needs the view right of its module, and a custom one must be one the person may see (their own, public, or shared with them or their group). The same rules apply when showing them: a dashboard deleted, unshared or out of reach since drops out of both lists.
+- After a change Home returns to the same dashboard, with its site and group; only a Home address is followed back.
+- **Schema:** `User.dashboardMarks` (`{ favourites, pinned }`); migration `20261231130000_phase379_dashboard_marks`. The view scopes of the dashboards moved to `src/lib/dashboards/scopes.ts` so the check can use them.
+- **Not built:** reordering favourites or pins (take one off and add it again), and a choice of the dashboard Home opens on.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/marks.test.ts`, 5): dashboard names (built-in and custom only); reading stored marks (well-formed, once each, in order, at most 10); adding at the end, taking off, refusing past 10; dropping dashboards no longer visible; going back only to a Home address.
+  - **Integration tests** (`src/lib/phase379.int.test.ts`, 3): built-in dashboards need the module's view right; custom ones must be visible (own, public, shared by group; not another's private one, not for a requester, not one that does not exist); anything else is refused. A check that letting any custom dashboard through makes it fail.
+  - **Browser test** (`e2e/phase379.spec.ts`, 1): the administrator stars Helpdesk, pins Releases, and stars and pins a custom dashboard; the switcher and the pinned row list them in order; a pin switches dashboards; deleting the custom dashboard drops it from both; the pin and star come off. Without clearing the browser's copies of Home after a change, the star stayed unpressed on a custom dashboard; that is what the test caught.
+  - **Older tests run with this phase:** browser tests `phase9`, `phase14`, `phase91`, `phase367`–`phase370`, `phase374`, `phase377` and `phase378`; integration tests `phase367`, `phase369`, `phase371`, `phase373`, `phase374` and `phase377`; all unit tests.
+
+## Phase 380 — Saved reports on custom dashboards
+
+Asked for on 2026-12-11, from the dashboard gaps list: widgets from saved reports, as the reference lets a dashboard show a report.
+
+- **Adding one:** the custom dashboard editor has **Add a saved report**, offering the reports its owner may open (their own, then shared ones), with a width. Only someone with the reports view right sees it; with no saved reports it links to building one. At most 6 reports on a dashboard, since each is run when the dashboard is drawn. A report is added only if the owner may open it.
+- **What it shows:** the report's name, its data set and period, and a compact form of it:
+  - a summary: its first 8 rows as bars, each opening the report's own drill-down (where the Report settings allow links), and the number of records;
+  - a matrix: each row's total across the columns, as bars;
+  - a report over time: its periods as columns;
+  - a list: its first 8 records, each a link, and the number of records.
+  - **Open the report** opens the full report.
+- **Who sees it:** each report is run for the person looking at the dashboard, with their own rights and scope, never the owner's. Someone who may not open the report (no reports view right, or it is neither theirs nor shared) sees "This report is not available to you." and nothing of it, not even its name. Someone who may open it but not see its records sees the report's own message saying so. A report deleted since reads the same as one not available.
+- Applies on Home and on the wall screen. Copies of the dashboard keep their reports, under the same rule.
+- **Schema:** none; a report widget keeps the report's id in the dashboard's widgets list.
+- **Not built:** reports inside groups of widgets, and a chart choice for report widgets (they draw as above).
+- **Setup entry:** Setup > Layouts > **Dashboards** now opens Phase 369's standard dashboard layouts (until now reached only from Customise).
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/report-instances.test.ts`, 2): a report is kept only by a well-formed id, at most 6 per dashboard; the editor adds one, keeps it on save, and says when none is chosen or the dashboard has 6.
+  - **Integration tests** (`src/lib/phase380.int.test.ts`, 3): on one public dashboard with a private and a shared report, the owner sees both, another technician only the shared one (the private one without its name), and someone without the reports right neither; the report is run as the viewer (the owner's count matches the report's; a viewer who may not see requests gets the report's own message); the editor offers, and the add check allows, only reports the owner may open. A check that letting anyone with the reports right open every report makes it fail.
+  - **Browser test** (`e2e/phase380.spec.ts`, 1): the administrator adds their private report to a dashboard every technician sees, and sees it with its link; the E2E technician sees the dashboard but not the report; once it is shared they see it, counting fewer records (their group's) than the administrator, and its link opens the report.
+  - **Older tests run with this phase:** browser tests `phase370`, `phase374`, `phase375`, `phase378` and `phase379`; integration tests `phase374`, `phase379`, `reports/run` and `reports/library`; all unit tests.
+
+## Phase 381 — Data retention set in Setup
+
+Planned next in Phase 366 ("the fixed retention periods as settings"), after the question of 2026-12-11: an administrator should set how long the tool keeps what its clean-ups delete. Phases 373 to 380 are held by the dashboards work on its own branch, so this phase is 381.
+
+- **Setup > Data retention** (`/admin/retention`, Data group after Backups, permission `admin.data` manage). Each period is in days, 1 to 3650 (ten years):
+  - **Keep in the trash for:** contracts, projects, project milestones and purchase orders in the trash are deleted for good this long after they went (until now fixed at 30 days), by the daily trash clean-ups from 03:30.
+  - **Keep read notifications for** (was 90) and **Keep all notifications for**, read or not (was 365): bell notifications, deleted by the hourly clean-up. All notifications must be kept at least as long as read ones.
+  - **Keep System log entries for** (was 90), deleted by the hourly clean-up. The System log page says the period it keeps.
+  - **Kept with no time limit**, as information: records not in the trash with their conversations, notes, history and attachments, mail and the audit log; closed requests can be archived (read-only, not deleted) in Request settings; backups are kept as set in Backups. Deleting old requests or mail is not built.
+- **The defaults are the old fixed periods** (30, 90, 365, 90). The values live in the setting `retention`: no migration, and a server keeps exactly its old behaviour until an administrator saves other values, so no count query is needed before deploying.
+- **A shorter period asks first.** Saving one that would delete what is already older lists, per kind, what the next clean-ups would delete ("In the trash: 1 contract, 3 purchase orders, deleted for good at the daily trash clean-ups, from 03:30."; bell notifications; System log entries) and saves nothing until "Save anyway and delete them at the next clean-ups" is ticked. Longer periods, or shorter ones with nothing to delete, save at once.
+- **Recorded:** a save that changes something writes an audit entry (`Setting.retention`) with each changed period's old and new value.
+- **The purges and the pages follow the setting:** `purgeTrashedContracts`, `purgeTrashedProjects`, `purgeTrashedMilestones`, `purgeTrashedPurchases`, `purgeNotifications` and `purgeSystemLog` read it when they run (each takes its own days for tests); the trash notes and Delete questions on contracts, projects, milestones and purchase orders, and the System log's description, print it. The scheduled jobs are now named "Trashed contracts deleted for good" and so on, without the number. Shared code: `src/lib/retention.ts`; the confirmation box is `ConfirmLinesBox` in `src/components/action-form.tsx`.
+- **Not built:** a period per module for the trash (one period covers all four); "never delete" (3650 days is the longest); deleting old requests, mail, attachments or audit entries.
+- **Tests:**
+  - **Unit tests** (`src/lib/retention.test.ts`, 6): the defaults; periods outside 1 to 3650 whole days refused; days counted back from now, the milestone cutoff with and without days; only shortened periods named; the notification clean-up's condition; counts in the singular and plural.
+  - **Integration tests** (`src/lib/phase381.int.test.ts`, 6): the defaults with nothing saved; out-of-range periods and all notifications kept less than read ones refused, nothing saved; longer periods saved at once with an audit entry of what changed; trashed contracts and purchase orders deleted after the days set (kept 60 days they stay 45 days on, a purge's own 30 days still deletes them); read and unread notifications and System log entries likewise; a shorter period lists what it would delete per kind, saves nothing, and saves once confirmed. The purges sweep the whole development database, so the test's rows date from 2000, every purge runs at a moment in 2000, and no period shorter than the defaults is left saved. A/B: the contract purge ignoring the setting fails 1; saving shorter periods without asking fails 2.
+  - **Browser test** (`e2e/phase381.spec.ts`, 1): the page shows the defaults; all notifications kept less than read ones is refused; a shorter System log period lists the old entry the run's task added and saves nothing without the box; back to 90 days it saves, and a reload shows the values; the System log says "Kept 90 days". The run never saves a shorter period, so the trash texts the older specs read stay at 30 days. The run's task (`p381` in `e2e/db-tasks.ts`) keeps the saved periods aside and puts them back. Setup > Data retention was added to the admin pages that must open (`e2e/requests.spec.ts`).
+  - **Older tests run with this phase:** the trash specs and integration tests of contracts, projects, milestones and purchase orders (Phases 153, 189, 190, 192) and the System log's (Phase 88).
+
+## Phase 382 — Off-site backup copies set in Setup > Backups
+
+Planned next in Phase 366 ("the off-site copy as part of the schedule"). Until now a server copied its backups to Azure storage only from a cron line of its own, set up by hand and timed an hour after the backup; the page knew nothing of the copies.
+
+- **Setup > Backups, Schedule, "Off-site copy":** a box "Copy each backup to Azure storage" (off by default), the storage account and the container (default `servicedesk-backups`). Names are lowercased; an account is 3 to 24 lowercase letters and digits, a container 3 to 63 lowercase letters, digits and single hyphens, starting and ending with a letter or digit. They are checked only while the box is ticked.
+- **The server's owner lists the accounts that may be used,** in `BACKUP_OFFSITE_ACCOUNTS` (`.env.deploy`, several separated by ":"). With none listed, switching the copy on is refused and the page says so ("The server allows no off-site copy yet ..."); an account not listed is refused with the ones that are. An administrator can choose among them but cannot send backups anywhere else.
+- **Each backup keeps its destination as it was when asked for** (Back up now, and each scheduled time): new nullable columns on `BackupJob` (`offsiteAccount`, `offsiteContainer`, `offsiteStatus` RUNNING/DONE/FAILED, `offsiteStartedAt`, `offsiteFinishedAt`, `offsiteError`; migration `20261231140000_phase382_backup_offsite`). The audit entry of Back up now names it. A destination the owner has since removed is not used: the backup records "No off-site copy: ..." and makes none.
+- **The backup timer makes the copy right after the backup** (`scripts/backup.sh --queue`): once the backup is Done it checks the account and container again (the same name rules, and the account against `BACKUP_OFFSITE_ACCOUNTS` from the environment or `.env.deploy`), runs `scripts/backup-offsite.sh` on that backup's folder with the names passed as environment variables, and records Copied, or Copy failed with the last lines the script printed. Values reach SQL only as psql variables. A failed copy makes the timer exit 1, so cron mail and `backups/backup.log` show it; the backup itself stays Done. The timer now takes a lock (`backups/.timer.lock`, with `flock` where installed) so a slow copy and the next five-minute run never work at once.
+- **A copy left running is closed:** the worker's turn marks a copy still Copying after 12 hours as failed ("The off-site copy did not finish within 12 hours. See backups/backup.log on the server.").
+- **The page's list of backups** has a column "Off-site copy": Copying, Copied or Copy failed with the reason, "After the backup" while the backup waits, "Not made" when the destination was refused, with the account and container.
+- **Deploying:** the Azure CLI on the server and the VM's managed identity with the role Storage Blob Data Contributor on the container, as for the separate cron line (docs/SERVER-SETUP-AZURE.md, step 8; docs/DEPLOYMENT.md, section 5). A server that keeps its separate off-site cron line can drop it once the copy is on in Setup; kept, it only repeats work, as the script never overwrites a file.
+- **Not built:** copies to anything other than Azure Blob storage; deleting old copies from the container (the storage account's own lifecycle rules do that); a second copy of an older backup on demand.
+- **Tests:**
+  - **Unit tests** (`src/lib/backups/schedule.test.ts`, 4 more): the allowed accounts read from the variable, leaving out what is not an account name; an allowed account and container accepted; every account refused when none is listed; bad names and unlisted accounts refused.
+  - **Integration tests** (`src/lib/phase382.int.test.ts`, 7): off by default; an unlisted account, every account when none is listed, and a bad container refused, nothing saved, and no check while off; an allowed destination saved lowercased with an audit entry; Back up now keeps the destination and names it in the audit, none when off; an account removed since is not used and the backup says why; a scheduled backup keeps it; a copy running 13 hours is closed, one running an hour is left. A/B: not checking the destination again when a backup is asked for fails 1.
+  - **The timer with stand-ins** (run by hand: real `scripts/backup.sh --queue` against the development database, a stand-in for `docker compose` and one for the Azure CLI that copies into a folder; nothing reaches Azure), 15 checks: a copy to a listed account is Copied with both times and both files in the container, signed in with the managed identity; an unlisted account, an identity that cannot sign in, and account or container names with shell characters are Copy failed with the reason, and nothing is run from the names; no copy asked for leaves the column empty; with the lock held the waiting backup is left for the next run while the timer still checks in.
+  - **Browser test** (`e2e/phase382.spec.ts`, 1): the development server lists no account, so the page says so, switching the copy on is refused with the reason, what was typed stays, nothing is saved, and the list has the "Off-site copy" column. It adds no backups, as the Phase 366 spec reads the newest one.
+  - **Older tests run with this phase:** Phase 366's integration tests (each saved setting now carries the copy, off) and browser test, and the admin pages that must open.
+
+## Phase 383 — Key numbers, a calmer look and a dark wall screen
+
+Asked for on 2026-12-12, after the screenshots of Phases 367 to 380: "think more advance level". Of the four directions offered (richer analytics, live and interactive, better visual design, smart insights) the user chose all four, and reacted most to the look. This phase is the look; Phases 384 to 387 the rest.
+
+- **Key numbers** (Helpdesk widget `kpis`, "Key numbers", full width, first in the standard layout): six cards, each with its value, the change against the period before as an arrow and words (never colour alone; green for good news, red for bad, grey where a rise is neither), a sparkline per day, and the previous value in words. Each card opens the requests it counts, in the Phase 377 pop-up first.
+  - **Received:** requests raised in the period. **Resolved:** resolved (or closed without a resolution time) in it, as the dashboard's other widgets date them. **Open backlog** and **Overdue:** counted now with the request list's own rules, so a card and its list agree; the line shows each day's end. **Within target:** the share of the requests resolved in the period that met their resolution target (only those that had one). **Time to resolve:** the median from raising to resolving.
+  - **The period** is the last 7 days, today so far; it is compared with the same stretch of time just before (today's morning against the morning a week ago, not against a whole day). Phase 385 lets the dashboard choose it.
+  - Everything is counted within the viewer's own request scope and the dashboard's site and group, archived requests left out. Pure arithmetic in `src/lib/dashboards/kpis.ts`.
+  - The request list now takes a span of days for its received and completed filters (`created=2026-12-06..2026-12-12`), which the cards link to; its filter chip says "Received 6 Dec 2026 to 12 Dec 2026".
+  - Only the built-in standard layout gains the card row. People with a Helpdesk layout of their own (Customise or Arrange), and those given a standard layout an administrator set in Setup (Phase 369), keep theirs until the row is added there.
+- **Counters** (the "My summary" row and every module dashboard's overview) are white cards with the colour on the icon only, so a row of them reads calmly and a zero greys out. Each still opens its list and keeps its name ("1 Unassigned").
+- **Parts of a whole:** "SLA violated requests" and "Unassigned and open requests" show "77 of 96 open", the share and a thin meter instead of two bars; both numbers open their lists.
+- **Nothing about to miss its target:** "Requests approaching SLA violation" with nothing due in the next 3 hours says so on a green line and lists the next four requests due, instead of three empty columns.
+- **The grid ends square:** a half-width widget left alone on the last row stretches across it (built-in, custom and wall).
+- **Dark wall screen:** the wall screen is dark by default, whatever the person's own theme, as a TV in a room reads best. **Dark screen** in its bar switches it off (the person's own theme) and back; the choice is kept in the address (`theme=own`) like the refresh, so a TV's bookmark keeps it. The dark colours are the desk's own dark theme (`globals.css` gained a second selector on the dark-theme rules); the bar is dark in both.
+- **Schema:** none.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/kpis.test.ts`, 9; `src/lib/dashboard-layout.test.ts`, 1 more): the periods in the desk's zone (the last 7 days against the same stretch before; weeks past a month; a fixed month against the month before); the six numbers over requests in and around both periods; the list's own counts replacing the snapshot; nothing to measure; how a change is described and formatted; the last lone half widget stretched. A check that reading the previous period as the current one makes 2 fail.
+  - **Browser test** (`e2e/phase383.spec.ts`, 1): on a site of its own with three requests (`p383` in `e2e/db-tasks.ts`), the six cards read "Received: 2, up 100% on the 7 days before" and so on; "SLA violated: 1" opens the overdue list; the unassigned meter reads 100%; the quiet line shows; Received opens its pop-up and list with the two requests of the last 7 days and the span chip; the wall screen is dark (its canvas measured), switches to the person's light theme and back, with the address following. A check that makes the wall follow the person's theme by default makes it fail.
+  - **Older tests run with this phase:** browser tests `phase9`, `phase14`, `phase91`, `phase357`, `phase358`, `phase367`–`phase371` and `phase373`–`phase380`; all unit tests. `phase368` read a widget's title as the only shortened text in it; it now reads the first, as the key numbers shorten their labels too.
+
+## Phase 384 — Analytics on the Helpdesk dashboard
+
+The second of the directions chosen on 2026-12-12 (Phase 383): richer analytics. Four Helpdesk widgets, in the standard layout after the key numbers and offered in Arrange, Customise, Setup > Dashboards and custom dashboards like the others. Each counts within the viewer's request scope and the dashboard's site and group, archived requests left out; the arithmetic is in `src/lib/dashboards/analytics.ts`.
+
+- **Incoming requests and the next 7 days** (`forecast`): requests received per day over the last 14 days, today so far, and the next 7 days expected. **The forecast is named on the widget:** for each day, the average of the same weekday over the last 4 whole weeks (today not counted, as it is not over), with the lowest and highest of those four as a thin range line. A sentence gives the week's total and its likely busiest day. Each past day opens the requests raised that day.
+- **When requests miss their target (30 days)** (`sla-heatmap`): requests raised in the last 30 days by weekday and hour of raising (the desk's time zone), coloured by the share that missed their resolution target (finished after it, or still open past it); hours with fewer than 3 requests are outlined, not coloured, as a share of one or two says little. One blue in steps, light to dark (dark to light on the dark wall screen). The widget's menu switches to **Requests raised** (how many came in each hour) and back; the choice is kept in the address (`heat=raised`) like the trend's period. A sentence names the worst (or busiest) hour; each cell's figures are in its hover text.
+- **Technician workload** (`workload`): open requests per technician (and unassigned), overdue in red, against the team's average open load as a dashed line; a technician with at least 1.5 times the average is marked "2.3× average". Overdue is counted as on the Overdue card. Each name and number opens exactly those open requests (`technician=`, `none` for unassigned).
+- **Open requests by age** (`ageing`): open requests by calendar days since raising (today, 1–2 days, 3–6 days, 1–2 weeks, 2–4 weeks, 4 weeks or more), older ones darker, with how many are two weeks old or more. Each number opens those requests (a span of raising days).
+- **Not built:** forecasts beyond 7 days or by category; the heatmap by response target; workload by technician group.
+- **Schema:** none.
+- **The arranger (Phase 368) now takes over a widget chosen before the page finished loading,** and marks itself `data-ready` once live; with four more widgets drawn it loads later, and a pick or a click made before then was lost.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/analytics.test.ts`, 6): the forecast's weekday average and range, refusing short history; daily counts in the desk's zone; heatmap cells (raised, missed, open past target, no target), the share left out below 3, colour steps; age buckets and the days each lists; workload against the average, unassigned left out of it.
+  - **Browser test** (`e2e/phase384.spec.ts`, 1): on a site of its own with four open requests (`p384` in `e2e/db-tasks.ts`), today's request shows on the forecast and the method is named; the E2E technician carries 3 of 4, "1.5× average", and their number opens exactly those three; four age buckets count one each, and 3–6 days opens the request raised 4 days ago; the heatmap switches to requests raised and the address keeps it. A check that leaves overdue out of the workload makes it fail.
+  - **Older tests run with this phase:** browser tests `phase14`, `phase91`, `phase367`–`phase371`, `phase374`, `phase377`, `phase378` and `phase383`; all unit tests. `phase369` now waits for the arranger to be ready before clicking, as its first clicks were lost.
+
+## Phase 385 — The dashboard's period and what it is compared with
+
+The live-and-interactive direction chosen on 2026-12-12 (Phase 383), first part: a date range with comparison periods.
+
+- **On Home,** where the dashboard shows the key numbers (the Helpdesk dashboard, or a custom one with the Key numbers widget), the filter bar has two more choices:
+  - **Period:** Last 7 days (the default), Last 30 days, Last 90 days, This month, Last month (named, "Last month (November)"), or **Custom dates** (a small form beside the bar: from and to, both days included, at most 366 days, starting no later than today; an end after today stops at now).
+  - **Compare with:** the period before (the same length just before; "this month" against the same days of last month; "last month" against the month before), the same days last year, or no comparison.
+- **What follows the period:** the key numbers (Phase 383): their values, sparklines (by day, by week past 31 days), changes, footnotes and links. With no comparison a card shows its value alone. For a period already over (last month, past custom dates) the open backlog and overdue are read at the period's end; no request list shows a past day's open requests, so those two cards open nothing and say "at the end of the period".
+- **What does not:** the other widgets keep their own windows, as their titles say: the forecast (14 days and the next 7), the heatmap and SLA violations (30 days), the trend (its own menu), workload, age, the counters and the "now" widgets. The wall screen shows the last 7 days.
+- **In the address:** `period`, `start`, `end` and `compare` (not `range`, `from` or `to`, which the request list reads, so no link to the list carries them); the defaults are left out. The trend's and the heatmap's menu links keep them. Pure parsing in `src/lib/dashboards/range.ts`.
+- **Schema:** none.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/range.test.ts`, 4): the default and anything unreadable (unknown choice, custom without days, reversed days); the fixed choices and their comparisons; custom days (both included, an end after today stopping at now, longer than a year or starting after today refused); last year and no comparison.
+  - **Browser test** (`e2e/phase385.spec.ts`, 1): on a site of its own with three requests (`p385` in `e2e/db-tasks.ts`): the last 7 days by default; 30 days doubles the requests received against the 30 days before, and the heatmap's menu keeps the period; against last year, and with no comparison the values alone; custom dates around one request received and resolved, its list link spanning those days, and the open backlog read at the period's end with no link. A check that reads a past period's backlog now makes it fail.
+  - **Older tests run with this phase:** browser tests `phase14`, `phase91`, `phase367`–`phase371`, `phase374`, `phase379`, `phase383` and `phase384`; all unit tests.
+
+## Phase 386 — Cross-filtering and live updates on Home
+
+The live-and-interactive direction chosen on 2026-12-12 (Phase 383), second part.
+
+- **Filter the dashboard by this:** a number on Home that counts one priority's or one technician's open requests (a bar of "Open requests by priority", a name in "Technician workload" or "Open requests by technician", and so on) offers **Filter the dashboard by this** in its pop-up (Phase 377), beside Go to list. It narrows every Helpdesk widget on the dashboard (the key numbers, the analytics, the charts and lists) to that priority or technician ("Not set" and "Unassigned" too), and every link they open keeps it, so a number still opens exactly what it counts. The bar and slice clicks still open the pop-up as before.
+  - Offered only for a plain slice of the open (or all) requests narrowed by one priority or technician and nothing else; a day, a mode, an SLA band, or a filter the dashboard already has offers nothing. Both filters can be set together.
+  - **Chips** under the header name each filter ("Priority: High", "Technician: Priya Nair"); the × removes it. Changing the site, group, period or custom dates keeps them. They are in the address (`priority`, `technician`, the request list's own names), so a link or bookmark keeps them too.
+  - Helpdesk widgets only: the module dashboards and a custom dashboard's widgets from other modules are not narrowed. The wall screen does not carry them.
+- **Live updates:** Home draws its numbers again on the server once a minute while the page is in view (the same queries and scope as a reload), replacing them in place without a reload, keeping scroll and focus. It waits while a menu or the pop-up is open or a field has focus, and does not run while arranging; when the tab comes back into view after a minute or more it updates at once. **Live updates** under the header switches it off and on for the person (kept in their browser), with the time of the last update. The wall screen keeps its own refresh (Phase 370).
+- **Schema:** none. **Security headers:** unchanged (no new connection; a refresh is an ordinary page request).
+- **Not built:** pushing changes as they happen (the minute's poll is the update); filters by status, mode or category (their numbers on Home use the list's advanced filter, which the dashboard cannot narrow by).
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/cross-filter.test.ts`, 4): one priority or technician taken from a list link; links narrowed by a day, another view, two filters, an advanced filter or another module refused; a filter already set left out; reading the filters back from Home's address.
+  - **Browser test** (`e2e/phase386.spec.ts`, 1): on a site of its own (`p386` in `e2e/db-tasks.ts`): High priority's bar filters the dashboard, its chip shows and the backlog drops from 3 to 2, the links keep the filter; the technician's name in the workload adds a second; High's bar then offers nothing; a new period keeps both; the chip's × widens the dashboard again; a request added from outside appears within a minute without a reload (the page's own state survives); switched off, live updates stay off after a reload. A check that leaves the priority out of the widgets' scope makes it fail.
+  - **Older tests run with this phase:** browser tests `phase9`, `phase14`, `phase91`, `phase357`, `phase358`, `phase367`–`phase371`, `phase373`–`phase380` and `phase383`–`phase385`; all unit tests. `phase378` now waits for a widget to be added before choosing its chart, as the editor is drawn again after adding and an earlier choice was lost.
+
+## Phase 387 — What stands out, and alert levels
+
+The smart-insights direction chosen on 2026-12-12 (Phase 383): automatic call-outs, and alerts when a number crosses a level an administrator sets.
+
+- **What stands out** (Helpdesk widget `insights`, full width, in the standard layout after the key numbers): first the alert levels reached, in red with a warning sign and the word "Alert" for screen readers; then up to five call-outs, bad news first, each a sentence with a sign and its tone in words (worse, note, better), and **Show** opening exactly the requests it is about. With nothing to say: "Nothing stands out: no alert level is reached, and no number moved much against the 7 days before."
+- **The call-outs** (rules in `src/lib/dashboards/insights.ts`, thresholds in `RULES`), against the dashboard's period and comparison (Phase 385); with no comparison only those that need none:
+  - overdue requests, or the open backlog, up at least 25% and at least 3 now ("Overdue requests up 40% on the 7 days before: 14 now against 10.");
+  - resolved within target moved by 10 points or more, either way;
+  - the median time to resolve up by half or more;
+  - a busy day: today's requests so far at least 1.5 times a usual same weekday (the average of the last 4) and at least 5;
+  - a technician with at least twice the team's average open load and at least 5 ("Priya Nair has 3× the team's average open load: 12 against 4."), at most two;
+  - open requests raised before today with no technician, 3 or more;
+  - a category raised at least twice as often as in the period before, and at least 5 times.
+- **Alert levels:** Setup > Dashboards > **Alert levels** (`/admin/dashboards/alerts`; Setup > Layouts > Dashboard alerts; permission as the standard layouts, Phase 369; added to the Setup pages that must open in `e2e/requests.spec.ts`). A level per number, blank for none: overdue requests, unassigned open requests, open backlog, requests received today (each alerts at or above its level), and resolved within target over the last 7 days (alerts below its share, in %). Whole numbers only, 1 to 1,000,000 (1 to 100 for the share); a bad value is refused and nothing is saved. A save that changes something writes an audit entry (`Setting.dashboardAlerts`) with each changed level's old and new value. Kept in the setting `dashboardAlerts`; no migration.
+- **Whose numbers:** both the call-outs and the alerts count the dashboard as each person sees it: the requests they may see, with the dashboard's site, group and filters. An alert therefore always matches the numbers beside it and never reveals requests outside the person's scope; a technician who sees only their group's requests is alerted only when their group's numbers reach the level.
+- **Not built:** bell or email notifications when a level is crossed (that needs a scheduled check per person; the alert shows on the dashboard and the wall screen only); levels per site or group; call-out thresholds set in Setup.
+- **Schema:** none.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/insights.test.ts`, 5): nothing said when nothing moved; rises, falls, loads, waiting requests, a busy day and a rising category past their thresholds, bad news first, at most five, each with its link; small numbers and comparisons without a period to compare left out; reading the Setup form (blanks, ranges, whole numbers); levels crossed at or above, and below for the share.
+  - **Integration tests** (`src/lib/phase387.int.test.ts`, 3): none set at first; an out-of-range level refused with nothing saved or recorded; levels saved with an audit entry of what changed, none when nothing changed, a level cleared recorded too. A check that records every save, changed or not, makes 1 fail.
+  - **Browser test** (`e2e/phase387.spec.ts`, 1): on a site of its own with four overdue, unassigned requests raised two days ago (`p387` in `e2e/db-tasks.ts`, which sets the saved levels aside and puts them back): the call-out on requests with no technician; in Setup a bad level is refused, then overdue at 3 and unassigned at 10 are saved and kept; the dashboard shows the one alert reached, whose Show opens exactly the four; cleared, the alert goes. A check that ignores the saved levels makes it fail.
+  - **Older tests run with this phase:** browser tests `phase14`, `phase91`, `phase367`–`phase371`, `phase374`, `phase377`–`phase379` and `phase383`–`phase386`, and the Setup pages that must open; all unit tests; integration tests `phase367`, `phase369`, `phase371`, `phase373`, `phase374`, `phase376`, `phase377`, `phase379` and `phase380`. `phase371` now also reads the part-of-whole figure Phase 383 introduced (unassigned and SLA violated against all open), so those numbers are again checked against the list they open; pointing Unassigned at the open list makes 3 fail. It also checks the key numbers that count requests (received, resolved, open backlog, overdue), the forecast's past days, the backlog by age and the technician workload against the lists they open; pointing the age rows at all requests makes 3 fail. Within target and time to resolve open lists whose total is not the figure, so they are left out. The other widget walkers (`phase367`, `phase373`, `phase374`, `phase377`) read the part-of-whole figure too. Browser tests `phase9`, `phase357`, `phase358`, `phase370`, `phase373`, `phase375`, `phase376` and `phase380`, and the request-list integration tests, were run as well; `phase34` fails on this database because its seed switched on the assigned-to-requester email, which that test expects off (no mail, template or seed code changed in this batch).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

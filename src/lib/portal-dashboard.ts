@@ -4,9 +4,14 @@
 // outside the trash. Requests they raised for someone else, their colleagues', their team's and
 // the ones shared with them stay out. Every count comes from a grouped or counting query; no
 // request rows are read.
+// Phase 376: the executive views. A person who may read their department's, their site's or their
+// team's requests in the portal also gets the same figures for those, each its own view, counting
+// exactly the requests of the list tab of the same name.
 import { DateTime } from "luxon";
-import type { Prisma } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { colleagueRequests, reporteeOnlyWhere } from "@/lib/portal";
+import { WIDER_VIEW } from "@/lib/portal-view-scope";
 import { portalStatus, type StatusWording } from "@/lib/portal-history";
 import { portalRequestPageOf } from "@/lib/portal-request-page";
 import { getSetting } from "@/lib/settings";
@@ -23,6 +28,47 @@ export const TOP_CATEGORIES = 5;
 /** The requests a dashboard counts: the person is their requester, and they are not in the trash. */
 export function dashboardRequestWhere(userId: string): Prisma.RequestWhereInput {
   return { requesterId: userId, isDeleted: false };
+}
+
+/** The dashboard's views: the person's own, and the wider ones the portal list also has. */
+export type DashboardView = "mine" | "department" | "site" | "team";
+
+/**
+ * The requests one view counts, said twice: as a query condition, and as the same condition in SQL
+ * for the two figures counted in SQL (per month, time to resolve; the request is `r`). `tab` is the
+ * requests list tab that shows exactly these requests.
+ */
+export type DashboardScope = { view: DashboardView; label: string; tab: string; where: Prisma.RequestWhereInput; sql: Prisma.Sql };
+
+/** The person's own requests (Phase 358). */
+export function ownScope(userId: string): DashboardScope {
+  return { view: "mine", label: "My dashboard", tab: "open", where: dashboardRequestWhere(userId), sql: Prisma.sql`r."requesterId" = ${userId} AND NOT r."isDeleted"` };
+}
+
+/**
+ * The wider views the person has, in the order of the list's tabs: their colleagues' requests
+ * (department, department at site, or site, by their scope) and their team's. Each is the where of
+ * the list tab of the same name; the SQL says the same thing, own requests left out as there.
+ */
+export async function widerScopes(userId: string): Promise<DashboardScope[]> {
+  const [colleagues, team] = await Promise.all([colleagueRequests(userId), reporteeOnlyWhere(userId)]);
+  const out: DashboardScope[] = [];
+  if (colleagues) {
+    const { departmentId, siteId } = colleagues.area;
+    const view = WIDER_VIEW[colleagues.scope];
+    out.push({
+      view: view.tab,
+      label: view.label,
+      tab: view.tab,
+      where: colleagues.where,
+      sql: Prisma.sql`NOT r."isDeleted"${departmentId ? Prisma.sql` AND r."departmentId" = ${departmentId}` : Prisma.empty}${siteId ? Prisma.sql` AND r."siteId" = ${siteId}` : Prisma.empty} AND NOT (r."requesterId" = ${userId} OR r."createdById" = ${userId})`,
+    });
+  }
+  if (team) {
+    const ids = (team.requesterId as { in: string[] }).in;
+    out.push({ view: "team", label: "My team's requests", tab: "team", where: team, sql: Prisma.sql`NOT r."isDeleted" AND r."requesterId" IN (${Prisma.join(ids)})` });
+  }
+  return out;
 }
 
 /** Completed and not waiting for the requester to confirm (the home summary's "Completed"). */
@@ -53,16 +99,20 @@ export function parseDashboardFilter(v: unknown): DashboardFilter | null {
 
 /** The requests behind one tile, whole: the tile counts them and the list shows them. */
 export function dashboardFilterWhere(filter: DashboardFilter, userId: string, now: Date): Prisma.RequestWhereInput {
-  const mine = dashboardRequestWhere(userId);
+  return scopeFilterWhere(filter, dashboardRequestWhere(userId), now);
+}
+
+/** A tile's requests within any view's requests (Phase 376: the executive views count the same way). */
+export function scopeFilterWhere(filter: DashboardFilter, mine: Prisma.RequestWhereInput, now: Date): Prisma.RequestWhereInput {
   switch (filter) {
     case "mine":
-      return { ...mine, status: { statusType: "IN_PROGRESS" } };
+      return { AND: [mine, { status: { statusType: "IN_PROGRESS" } }] };
     // The desk delivered a fix and waits for the requester's word: "Resolved: please confirm".
     case "waiting":
-      return { ...mine, status: { systemKey: "resolved", statusType: "COMPLETED" } };
+      return { AND: [mine, { status: { systemKey: "resolved", statusType: "COMPLETED" } }] };
     // Past the "Due by" date the requester's page shows. Nothing of the SLA's own state is read.
     case "overdue":
-      return { ...mine, status: { statusType: "IN_PROGRESS" }, resolutionDueAt: { lt: now } };
+      return { AND: [mine, { status: { statusType: "IN_PROGRESS" }, resolutionDueAt: { lt: now } }] };
     case "closed30":
       return { AND: [mine, { status: CLOSED_STATUS }, completedSince(new Date(now.getTime() - CLOSED_DAYS * DAY))] };
   }
@@ -163,9 +213,10 @@ export type PortalDashboard = {
  * One person's dashboard. `zone` is the zone months are cut in (the reader's); `due` and `category`
  * say whether requesters are shown those properties (see dashboardVisibility).
  */
-export async function loadPortalDashboard(userId: string, opts: { now?: Date; zone: string; due: boolean; category: boolean }): Promise<PortalDashboard> {
+export async function loadPortalDashboard(who: string | DashboardScope, opts: { now?: Date; zone: string; due: boolean; category: boolean }): Promise<PortalDashboard> {
   const now = opts.now ?? new Date();
-  const mine = dashboardRequestWhere(userId);
+  const scope = typeof who === "string" ? ownScope(who) : who;
+  const mine = scope.where;
   const buckets = monthBuckets(now, opts.zone);
   // Timestamps are kept in UTC without a zone, so instants are handed over as text (see requests/jobs.ts).
   const monthsFrom = buckets[0].start.toISOString();
@@ -173,12 +224,12 @@ export async function loadPortalDashboard(userId: string, opts: { now?: Date; zo
   const [byStatus, statuses, overdue, closed30, monthRows, byCategory, [resolved]] = await Promise.all([
     db.request.groupBy({ by: ["statusId"], where: mine, _count: { _all: true } }),
     db.status.findMany({ select: { id: true, name: true, color: true, systemKey: true, statusType: true, stopTimer: true, sortOrder: true } }),
-    opts.due ? db.request.count({ where: dashboardFilterWhere("overdue", userId, now) }) : null,
-    db.request.count({ where: dashboardFilterWhere("closed30", userId, now) }),
+    opts.due ? db.request.count({ where: scopeFilterWhere("overdue", mine, now) }) : null,
+    db.request.count({ where: scopeFilterWhere("closed30", mine, now) }),
     db.$queryRaw<{ month: string; n: number }[]>`
       SELECT to_char(date_trunc('month', (r."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE ${opts.zone}), 'YYYY-MM') AS month, COUNT(*)::int AS n
       FROM "Request" r
-      WHERE r."requesterId" = ${userId} AND NOT r."isDeleted" AND r."createdAt" >= ${monthsFrom}::timestamp
+      WHERE ${scope.sql} AND r."createdAt" >= ${monthsFrom}::timestamp
       GROUP BY 1`,
     opts.category ? db.request.groupBy({ by: ["categoryId"], where: mine, _count: { _all: true } }) : null,
     // From raised to resolved, on the clock on the wall: no working hours and no time on hold taken
@@ -186,7 +237,7 @@ export async function loadPortalDashboard(userId: string, opts: { now?: Date; zo
     db.$queryRaw<{ n: number; seconds: number | null }[]>`
       SELECT COUNT(*)::int AS n, AVG(EXTRACT(EPOCH FROM (COALESCE(r."resolvedAt", r."closedAt") - r."createdAt")))::float8 AS seconds
       FROM "Request" r JOIN "Status" s ON s.id = r."statusId"
-      WHERE r."requesterId" = ${userId} AND NOT r."isDeleted"
+      WHERE ${scope.sql}
         AND s."statusType" = 'COMPLETED' AND (s."systemKey" IS NULL OR s."systemKey" NOT IN ('resolved', 'canceled'))
         AND COALESCE(r."closedAt", r."resolvedAt") >= ${resolveFrom}::timestamp`,
   ]);

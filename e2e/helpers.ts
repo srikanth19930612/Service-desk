@@ -40,3 +40,10 @@ export async function pickAndWait(page: Page, select: Locator, label: string, ur
 export async function pickTemplate(page: Page, name: string) {
   await pickAndWait(page, page.getByLabel("Select template"), name, /template=/);
 }
+
+/** Adds a person to a searchable people picker (MultiUserPicker): types, then clicks the match. */
+export async function pickPerson(page: Page, label: string, query: string) {
+  const box = page.getByRole("combobox", { name: label });
+  await box.fill(query);
+  await page.getByRole("option").filter({ hasText: query }).first().getByRole("button").click();
+}

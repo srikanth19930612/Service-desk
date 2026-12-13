@@ -12,7 +12,9 @@ const typing = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
 
 /** A 32px icon button of the top bar (the colour is added by each button). */
-const iconButton = "flex h-10 w-10 shrink-0 items-center justify-center rounded-[0.75rem] bg-white shadow-card hover:text-sd-title";
+/** The shape alone, for a button whose colours change (classes are joined, not merged: one background only). */
+const iconButtonShape = "flex h-10 w-10 shrink-0 items-center justify-center rounded-[0.75rem]";
+const iconButton = `${iconButtonShape} bg-white shadow-card hover:text-sd-title`;
 
 /**
  * Top-bar tools: global search and the "New" menu. On wide screens the search box is always
@@ -189,7 +191,7 @@ export function SetupGear() {
       aria-label="Admin"
       title="Setup"
       aria-current={current ? "page" : undefined}
-      className={cx(iconButton, "relative", current ? "bg-indigo-600 text-white shadow-none" : "text-sd-muted")}
+      className={cx(iconButtonShape, "relative", current ? "bg-indigo-600 text-white" : "bg-white text-sd-muted shadow-card hover:text-sd-title")}
     >
       <Settings className="h-[1.125rem] w-[1.125rem]" strokeWidth={1.75} aria-hidden />
     </Link>

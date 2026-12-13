@@ -1,6 +1,6 @@
 import { ChevronDown, Paperclip } from "lucide-react";
 import Link from "next/link";
-import { Fragment, type ComponentProps, type ReactNode } from "react";
+import { Children, Fragment, isValidElement, type ComponentProps, type ReactNode } from "react";
 import { DEFAULT_REQUEST_LAYOUT, PANEL_PROPERTIES, type PaneBlockKey, type PanelProperty, type PanelPropertyKey } from "@/lib/request-layout";
 import { customProperty, isCustomProperty } from "@/lib/custom-property";
 import { formatCustomValue, parseValues, type CustomFieldDef } from "@/lib/requests/custom-fields";
@@ -34,17 +34,41 @@ function delay(due: Date, now: Date) {
 
 const formatSize = (b: number) => (b > 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(b / 1024)} KB`);
 
+/** The text of every <option> among a select's children (through arrays and fragments). */
+function optionTexts(children: ReactNode): string[] {
+  return Children.toArray(children).flatMap((c) => {
+    if (!isValidElement<{ children?: ReactNode }>(c)) return [];
+    if (c.type === "option") return [Children.toArray(c.props.children).filter((t) => typeof t === "string" || typeof t === "number").join("")];
+    return optionTexts(c.props.children);
+  });
+}
+
 /** A select that reads as the bold value it holds; the chevron shows only on hover or focus. */
 function InlineSelect({ marker, children, ...props }: ComponentProps<"select"> & { marker?: ReactNode }) {
+  const texts = optionTexts(children);
   return (
     <div className="group relative inline-flex max-w-full items-center gap-1.5">
       {marker}
-      <select
-        {...props}
-        className="max-w-full min-w-0 cursor-pointer appearance-none rounded-md border border-transparent bg-transparent py-1 pl-1.5 pr-6 -ml-1.5 text-[0.8125rem] font-medium text-sd-title hover:bg-white hover:border-sd-border focus:outline-none focus-visible:border-indigo-500"
-      >
-        {children}
-      </select>
+      {/* Chromium sizes a select from its options before the desk's font has loaded and never again,
+          so "Service Desk" lost its last letter. An invisible copy of the options, one a line and
+          laid out in the real font, sets the width instead; the select fills it. */}
+      <span className="-ml-1.5 inline-grid min-w-0 max-w-full">
+        {/* pr-8, not the select's pr-6: Chromium keeps a few pixels of the select's own box for its arrow. */}
+        <span aria-hidden className="invisible col-start-1 row-start-1 h-0 overflow-hidden whitespace-pre border border-transparent pl-1.5 pr-8 text-[0.8125rem] font-medium">
+          {texts.map((t, i) => (
+            <Fragment key={i}>
+              {i ? <br /> : null}
+              {t}
+            </Fragment>
+          ))}
+        </span>
+        <select
+          {...props}
+          className="col-start-1 row-start-1 w-full min-w-0 cursor-pointer appearance-none truncate rounded-md border border-transparent bg-transparent py-1 pl-1.5 pr-6 text-[0.8125rem] font-medium text-sd-title hover:bg-white hover:border-sd-border focus:outline-none focus-visible:border-indigo-500"
+        >
+          {children}
+        </select>
+      </span>
       <ChevronDown className="pointer-events-none absolute right-0.5 h-3.5 w-3.5 text-slate-500 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100" aria-hidden />
     </div>
   );

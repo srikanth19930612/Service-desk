@@ -16,7 +16,8 @@
 #
 # Without the schedule, run it nightly from cron instead:
 #   15 2 * * *  cd /opt/servicedesk && scripts/backup.sh >> backups/backup.log 2>&1
-# Copy the backup folder off the server too: a backup on the same disk is not a backup.
+# Copy the backup folder off the server too: a backup on the same disk is not a backup. With the
+# timer, Setup > Backups can do it after each backup (Phase 382, scripts/backup-offsite.sh).
 set -euo pipefail
 # Backups hold every request and password hash: readable by their owner only.
 umask 077
@@ -30,10 +31,19 @@ if [ "${1:-}" = "--queue" ]; then
   # Check in, so Setup > Backups and System status know the timer runs.
   echo "INSERT INTO \"Setting\" (\"key\", \"value\", \"updatedAt\") VALUES ('backupTimer', jsonb_build_object('lastSeenAt', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')), (now() AT TIME ZONE 'UTC')) ON CONFLICT (\"key\") DO UPDATE SET \"value\" = EXCLUDED.\"value\", \"updatedAt\" = (now() AT TIME ZONE 'UTC');" | sql > /dev/null
 
+  # Phase 382: past this point one timer run at a time. An off-site copy can take longer than the
+  # five minutes between runs; a run that finds another still working only checks in.
+  if command -v flock > /dev/null 2>&1; then
+    mkdir -p ./backups
+    exec 9> ./backups/.timer.lock
+    flock -n 9 || exit 0
+  fi
+
   # Take the oldest backup asked for, if any. Two timers never take the same one.
-  job="$(echo "UPDATE \"BackupJob\" SET \"status\" = 'RUNNING', \"startedAt\" = (now() AT TIME ZONE 'UTC') WHERE \"id\" = (SELECT \"id\" FROM \"BackupJob\" WHERE \"status\" = 'PENDING' ORDER BY \"requestedAt\" LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING \"id\"::text || '|' || \"keepDays\"::text || '|' || \"folder\";" | sql)"
+  job="$(echo "UPDATE \"BackupJob\" SET \"status\" = 'RUNNING', \"startedAt\" = (now() AT TIME ZONE 'UTC') WHERE \"id\" = (SELECT \"id\" FROM \"BackupJob\" WHERE \"status\" = 'PENDING' ORDER BY \"requestedAt\" LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING \"id\"::text || '|' || \"keepDays\"::text || '|' || coalesce(\"offsiteAccount\", '') || '|' || coalesce(\"offsiteContainer\", '') || '|' || \"folder\";" | sql)"
   [ -n "$job" ] || exit 0
-  id="${job%%|*}"; rest="${job#*|}"; keep="${rest%%|*}"; folder="${rest#*|}"
+  id="${job%%|*}"; rest="${job#*|}"; keep="${rest%%|*}"; rest="${rest#*|}"
+  account="${rest%%|*}"; rest="${rest#*|}"; container="${rest%%|*}"; folder="${rest#*|}"
 
   finish() {
     # $1: DONE or FAILED; $2: the backup's name or the reason it failed.
@@ -93,12 +103,60 @@ if [ "${1:-}" = "--queue" ]; then
     dir="$folder"
   fi
 
+  # Phase 382: the off-site copy's outcome on the backup. $1: RUNNING, DONE or FAILED; $2: why it failed.
+  offsite() {
+    case "$1" in
+      RUNNING) echo "UPDATE \"BackupJob\" SET \"offsiteStatus\" = 'RUNNING', \"offsiteStartedAt\" = (now() AT TIME ZONE 'UTC') WHERE \"id\" = :'job';" | sql -v job="$id" > /dev/null ;;
+      DONE) echo "UPDATE \"BackupJob\" SET \"offsiteStatus\" = 'DONE', \"offsiteFinishedAt\" = (now() AT TIME ZONE 'UTC') WHERE \"id\" = :'job';" | sql -v job="$id" > /dev/null ;;
+      *) echo "UPDATE \"BackupJob\" SET \"offsiteStatus\" = 'FAILED', \"offsiteFinishedAt\" = (now() AT TIME ZONE 'UTC'), \"offsiteError\" = :'detail' WHERE \"id\" = :'job';" | sql -v job="$id" -v detail="$2" > /dev/null ;;
+    esac
+  }
+
+  # Phase 382: copies the backup just made to the Azure storage container it asked for, with
+  # scripts/backup-offsite.sh. The destination was checked when it was chosen; it is checked again
+  # here: names only, and the account must be in BACKUP_OFFSITE_ACCOUNTS on the server.
+  copy_offsite() {
+    [ -n "$account" ] || return 0
+    local reason="" accounts="${BACKUP_OFFSITE_ACCOUNTS-}" allowed="" a
+    if ! [[ "$account" =~ ^[a-z0-9]{3,24}$ ]]; then
+      reason="The storage account $account is not a storage account name."
+    elif ! [[ "$container" =~ ^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$ ]] || [[ "$container" == *--* ]]; then
+      reason="The container $container is not a container name."
+    else
+      if [ -z "$accounts" ] && [ -f .env.deploy ]; then
+        accounts="$(sed -n 's/^BACKUP_OFFSITE_ACCOUNTS=//p' .env.deploy | tail -n 1 | tr -d "\"' \r")"
+      fi
+      IFS=':' read -r -a alist <<< "$accounts"
+      for a in "${alist[@]}"; do [ "$a" = "$account" ] && allowed=1; done
+      [ -n "$allowed" ] || reason="The storage account $account is not in BACKUP_OFFSITE_ACCOUNTS on the server."
+    fi
+    if [ -n "$reason" ]; then
+      offsite FAILED "$reason"
+      echo "[backup] off-site copy: $reason" >&2
+      return 1
+    fi
+    offsite RUNNING
+    local cerr
+    cerr="$(mktemp)"
+    if BACKUP_DIR="$dir" BACKUP_STORAGE_ACCOUNT="$account" BACKUP_CONTAINER="$container" COMPOSE="$COMPOSE" bash "$(dirname "$0")/backup-offsite.sh" 2> "$cerr"; then
+      offsite DONE ""
+      rm -f "$cerr"
+    else
+      cat "$cerr" >&2
+      reason="$(grep -v '^\s*$' "$cerr" | sed 's/^\[offsite\] FAILED: //' | tail -n 3 | tr '\n' ' ' | sed 's/ *$//' | cut -c1-500)"
+      rm -f "$cerr"
+      offsite FAILED "${reason:-The off-site copy stopped with an error.}"
+      return 1
+    fi
+  }
+
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
   errors="$(mktemp)"
   # A separate run of this script, so a failed step stops it (set -e does not hold inside an if).
   if BACKUP_DIR="$dir" KEEP_DAYS="$keep" BACKUP_STAMP="$stamp" bash "$0" 2> "$errors"; then
     finish DONE "$stamp"
     rm -f "$errors"
+    copy_offsite || exit 1
   else
     cat "$errors" >&2
     reason="$(grep -v '^\s*$' "$errors" | tail -n 3 | tr '\n' ' ' | cut -c1-500)"

@@ -10,6 +10,7 @@
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { trashDays } from "@/lib/retention";
 import { collidingLines, collisionMessage, type SeenOptions } from "@/lib/edit-collisions";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
@@ -466,9 +467,9 @@ export async function deleteMilestonesForGood(user: ScopedUser & { name: string 
   return done;
 }
 
-/** Phase 190: deletes for good the milestones trashed more than MILESTONE_TRASH_DAYS ago (the worker runs it daily). */
-export async function purgeTrashedMilestones(now = new Date()) {
-  const old = await db.projectMilestone.findMany({ where: { deletedAt: { lt: trashCutoff(now) } }, select: { id: true, projectId: true } });
+/** Phase 190: deletes for good the milestones trashed more than the days kept ago (the worker runs it daily; Phase 381: days from Setup > Data retention). */
+export async function purgeTrashedMilestones(now = new Date(), days?: number) {
+  const old = await db.projectMilestone.findMany({ where: { deletedAt: { lt: trashCutoff(now, days ?? (await trashDays())) } }, select: { id: true, projectId: true } });
   let done = 0;
   for (const m of old) if (await deleteMilestoneForGood(m.projectId, m.id, null)) done++;
   return done;

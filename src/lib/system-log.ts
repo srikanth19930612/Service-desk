@@ -1,8 +1,10 @@
 // The System log (Setup > System log), as in the reference: what the system did on its own.
 // Scheduled jobs log a line when they changed something and an error, with its probable cause,
-// when they fail; mail that cannot be sent after every retry is logged too. Kept 90 days.
+// when they fail; mail that cannot be sent after every retry is logged too. Kept 90 days unless
+// Setup > Data retention says otherwise (Phase 381).
 import type { Prisma, SystemLogType } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { daysBefore, retentionSettings } from "@/lib/retention";
 import { recordJobRun } from "@/lib/monitoring/heartbeat";
 import { RANGES, rangeSpan, type RangeKey } from "@/lib/requests/queries";
 
@@ -54,10 +56,10 @@ export const JOB_LABELS: Record<string, { module: string; subModule: string; lab
   "contracts.reminders": { module: "Contracts", subModule: "Notifications", label: "Contract expiry reminders" },
   "contracts.requests": { module: "Contracts", subModule: "Requests", label: "Contract renewal requests" },
   "contracts.renewals": { module: "Contracts", subModule: "Renewals", label: "Contract auto renewal" },
-  "contracts.purge-trash": { module: "Contracts", subModule: "Trash", label: "Trashed contracts deleted after 30 days" },
-  "projects.purge-trash": { module: "Projects", subModule: "Trash", label: "Trashed projects deleted after 30 days" },
-  "projects.purge-milestone-trash": { module: "Projects", subModule: "Trash", label: "Trashed milestones deleted after 30 days" },
-  "purchases.purge-trash": { module: "Purchases", subModule: "Trash", label: "Trashed purchase orders deleted after 30 days" },
+  "contracts.purge-trash": { module: "Contracts", subModule: "Trash", label: "Trashed contracts deleted for good" },
+  "projects.purge-trash": { module: "Projects", subModule: "Trash", label: "Trashed projects deleted for good" },
+  "projects.purge-milestone-trash": { module: "Projects", subModule: "Trash", label: "Trashed milestones deleted for good" },
+  "purchases.purge-trash": { module: "Purchases", subModule: "Trash", label: "Trashed purchase orders deleted for good" },
   "assets.expiry-reminders": { module: "Assets", subModule: "Notifications", label: "Warranty and licence expiry reminders" },
   "assets.loan-due": { module: "Assets", subModule: "Loans", label: "Loan due notices" },
   "assets.department-loan-due": { module: "Assets", subModule: "Loans", label: "Department loan due notices" },
@@ -115,9 +117,10 @@ export async function runLoggedJob<T>(name: string, run: () => Promise<T>, faile
   }
 }
 
-/** Removes entries older than the keeping period. */
-export async function purgeSystemLog(now = new Date()) {
-  return (await db.systemLog.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - SYSTEM_LOG_DAYS * 86_400_000) } } })).count;
+/** Removes entries older than the keeping period (Phase 381: from Setup > Data retention). */
+export async function purgeSystemLog(now = new Date(), days?: number) {
+  const keep = days ?? (await retentionSettings()).systemLogDays;
+  return (await db.systemLog.deleteMany({ where: { createdAt: { lt: daysBefore(now, keep) } } })).count;
 }
 
 // Filters ----------------------------------------------------------------------------------

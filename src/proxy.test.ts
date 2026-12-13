@@ -32,3 +32,28 @@ describe("proxy security headers", () => {
     expect(res.headers.get("Strict-Transport-Security")).not.toBeNull();
   });
 });
+
+// Security review 2026-12-12, SEC-19: the proxy marks each request with its area, for requireUser().
+describe("proxy area header", () => {
+  const areaSent = (url: string, sent?: string) => {
+    const headers: Record<string, string> = { cookie: "sd_session=x" };
+    if (sent) headers["x-sd-area"] = sent;
+    return proxy(new NextRequest(url, { headers })).headers.get("x-middleware-request-x-sd-area");
+  };
+
+  it("marks console addresses, request pages and Setup included", () => {
+    expect(areaSent("http://desk.test/requests/42")).toBe("console");
+    expect(areaSent("http://desk.test/admin/two-factor")).toBe("console");
+    expect(areaSent("http://desk.test/")).toBe("console");
+  });
+
+  it("marks the portal, approvals and the rest as outside the console", () => {
+    for (const path of ["/portal/requests/42", "/approvals", "/account", "/api/requests", "/print/x", "/wall"]) {
+      expect(areaSent(`http://desk.test${path}`)).toBe("other");
+    }
+  });
+
+  it("replaces a value the browser sent", () => {
+    expect(areaSent("http://desk.test/requests/42", "other")).toBe("console");
+  });
+});

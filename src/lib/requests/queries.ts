@@ -1,4 +1,5 @@
 // List queries for the technician console (views, filters, sorting).
+import { approachingWhere, completedInWhere, isSlaBand, missedWhere } from "./sla-bands";
 import { appTimeZone } from "@/lib/time";
 import { DateTime } from "luxon";
 import type { Prisma } from "@/generated/prisma/client";
@@ -139,6 +140,15 @@ export type ListParams = {
   adv: Criteria | null;
   /** Due by on this day (yyyy-mm-dd, the app's time zone): the availability chart's day links. */
   due: string;
+  /** Phase 371 (the Home dashboard's links): raised on this day; completed (resolved, else closed) on this day. */
+  created: string;
+  completed: string;
+  /** Phase 371: past the resolution target (the trend's Overdue line). */
+  missed: boolean;
+  /** Phase 371: due within this band of minutes from now, on the clock and not yet overdue (0: none). */
+  approaching: number;
+  /** Phase 371: the site, or "none" for requests without one. */
+  siteId: string;
   q: string;
   statusId: string;
   priorityId: string;
@@ -170,6 +180,12 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
   const view = (Object.hasOwn(VIEWS, s("view")) ? s("view") : "open") as ViewKey;
   const { sort, dir } = requestSortOf(s("sort"), s("dir"));
   const day = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) && DateTime.fromISO(v).isValid ? v : "");
+  // Phase 383: a day, or a span of days "yyyy-mm-dd..yyyy-mm-dd" (both included, as the key numbers link them).
+  const daysParam = (v: string) => {
+    const [a, b, ...rest] = v.split("..");
+    if (rest.length || !day(a)) return "";
+    return b === undefined ? a : day(b) && b >= a ? `${a}..${b}` : "";
+  };
   const cs: ListParams["cs"] = {};
   for (const key of COLUMN_SEARCH) {
     const v = s(columnSearchParam(key)).trim().slice(0, 100);
@@ -190,6 +206,11 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
     to: day(s("to")),
     adv: parseAdvanced(s("adv")),
     due: day(s("due")),
+    created: daysParam(s("created")),
+    completed: daysParam(s("completed")),
+    missed: s("missed") === "1",
+    approaching: isSlaBand(Number(s("approaching"))) ? Number(s("approaching")) : 0,
+    siteId: s("site"),
     q: s("q").trim(),
     statusId: s("status"),
     priorityId: s("priority"),
@@ -375,7 +396,8 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
     });
   }
   if (p.statusId) filters.push({ statusId: p.statusId });
-  if (p.priorityId) filters.push({ priorityId: p.priorityId });
+  if (p.priorityId) filters.push({ priorityId: p.priorityId === "none" ? null : p.priorityId });
+  if (p.siteId) filters.push({ siteId: p.siteId === "none" ? null : p.siteId });
   if (p.groupId) filters.push({ groupId: p.groupId === "none" ? null : p.groupId });
   if (p.technicianId) filters.push({ technicianId: p.technicianId === "none" ? null : p.technicianId });
   if (p.kind === "INCIDENT" || p.kind === "SERVICE_REQUEST") filters.push({ kind: p.kind });
@@ -387,10 +409,16 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
   if (p.adv) filters.push(criteriaWhere(p.adv));
   filters.push(...columnSearchWhere(p.cs, extra.searchIds));
   filters.push(...fieldSearchWhere(p.csf, extra.fieldDefs ?? []));
-  if (p.due) {
-    const d = DateTime.fromISO(p.due, { zone: ZONE }).startOf("day");
-    filters.push({ resolutionDueAt: { gte: d.toJSDate(), lt: d.plus({ days: 1 }).toJSDate() } });
-  }
+  const daySpan = (v: string) => {
+    const [a, b = a] = v.split("..");
+    return { gte: DateTime.fromISO(a, { zone: ZONE }).startOf("day").toJSDate(), lt: DateTime.fromISO(b, { zone: ZONE }).startOf("day").plus({ days: 1 }).toJSDate() };
+  };
+  if (p.due) filters.push({ resolutionDueAt: daySpan(p.due) });
+  // Phase 371: the Home dashboard's links, each counting as its widget does.
+  if (p.created) filters.push({ createdAt: daySpan(p.created) });
+  if (p.completed) filters.push(completedInWhere(daySpan(p.completed)));
+  if (p.missed) filters.push(missedWhere(now));
+  if (isSlaBand(p.approaching)) filters.push(approachingWhere(p.approaching, now));
   return { AND: [base, ...filters] };
 }
 

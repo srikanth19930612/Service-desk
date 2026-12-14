@@ -5,13 +5,13 @@ import { createHash } from "node:crypto";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { qrMatrix } from "@/lib/labels/qr";
-import { enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
 import { openSecret, sealSecret } from "@/lib/secret-box";
 import { getSetting } from "@/lib/settings";
 import { CODE_LIMITS, clearCodeFailures, isCodeThrottled, recordCodeFailure } from "./throttle";
 import { hashRecoveryCode, looksLikeRecoveryCode, matchTotp, newRecoveryCodes, OTPAUTH_QR_MAX, otpauthUri } from "./totp";
 import { twoFactorRequired, twoFactorStage, type TwoFactorStage } from "./two-factor-rule";
 import { hasSetupRights } from "./setup-rights";
+import { mailOwner } from "./owner-mail";
 import { loadUserContext } from "./user-context";
 
 /** The half-finished sign-in, only ever sent to the sign-in pages. */
@@ -225,11 +225,4 @@ export async function mailRecoveryUsed(userId: string, left: number) {
     left <= 3 ? "Make new recovery codes in My account before you run out." : "Each code works once.",
     "If this was not you, tell your administrator at once.",
   ]);
-}
-
-async function mailOwner(userId: string, subject: string, paragraphs: string[]) {
-  const user = await db.user.findUnique({ where: { id: userId }, select: { email: true, name: true } });
-  if (!user) return;
-  const lines = [`Hello ${user.name},`, ...paragraphs];
-  await enqueueEmail({ to: [user.email], subject, text: lines.join("\n\n"), html: renderEmailHtml(subject, lines), entityType: "User", entityId: userId });
 }

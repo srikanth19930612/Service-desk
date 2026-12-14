@@ -3,12 +3,15 @@
 // GroupMember.Read.All to limit the sync to one group). Accounts are matched as at sign-in: by the
 // Entra object ID once linked, else once by the user name (UPN) equalling the desk email; the
 // email attribute never decides. See docs/MICROSOFT-ENTRA-SIGN-IN.md, "Sync users".
+// SEC-21: the same rule as at sign-in decides which accounts link by user name (entra-link-rule.ts).
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { forgetGraphToken, GraphError, GraphThrottledError, graphEndpoints, graphToken } from "@/lib/mail/graph";
 import { getSetting, saveSetting, type SettingValue } from "@/lib/settings";
 import { GUID } from "./entra";
 import { entraConfig } from "./entra-settings";
+import { LINKED_MAIL, linksByUserName, type PasswordSignIn } from "./entra-link-rule";
+import { mailOwner } from "./owner-mail";
 import { hasSetupRights } from "./setup-rights";
 
 const TIMEOUT_MS = 30_000;
@@ -33,6 +36,7 @@ export type DeskUser = {
   id: string;
   email: string;
   entraOid: string | null;
+  userType: "TECHNICIAN" | "REQUESTER";
   name: string;
   isActive: boolean;
   jobTitle: string | null;
@@ -44,12 +48,13 @@ export type DeskUser = {
   admin: boolean;
 };
 
-export type SyncOptions = { createUsers: boolean; updateProfiles: boolean; turnOffLeavers: boolean };
+/** passwordSignIn: Setup > Sign in with Microsoft's rule; without it, as if passwords were for everyone. */
+export type SyncOptions = { createUsers: boolean; updateProfiles: boolean; turnOffLeavers: boolean; passwordSignIn?: PasswordSignIn };
 type Profile = { name?: string; jobTitle?: string | null; phone?: string | null; mobile?: string | null; employeeId?: string | null; departmentId?: string | null };
 
 export type SyncPlan = {
   create: { entra: EntraUser; email: string; profile: Profile }[];
-  link: { userId: string; oid: string }[];
+  link: { userId: string; oid: string; technician: boolean }[];
   update: { userId: string; changes: Profile }[];
   turnOff: { userId: string; why: "disabled" | "gone" }[];
   /** Kept on although they left: administrators, or too many at once. */
@@ -123,8 +128,12 @@ export function planSync(entra: EntraUser[], desk: DeskUser[], departments: Map<
         plan.conflicts.push({ email: upn, why: "The desk account is linked to another Entra user." });
         continue;
       }
+      if (named && !linksByUserName(named, o.passwordSignIn ?? "everyone")) {
+        plan.conflicts.push({ email: upn, why: "A technician or administrator: links from My account, not by user name." });
+        continue;
+      }
       if (named) {
-        plan.link.push({ userId: named.id, oid });
+        plan.link.push({ userId: named.id, oid, technician: named.userType === "TECHNICIAN" });
         d = named;
       }
     }
@@ -201,7 +210,7 @@ export async function fetchEntraUsers(c: { tenant: string; clientId: string; sec
 
 async function deskUsers(): Promise<DeskUser[]> {
   const rows = await db.user.findMany({
-    select: { id: true, email: true, entraOid: true, name: true, isActive: true, jobTitle: true, phone: true, mobile: true, employeeId: true, departmentId: true, roles: { select: { role: { select: { permissions: { select: { module: true, action: true } } } } } } },
+    select: { id: true, email: true, entraOid: true, userType: true, name: true, isActive: true, jobTitle: true, phone: true, mobile: true, employeeId: true, departmentId: true, roles: { select: { role: { select: { permissions: { select: { module: true, action: true } } } } } } },
   });
   return rows.map(({ roles, ...u }) => ({ ...u, admin: hasSetupRights(roles.flatMap((r) => r.role.permissions)) }));
 }
@@ -231,7 +240,8 @@ export async function runEntraSync(by: { actorId: string | null } = { actorId: n
     }
     const byName = new Map([...names].filter((e): e is [string, string] => e[1] !== null));
     const before = await getSetting("entraSyncState");
-    const plan = planSync(entra, desk, byName, settings, new Set(before.missing));
+    const { passwordSignIn } = await getSetting("entraSignIn");
+    const plan = planSync(entra, desk, byName, { ...settings, passwordSignIn }, new Set(before.missing));
     const requester = await db.role.findUnique({ where: { name: "Requester" }, select: { id: true } });
     let created = 0;
     for (const c of plan.create) {
@@ -240,7 +250,14 @@ export async function runEntraSync(by: { actorId: string | null } = { actorId: n
       await db.user.create({ data: { email: c.email, name: c.profile.name ?? c.email, userType: "REQUESTER", entraOid: c.entra.id.toLowerCase(), jobTitle: c.profile.jobTitle, phone: c.profile.phone, mobile: c.profile.mobile, employeeId: c.profile.employeeId, departmentId: c.profile.departmentId, ...(requester ? { roles: { create: { roleId: requester.id } } } : {}) } });
       created++;
     }
-    for (const l of plan.link) await db.user.update({ where: { id: l.userId }, data: { entraOid: l.oid } });
+    for (const l of plan.link) {
+      // Only while still unlinked: a sign-in since the fetch may have linked it.
+      const { count } = await db.user.updateMany({ where: { id: l.userId, entraOid: null }, data: { entraOid: l.oid } });
+      if (count !== 1 || !l.technician) continue;
+      // SEC-21: a technician linked by user name is told (requesters are not: the first sync links many).
+      await audit({ actorId: by.actorId, actorType: by.actorId ? "user" : "system", action: "user.entra_linked", entityType: "User", entityId: l.userId, changes: { entraOid: l.oid, by: "sync" } });
+      await mailOwner(l.userId, LINKED_MAIL.subject, LINKED_MAIL.paragraphs("by the nightly user sync"));
+    }
     for (const u of plan.update) await db.user.update({ where: { id: u.userId }, data: u.changes });
     for (const t of plan.turnOff) {
       await db.$transaction([db.user.update({ where: { id: t.userId }, data: { isActive: false } }), db.session.deleteMany({ where: { userId: t.userId } })]);

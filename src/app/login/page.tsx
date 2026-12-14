@@ -22,7 +22,7 @@ export default async function LoginPage({
   const { next, reset, sso } = await searchParams;
   const [instance, microsoft] = await Promise.all([instanceSettings(), entraOffered()]);
   // Only our own fixed messages: nothing from the address bar is shown as it came.
-  const ssoError = sso && sso in ENTRA_FAILURE_TEXT ? ENTRA_FAILURE_TEXT[sso as EntraFailure] : null;
+  const ssoError = sso && Object.hasOwn(ENTRA_FAILURE_TEXT, sso) ? ENTRA_FAILURE_TEXT[sso as EntraFailure] : null;
   const start = `/auth/entra/start${next ? `?next=${encodeURIComponent(next)}` : ""}`;
 
   return (

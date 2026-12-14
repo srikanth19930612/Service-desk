@@ -523,6 +523,12 @@ export function sharedWith(s: { sharedGroupIds: string[]; authorId: string | nul
   return v.canApprove || !s.sharedGroupIds.length || s.authorId === v.id || s.sharedGroupIds.some((g) => v.groupIds.includes(g));
 }
 
+/** sharedWith() as a query filter: the articles shared with this technician. Pure. */
+export function sharedWithWhere(v: SolutionViewer): Prisma.SolutionWhereInput {
+  if (v.canApprove) return {};
+  return { OR: [{ sharedGroupIds: { isEmpty: true } }, { authorId: v.id }, ...(v.groupIds.length ? [{ sharedGroupIds: { hasSome: v.groupIds } }] : [])] };
+}
+
 export type SolutionHit = {
   id: string;
   number: number;

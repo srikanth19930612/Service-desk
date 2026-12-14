@@ -434,7 +434,8 @@ export async function revokeLifeCycleAction(id: string): Promise<FormState> {
 
 export async function copyProblemAction(id: string): Promise<FormState> {
   const user = await requireUser();
-  if (!(await guard(user, id, "view")) || !can(user, "problems", "create")) return { error: "You cannot copy this problem." };
+  // SEC-22: copying is a console action, a technician's only, whatever rights a role grants.
+  if (user.userType !== "TECHNICIAN" || !(await guard(user, id, "view")) || !can(user, "problems", "create")) return { error: "You cannot copy this problem." };
   let number: number;
   try {
     number = (await copyProblem(id, actorOf(user))).number;

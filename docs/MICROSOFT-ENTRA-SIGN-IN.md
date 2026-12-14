@@ -28,6 +28,16 @@ This can be the same app registration as Microsoft 365 mail (docs/MICROSOFT-365.
 ## 2. Prepare the desk's accounts
 
 - **Matching:** the desk matches an Entra user to a desk account once, on their first sign-in. It looks for an account whose email address equals the user's Entra **user name** (the UPN, such as `ana@contoso.com`). From then on the account is tied to that Entra user's object ID, which never changes, so renaming the user in Entra does not matter.
+- **Who is matched by user name:** only some accounts, because a matching user name is the only proof. Anyone who can create or rename users in the tenant could otherwise become an unlinked desk account with that email, without its desk password or two-factor code.
+  - Requesters: yes.
+  - Technicians: only while "Password sign-in" is set to administrators only, because they could not sign in to link it themselves.
+  - Accounts with Setup rights: never.
+  - The others are refused with a message to link from My account.
+- **Linking from My account:** in **My account > Sign in with Microsoft**, a person signed in with their password and two-factor code chooses **Link my Microsoft account**, signs in at Microsoft, and comes back linked.
+  - Any account can link this way, whatever its Microsoft user name.
+  - Only the account that started the link, still signed in in that browser, is linked.
+  - A Microsoft user already linked to another desk account is refused.
+- **Mail on every link:** the owner gets a mail whenever their account is linked, at sign-in or from My account. A sync mails only the technicians it links, since its first run links many requesters.
 - **Email claim:** the email claim in the token is never used for this. Microsoft warns that it can be wrong and must not decide access.
 - **Guests:** guests of the organisation (users from other tenants) are refused.
 - **Accounts already linked:** an account already linked to one Entra user is never handed to another.
@@ -64,7 +74,8 @@ The same page can keep the desk's people in step with Entra. It uses the same ap
    A refused run ("Insufficient privileges", for example just before admin consent was granted) drops the app token the desk kept, and so does saving the sign-in settings. The next run asks Entra for a new token, so permissions granted since count at once instead of after the old token expires.
 
 Accounts are matched as at sign-in: by the Entra user once linked, otherwise by user name (UPN)
-equal to the desk email. A desk account linked to another Entra user is left alone and listed.
+equal to the desk email, under the same rule for technicians and administrators. A desk account
+linked to another Entra user, or one the rule does not link by user name, is left alone and listed.
 Guests are never added.
 
 Two safeguards protect against a wrong group:
@@ -83,7 +94,7 @@ Email addresses are never changed, and nobody is turned back on by a sync.
   - It must not be expired, and the nonce must match the one sent.
 - **Errors:** they return to the sign-in page with the desk's own short message. The full reason goes to the audit log (`login.entra_failed`), for example a wrong or expired secret (AADSTS7000215).
 - **Signing out** ends the desk's session only, not the Microsoft one.
-- **Audit entries:** `login.entra`, `user.entra_linked`, `user.entra_created`, `login.entra_refused`, `login.entra_failed` and `login.password_refused`.
+- **Audit entries:** `login.entra`, `user.entra_linked`, `user.entra_created`, `login.entra_refused`, `login.entra_failed`, `login.password_refused`, `user.entra_link_started` and `user.entra_link_refused`.
 
 ## Sources
 

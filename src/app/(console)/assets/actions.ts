@@ -207,7 +207,8 @@ export async function bulkAssetAction(_: FormState, formData: FormData): Promise
 
 export async function copyAssetAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  if (!(await guard(user, id, "view")) || !can(user, "assets", "create")) return { error: "You cannot copy this asset." };
+  // SEC-22: copying is a console action, a technician's only, whatever rights a role grants.
+  if (user.userType !== "TECHNICIAN" || !(await guard(user, id, "view")) || !can(user, "assets", "create")) return { error: "You cannot copy this asset." };
   const names = String(formData.get("names") ?? "").split(/\r?\n/);
   let made: { id: string }[];
   try {

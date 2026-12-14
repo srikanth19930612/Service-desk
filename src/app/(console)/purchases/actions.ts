@@ -206,7 +206,8 @@ export async function detachPurchaseRequestAction(id: string): Promise<FormState
 
 export async function duplicatePurchaseAction(id: string): Promise<FormState> {
   const user = await requireUser();
-  if (!(await guard(user, id, "view")) || !can(user, "purchases", "create")) return { error: "You cannot copy this purchase order." };
+  // SEC-22: copying is a console action, a technician's only, whatever rights a role grants.
+  if (user.userType !== "TECHNICIAN" || !(await guard(user, id, "view")) || !can(user, "purchases", "create")) return { error: "You cannot copy this purchase order." };
   let copyId: string;
   try {
     copyId = (await duplicatePurchase(id, actorOf(user))).id;

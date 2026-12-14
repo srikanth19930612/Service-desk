@@ -318,7 +318,8 @@ export async function unlinkProjectAction(id: string, kind: "request" | "change"
 
 export async function copyProjectAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  if (!(await projectAccess(user, id)) || !can(user, "projects", "create")) return { error: "You cannot copy this project." };
+  // SEC-22: copying is a console action, a technician's only, whatever rights a role grants.
+  if (user.userType !== "TECHNICIAN" || !(await projectAccess(user, id)) || !can(user, "projects", "create")) return { error: "You cannot copy this project." };
   let copyId: string;
   try {
     copyId = (await copyProject(id, actorOf(user), { title: String(formData.get("title") ?? ""), withPlan: formData.get("withPlan") === "on" })).id;

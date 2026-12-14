@@ -664,6 +664,9 @@ export async function unlinkChangeFromChangeAction(id: string, otherId: string):
 
 export async function copyChangeAction(id: string): Promise<FormState> {
   const user = await requireUser();
+  // SEC-22: a requester may hold changes.create (the portal's short form); copying, like the full
+  // form's create, stays a technician's.
+  if (user.userType !== "TECHNICIAN") return { error: "You cannot copy this change." };
   const c = await guard(user, id, "view");
   if (!c || !can(user, "changes", "create")) return { error: "You cannot copy this change." };
   let number: number;

@@ -24,6 +24,8 @@ import { groupSecret } from "@/lib/auth/totp";
 import { openSetup, qrDataUrl, requiredForUser, SETUP_COOKIE } from "@/lib/auth/two-factor";
 import { canSealSecrets } from "@/lib/secret-box";
 import { TwoFactorPanel } from "./two-factor-panel";
+import { ENTRA_FAILURE_TEXT, type EntraFailure } from "@/lib/auth/entra";
+import { entraOffered } from "@/lib/auth/entra-settings";
 
 /** Phase 359: the Accessibility switches, as the form lists them. */
 const ACCESS_OPTIONS: { name: Exclude<keyof Accessibility, "messages">; label: string; hint: string }[] = [
@@ -41,7 +43,8 @@ const ACCESS_OPTIONS: { name: Exclude<keyof Accessibility, "messages">; label: s
 export default async function AccountPage({ searchParams }: PageProps<"/account">) {
   const user = await requireUser();
   // ?leave=yyyy-mm-dd: the availability chart's "Mark unavailability" on your own row.
-  const leaveDay = leaveDayDefaults((await searchParams).leave);
+  const sp = await searchParams;
+  const leaveDay = leaveDayDefaults(sp.leave);
   const now = new Date();
   const isTechnician = user.userType === "TECHNICIAN";
   const [look, given, received, leave, types, org, navSetting, portalSettings, me] = await Promise.all([
@@ -64,9 +67,13 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
   ]);
   // Phase 164: two-factor sign-in, and the secret being set up if the person started that.
   const [twoFactor, twoFactorRequired] = await Promise.all([
-    db.user.findUniqueOrThrow({ where: { id: user.id }, select: { totpEnabledAt: true, recoveryCodes: true, passwordHash: true } }),
+    db.user.findUniqueOrThrow({ where: { id: user.id }, select: { totpEnabledAt: true, recoveryCodes: true, passwordHash: true, entraOid: true } }),
     requiredForUser(user.id, user.userType),
   ]);
+  // SEC-21: linking Microsoft sign-in, and the outcome of a link that just came back.
+  const microsoftOffered = await entraOffered();
+  const microsoftNote = typeof sp.microsoft === "string" ? sp.microsoft : null;
+  const microsoftError = microsoftNote && microsoftNote !== "linked" && Object.hasOwn(ENTRA_FAILURE_TEXT, microsoftNote) ? ENTRA_FAILURE_TEXT[microsoftNote as EntraFailure] : null;
   const setupSecret = twoFactor.totpEnabledAt ? null : openSetup((await cookies()).get(SETUP_COOKIE)?.value, user.id);
   const setup = setupSecret ? { qr: await qrDataUrl(setupSecret, user.email, instance.name), key: groupSecret(setupSecret) } : null;
   const orgDefault = (label: string) => ({ value: "", label: `Organisation default (${label})` });
@@ -355,6 +362,34 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
           canSeal={canSealSecrets()}
           hasPassword={Boolean(twoFactor.passwordHash)}
         />
+
+        {microsoftOffered || twoFactor.entraOid ? (
+          <>
+            <h2 id="microsoft" className="mt-8 mb-4 text-lg font-semibold">
+              Sign in with Microsoft
+            </h2>
+            {microsoftError ? (
+              <p role="alert" className="mb-3 max-w-xl rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+                {microsoftError}
+              </p>
+            ) : null}
+            {twoFactor.entraOid ? (
+              <p role={microsoftNote === "linked" ? "status" : undefined} className="max-w-xl text-sm text-slate-600">
+                Your account is linked to a Microsoft account: Sign in with Microsoft opens it. To link another one, ask your administrator.
+              </p>
+            ) : (
+              <>
+                <p className="mb-3 max-w-xl text-sm text-slate-600">
+                  Link your Microsoft work account to sign in with it. You go to Microsoft to sign in there, then come back here. Technician and administrator accounts are linked only this way, never by user name alone.
+                </p>
+                {/* A plain link, like the sign-in button: the jump to Microsoft is a redirect of a GET. */}
+                <a href="/auth/entra/link" className="inline-flex items-center rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50">
+                  Link my Microsoft account
+                </a>
+              </>
+            )}
+          </>
+        ) : null}
       </div>
     </>
   );

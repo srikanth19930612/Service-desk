@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
 import { portalVisibleWhere, requesterMaySeeSolution } from "@/lib/portal";
 import { attachmentOwner, recordAttachmentAccess } from "@/lib/record-attachments";
+import { sharedWith } from "@/lib/solutions/service";
 import { oneRequestWhere } from "@/lib/requests/scope";
 import { readStoredFile } from "@/lib/storage";
 
@@ -16,7 +17,7 @@ export async function GET(_: Request, ctx: RouteContext<"/attachments/[id]">) {
     where: { id },
     include: {
       comment: { select: { requestId: true, kind: true, isPublic: true } },
-      solution: { select: { status: true, isPublic: true, isDeleted: true, expiresAt: true, userGroupIds: true } },
+      solution: { select: { status: true, isPublic: true, isDeleted: true, expiresAt: true, userGroupIds: true, sharedGroupIds: true, authorId: true } },
       chatMessage: { select: { session: { select: { id: true, requesterId: true, agentId: true, groupId: true, status: true } } } },
     },
   });
@@ -38,9 +39,14 @@ export async function GET(_: Request, ctx: RouteContext<"/attachments/[id]">) {
   if (owner !== "other") {
     if (!(await recordAttachmentAccess(user, owner))) return new Response("Not found", { status: 404 });
   } else if (attachment.solution) {
-    // Knowledge base files: technicians with solution access; others only what the portal's article
-    // page would show them (the knowledge base on, a published public article, their user groups).
-    const ok = user.userType === "TECHNICIAN" ? can(user, "solutions", "view") : await requesterMaySeeSolution(user.id, attachment.solution);
+    // Knowledge base files: technicians with solution access to whom the article is shared, as on the
+    // article's page (SEC-23: an article shared with other groups only kept its files open to them);
+    // others only what the portal's article page would show them (the knowledge base on, a published
+    // public article, their user groups).
+    const ok =
+      user.userType === "TECHNICIAN"
+        ? can(user, "solutions", "view") && sharedWith(attachment.solution, { id: user.id, groupIds: user.groupIds, canApprove: can(user, "solutions", "approve") })
+        : await requesterMaySeeSolution(user.id, attachment.solution);
     if (!ok) return new Response("Not found", { status: 404 });
   } else {
     const requestId = attachment.requestId ?? attachment.comment?.requestId;

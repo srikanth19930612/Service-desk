@@ -33,6 +33,10 @@ export const CLEARED_DETAILS = {
   totpSecret: null,
   totpEnabledAt: null,
   recoveryCodes: [] as string[],
+  // Phase 360: their profile picture (the file itself is removed by the caller).
+  avatarKey: null,
+  avatarType: null,
+  avatarVersion: null,
   isActive: false,
   loginEnabled: false,
   isVip: false,

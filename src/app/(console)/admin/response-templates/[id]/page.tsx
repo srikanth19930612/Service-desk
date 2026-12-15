@@ -3,7 +3,7 @@ import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form"
 import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { RESPONSE_PLACEHOLDERS } from "@/lib/requests/response-templates";
+import { CHAT_PLACEHOLDERS, RESPONSE_KIND_LABEL, RESPONSE_PLACEHOLDERS } from "@/lib/requests/response-templates";
 import { deleteResponseTemplate, saveResponseTemplate } from "../actions";
 
 export default async function ResponseTemplateEdit({ params }: PageProps<"/admin/response-templates/[id]">) {
@@ -32,10 +32,7 @@ export default async function ResponseTemplateEdit({ params }: PageProps<"/admin
             <Select
               name="kind"
               defaultValue={row?.kind ?? "REPLY"}
-              options={[
-                { value: "REPLY", label: "Replies" },
-                { value: "RESOLUTION", label: "Resolutions" },
-              ]}
+              options={(["REPLY", "RESOLUTION", "CHAT"] as const).map((k) => ({ value: k, label: RESPONSE_KIND_LABEL[k] }))}
             />
           </Field>
           <Field label="Order" name="sortOrder">
@@ -43,7 +40,11 @@ export default async function ResponseTemplateEdit({ params }: PageProps<"/admin
             <FieldError name="sortOrder" />
           </Field>
         </div>
-        <Field label="Text" name="body" hint={`Placeholders: ${RESPONSE_PLACEHOLDERS.map((p) => `{{${p}}}`).join(" ")}`}>
+        <Field
+          label="Text"
+          name="body"
+          hint={`Placeholders: ${RESPONSE_PLACEHOLDERS.map((p) => `{{${p}}}`).join(" ")}. In live chat: ${CHAT_PLACEHOLDERS.map((p) => `{{${p}}}`).join(" ")}`}
+        >
           <Textarea name="body" rows={10} defaultValue={row?.body} />
           <FieldError name="body" />
         </Field>

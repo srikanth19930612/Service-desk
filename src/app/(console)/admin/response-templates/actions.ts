@@ -10,7 +10,7 @@ import { dbErrorToState, parseForm, zCheckbox, zIdList, zText, type FormState } 
 
 const ResponseTemplateSchema = z.object({
   name: zText(120),
-  kind: z.enum(["REPLY", "RESOLUTION"]),
+  kind: z.enum(["REPLY", "RESOLUTION", "CHAT"]),
   body: zText(20_000),
   groupIds: zIdList,
   isActive: zCheckbox,

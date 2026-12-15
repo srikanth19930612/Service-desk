@@ -89,7 +89,9 @@ test("CSV export downloads", async ({ page }) => {
 
 test("group-scoped technicians cannot open other groups' requests", async ({ page }) => {
   await signIn(page, E2E_TECH_EMAIL, process.env.E2E_TECH_PASSWORD!);
-  await page.goto("/requests?view=all&q=E2E");
+  // Search for both seeded subjects only: a plain "E2E" search pages them off the first 25 rows
+  // once earlier specs have added their own E2E requests.
+  await page.goto("/requests?view=all&q=group%20A");
   await expect(page.getByRole("link", { name: "E2E visible to group A" })).toBeVisible();
   await expect(page.getByRole("link", { name: "E2E hidden from group A" })).toHaveCount(0);
 
@@ -169,6 +171,9 @@ const ADMIN_PAGES = [
   ["/admin/import", "Import data"],
   ["/admin/import?module=requests", "Import data"],
   ["/admin/import-history", "Import history"],
+  ["/admin/backups", "Backups"],
+  ["/admin/retention", "Data retention"],
+  ["/admin/dashboards/alerts", "Dashboard alert levels"],
   ["/admin/users/import", "Import users"],
   ["/admin/lookups/announcement-types", "Announcement types"],
   ["/admin/lookups/solution-templates", "Solution templates"],

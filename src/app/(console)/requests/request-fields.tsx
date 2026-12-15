@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useState } from "react";
-import { customFieldsInBlock, DATE_ITEMS, DEFAULT_FORM_LAYOUT, type FormItemKey, type RequesterItemKey } from "@/lib/requests/form-layout";
+import { customFieldsInBlock, DATE_ITEMS, DEFAULT_FORM_LAYOUT, isTextBlockKey, textBlockId, type FormItemKey, type RequesterItemKey, type TextBlockKey, type TextBlocks } from "@/lib/requests/form-layout";
 import { isCustomProperty, type CustomPropertyKey } from "@/lib/custom-property";
 import { CustomFieldInput, CustomFieldInputs } from "@/components/custom-field-inputs";
 import type { CustomValues, FormFieldDef } from "@/lib/requests/custom-fields";
@@ -18,10 +18,24 @@ import { editorHtml } from "@/lib/rich-text/text";
 type Values = Record<string, string | string[] | null | undefined>;
 /** The request's dates for the edit form: datetime-local values for the ones set by hand, text for the ones only shown. */
 export type RequestDates = { createdAt: string; resolutionDueAt: string; responseDueAt: string; firstRespondedAt: string | null; completedAt: string | null };
-type ItemKey = FormItemKey | RequesterItemKey | CustomPropertyKey;
+type ItemKey = FormItemKey | RequesterItemKey | CustomPropertyKey | TextBlockKey;
 type CustomDef = FormFieldDef;
-/** A technicians' form layout or a requester view: sections of two columns of fields. */
-type Layout = { sections: { title: string; left: readonly ItemKey[]; right: readonly ItemKey[] }[] };
+/** A technicians' form layout or a requester view: sections of two columns of fields, and the words of its text blocks. */
+type Layout = { sections: { title: string; left: readonly ItemKey[]; right: readonly ItemKey[] }[]; texts?: TextBlocks };
+
+/**
+ * Phase 361: a text block of the template's layout, among the fields: a heading, a note or both.
+ * Plain text (React escapes it; nothing is read as markup), the note's line breaks kept. It is no
+ * field: it posts nothing, and form rules have no wrapper to show or hide it by.
+ */
+function FormTextBlock({ heading, body }: { heading: string; body: string }) {
+  return (
+    <div role="note" data-text-block className="rounded-md border border-sd-border bg-sd-canvas px-3 py-2 text-[0.8667rem] leading-5 text-sd-text">
+      {heading ? <h3 className="font-semibold text-sd-title">{heading}</h3> : null}
+      {body ? <p className={`whitespace-pre-line break-words${heading ? " mt-1" : ""}`}>{body}</p> : null}
+    </div>
+  );
+}
 
 /** Two columns of fields side by side on wide screens; each column stacks its own fields. */
 const columns = "grid gap-x-8 gap-y-3 lg:grid-cols-2";
@@ -155,6 +169,10 @@ export function RequestFields({
 
   /** One item of the form; conditional ones are null where they do not apply. */
   const item = (k: ItemKey): React.ReactNode => {
+    if (isTextBlockKey(k)) {
+      const block = layout.texts?.[textBlockId(k)];
+      return block ? <FormTextBlock heading={block.heading} body={block.body} /> : null;
+    }
     if (isCustomProperty(k)) {
       // An additional field placed on its own (one the form has, that is).
       const def = customFields?.fields.find((f) => f.key === k.slice(3));
@@ -317,10 +335,12 @@ export function RequestFields({
     }
   };
   const knownCustom = new Set((customFields?.fields ?? []).map((f) => `cf.${f.key}`));
-  // Additional fields the form no longer has, and the request's dates on a form for a new one, are left out;
-  // an untitled section left with nothing is not drawn at all (no empty strip on the new forms).
+  // Additional fields the form no longer has, text blocks without words, and the request's dates on a form for
+  // a new one, are left out; an untitled section left with nothing is not drawn at all (no empty strip on the new forms).
   const present = (keys: readonly ItemKey[]) =>
-    keys.filter((k) => (isCustomProperty(k) ? knownCustom.has(k) : dates || !(DATE_ITEMS as readonly string[]).includes(k)));
+    keys.filter((k) =>
+      isTextBlockKey(k) ? Boolean(layout.texts && Object.hasOwn(layout.texts, textBlockId(k))) : isCustomProperty(k) ? knownCustom.has(k) : dates || !(DATE_ITEMS as readonly string[]).includes(k),
+    );
   const sections = layout.sections
     .map((s) => ({ ...s, left: present(s.left), right: present(s.right) }))
     .filter((s) => s.title || s.left.length || s.right.length);

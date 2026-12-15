@@ -31,6 +31,9 @@ export const ALL_PERMISSIONS = Object.entries(MODULES).flatMap(([module, actions
   actions.map((action) => ({ module, action })),
 );
 
+/** Phase 364: the role a requester holds to raise changes in the portal. */
+export const CHANGE_REQUESTER_ROLE = "Change requester";
+
 /** System roles created by the seed. Their permission sets are defined here. */
 export const SYSTEM_ROLES: {
   name: string;
@@ -89,6 +92,13 @@ export const SYSTEM_ROLES: {
       { module: "requests", action: "create", scope: "OWN" },
       { module: "solutions", action: "view", scope: "ALL" },
     ],
+  },
+  {
+    // Phase 364: held by a requester beside the Requester role, ticked on their own form in
+    // Setup > Users. It grants one thing and nothing in the console (see lib/portal-changes.ts).
+    name: CHANGE_REQUESTER_ROLE,
+    description: "For requesters: raise changes in the self-service portal and follow the ones they raised.",
+    grants: [{ module: "changes", action: "create", scope: "OWN" }],
   },
 ];
 

@@ -40,6 +40,11 @@ export function listQuery(p: ListParams, patch: Partial<ListParams> = {}, cols: 
   if (m.range === "custom" && m.to) out.set("to", m.to);
   if (m.adv?.conditions.length) out.set("adv", JSON.stringify(m.adv));
   if (m.due) out.set("due", m.due);
+  if (m.created) out.set("created", m.created);
+  if (m.completed) out.set("completed", m.completed);
+  if (m.missed) out.set("missed", "1");
+  if (m.approaching) out.set("approaching", String(m.approaching));
+  if (m.siteId) out.set("site", m.siteId);
   for (const key of COLUMN_SEARCH) if (m.cs?.[key]) out.set(columnSearchParam(key), m.cs[key]!);
   for (const [key, v] of Object.entries(m.csf ?? {})) if (v) out.set(fieldSearchParam(key), v);
   if (m.q) out.set("q", m.q);

@@ -131,7 +131,9 @@ export async function saveChange(id: string | null, fromRequestId: string | null
       );
       number = saved.change.number;
     } else {
-      if (!can(user, "changes", "create")) return { error: "You cannot create changes." };
+      // Phase 364: a requester may hold changes.create (they raise changes on the portal's short
+      // form). This form, with its owner, template, workflow and roles, stays a technician's.
+      if (user.userType !== "TECHNICIAN" || !can(user, "changes", "create")) return { error: "You cannot create changes." };
       if (fromRequestId) {
         const w = oneRequestWhere(user, "view", fromRequestId);
         if (!w || !(await db.request.findFirst({ where: w, select: { id: true } }))) fromRequestId = null;
@@ -662,6 +664,9 @@ export async function unlinkChangeFromChangeAction(id: string, otherId: string):
 
 export async function copyChangeAction(id: string): Promise<FormState> {
   const user = await requireUser();
+  // SEC-22: a requester may hold changes.create (the portal's short form); copying, like the full
+  // form's create, stays a technician's.
+  if (user.userType !== "TECHNICIAN") return { error: "You cannot copy this change." };
   const c = await guard(user, id, "view");
   if (!c || !can(user, "changes", "create")) return { error: "You cannot copy this change." };
   let number: number;

@@ -5,6 +5,7 @@ import { getSetting } from "@/lib/settings";
 import { isRtl, pickLanguage } from "@/lib/survey-translation";
 import { activeSurveyLanguages, surveyIn } from "@/lib/survey-translation-store";
 import { SurveyLanguages } from "../survey-languages";
+import { submitSurvey } from "./actions";
 import { SurveyForm } from "./survey-form";
 
 // Public page: reached from the emailed link, no sign-in needed. The token is the credential.
@@ -30,7 +31,7 @@ export default async function SurveyPage({ params, searchParams }: PageProps<"/s
               {formatRef(found.survey.request, requests)} · {found.survey.request.subject}
             </p>
             <p className="mt-4 text-sm text-slate-700">{texts.intro}</p>
-            <SurveyForm token={token} lang={lang ?? ""} texts={texts} levels={survey.levels} questions={survey.questions} />
+            <SurveyForm action={submitSurvey.bind(null, token)} lang={lang ?? ""} texts={texts} levels={survey.levels} questions={survey.questions} />
           </>
         )}
       </div>

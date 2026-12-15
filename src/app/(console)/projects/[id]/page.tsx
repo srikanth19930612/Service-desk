@@ -35,6 +35,7 @@ import { LIVE_MILESTONE, LIVE_TASK, trashPeriodOf, trashRange } from "@/lib/proj
 import { trashedMilestones } from "@/lib/projects/milestones";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { defaultMemberRoleId, projectAccess, projectNeighbours, projectProgress, projectRoleOptions, seesMilestone, seesTask } from "@/lib/projects/service";
+import { trashDays } from "@/lib/retention";
 import { getSetting } from "@/lib/settings";
 import { daysAgo, viewerTimeZone } from "@/lib/time";
 import {
@@ -427,6 +428,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           columns={await listColumnsFor(user.id, "projectMilestones")}
           refresh={await listRefreshFor(user.id, "projectMilestones")}
           density={await listDensityFor(user.id, "projectMilestones")}
+          trashDays={await trashDays()}
         />
       ) : tab === "summary" ? (
         <ProjectSummary tasks={tasks} milestones={milestones} today={todayDay} zone={zone} />

@@ -19,7 +19,7 @@ export const ENTRA_COOKIE_MINUTES = 10;
 export type EntraConfig = { tenant: string; clientId: string; secret: string; redirectUri: string };
 
 /** Why a sign-in failed, as a fixed code: the login page turns it into its own words. */
-export type EntraFailure = "cancelled" | "state" | "config" | "token" | "guest" | "no_account" | "disabled" | "linked_elsewhere" | "unavailable";
+export type EntraFailure = "cancelled" | "state" | "config" | "token" | "guest" | "no_account" | "disabled" | "linked_elsewhere" | "link_needed" | "oid_taken" | "unavailable";
 
 export class EntraError extends Error {
   constructor(
@@ -40,6 +40,8 @@ export const ENTRA_FAILURE_TEXT: Record<EntraFailure, string> = {
   no_account: "Your Microsoft account has no account in this service desk. Ask your administrator to add you.",
   disabled: "Your service desk account is turned off. Ask your administrator.",
   linked_elsewhere: "This service desk account belongs to another Microsoft account. Ask your administrator.",
+  link_needed: "Sign in with your password first, then link your Microsoft account in My account. Technician and administrator accounts are not linked automatically.",
+  oid_taken: "That Microsoft account is already linked to another service desk account. Ask your administrator.",
   unavailable: "Microsoft could not be reached. Try again in a moment.",
 };
 

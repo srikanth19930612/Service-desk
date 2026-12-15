@@ -93,6 +93,15 @@ describe("backups", () => {
     expect(backupCheck({ newest: hours(47), production: true, watchedSince: days(30) }, now).state).toBe("ok");
     expect(backupCheck({ newest: hours(49), production: true, watchedSince: days(30) }, now).detail).toContain("2 days old");
   });
+  // Phase 366: on the schedule set in Setup > Backups.
+  it("allows the schedule's longest gap plus a day, and needs the server's backup timer in production", () => {
+    const weekly = { maxDays: 8, timerSeen: hours(0) };
+    expect(backupCheck({ newest: days(7), production: true, watchedSince: days(30), schedule: weekly }, now).state).toBe("ok");
+    expect(backupCheck({ newest: days(9), production: true, watchedSince: days(30), schedule: weekly }, now)).toMatchObject({ state: "problem", detail: expect.stringContaining("Check Setup > Backups.") });
+    expect(backupCheck({ newest: hours(1), production: true, watchedSince: days(30), schedule: { maxDays: 2, timerSeen: null } }, now).detail).toContain("has never checked in");
+    expect(backupCheck({ newest: hours(1), production: true, watchedSince: days(30), schedule: { maxDays: 2, timerSeen: hours(1) } }, now).detail).toContain("last checked in 1 hour ago");
+    expect(backupCheck({ newest: hours(1), production: false, watchedSince: days(30), schedule: { maxDays: 2, timerSeen: null } }, now).state).toBe("ok");
+  });
 });
 
 describe("disk", () => {

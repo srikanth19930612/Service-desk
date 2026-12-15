@@ -11,7 +11,8 @@ import { ApprovalConfigSchema, parseQuestions, QuestionsSchema, TaskTemplatesSch
 import { logPii, questionPiiChanges } from "@/lib/privacy/pii-log";
 import { parseFieldConfig, TEMPLATE_FIELDS, type FieldConfig } from "@/lib/requests/form-fields";
 import { Prisma } from "@/generated/prisma/client";
-import { DEFAULT_FORM_LAYOUT, DEFAULT_REQUESTER_LAYOUT, formLayoutToSave, parseFormLayout, parseRequesterLayout, requesterLayoutToSave } from "@/lib/requests/form-layout";
+import { DEFAULT_FORM_LAYOUT, DEFAULT_REQUESTER_LAYOUT, formLayoutToSave, parseFormLayout, parseRequesterLayout, readTextBlocks, requesterLayoutToSave } from "@/lib/requests/form-layout";
+import { readHelpCard } from "@/lib/requests/template-help";
 import { withUnlistedFieldConfig, withUnlistedPlacements } from "@/lib/requests/template-kept";
 import { createDesignerField, DesignerFieldError } from "@/lib/designer-field";
 
@@ -111,11 +112,25 @@ export async function saveTemplate(id: string | null, _: FormState, formData: Fo
   // stored template: their settings, and their places in the layouts unless a layout is reset.
   const stored = id ? await db.requestTemplate.findUnique({ where: { id }, select: { fieldConfig: true, formLayout: true, requesterLayout: true } }) : null;
   Object.assign(fieldConfig, withUnlistedFieldConfig({ ...fieldConfig }, parseFieldConfig(stored?.fieldConfig), customKeys));
-  const asked = formLayoutToSave(posted, customKeys);
+  // Phase 361: the text blocks each designer posted (its rows name them by their text field), and the
+  // help card. Text too long, a block with no section or half a card stops the save: nothing is cut short.
+  const textIds = (prefix: "f" | "r") => Object.keys(raw).flatMap((name) => (name.startsWith(`${prefix}body_text.`) ? [name.slice(`${prefix}body_text.`.length)] : []));
+  // A layout put back to the standard one takes its text blocks with it, so those are not read.
+  const formTexts = readTextBlocks(posted, "f", posted("resetLayout") === "on" ? [] : textIds("f"));
+  const viewTexts = readTextBlocks(posted, "r", posted("resetRequesterLayout") === "on" ? [] : textIds("r"));
+  const help = readHelpCard(posted);
+  const blockErrors = { ...formTexts.errors, ...viewTexts.errors };
+  const textErrors = { ...blockErrors, ...help.errors };
+  if (Object.keys(textErrors).length) {
+    const what = [Object.keys(help.errors).length ? "the help card" : null, Object.keys(blockErrors).length ? "the text blocks" : null].filter(Boolean).join(" and ");
+    return { error: `Check ${what}.`, fieldErrors: textErrors };
+  }
+  const helpCard = help.card === undefined ? {} : { helpTitle: help.card?.title ?? null, helpBody: help.card?.body ?? null };
+  const asked = formLayoutToSave(posted, customKeys, formTexts.texts);
   const layout = asked === undefined || posted("resetLayout") === "on" ? asked : withUnlistedPlacements(asked, DEFAULT_FORM_LAYOUT, parseFormLayout(stored?.formLayout), customKeys);
   const formLayout = layout === undefined ? {} : { formLayout: layout ? (layout as unknown as Prisma.InputJsonValue) : Prisma.DbNull };
   // The requester view (the portal's form), the same way.
-  const askedView = requesterLayoutToSave(posted, customKeys);
+  const askedView = requesterLayoutToSave(posted, customKeys, viewTexts.texts);
   const requesterView =
     askedView === undefined || posted("resetRequesterLayout") === "on" ? askedView : withUnlistedPlacements(askedView, DEFAULT_REQUESTER_LAYOUT, parseRequesterLayout(stored?.requesterLayout), customKeys);
   const requesterLayout = requesterView === undefined ? {} : { requesterLayout: requesterView ? (requesterView as unknown as Prisma.InputJsonValue) : Prisma.DbNull };
@@ -127,7 +142,7 @@ export async function saveTemplate(id: string | null, _: FormState, formData: Fo
   try {
     const t = await db.$transaction(async (tx) => {
       if (parsed.data.isDefault) await tx.requestTemplate.updateMany({ where: { kind: parsed.data.kind }, data: { isDefault: false } });
-      const data = { ...parsed.data, defaults, fieldConfig, ...catalog, lifeCycleId, ...formLayout, ...requesterLayout };
+      const data = { ...parsed.data, defaults, fieldConfig, ...catalog, lifeCycleId, ...formLayout, ...requesterLayout, ...helpCard };
       const before = id ? parseQuestions((await tx.requestTemplate.findUnique({ where: { id }, select: { questions: true } }))?.questions) : [];
       const saved = id ? await tx.requestTemplate.update({ where: { id }, data }) : await tx.requestTemplate.create({ data });
       // Phase 253: the PII log, for questions marked or no longer marked as holding PII (or removed while marked).
@@ -136,7 +151,7 @@ export async function saveTemplate(id: string | null, _: FormState, formData: Fo
       }
       return saved;
     });
-    await audit({ actorId: admin.id, action: id ? "update" : "create", entityType: "RequestTemplate", entityId: t.id, changes: { ...parsed.data, defaults, fieldConfig } });
+    await audit({ actorId: admin.id, action: id ? "update" : "create", entityType: "RequestTemplate", entityId: t.id, changes: { ...parsed.data, defaults, fieldConfig, ...helpCard } });
   } catch (err) {
     return dbErrorToState(err);
   }

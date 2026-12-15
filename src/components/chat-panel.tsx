@@ -10,11 +10,18 @@ import type { ChatUpdate } from "@/lib/chat/service";
 
 type Message = ChatUpdate["messages"][number];
 
-export function ChatPanel({ chatId, initial, pollMs, maxLength }: { chatId: string; initial: ChatUpdate; pollMs: number; maxLength: number }) {
+/** A canned reply, already filled in for this chat (Phase 347). */
+export type ChatReply = { id: string; name: string; body: string };
+
+const size = (bytes: number) => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`);
+
+export function ChatPanel({ chatId, initial, pollMs, maxLength, replies = [] }: { chatId: string; initial: ChatUpdate; pollMs: number; maxLength: number; replies?: ChatReply[] }) {
   const router = useRouter();
   const [messages, setMessages] = useState<Message[]>(initial.messages);
   const [state, setState] = useState({ status: initial.status, agentName: initial.agentName, requestNumber: initial.requestNumber });
   const [text, setText] = useState("");
+  const [fileNames, setFileNames] = useState<string[]>([]);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const last = useRef(initial.messages.at(-1)?.seq ?? 0);
@@ -70,17 +77,31 @@ export function ChatPanel({ chatId, initial, pollMs, maxLength }: { chatId: stri
 
   const submit = () => {
     const body = text.trim();
-    if (!body) return;
+    const chosen = fileInput.current?.files ? [...fileInput.current.files] : [];
+    if (!body && !chosen.length) return;
+    const data = new FormData();
+    data.set("text", body);
+    for (const f of chosen) data.append("files", f);
     start(async () => {
-      const r = await sendChatMessage(chatId, body);
+      const r = await sendChatMessage(chatId, data);
       if (r?.error) {
         setError(r.error);
         return;
       }
       setError(null);
       setText("");
+      if (fileInput.current) fileInput.current.value = "";
+      setFileNames([]);
       await poll().catch(() => undefined);
     });
+  };
+
+  // Phase 347: a canned reply goes into the message box to be edited; nothing is sent until Send.
+  const insertReply = (id: string) => {
+    const reply = replies.find((r) => r.id === id);
+    if (!reply) return;
+    setText((prev) => (prev.trim() ? `${prev.trimEnd()}\n${reply.body}` : reply.body).slice(0, maxLength));
+    document.getElementById(`chat-text-${chatId}`)?.focus();
   };
 
   const open = state.status !== "ENDED";
@@ -100,18 +121,51 @@ export function ChatPanel({ chatId, initial, pollMs, maxLength }: { chatId: stri
             <span className="block text-[0.6875rem] text-sd-muted">
               {m.mine ? "You" : m.author} · {new Date(m.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
             </span>
-            <span className={`inline-block whitespace-pre-wrap rounded-[0.875rem] px-3 py-1.5 text-left text-[0.875rem] ${m.mine ? "bg-indigo-600 text-white" : "bg-sd-bubble text-sd-title"}`}>{m.body}</span>
+            {m.body ? (
+              <span className={`inline-block whitespace-pre-wrap rounded-[0.875rem] px-3 py-1.5 text-left text-[0.875rem] ${m.mine ? "bg-indigo-600 text-white" : "bg-sd-bubble text-sd-title"}`}>{m.body}</span>
+            ) : null}
+            {m.files.length ? (
+              <ul aria-label="Files" className={`mt-1 flex flex-wrap gap-1.5 ${m.mine ? "justify-end" : ""}`}>
+                {m.files.map((f) => (
+                  <li key={f.id}>
+                    <a href={`/attachments/${f.id}`} download className="inline-block rounded-md border border-sd-border bg-white px-2 py-1 text-[0.8125rem] text-indigo-700 hover:underline">
+                      {f.name} <span className="text-sd-muted">({size(f.size)})</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </li>
         ))}
       </ol>
       {open ? (
         <form
-          className="flex gap-2 border-t border-sd-border p-3"
+          className="flex flex-wrap gap-2 border-t border-sd-border p-3"
           onSubmit={(e) => {
             e.preventDefault();
             submit();
           }}
         >
+          {replies.length ? (
+            <div className="flex w-full items-center gap-2">
+              <label htmlFor={`chat-reply-${chatId}`} className="text-[0.8125rem] text-sd-muted">
+                Canned reply
+              </label>
+              <select
+                id={`chat-reply-${chatId}`}
+                value=""
+                onChange={(e) => insertReply(e.target.value)}
+                className="min-w-0 flex-1 rounded-md border border-sd-input px-2 py-1 text-[0.8125rem]"
+              >
+                <option value="">Choose one to edit before sending</option>
+                {replies.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
           <label htmlFor={`chat-text-${chatId}`} className="sr-only">
             Message
           </label>
@@ -130,9 +184,34 @@ export function ChatPanel({ chatId, initial, pollMs, maxLength }: { chatId: stri
             placeholder="Type a message"
             className="min-w-0 flex-1 resize-none rounded-md border border-sd-input px-2.5 py-1.5 text-[0.875rem]"
           />
-          <button type="submit" disabled={pending || !text.trim()} className="self-end rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
-            Send
-          </button>
+          <div className="flex flex-col justify-end gap-1.5">
+            <input
+              ref={fileInput}
+              id={`chat-files-${chatId}`}
+              type="file"
+              multiple
+              className="peer sr-only"
+              onChange={(e) => setFileNames(e.target.files ? [...e.target.files].map((f) => f.name) : [])}
+            />
+            <label
+              htmlFor={`chat-files-${chatId}`}
+              className="cursor-pointer rounded-md border border-sd-input px-3 py-1.5 text-center text-sm text-sd-title hover:bg-sd-bubble peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-indigo-600"
+            >
+              Attach
+            </label>
+            <button
+              type="submit"
+              disabled={pending || (!text.trim() && !fileNames.length)}
+              className="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+            >
+              Send
+            </button>
+          </div>
+          {fileNames.length ? (
+            <p data-chat-files className="w-full text-[0.8125rem] text-sd-muted">
+              To send: {fileNames.join(", ")}
+            </p>
+          ) : null}
         </form>
       ) : null}
       {error ? (

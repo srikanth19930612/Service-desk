@@ -36,6 +36,7 @@ async function cleanup() {
   const ids = users.map((u) => u.id);
   // Only this test's sync entries: the shared database keeps everyone else's.
   await db.auditLog.deleteMany({ where: { OR: [{ actorId: { in: ids } }, { entityId: { in: ids } }, { action: "entra.sync", createdAt: { gte: started } }] } });
+  await db.emailMessage.deleteMany({ where: { entityType: "User", entityId: { in: ids } } });
   await db.user.deleteMany({ where: { id: { in: ids } } });
   await db.department.deleteMany({ where: { name: "P163 Finance" } });
 }
@@ -91,11 +92,19 @@ describe("syncing the whole tenant", () => {
     const existing = await db.user.create({ data: { email: `p1@${DOMAIN}`, name: "Old name", userType: "TECHNICIAN" } });
     people = [person(1, { displayName: "Ana Tech", jobTitle: "Engineer", department: "p163 finance" }), person(2, { businessPhones: ["+91 40 1"] }), person(3, { userType: "Guest" }), person(4, { accountEnabled: false })];
     await saveSetting("entraSync", { daily: false, groupId: "", createUsers: true, updateProfiles: true, turnOffLeavers: false });
+    // SEC-21: a technician links by user name only while passwords are kept for administrators.
+    const signIn = await getSetting("entraSignIn");
+    expect(await runEntraSync()).toMatchObject({ linked: 0, conflicts: 1 });
+    expect((await db.user.findUniqueOrThrow({ where: { id: existing.id } })).entraOid).toBeNull();
+    await saveSetting("entraSignIn", { ...signIn, passwordSignIn: "admins" });
 
     const r = await runEntraSync();
-    expect(r).toMatchObject({ fetched: 4, created: 1, linked: 1, updated: 1, turnedOff: 0, skipped: 1 });
-    // Both pages were read, and the whole tenant needs no advanced query headers.
-    expect(seen.filter((s) => s.path.startsWith("/v1.0/users")).length).toBe(2);
+    expect(r).toMatchObject({ fetched: 4, created: 0, linked: 1, updated: 1, turnedOff: 0, skipped: 1 });
+    // The technician is told; the requester the first run added is not (a first sync links many).
+    expect(await db.emailMessage.count({ where: { entityType: "User", entityId: existing.id, subject: "Your account is linked to Microsoft" } })).toBe(1);
+    expect(await db.auditLog.count({ where: { entityId: existing.id, action: "user.entra_linked" } })).toBe(1);
+    // Both pages were read on each of the two runs, and the whole tenant needs no advanced query headers.
+    expect(seen.filter((s) => s.path.startsWith("/v1.0/users")).length).toBe(4);
     const linked = await db.user.findUniqueOrThrow({ where: { id: existing.id } });
     expect([linked.entraOid, linked.name, linked.jobTitle, linked.departmentId, linked.userType]).toEqual([oid(1), "Ana Tech", "Engineer", finance.id, "TECHNICIAN"]);
     const added = await db.user.findUniqueOrThrow({ where: { email: `p2@${DOMAIN}` }, include: { roles: { include: { role: true } } } });
@@ -104,7 +113,7 @@ describe("syncing the whole tenant", () => {
     // Neither the guest nor the disabled newcomer is added.
     expect(await db.user.count({ where: { email: { in: [`p3@${DOMAIN}`, `p4@${DOMAIN}`] } } })).toBe(0);
     const state = await getSetting("entraSyncState");
-    expect([state.ok, state.result?.created]).toEqual([true, 1]);
+    expect([state.ok, state.result?.linked]).toEqual([true, 1]);
   });
 
   it("turns off leavers, keeps administrators on, and holds back a run that would turn off too many", async () => {

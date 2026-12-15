@@ -20,6 +20,7 @@ const desk = (n: number, over: Partial<DeskUser> = {}): DeskUser => ({
   id: `u${n}`,
   email: `p${n}@contoso.test`,
   entraOid: null,
+  userType: "REQUESTER",
   name: `Person ${n}`,
   isActive: true,
   jobTitle: null,
@@ -36,12 +37,31 @@ const noDepts = new Map<string, string>();
 describe("planSync (Phase 163)", () => {
   it("links by user name once, then knows people by object ID even after a rename", () => {
     const first = planSync([entra(1)], [desk(1)], noDepts, all);
-    expect(first.link).toEqual([{ userId: "u1", oid: oid(1) }]);
+    expect(first.link).toEqual([{ userId: "u1", oid: oid(1), technician: false }]);
     expect(first.create).toEqual([]);
     // Renamed in Entra: matched by the object ID, the new name copied, the email left alone.
     const renamed = planSync([entra(1, { userPrincipalName: "ana.new@contoso.test", displayName: "Ana New" })], [desk(1, { entraOid: oid(1) })], noDepts, all);
     expect([renamed.link, renamed.create]).toEqual([[], []]);
     expect(renamed.update).toEqual([{ userId: "u1", changes: { name: "Ana New" } }]);
+  });
+
+  it("SEC-21: never links an administrator by user name, nor a technician while passwords are for everyone", () => {
+    const people = [desk(1, { admin: true, userType: "TECHNICIAN" }), desk(2, { userType: "TECHNICIAN" }), desk(3)];
+    const users = [entra(1), entra(2), entra(3)];
+    const everyone = planSync(users, people, noDepts, { ...all, passwordSignIn: "everyone" });
+    expect(everyone.link).toEqual([{ userId: "u3", oid: oid(3), technician: false }]);
+    expect(everyone.conflicts.map((c) => c.email)).toEqual(["p1@contoso.test", "p2@contoso.test"]);
+    // Nor updated, nor created again.
+    expect([everyone.update, everyone.create]).toEqual([[], []]);
+    // Without the rule given: the same as for everyone.
+    expect(planSync(users, people, noDepts, all).link.map((l) => l.userId)).toEqual(["u3"]);
+    // Passwords for administrators only: plain technicians link (they could not sign in to do it); administrators never.
+    const admins = planSync(users, people, noDepts, { ...all, passwordSignIn: "admins" });
+    expect(admins.link).toEqual([
+      { userId: "u2", oid: oid(2), technician: true },
+      { userId: "u3", oid: oid(3), technician: false },
+    ]);
+    expect(admins.conflicts.map((c) => c.email)).toEqual(["p1@contoso.test"]);
   });
 
   it("adds people as told, skips guests, and never hands a linked account to another Entra user", () => {

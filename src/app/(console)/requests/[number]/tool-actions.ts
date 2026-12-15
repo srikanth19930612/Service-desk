@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
+import { can, requireTechnician, type CurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import type { FormState } from "@/lib/form";
 import { addChecklistFromTemplate, addTaskFromTemplate, removeChecklist, setChecklistItem } from "@/lib/requests/checklists";
@@ -27,8 +27,9 @@ export async function runMenuItemAction(id: string, itemId: string): Promise<For
   return { ok: true, message: `${item.action.name} ran.` };
 }
 
+/** Technicians only (SEC-18): "view" actions here (duplicate, service request) were open to a requester on their own request. */
 async function guard(id: string, action: string) {
-  const user = await requireUser();
+  const user = await requireTechnician();
   const where = oneRequestWhere(user, action, id);
   const request = where ? await db.request.findFirst({ where, select: { id: true, number: true } }) : null;
   return { user, request };

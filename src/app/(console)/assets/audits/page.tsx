@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ActionForm, FieldError } from "@/components/action-form";
-import { Badge, Card, Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
+import { Badge, Card, Checkbox, Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
 import { assetWhereFor } from "@/lib/assets/scope";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -36,7 +36,10 @@ export default async function AssetAuditsPage() {
             <Td className="whitespace-nowrap text-xs">
               {formatDateTime(a.createdAt)} · {a.createdBy?.name ?? "—"}
             </Td>
-            <Td>{a.status === "OPEN" ? <Badge color="#d97706">Open</Badge> : <Badge color="#475569">Closed</Badge>}</Td>
+            <Td>
+              {a.status === "OPEN" ? <Badge color="#d97706">Open</Badge> : <Badge color="#475569">Closed</Badge>}
+              {a.status === "OPEN" && a.askHolders ? <div className="mt-1 text-xs text-slate-500">Holders are asked</div> : null}
+            </Td>
           </tr>
         ))}
       </Table>
@@ -60,6 +63,11 @@ export default async function AssetAuditsPage() {
             <Field label="Notes" name="notes">
               <Input name="notes" maxLength={2000} />
             </Field>
+            {/* Phase 363: off unless ticked, so an audit is the technicians' own as before. */}
+            <div>
+              <Checkbox name="askHolders" label="Ask the people who hold these assets to confirm them" />
+              <p className="mt-1 text-xs text-slate-500">Each person sees the audit on their Assets tab in the portal and marks what they hold Audited or Missing. You can still record any asset yourself; your mark replaces theirs.</p>
+            </div>
             <p className="text-xs text-slate-500">The audit lists the assets you can edit that match (disposed ones are left out).</p>
           </ActionForm>
         </Card>

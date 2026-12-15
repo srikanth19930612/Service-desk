@@ -7,6 +7,7 @@
 // stage; delegates may decide for them. Shaped as the release approvals (releases/approvals.ts).
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
+import { levelApprovalMail } from "@/lib/approval-mail";
 import { levelOutcome, RULE_LABEL } from "@/lib/approval-rule";
 import { db } from "@/lib/db";
 import { actingForApproval, delegatesOf, type ApprovalScope } from "@/lib/delegation";
@@ -35,7 +36,7 @@ const owner = (changeId: string) => ({ kind: "change" as const, id: changeId });
 
 export async function changeLink(tx: Tx, changeId: string) {
   const [c, itsm] = await Promise.all([tx.change.findUniqueOrThrow({ where: { id: changeId }, select: { number: true, title: true } }), getSetting("itsm", tx)]);
-  return { ref: `${itsm.changePrefix}${c.number}`, title: c.title, url: `${appUrl()}/changes/${c.number}?tab=stages` };
+  return { number: c.number, ref: `${itsm.changePrefix}${c.number}`, title: c.title, url: `${appUrl()}/changes/${c.number}?tab=stages` };
 }
 
 /** Sends the current stage's first waiting level (once), and keeps every other level unsent. */
@@ -58,16 +59,16 @@ export async function settleChangeApprovals(tx: Tx, changeId: string, actor: Cha
   const delegates = await delegatesOf(tx, approvers.map((a) => a.id));
   const to = [...new Set([...approvers.map((a) => a.email), ...delegates.map((d) => d.email)])];
   if (to.length) {
-    await enqueueEmail(
-      {
-        to,
-        subject: `Approval needed: ${link.ref} ${link.title}`.slice(0, 250),
-        text: `${actor.name ?? "Someone"} asks for your approval of ${link.ref} "${link.title}" at the ${CHANGE_STAGE_LABEL[waiting.stage]} stage (${waiting.name}, ${RULE_LABEL[waiting.rule].toLowerCase()}).\n\n${link.url}`,
-        entityType: "Change",
-        entityId: changeId,
-      },
-      tx,
-    );
+    // Phase 348: with Approve and Reject buttons, as request approval emails (Phase 343).
+    const mail = levelApprovalMail({
+      kind: "change",
+      number: link.number,
+      ref: link.ref,
+      recordUrl: link.url,
+      subject: `Approval needed: ${link.ref} ${link.title}`.slice(0, 250),
+      lead: `${actor.name ?? "Someone"} asks for your approval of ${link.ref} "${link.title}" at the ${CHANGE_STAGE_LABEL[waiting.stage]} stage (${waiting.name}, ${RULE_LABEL[waiting.rule].toLowerCase()}).`,
+    });
+    await enqueueEmail({ to, ...mail, entityType: "Change", entityId: changeId }, tx);
   }
 }
 

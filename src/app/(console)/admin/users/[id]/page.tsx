@@ -11,11 +11,15 @@ import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
 import { userFormGroup } from "@/lib/group-members";
 import { workWithPerson } from "@/lib/users/work-with-person";
 import { WorkWithPersonPanel } from "@/components/work-with-person";
+import { CHANGE_REQUESTER_ROLE } from "@/lib/permissions";
+import { REQUEST_VIEW_SCOPE_KEYS, REQUEST_VIEW_SCOPES, storedViewScope } from "@/lib/portal-view-scope";
 import { randomName } from "@/lib/privacy/anonymize";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { anonymizePerson } from "../../privacy/actions";
-import { changeToRequesterAction, resetTwoFactor, saveUser, sendInvite } from "../actions";
+import { changeToRequesterAction, removeUserPicture, resetTwoFactor, saveUser, sendInvite } from "../actions";
+import { Avatar } from "@/components/avatar";
+import { avatarSrc } from "@/lib/avatar";
 
 export default async function UserEdit({ params, searchParams }: PageProps<"/admin/users/[id]">) {
   const admin = await requireAdmin("admin.users");
@@ -23,13 +27,14 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
   const sp = await searchParams;
   const isNew = id === "new";
   const privacy = await getSetting("privacy");
-  const user = isNew ? null : await db.user.findUnique({ where: { id }, include: { roles: true, technicianGroups: { include: { group: { select: { id: true, name: true, isActive: true } } } } } });
+  const user = isNew ? null : await db.user.findUnique({ where: { id }, include: { roles: { include: { role: { select: { name: true } } } }, technicianGroups: { include: { group: { select: { id: true, name: true, isActive: true } } } } } });
   // Phase 293: the person's own site and manager stay listed (marked) once switched off, so a save
   // keeps them instead of clearing them.
   const [sites, departments, roles, groups, managers] = await Promise.all([
     db.site.findMany({ where: listedOrChosen({ isActive: true }, user?.siteId ? [user.siteId] : []), orderBy: { name: "asc" } }),
     db.department.findMany({ orderBy: { name: "asc" }, include: { site: true } }),
-    db.role.findMany({ where: { name: { not: "Requester" } }, orderBy: { name: "asc" } }),
+    // Phase 364: "Change requester" is a requester's role (the box below), not one of these.
+    db.role.findMany({ where: { name: { notIn: ["Requester", CHANGE_REQUESTER_ROLE] } }, orderBy: { name: "asc" } }),
     // The groups to tick (Phase 279: the save keeps memberships of the others, see group-members.ts).
     db.technicianGroup.findMany({ where: userFormGroup, orderBy: { name: "asc" }, include: { site: true } }),
     db.user.findMany({ where: listedOrChosen({ isActive: true, NOT: { id } }, user?.reportingToId ? [user.reportingToId] : []), orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } }),
@@ -124,6 +129,17 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
           instead.
         </p>
       ) : null}
+      {/* Phase 360: the person's own profile picture; an administrator can only take it away. Outside the form below: it has a form of its own. */}
+      {user?.avatarVersion ? (
+        <section aria-label="Profile picture" className="mb-6 flex max-w-3xl flex-wrap items-center gap-4 rounded-lg border border-slate-200 p-3">
+          <Avatar name={user.name} src={avatarSrc(user)} className="h-16 w-16 bg-slate-100 text-lg font-medium text-slate-600" />
+          <div className="min-w-0 flex-1 text-[0.8125rem] text-slate-600">
+            <p className="font-medium text-sd-title">Profile picture</p>
+            <p>{user.name} uploaded this picture in My account. Removing it shows their initials again; they can upload another.</p>
+          </div>
+          <ConfirmButton action={removeUserPicture.bind(null, user.id)} label="Remove profile picture" confirm={`Remove ${user.name}'s profile picture? Their initials show instead.`} />
+        </section>
+      ) : null}
       <ActionForm action={saveUser.bind(null, isNew ? null : id)} className="max-w-3xl space-y-6">
         <input type="hidden" name="userType" value={userType} />
         <div className="grid gap-4 sm:grid-cols-2">
@@ -176,6 +192,22 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
             />
             <FieldError name="reportingToId" />
           </Field>
+          {/* Phase 357: the reference's per-requester choice of the requests they may view. */}
+          {userType === "REQUESTER" ? (
+            <Field
+              label="Requests they may view in the portal"
+              name="requestViewScope"
+              hint="Besides their own; they can read these, not reply to, close or cancel them. A choice here takes the place of the portal setting for this person. A department or site choice needs their Department or Site above; without it they see only their own."
+            >
+              <Select
+                name="requestViewScope"
+                options={REQUEST_VIEW_SCOPE_KEYS.map((k) => ({ value: k, label: REQUEST_VIEW_SCOPES[k] }))}
+                placeholder="Follow the portal setting"
+                defaultValue={storedViewScope(user?.requestViewScope) ?? ""}
+              />
+              <FieldError name="requestViewScope" />
+            </Field>
+          ) : null}
         </div>
 
         {userType === "TECHNICIAN" ? (
@@ -241,6 +273,10 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
           <Checkbox name="loginEnabled" label="Can sign in" defaultChecked={user?.loginEnabled ?? true} />
           <Checkbox name="isVip" label="VIP user" defaultChecked={user?.isVip ?? false} />
           {userType === "REQUESTER" ? <Checkbox name="seesReporteeRequests" label="Can also see their direct reports' requests" defaultChecked={user?.seesReporteeRequests ?? false} /> : null}
+          {/* Phase 364: gives the requester the "Change requester" role; the console stays closed to them. */}
+          {userType === "REQUESTER" ? (
+            <Checkbox name="raisesChanges" label="May raise changes in the portal" defaultChecked={user?.roles.some((r) => r.role.name === CHANGE_REQUESTER_ROLE) ?? false} />
+          ) : null}
           {isNew ? <Checkbox name="sendInvite" label="Email an invitation to set a password" defaultChecked /> : null}
         </div>
       </ActionForm>
@@ -250,7 +286,7 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
         <Card className="mt-8 max-w-3xl border-red-200 p-4">
           <h2 className="mb-1 text-sm font-semibold">Anonymize this person</h2>
           <p className="mb-3 text-[0.8125rem] text-slate-600">
-            Their name is replaced, their email address and other details are cleared, they can no longer sign in, and the PII fields ticked in Privacy settings are erased from them and their requests. This cannot be undone.
+            Their name is replaced, their email address and other details are cleared, they can no longer sign in, and the PII fields ticked in Privacy settings are erased from them and their requests. Their live chats are deleted with the files sent in them. This cannot be undone.
           </p>
           <ActionForm action={anonymizePerson.bind(null, user.id)} submitLabel="Anonymize">
             <Field label="Replace the name with" name="anonymizedName" id="anonymizedName">

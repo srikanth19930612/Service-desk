@@ -18,6 +18,14 @@ import {
   type CheckResult,
 } from "./checks";
 import { lastWorkerBeat } from "./heartbeat";
+import { longestGapDays, type BackupSchedule } from "@/lib/backups/schedule";
+import { backupTimerSeen } from "@/lib/backups/service";
+
+/** Phase 366: backups on a schedule may be the longest gap between two scheduled times, plus a day, old. */
+function backupSchedule(s: BackupSchedule, timerSeen: Date | null) {
+  const gap = longestGapDays(s);
+  return gap === null ? null : { maxDays: gap + 1, timerSeen };
+}
 
 /** The migration that started recording backups: backups count as overdue only after its grace period. */
 export const MONITORING_MIGRATION = "20261208070000_phase166_monitoring";
@@ -83,7 +91,7 @@ async function backupsWatchedSince(): Promise<Date | null> {
 
 /** Every check, in the order the status page lists them. */
 export async function gatherChecks(now = new Date(), env: Record<string, string | undefined> = process.env): Promise<CheckResult[]> {
-  const [beat, outgoing, incoming, entraSettings, entraState, newest, watchedSince, disk] = await Promise.all([
+  const [beat, outgoing, incoming, entraSettings, entraState, newest, watchedSince, disk, backupSettings, timerSeen] = await Promise.all([
     lastWorkerBeat(),
     outgoingFacts(now),
     incomingFacts(),
@@ -92,13 +100,15 @@ export async function gatherChecks(now = new Date(), env: Record<string, string 
     db.backupRun.findFirst({ orderBy: { at: "desc" }, select: { at: true } }),
     backupsWatchedSince(),
     diskFacts(),
+    getSetting("backups"),
+    backupTimerSeen(),
   ]);
   return [
     workerCheck(beat, now),
     outgoingMailCheck(outgoing, now),
     incomingMailCheck(incoming),
     entraSyncCheck({ daily: entraSettings.daily, at: entraState.at ? new Date(entraState.at) : null, ok: entraState.ok, error: entraState.error }, now),
-    backupCheck({ newest: newest?.at ?? null, production: env.NODE_ENV === "production", watchedSince }, now),
+    backupCheck({ newest: newest?.at ?? null, production: env.NODE_ENV === "production", watchedSince, schedule: backupSchedule(backupSettings, timerSeen) }, now),
     diskCheck(disk),
   ];
 }

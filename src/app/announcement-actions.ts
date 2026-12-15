@@ -15,6 +15,8 @@ const pathsFor = (id: string) => {
   revalidatePath(`/portal/announcements/${id}`);
   revalidatePath("/announcements");
   revalidatePath("/portal/announcements");
+  // Phase 351: the portal home's Announcements widget has the button too.
+  revalidatePath("/portal");
 };
 
 const failed = (err: unknown): FormState => {

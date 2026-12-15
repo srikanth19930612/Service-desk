@@ -124,6 +124,7 @@ export function Table({
   empty,
   flush,
   compact,
+  sorted,
 }: {
   head: ReactNode[];
   children: ReactNode;
@@ -132,6 +133,8 @@ export function Table({
   flush?: boolean;
   /** Compact rows (the person's Display density). */
   compact?: boolean;
+  /** Phase 356: the heads that sort the rows now, by their place in `head`, as `aria-sort` says it. */
+  sorted?: Record<number, "ascending" | "descending">;
 }) {
   // Rows may come as several lists (one per kind of row): an empty list is no row.
   const rows = Array.isArray(children) ? children.flat().filter(Boolean) : children ? [children] : [];
@@ -142,7 +145,7 @@ export function Table({
         <thead className={cx("border-b border-sd-border text-left text-xs font-semibold text-sd-muted", flush && "border-t")}>
           <tr>
             {head.map((h, i) => (
-              <th key={i} className="h-11 whitespace-nowrap px-4 font-semibold">
+              <th key={i} aria-sort={sorted?.[i]} className="h-11 whitespace-nowrap px-4 font-semibold">
                 {h}
               </th>
             ))}

@@ -19,6 +19,9 @@ import { fromLocalInput } from "@/lib/local-time";
 import { AvailabilityError, setMyAvailability } from "@/lib/availability";
 import { isDateTimeFormat, isTimeZone } from "@/lib/date-format";
 import { zoneOf } from "@/lib/time";
+import { saveAccessibilityForm } from "@/lib/accessibility-store";
+import { MAX_AVATAR_BYTES } from "@/lib/avatar";
+import { AvatarError, removeAvatar, setAvatar } from "@/lib/avatar-store";
 
 export type ChangePasswordState =
   | { ok?: boolean; error?: string; fieldErrors?: Record<string, string[]> }
@@ -68,6 +71,48 @@ export async function saveAppearance(_: FormState, formData: FormData): Promise<
   // The whole app re-renders with the new look.
   revalidatePath("/", "layout");
   return { ok: true, message: "Appearance saved." };
+}
+
+/**
+ * Phase 359: the person's own accessibility options, written on their own row only. They are needs,
+ * not a look, so they do not depend on the organisation letting people choose their appearance.
+ */
+export async function saveAccessibility(_: FormState, formData: FormData): Promise<FormState> {
+  const me = await requireUser();
+  await saveAccessibilityForm(me, formData);
+  // The whole app re-renders with the options.
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Accessibility options saved." };
+}
+
+/**
+ * Phase 360: the person's own profile picture, set or replaced. Written on their own row only (no id
+ * is read from the form). The size and the real type are checked from the file itself by setAvatar.
+ */
+export async function saveMyPicture(_: FormState, formData: FormData): Promise<FormState> {
+  const me = await requireUser();
+  const file = formData.get("picture");
+  if (!(file instanceof File) || file.size === 0) return { error: "Choose a picture first." };
+  // Refused by its stated size before it is read into memory; setAvatar checks the bytes again.
+  if (file.size > MAX_AVATAR_BYTES) return { error: "The picture is larger than 2 MB. Choose a smaller one." };
+  try {
+    await setAvatar(me.id, new Uint8Array(await file.arrayBuffer()));
+  } catch (err) {
+    if (err instanceof AvatarError) return { error: err.message };
+    throw err;
+  }
+  await audit({ actorId: me.id, action: "update", entityType: "User", entityId: me.id, changes: { profilePicture: "set" } });
+  // The header on every page shows it.
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Profile picture saved." };
+}
+
+/** Phase 360: the person takes their own picture away; their initials show again. */
+export async function removeMyPicture(): Promise<FormState> {
+  const me = await requireUser();
+  if (await removeAvatar(me.id)) await audit({ actorId: me.id, action: "update", entityType: "User", entityId: me.id, changes: { profilePicture: "removed" } });
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Profile picture removed." };
 }
 
 /** The person's own date and time format; empty goes back to the organisation's. */

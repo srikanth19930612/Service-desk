@@ -20,10 +20,16 @@ umask 077
 # Git Bash on Windows would rewrite /data and the like into Windows paths.
 export MSYS_NO_PATHCONV=1
 
-BACKUP_DIR="${BACKUP_DIR:-./backups}"
 KEY_FILE="${DRILL_KEY_FILE:-.env.deploy}"
-REPORT_DIR="${DRILL_REPORT_DIR:-$BACKUP_DIR}"
 PROD_COMPOSE="${PROD_COMPOSE:-docker compose --env-file .env.deploy -f docker-compose.prod.yml}"
+# Without BACKUP_DIR: the folder of the newest recorded backup (Setup > Backups may have chosen
+# another than ./backups, Phase 366), when it is on this server.
+if [ -z "${BACKUP_DIR:-}" ]; then
+  newest_folder="$(echo 'SELECT "folder" FROM "BackupRun" WHERE "folder" IS NOT NULL ORDER BY "at" DESC LIMIT 1;' | $PROD_COMPOSE exec -T db psql -U servicedesk -d servicedesk -qAt 2> /dev/null || true)"
+  if [ -n "$newest_folder" ] && [ -d "$newest_folder" ]; then BACKUP_DIR="$newest_folder"; fi
+fi
+BACKUP_DIR="${BACKUP_DIR:-./backups}"
+REPORT_DIR="${DRILL_REPORT_DIR:-$BACKUP_DIR}"
 RECORD="${DRILL_RECORD:-1}"
 PORT=3400
 

@@ -11,6 +11,7 @@ import { db } from "@/lib/db";
 import { addComment, createRequest, RequestError } from "@/lib/requests/service";
 import { oneRequestWhere } from "@/lib/requests/scope";
 import { getSetting, type SettingValue } from "@/lib/settings";
+import { readStoredFile, removeFiles, saveBuffer, saveFiles, validateFiles, type StoredFile } from "@/lib/storage";
 import { formatDateTime } from "@/lib/time";
 
 /** A representative counts as online while their chat page has checked in within this window. */
@@ -134,24 +135,73 @@ export async function chatUpdate(user: Person, id: string, after: number) {
       status: true,
       agent: { select: { name: true } },
       request: { select: { number: true } },
-      messages: { where: { seq: { gt: after } }, orderBy: { seq: "asc" }, take: 200, select: { seq: true, body: true, createdAt: true, authorId: true, author: { select: { name: true } } } },
+      messages: {
+        where: { seq: { gt: after } },
+        orderBy: { seq: "asc" },
+        take: 200,
+        select: { seq: true, body: true, createdAt: true, authorId: true, author: { select: { name: true } }, attachments: { orderBy: { createdAt: "asc" }, select: { id: true, fileName: true, size: true } } },
+      },
     },
   });
   return {
     status: chat.status,
     agentName: chat.agent?.name ?? null,
     requestNumber: chat.request?.number ?? null,
-    messages: chat.messages.map((m) => ({ seq: m.seq, body: m.body, at: m.createdAt.toISOString(), mine: m.authorId === user.id, author: m.author?.name ?? "Former user" })),
+    messages: chat.messages.map((m) => ({
+      seq: m.seq,
+      body: m.body,
+      at: m.createdAt.toISOString(),
+      mine: m.authorId === user.id,
+      author: m.author?.name ?? "Former user",
+      files: m.attachments.map((a) => ({ id: a.id, name: a.fileName, size: a.size })),
+    })),
   };
 }
 export type ChatUpdate = Awaited<ReturnType<typeof chatUpdate>>;
 
-export async function postChatMessage(user: Person, id: string, text: string) {
+/**
+ * Phase 347: a message, with files or without (a message may be files alone). Only the chat's
+ * requester and its agent, while it is open; the files keep the usual limits and blocked types.
+ */
+export async function postChatMessage(user: Person, id: string, text: string, files: File[] = []) {
   const body = text.trim();
-  if (!body) throw new ChatError("Write a message.");
+  const real = files.filter((f) => f.size > 0);
+  if (!body && !real.length) throw new ChatError("Write a message or add a file.");
   if (body.length > CHAT_MESSAGE_MAX) throw new ChatError(`At most ${CHAT_MESSAGE_MAX} characters.`);
+  const problem = validateFiles(real);
+  if (problem) throw new ChatError(problem);
   await chatFor(user, id, "write");
-  return db.chatMessage.create({ data: { sessionId: id, authorId: user.id, body } });
+  const stored = await saveFiles(real);
+  try {
+    return await db.chatMessage.create({
+      data: { sessionId: id, authorId: user.id, body, attachments: stored.length ? { create: stored.map((f) => ({ ...f, uploadedById: user.id })) } : undefined },
+    });
+  } catch (err) {
+    await removeFiles(stored);
+    throw err;
+  }
+}
+
+/** Copies of the chat's files, for a request or a note: a file gone from storage is left out. */
+async function copyChatFiles(id: string) {
+  const files = await db.attachment.findMany({ where: { chatMessage: { sessionId: id } }, orderBy: { createdAt: "asc" }, select: { storageKey: true, fileName: true, mimeType: true } });
+  const copies: StoredFile[] = [];
+  try {
+    for (const f of files) {
+      let data: Buffer;
+      try {
+        data = await readStoredFile(f.storageKey);
+      } catch {
+        continue;
+      }
+      const copy = await saveBuffer(f.fileName, f.mimeType, data);
+      if (copy) copies.push(copy);
+    }
+  } catch (err) {
+    await removeFiles(copies);
+    throw err;
+  }
+  return copies;
 }
 
 /** Picks up a waiting chat. Two representatives may press Accept at once: only one gets it. */
@@ -170,10 +220,19 @@ export async function endChat(user: Person, id: string) {
   await db.chatSession.updateMany({ where: { id, status: { not: "ENDED" } }, data: { status: "ENDED", endedAt: new Date(), endedById: user.id } });
 }
 
-/** The chat as text, oldest message first. */
+/** The chat as text, oldest message first; a message's files are named after it. */
 export async function chatTranscript(id: string) {
-  const messages = await db.chatMessage.findMany({ where: { sessionId: id }, orderBy: { seq: "asc" }, select: { body: true, createdAt: true, author: { select: { name: true } } } });
-  return messages.map((m) => `[${formatDateTime(m.createdAt)}] ${m.author?.name ?? "Former user"}: ${m.body}`).join("\n");
+  const messages = await db.chatMessage.findMany({
+    where: { sessionId: id },
+    orderBy: { seq: "asc" },
+    select: { body: true, createdAt: true, author: { select: { name: true } }, attachments: { orderBy: { createdAt: "asc" }, select: { fileName: true } } },
+  });
+  return messages
+    .map((m) => {
+      const files = m.attachments.length ? `[Files: ${m.attachments.map((a) => a.fileName).join(", ")}]` : "";
+      return `[${formatDateTime(m.createdAt)}] ${m.author?.name ?? "Former user"}: ${[m.body, files].filter(Boolean).join(" ")}`;
+    })
+    .join("\n");
 }
 
 /**
@@ -190,10 +249,12 @@ export async function chatToRequest(user: Person, id: string) {
     db.mode.findFirst({ where: { systemKey: "chat" }, select: { id: true } }),
   ]);
   const description = `Raised from a live chat.\n\n${await chatTranscript(id)}`;
+  // Phase 347: the chat's files go onto the request as copies (the chat keeps its own).
+  const files = await copyChatFiles(id);
   const created = await createRequest(
     { kind: "INCIDENT", templateId: template?.id ?? null, requesterId: chat.requesterId, subject: full.topic.slice(0, 250), description, technicianId: user.id, modeId: mode?.id ?? null },
     { id: user.id, name: user.name, type: "user" },
-    { source: "console" },
+    { source: "console", files },
   );
   // Only the first conversion links the chat; a second one in a race keeps its request but not the link.
   await db.chatSession.updateMany({ where: { id, requestId: null }, data: { requestId: created.id } });
@@ -212,7 +273,9 @@ export async function chatToExistingRequest(user: CurrentUser, id: string, numbe
   const where = oneRequestWhere(user, "edit", target.id);
   if (!where || !(await db.request.findFirst({ where, select: { id: true } }))) throw new ChatError("You cannot edit that request.");
   try {
-    await addComment(target.id, { kind: "NOTE", isPublic: false, emailTechnician: false, body: `Live chat:\n\n${await chatTranscript(id)}` }, { id: user.id, name: user.name, type: "user" });
+    // Phase 347: the chat's files go with the note as copies (addComment removes them if it fails).
+    const files = await copyChatFiles(id);
+    await addComment(target.id, { kind: "NOTE", isPublic: false, emailTechnician: false, body: `Live chat:\n\n${await chatTranscript(id)}` }, { id: user.id, name: user.name, type: "user" }, files);
   } catch (err) {
     if (err instanceof RequestError) throw new ChatError(err.message);
     throw err;

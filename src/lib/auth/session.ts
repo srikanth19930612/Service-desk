@@ -8,6 +8,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { setPersonalDateTimeFormat, setPersonalTimeZone } from "@/lib/date-format";
 import { scopeFor, type Scope } from "@/lib/permissions";
+import { AREA_HEADER } from "./area";
 import { toCurrentUser, USER_CONTEXT_INCLUDE, type CurrentUser } from "./user-context";
 
 export const SESSION_COOKIE = "sd_session";
@@ -85,6 +86,19 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 export async function requireUser() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  // SEC-19: the console is for technicians on every page and action at a console address, not only
+  // where its layout renders (see lib/auth/area.ts). The proxy sets the header on every request.
+  if (user.userType !== "TECHNICIAN" && (await headers()).get(AREA_HEADER) === "console") redirect("/portal");
+  return user;
+}
+
+/**
+ * For console actions a requester must never reach (SEC-17, SEC-18). A server action can be posted
+ * to any address, a portal one included, so the area check in requireUser() does not cover them.
+ */
+export async function requireTechnician() {
+  const user = await requireUser();
+  if (user.userType !== "TECHNICIAN") redirect("/portal");
   return user;
 }
 

@@ -2,6 +2,7 @@
 // leaves a notice for them, created in the same transaction as the email.
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { notificationPurgeWhere, retentionSettings } from "@/lib/retention";
 import { safeLocalPath } from "@/lib/safe-redirect";
 import { noticeBody, noticeLink } from "./notification-text";
 
@@ -72,16 +73,8 @@ export const deleteRead = (userId: string) => db.notification.deleteMany({ where
 
 export const markAllRead = (userId: string) => db.notification.updateMany({ where: { userId, readAt: null }, data: { readAt: new Date() } });
 
-/** Worker housekeeping: read notices older than 90 days, unread ones older than a year. */
-export async function purgeNotifications(now = new Date()) {
-  const day = 86_400_000;
-  const { count } = await db.notification.deleteMany({
-    where: {
-      OR: [
-        { readAt: { not: null }, createdAt: { lt: new Date(now.getTime() - 90 * day) } },
-        { createdAt: { lt: new Date(now.getTime() - 365 * day) } },
-      ],
-    },
-  });
+/** Worker housekeeping: read notices past their days, any past the longer limit (90 and 365 unless Setup > Data retention says otherwise, Phase 381). */
+export async function purgeNotifications(now = new Date(), keep?: { notificationReadDays: number; notificationUnreadDays: number }) {
+  const { count } = await db.notification.deleteMany({ where: notificationPurgeWhere(keep ?? (await retentionSettings()), now) });
   return count;
 }

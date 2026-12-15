@@ -169,9 +169,16 @@ model User {
   uiAccent                   String?
   auditsCreated              AssetAudit[]               @relation("AuditCreator")
   auditsFound                AssetAuditItem[]           @relation("AuditFoundBy")
+  auditsAnswered             AssetAuditItem[]           @relation("AuditHolderAnswer")
   purchaseDecisions          PurchaseApproval[]         @relation("PurchaseDecider")
   /// Home dashboard: widget keys and sizes in order (null: the standard layout).
   dashboardLayout            Json?
+  /// Phase 379: favourite and pinned dashboards, { favourites, pinned } (see src/lib/dashboards/marks.ts).
+  dashboardMarks             Json?
+  dashboardDefaultsSet       DashboardDefault[]         @relation("DashboardDefaultUpdatedBy")
+  /// Phase 374: custom dashboards this person made, and those shared with them by name.
+  dashboardsOwned            Dashboard[]                @relation("DashboardOwner")
+  dashboardShares            DashboardShare[]
   sharedRequests             RequestShare[]             @relation("ShareWith")
   sharesMade                 RequestShare[]             @relation("ShareBy")
   reportFolders              ReportFolder[]
@@ -192,6 +199,15 @@ model User {
   importRuns                 ImportRun[]
   /// Text size preference: small, normal or large.
   uiFontSize                 String?
+  /// Phase 359: the person's accessibility options (My account), the ones switched on only
+  /// ({ underlineLinks, strongFocus, moreContrast, reduceMotion, readingMask, messages }); null: all off.
+  accessibility              Json?
+  /// Phase 360: the profile picture (My account). Where the stored file is, its type as checked from
+  /// the file's own bytes (image/png, image/jpeg or image/webp), and a token that changes with every
+  /// upload and sits in the picture's address, so a new picture shows at once. All null: no picture.
+  avatarKey                  String?
+  avatarType                 String?
+  avatarVersion              String?
   /// Navigation menu (sidebar, lite, topbar) and its background (charcoal, white); null follows the organisation.
   uiNav                      String?
   uiNavBg                    String?
@@ -357,6 +373,10 @@ model User {
   isVip                      Boolean                    @default(false)
   /// A requester who may also read the requests of the people reporting to them.
   seesReporteeRequests       Boolean                    @default(false)
+  /// Phase 357: which requests besides their own a requester may read in the portal: "own",
+  /// "department_site", "department" or "site" (src/lib/portal-view-scope.ts). Null: the portal
+  /// setting decides (Setup > Portal settings, requests raised in their department).
+  requestViewScope           String?
   /// Address of the SMS gateway for this technician (e.g. number@carrier).
   smsEmail                   String?
   /// Privacy settings: when the person's personal data was anonymized (they stay, inactive, under another name).
@@ -370,6 +390,7 @@ model User {
   surveyTranslationsUpdated  SurveyTranslation[]        @relation("SurveyTranslationUpdater")
 
   maintenanceTasksOwned MaintenanceTask[] @relation("MaintenanceTaskOwner")
+  backupJobsRequested   BackupJob[]       @relation("BackupJobRequester")
 
   @@index([userType, isActive])
 }
@@ -383,6 +404,8 @@ model Role {
   isSystem    Boolean          @default(false)
   permissions RolePermission[]
   users       UserRole[]
+  /// Phase 369: standard dashboard layouts set for this role.
+  dashboardDefaults DashboardDefault[]
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
 }
@@ -420,6 +443,10 @@ model UserRole {
 
 /// Support queue that requests are assigned to.
 model TechnicianGroup {
+  /// Phase 369: standard dashboard layouts set for this group.
+  dashboardDefaults    DashboardDefault[]
+  /// Phase 374: custom dashboards shared with this group.
+  dashboardShares      DashboardShare[]
   workTasksG           WorkTask[]              @relation("WorkTaskGroup")
   chatSessions         ChatSession[]
   projectTasksG        ProjectTask[]           @relation("ProjectTaskGroup")
@@ -556,6 +583,8 @@ model ChatMessage {
   authorId  String?
   author    User?       @relation(fields: [authorId], references: [id], onDelete: SetNull)
   body      String
+  /// Phase 347: files sent with the message.
+  attachments Attachment[]
   createdAt DateTime    @default(now())
 
   @@index([sessionId, seq])
@@ -957,6 +986,9 @@ model RequestTemplate {
   /// The form's arrangement (sections of two columns, see requests/form-layout.ts); null: the standard form.
   formLayout           Json?
   requesterLayout      Json?
+  /// Phase 361: the help card shown with the portal's new-request form (plain text; see requests/template-help.ts). Both null: no card.
+  helpTitle            String?
+  helpBody             String?
   /// Service catalog category (service request templates).
   serviceCategoryId    String?
   serviceCategory      ServiceCategory?      @relation(fields: [serviceCategoryId], references: [id], onDelete: SetNull)
@@ -1206,6 +1238,9 @@ model Attachment {
   requestTask   RequestTask?      @relation(fields: [requestTaskId], references: [id], onDelete: Cascade)
   workTaskId    String?
   workTask      WorkTask?         @relation(fields: [workTaskId], references: [id], onDelete: Cascade)
+  /// Phase 347: a file sent in a live chat message (only the chat's people download it).
+  chatMessageId String?
+  chatMessage   ChatMessage?      @relation(fields: [chatMessageId], references: [id], onDelete: Cascade)
   /// Phase 203: the box a release file sits in, such as "testing.testCases" (src/lib/releases/file-boxes.ts);
   /// null for the release's own Attachments and for every other record's files.
   slot          String?
@@ -1223,6 +1258,7 @@ model Attachment {
   @@index([changeId])
   @@index([releaseId])
   @@index([releaseId, slot])
+  @@index([chatMessageId])
   @@index([projectId])
   @@index([milestoneId])
   @@index([projectTaskId])
@@ -4163,6 +4199,8 @@ model ProjectTask {
 enum ResponseKind {
   REPLY
   RESOLUTION
+  /// Phase 347: canned replies in live chat (filled with the chat's own placeholders).
+  CHAT
 }
 
 /// Canned text a technician can drop into a reply or a resolution. Placeholders are the
@@ -4942,6 +4980,8 @@ model AssetAudit {
   createdById String?
   createdBy   User?            @relation("AuditCreator", fields: [createdById], references: [id], onDelete: SetNull)
   closedAt    DateTime?
+  /// Phase 363: the people who hold the audit's assets are asked to confirm them in the portal.
+  askHolders  Boolean          @default(false)
   items       AssetAuditItem[]
   createdAt   DateTime         @default(now())
 
@@ -4962,9 +5002,16 @@ model AssetAuditItem {
   foundById     String?
   foundBy       User?           @relation("AuditFoundBy", fields: [foundById], references: [id], onDelete: SetNull)
   note          String?
+  /// Phase 363: set while the status is the holder's own answer from the portal: who answered and
+  /// when. Empty for a technician's mark and for an item nobody has answered.
+  holderId         String?
+  holder           User?     @relation("AuditHolderAnswer", fields: [holderId], references: [id], onDelete: SetNull)
+  holderAnsweredAt DateTime?
 
   @@unique([auditId, assetId])
   @@index([auditId, status])
+  /// Phase 363: the portal reads a person's open audit items by their assets on every visit to the Assets tab.
+  @@index([assetId])
 }
 
 /// A level in the purchase approval chain: orders of at least `minTotal` need it.
@@ -5287,8 +5334,53 @@ model BackupRun {
   name       String
   dbBytes    BigInt?
   filesBytes BigInt?
+  /// Phase 366: the folder it was written to, as a full path. Null: recorded before Phase 366 (./backups).
+  folder     String?
 
   @@index([at])
+}
+
+enum BackupJobStatus {
+  PENDING
+  RUNNING
+  DONE
+  FAILED
+  /// Still waiting a day after it was asked for: the server's backup timer never took it.
+  EXPIRED
+}
+
+/// Phase 366: a backup asked for in Setup > Backups, by its schedule or "Back up now". The server's
+/// backup timer (scripts/backup.sh --queue) takes the oldest waiting one, makes it and records
+/// how it went (with psql, as backup.sh records BackupRun).
+model BackupJob {
+  id            Int             @id @default(autoincrement())
+  /// "schedule" or "manual".
+  trigger       String
+  /// The scheduled time it stands for: each is queued once.
+  slotAt        DateTime?       @unique
+  requestedAt   DateTime        @default(now())
+  requestedById String?
+  requestedBy   User?           @relation("BackupJobRequester", fields: [requestedById], references: [id], onDelete: SetNull)
+  status        BackupJobStatus @default(PENDING)
+  startedAt     DateTime?
+  finishedAt    DateTime?
+  /// The folder and days kept as they were when it was asked for. "" = the installation's backups folder.
+  folder        String          @default("")
+  keepDays      Int
+  /// The backup's name (its time stamp) when done; the reason when it failed.
+  runName       String?
+  error         String?
+  /// Phase 382: the Azure storage account and container to copy it to, as set when it was asked
+  /// for; null: no off-site copy. The timer records the copy's outcome after making the backup.
+  offsiteAccount    String?
+  offsiteContainer  String?
+  /// "RUNNING", "DONE" or "FAILED"; null: no copy (yet).
+  offsiteStatus     String?
+  offsiteStartedAt  DateTime?
+  offsiteFinishedAt DateTime?
+  offsiteError      String?
+
+  @@index([status, requestedAt])
 }
 
 /// Phase 168: a backup restored into a throwaway copy and checked (scripts/restore-drill.sh writes
@@ -5882,4 +5974,75 @@ model RequestStatusSchedule {
   createdAt   DateTime  @default(now())
 
   @@index([runAt])
+}
+
+/// Phase 369: a standard dashboard layout an administrator sets for everyone, a role or a technician
+/// group. People without a layout of their own get the one that applies to them: their technician
+/// group's (the lowest rank first, then the name), else their role's (the same), else everyone's,
+/// else the built-in one. `target` is "everyone", "role:<id>" or "group:<id>", one per dashboard.
+model DashboardDefault {
+  id          String           @id @default(cuid())
+  dashboard   String
+  target      String
+  roleId      String?
+  role        Role?            @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  groupId     String?
+  group       TechnicianGroup? @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  /// Which applies first when a person has several groups (or roles): the lowest.
+  rank        Int              @default(0)
+  layout      Json
+  updatedById String?
+  updatedBy   User?            @relation("DashboardDefaultUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@unique([dashboard, target])
+  @@index([roleId])
+  @@index([groupId])
+}
+
+enum DashboardVisibility {
+  PRIVATE
+  PUBLIC
+  SHARED
+}
+
+/// Phase 374: a custom dashboard of a technician's own: private, public (every technician) or
+/// shared with chosen technicians and technician groups. Its widgets are a list of instances
+/// ({ id, kind, key, size }); each counts with the viewer's own scope.
+model Dashboard {
+  id          String              @id @default(cuid())
+  name        String
+  description String?
+  ownerId     String
+  /// A dashboard goes with its owner.
+  owner       User                @relation("DashboardOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  visibility  DashboardVisibility @default(PRIVATE)
+  widgets     Json                @default("[]")
+  /// Phase 378: "fluid" (the page's width) or "fixed" (centred, at most 75rem).
+  width       String              @default("fluid")
+  /// Phase 378: a background tint behind the widgets, by key (see src/lib/dashboards/look.ts); "none" for none.
+  background  String              @default("none")
+  shares      DashboardShare[]
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  @@index([ownerId])
+  @@index([visibility])
+}
+
+/// Phase 374: one technician or technician group a SHARED dashboard is shared with.
+model DashboardShare {
+  id          String           @id @default(cuid())
+  dashboardId String
+  dashboard   Dashboard        @relation(fields: [dashboardId], references: [id], onDelete: Cascade)
+  userId      String?
+  user        User?            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  groupId     String?
+  group       TechnicianGroup? @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([dashboardId, userId])
+  @@unique([dashboardId, groupId])
+  @@index([userId])
+  @@index([groupId])
 }

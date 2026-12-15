@@ -7,17 +7,23 @@ import { addAnnouncementCommentAction, commentShownAction, deleteAnnouncementCom
 import { commentsFor } from "@/lib/announcement-discussion";
 import { readsAsPortal, type AnnouncementReader, type Audience } from "@/lib/announcements";
 
-/** The Follow / Following button for the announcement's header. */
-export function FollowButton({ id, where, following }: { id: string; where: Audience; following: boolean }) {
+/**
+ * The Follow / Following button: in the announcement's header, and (Phase 351) on each row of the
+ * portal's list and home widget, where `title` names the announcement in the button's accessible name
+ * so a row's button can be told from the next one's.
+ */
+export function FollowButton({ id, where, following, title }: { id: string; where: Audience; following: boolean; title?: string }) {
+  const row = title ? "h-7 px-2.5 text-xs" : undefined;
   return following ? (
     <ConfirmButton
       action={followAnnouncementAction.bind(null, id, where, false)}
       label="Following"
-      ariaLabel="Following: stop following this announcement"
+      ariaLabel={title ? `Following ${title}: stop following` : "Following: stop following this announcement"}
       confirm="If you unfollow this announcement, you will no longer get updates or notifications about it. Continue?"
+      className={row}
     />
   ) : (
-    <ConfirmButton action={followAnnouncementAction.bind(null, id, where, true)} label="Follow" />
+    <ConfirmButton action={followAnnouncementAction.bind(null, id, where, true)} label="Follow" ariaLabel={title ? `Follow ${title}` : undefined} className={row} />
   );
 }
 

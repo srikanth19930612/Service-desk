@@ -8,12 +8,73 @@ import { ApprovalsEditor, QuestionsEditor, TaskTemplatesEditor } from "@/compone
 import { parseApprovalConfig, parseQuestions, parseTaskTemplates, parseVisibility } from "@/lib/requests/catalog";
 import { parseDefaults, parseFieldConfig, TEMPLATE_FIELDS } from "@/lib/requests/form-fields";
 import { loadRequestOptions } from "@/lib/requests/options";
-import { FORM_ITEMS, formLayoutOf, MAX_FORM_SECTIONS, PINNED_REQUESTER_ITEMS, READ_ONLY_ITEMS, REQUESTER_ITEMS, requesterLayoutOf } from "@/lib/requests/form-layout";
+import {
+  FORM_ITEMS,
+  formLayoutOf,
+  isTextBlockKey,
+  MAX_FORM_SECTIONS,
+  MAX_TEXT_BLOCKS,
+  PINNED_REQUESTER_ITEMS,
+  READ_ONLY_ITEMS,
+  REQUESTER_ITEMS,
+  requesterLayoutOf,
+  spareTextBlockIds,
+  TEXT_BODY_MAX,
+  TEXT_HEADING_MAX,
+  textBlockId,
+  textBlockKey,
+  type TextBlocks,
+} from "@/lib/requests/form-layout";
+import { HELP_BODY_MAX, HELP_TITLE_MAX, helpCardOf } from "@/lib/requests/template-help";
 import { deleteTemplate, saveTemplate, addDesignerFieldAction } from "../actions";
 import { SortableTable } from "@/components/sortable-table";
 import { NewFieldCard } from "@/components/new-field-card";
 
 const designerInput = "rounded border border-slate-300 px-2 py-1";
+
+/** How many rows for new text blocks each designer offers at a time (a save turns the used ones into blocks). */
+const NEW_TEXT_ROWS = 2;
+
+/**
+ * Phase 361: a designer's rows for its text blocks, as [key, label] like the fields' rows: the
+ * layout's own blocks, numbered as they come on the form, then the rows for new ones (none once it
+ * holds MAX_TEXT_BLOCKS).
+ */
+function textBlockRows(layout: { sections: { left: readonly string[]; right: readonly string[] }[]; texts?: TextBlocks }): (readonly [string, string])[] {
+  const own = layout.sections.flatMap((s) => [...s.left, ...s.right]).filter(isTextBlockKey);
+  return [
+    ...own.map((key, i) => [key, `Text block ${i + 1}`] as const),
+    ...spareTextBlockIds(layout.texts, NEW_TEXT_ROWS).map((id, i) => [textBlockKey(id), `New text block ${i + 1}`] as const),
+  ];
+}
+
+/**
+ * Phase 361: the first cell of a text block's row: its heading and its text, and "Remove" for one
+ * the layout holds. `prefix` is the designer ("f": form layout, "r": requester view); the labels
+ * name the row ("Heading of Text block 1"), with "Requester" before them in the second designer,
+ * as its other fields have.
+ */
+function TextBlockCell({ prefix, id, texts, label }: { prefix: "f" | "r"; id: string; texts: TextBlocks | undefined; label: string }) {
+  const key = textBlockKey(id);
+  const block = texts?.[id];
+  const of = (what: string) => (prefix === "r" ? `Requester ${what.toLowerCase()} of ${label}` : `${what} of ${label}`);
+  return (
+    <div className="min-w-[16rem] space-y-1 py-1" data-text-block-row={key}>
+      <span className="block font-medium">{label}</span>
+      <input name={`${prefix}heading_${key}`} aria-label={of("Heading")} defaultValue={block?.heading ?? ""} maxLength={TEXT_HEADING_MAX} placeholder="Heading (optional)" className={`${designerInput} w-full`} />
+      <FieldError name={`${prefix}heading_${key}`} />
+      <textarea name={`${prefix}body_${key}`} aria-label={of("Text")} defaultValue={block?.body ?? ""} maxLength={TEXT_BODY_MAX} rows={2} placeholder="Text shown on the form" className={`${designerInput} w-full`} />
+      <FieldError name={`${prefix}body_${key}`} />
+      <FieldError name={`${prefix}section_${key}`} />
+      {block ? (
+        <label className="flex items-center gap-1.5 text-xs text-slate-600">
+          <input type="checkbox" name={`${prefix}remove_${key}`} aria-label={prefix === "r" ? `Remove ${label} for requesters` : `Remove ${label}`} />
+          Remove
+        </label>
+      ) : null}
+    </div>
+  );
+}
 
 export default async function TemplateEdit({ params }: PageProps<"/admin/templates/[id]">) {
   await requireAdmin("admin.templates");
@@ -68,8 +129,10 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
       .map(({ item }) => item);
   // The additional fields as designer rows: placed on their own, or (no section) left in the block.
   const customRows = (fields: { key: string; label: string }[]): (readonly [string, string])[] => fields.map((f) => [`cf.${f.key}`, `${f.label} (additional field)`] as const);
-  const formRows: readonly (readonly [string, string])[] = [...FORM_ITEMS, ...customRows(customFields)];
-  const requesterRows: readonly (readonly [string, string])[] = [...REQUESTER_ITEMS, ...customRows(customFields.filter((f) => f.showInPortal))];
+  const formRows: readonly (readonly [string, string])[] = [...FORM_ITEMS, ...customRows(customFields), ...textBlockRows(layout)];
+  const requesterRows: readonly (readonly [string, string])[] = [...REQUESTER_ITEMS, ...customRows(customFields.filter((f) => f.showInPortal)), ...textBlockRows(requesterLayout)];
+  const helpCard = helpCardOf(template);
+  const textBlocksHint = `A text block is a heading, a note or both, shown among the fields as plain text (line breaks are kept). Up to ${MAX_TEXT_BLOCKS}; to add one, fill in a "New text block" row and give it a section.`;
   const optionsFor = (source: string | null) => (source ? ((options as unknown as Record<string, { value: string; label: string }[]>)[source] ?? []) : []);
 
   return (
@@ -252,7 +315,7 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
           <h2 className="font-semibold">Form layout</h2>
           <p className="text-sm text-slate-600">
             Where each field sits on the technicians&apos; form: its section, column and place. Drag a row by its handle (or use the arrow keys on it): it takes the section and column of the row it lands by. The numbers can be typed too (smaller first; equal numbers keep the standard order). A section with nothing on the right is one wide column.
-            Hidden fields above stay hidden wherever they are placed.
+            Hidden fields above stay hidden wherever they are placed. {textBlocksHint}
           </p>
           <div className="grid gap-3 sm:grid-cols-3">
             {Array.from({ length: MAX_FORM_SECTIONS }, (_, i) => (
@@ -266,13 +329,14 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
             rows={inLayoutOrder(formRows, placement).map(([key, label]) => {
               const at = placement.get(key);
               const custom = key.startsWith("cf.");
+              const text = isTextBlockKey(key);
               return {
                 key,
                 label,
                 cells: [
-                  label,
-                  <select key="fsection" name={`fsection_${key}`} aria-label={`Section of ${label}`} defaultValue={at ? String(at.section) : custom ? "" : "1"} data-group="section" className={designerInput}>
-                    {custom ? <option value="">With the additional fields</option> : null}
+                  text ? <TextBlockCell key="ftext" prefix="f" id={textBlockId(key)} texts={layout.texts} label={label} /> : label,
+                  <select key="fsection" name={`fsection_${key}`} aria-label={`Section of ${label}`} defaultValue={at ? String(at.section) : custom || text ? "" : "1"} data-group="section" className={designerInput}>
+                    {custom ? <option value="">With the additional fields</option> : text && !at ? <option value="">Not on the form</option> : null}
                     {Array.from({ length: MAX_FORM_SECTIONS }, (_, i) => (
                       <option key={i} value={String(i + 1)}>
                         Section {i + 1}
@@ -291,6 +355,23 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
           {template?.formLayout ? <Checkbox name="resetLayout" label="Back to the standard form" /> : null}
         </section>
 
+        {/* Phase 361: the help card shown with the portal's new-request form for this template. */}
+        <section className="space-y-3 rounded-lg border border-slate-200 p-4">
+          <h2 className="font-semibold">Help card</h2>
+          <p className="text-sm text-slate-600">
+            Guidance for requesters, shown above the portal&apos;s form for this template under its title. They can collapse it and open it again. Plain text: line
+            breaks are kept, and nothing in it is read as formatting or links. Leave both empty for no card.
+          </p>
+          <Field label="Help card title" name="helpTitle">
+            <Input name="helpTitle" maxLength={HELP_TITLE_MAX} defaultValue={helpCard?.title ?? template?.helpTitle ?? ""} />
+            <FieldError name="helpTitle" />
+          </Field>
+          <Field label="Help card text" name="helpBody">
+            <Textarea name="helpBody" rows={5} maxLength={HELP_BODY_MAX} defaultValue={helpCard?.body ?? template?.helpBody ?? ""} />
+            <FieldError name="helpBody" />
+          </Field>
+        </section>
+
         {/* The requester view: the portal's form for this template. */}
         <section className="space-y-3 rounded-lg border border-slate-200 p-4">
           <h2 className="font-semibold">Requester view</h2>
@@ -298,7 +379,7 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
             The form requesters fill in on the portal (when the template is shown to them): which fields they see, where, and which they may change. A read-only
             field shows the template&apos;s default and keeps it. Subject, additional fields, service questions, Request for and the Editor field are always
             on the form (the last two where they apply) and can only be moved; an asset the request is raised from is named where Assets sits. Hidden fields
-            above stay hidden here too.
+            above stay hidden here too. {textBlocksHint}
           </p>
           <div className="grid gap-3 sm:grid-cols-3">
             {Array.from({ length: MAX_FORM_SECTIONS }, (_, i) => (
@@ -312,13 +393,22 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
             rows={inLayoutOrder(requesterRows, requesterPlacement).map(([key, label]) => {
               const at = requesterPlacement.get(key);
               const custom = key.startsWith("cf.");
+              const text = isTextBlockKey(key);
               return {
                 key,
                 label: `${label} for requesters`,
                 cells: [
-                  label,
+                  text ? <TextBlockCell key="rtext" prefix="r" id={textBlockId(key)} texts={requesterLayout.texts} label={label} /> : label,
                   <select key="rsection" name={`rsection_${key}`} aria-label={`Requester section of ${label}`} defaultValue={at ? String(at.section) : ""} data-group="section" className={designerInput}>
-                    {custom ? <option value="">With the additional fields</option> : (PINNED_REQUESTER_ITEMS as readonly string[]).includes(key) ? null : <option value="">Not shown</option>}
+                    {custom ? (
+                      <option value="">With the additional fields</option>
+                    ) : text ? (
+                      at ? null : (
+                        <option value="">Not on the form</option>
+                      )
+                    ) : (PINNED_REQUESTER_ITEMS as readonly string[]).includes(key) ? null : (
+                      <option value="">Not shown</option>
+                    )}
                     {Array.from({ length: MAX_FORM_SECTIONS }, (_, i) => (
                       <option key={i} value={String(i + 1)}>
                         Section {i + 1}

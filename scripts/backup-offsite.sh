@@ -18,8 +18,14 @@ set -euo pipefail
 
 ACCOUNT="${BACKUP_STORAGE_ACCOUNT:-}"
 CONTAINER="${BACKUP_CONTAINER:-servicedesk-backups}"
-BACKUP_DIR="${BACKUP_DIR:-./backups}"
 COMPOSE="${COMPOSE:-docker compose --env-file .env.deploy -f docker-compose.prod.yml}"
+# Without BACKUP_DIR: the folder of the newest recorded backup (Setup > Backups may have chosen
+# another than ./backups, Phase 366), when it is on this server.
+if [ -z "${BACKUP_DIR:-}" ]; then
+  newest_folder="$(echo 'SELECT "folder" FROM "BackupRun" WHERE "folder" IS NOT NULL ORDER BY "at" DESC LIMIT 1;' | $COMPOSE exec -T db psql -U servicedesk -d servicedesk -qAt 2> /dev/null || true)"
+  if [ -n "$newest_folder" ] && [ -d "$newest_folder" ]; then BACKUP_DIR="$newest_folder"; fi
+fi
+BACKUP_DIR="${BACKUP_DIR:-./backups}"
 RECORD="${OFFSITE_RECORD:-1}"
 
 # One line in Setup > System log, written with psql as backup.sh records its runs.

@@ -1,7 +1,7 @@
 // Phase 60: Need more info on request approvals, and @mentions in request notes.
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL, E2E_REQUESTER_EMAIL, E2E_TECH_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { pickPerson, signIn } from "./helpers";
 
 const asAdmin = (page: Page) => signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
 const asTech = (page: Page) => signIn(page, E2E_TECH_EMAIL, process.env.E2E_TECH_PASSWORD!);
@@ -25,7 +25,7 @@ test("an approver asks for more information, the requester answers in the portal
     await asAdmin(admin);
     const number = await newRequest(admin, "E2E P60 New monitor");
     await admin.goto(`/requests/${number}?tab=approvals`);
-    await admin.getByLabel("Stage 1 approvers").selectOption({ label: "E2E Tech (e2e-tech@e2e.test)" });
+    await pickPerson(admin, "Stage 1 approvers", "e2e-tech@e2e.test");
     await admin.getByRole("button", { name: "Send for approval" }).click();
     await expect(admin.getByText("waiting for decisions")).toBeVisible();
 

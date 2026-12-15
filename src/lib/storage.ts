@@ -86,6 +86,24 @@ export function storedFiles(value: unknown): StoredFile[] {
  */
 export const MAX_MAIL_ATTACHMENT_BYTES = 18 * 1024 * 1024;
 
+/**
+ * Phase 360: writes one file under storage/<folder>/<random>, for files that are no record's
+ * attachment and live in a place of their own (profile pictures). The name is made here; nothing of
+ * the uploaded file's name is kept. Returns the storage key.
+ */
+export async function saveBufferIn(folder: string, data: Uint8Array): Promise<string> {
+  if (!/^[a-z][a-z0-9-]*$/.test(folder)) throw new Error("Invalid storage folder");
+  await mkdir(path.join(storageRoot(), folder), { recursive: true });
+  const storageKey = path.posix.join(folder, randomBytes(16).toString("hex"));
+  await writeFile(storagePath(storageKey), data);
+  return storageKey;
+}
+
+/** Removes one stored file by its key; a file already gone is no error. */
+export async function removeStoredFile(storageKey: string) {
+  await rm(storagePath(storageKey), { force: true });
+}
+
 export async function saveBuffer(fileName: string, mimeType: string, data: Buffer): Promise<StoredFile> {
   const [stored] = await saveFiles([new File([new Uint8Array(data)], fileName, { type: mimeType })]);
   return stored;

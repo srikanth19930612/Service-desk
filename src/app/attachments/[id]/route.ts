@@ -1,7 +1,10 @@
 import { can, getCurrentUser } from "@/lib/auth/session";
+import { chatAccess } from "@/lib/chat/service";
 import { db } from "@/lib/db";
+import { getSetting } from "@/lib/settings";
 import { portalVisibleWhere, requesterMaySeeSolution } from "@/lib/portal";
 import { attachmentOwner, recordAttachmentAccess } from "@/lib/record-attachments";
+import { sharedWith } from "@/lib/solutions/service";
 import { oneRequestWhere } from "@/lib/requests/scope";
 import { readStoredFile } from "@/lib/storage";
 
@@ -14,10 +17,19 @@ export async function GET(_: Request, ctx: RouteContext<"/attachments/[id]">) {
     where: { id },
     include: {
       comment: { select: { requestId: true, kind: true, isPublic: true } },
-      solution: { select: { status: true, isPublic: true, isDeleted: true, expiresAt: true, userGroupIds: true } },
+      solution: { select: { status: true, isPublic: true, isDeleted: true, expiresAt: true, userGroupIds: true, sharedGroupIds: true, authorId: true } },
+      chatMessage: { select: { session: { select: { id: true, requesterId: true, agentId: true, groupId: true, status: true } } } },
     },
   });
   if (!attachment) return new Response("Not found", { status: 404 });
+
+  // Phase 347: a live chat file goes to whoever may read the chat (its requester, and the chat
+  // representatives who may see it); a chat file that also names another owner is nobody's.
+  if (attachment.chatMessage) {
+    if (attachmentOwner({ ...attachment, chatMessageId: null }) !== null) return new Response("Not found", { status: 404 });
+    if (!chatAccess(user, attachment.chatMessage.session, await getSetting("chat")).read) return new Response("Not found", { status: 404 });
+    return download(attachment);
+  }
 
   // Phase 179: a problem, change, release or project file (Phase 181: milestone or project task
   // file) goes by that record's own access; a file with no owner, or with more than one, is
@@ -27,9 +39,14 @@ export async function GET(_: Request, ctx: RouteContext<"/attachments/[id]">) {
   if (owner !== "other") {
     if (!(await recordAttachmentAccess(user, owner))) return new Response("Not found", { status: 404 });
   } else if (attachment.solution) {
-    // Knowledge base files: technicians with solution access; others only what the portal's article
-    // page would show them (the knowledge base on, a published public article, their user groups).
-    const ok = user.userType === "TECHNICIAN" ? can(user, "solutions", "view") : await requesterMaySeeSolution(user.id, attachment.solution);
+    // Knowledge base files: technicians with solution access to whom the article is shared, as on the
+    // article's page (SEC-23: an article shared with other groups only kept its files open to them);
+    // others only what the portal's article page would show them (the knowledge base on, a published
+    // public article, their user groups).
+    const ok =
+      user.userType === "TECHNICIAN"
+        ? can(user, "solutions", "view") && sharedWith(attachment.solution, { id: user.id, groupIds: user.groupIds, canApprove: can(user, "solutions", "approve") })
+        : await requesterMaySeeSolution(user.id, attachment.solution);
     if (!ok) return new Response("Not found", { status: 404 });
   } else {
     const requestId = attachment.requestId ?? attachment.comment?.requestId;
@@ -44,6 +61,10 @@ export async function GET(_: Request, ctx: RouteContext<"/attachments/[id]">) {
     }
   }
 
+  return download(attachment);
+}
+
+async function download(attachment: { storageKey: string; fileName: string }) {
   let data: Buffer;
   try {
     data = await readStoredFile(attachment.storageKey);

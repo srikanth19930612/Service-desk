@@ -7,6 +7,7 @@ import { requireUser } from "@/lib/auth/session";
 import { acceptChatAction, chatToExistingAction, chatToRequestAction, endChatAction } from "@/lib/chat/actions";
 import { CHAT_MESSAGE_MAX, CHAT_POLL_MS, chatAccess, chatUpdate } from "@/lib/chat/service";
 import { db } from "@/lib/db";
+import { filledChatReplies } from "@/lib/requests/response-templates";
 import { getSetting } from "@/lib/settings";
 
 /** Phase 345: one chat, for the representative in it (or one who may pick it up). */
@@ -26,6 +27,8 @@ export default async function ChatPage({ params }: PageProps<"/chats/[id]">) {
   const initial = await chatUpdate(user, id, 0);
   const mineActive = chat.status === "ACTIVE" && chat.agentId === user.id;
   const mine = chat.agentId === user.id;
+  // Phase 347: canned replies, only for the representative writing in the chat.
+  const replies = mineActive ? (await filledChatReplies(user, { requesterName: chat.requester.name, topic: chat.topic })).map((r) => ({ id: r.id, name: r.name, body: r.text })) : [];
 
   return (
     <div>
@@ -41,7 +44,7 @@ export default async function ChatPage({ params }: PageProps<"/chats/[id]">) {
         }
       />
       <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <ChatPanel chatId={id} initial={initial} pollMs={CHAT_POLL_MS} maxLength={CHAT_MESSAGE_MAX} />
+        <ChatPanel chatId={id} initial={initial} pollMs={CHAT_POLL_MS} maxLength={CHAT_MESSAGE_MAX} replies={replies} />
         {mine ? (
           <Card className="space-y-4 p-5">
             {chat.request ? (

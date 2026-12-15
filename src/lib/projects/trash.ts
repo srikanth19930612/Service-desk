@@ -13,7 +13,7 @@ export const LIVE_MILESTONE = { deletedAt: null };
 /** A project task whose milestone is not in the trash. */
 export const LIVE_TASK = { trashedAt: null };
 
-/** Days a milestone stays in the trash before the worker deletes it for good. */
+/** Days a milestone stays in the trash before the worker deletes it for good, unless Setup > Data retention says otherwise (Phase 381). */
 export const MILESTONE_TRASH_DAYS = 30;
 
 /** The trash view's filter on when a milestone went to the trash, as the reference offers it. */
@@ -33,5 +33,5 @@ export function trashRange(period: TrashPeriod, now: Date, zone: string, first: 
   return { gte: r.from, lt: r.to };
 }
 
-/** The moment before which a trashed milestone is deleted for good. Pure. */
-export const trashCutoff = (now: Date) => new Date(now.getTime() - MILESTONE_TRASH_DAYS * 24 * 60 * 60 * 1000);
+/** The moment before which a trashed milestone is deleted for good (Phase 381: `days` from Setup > Data retention). Pure. */
+export const trashCutoff = (now: Date, days = MILESTONE_TRASH_DAYS) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000);

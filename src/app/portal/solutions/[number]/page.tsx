@@ -3,12 +3,9 @@ import { notFound } from "next/navigation";
 import { ActionGroup, BackButton, groupItem, MetaField, MetaSep, ModuleIcon, PropertiesPanel, PropRow, RecordScreen } from "@/components/screens";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { requesterMaySeeSolution } from "@/lib/portal";
-import { getSetting } from "@/lib/settings";
-import { recordView, solutionRef } from "@/lib/solutions/service";
-import { loadTopicTree } from "@/lib/solutions/topics";
+import { loadPortalSolution } from "@/lib/portal-solution";
+import { recordView } from "@/lib/solutions/service";
 import { formatDateTime } from "@/lib/time";
-import { recordNumber } from "@/lib/record-number";
 import { HelpfulButtons } from "./helpful";
 import { SolutionComments } from "@/components/solution-comments";
 import { RichText } from "@/components/rich-text";
@@ -20,18 +17,12 @@ import { RichText } from "@/components/rich-text";
  */
 export default async function PortalSolution({ params }: PageProps<"/portal/solutions/[number]">) {
   const user = await requireUser();
-  const kb = await getSetting("solutions");
-  const solPrefix = kb.prefix;
-  if (!kb.portalSearch) notFound();
-  const number = recordNumber((await params).number);
-  const solution = number ? await db.solution.findUnique({ where: { number }, include: { attachments: true } }) : null;
-  if (!solution || !(await requesterMaySeeSolution(user.id, solution))) notFound();
+  // Phase 355: read through the function the printable copy reads through too.
+  const found = await loadPortalSolution(user.id, (await params).number);
+  if (!found) notFound();
+  const { solution, reference, topicPath } = found;
   await recordView(solution.id);
-  const [vote, tree] = await Promise.all([
-    db.solutionFeedback.findUnique({ where: { solutionId_userId: { solutionId: solution.id, userId: user.id } } }),
-    loadTopicTree(),
-  ]);
-  const topic = tree.find((t) => t.id === solution.topicId);
+  const vote = await db.solutionFeedback.findUnique({ where: { solutionId_userId: { solutionId: solution.id, userId: user.id } } });
 
   return (
     <RecordScreen
@@ -42,23 +33,27 @@ export default async function PortalSolution({ params }: PageProps<"/portal/solu
             <Link href="/portal/catalog" className={groupItem}>
               Raise a request
             </Link>
+            {/* Phase 355: the printable copy, in a new tab as the console's Print opens its own. */}
+            <Link href={`/print/portal/solutions/${solution.number}`} target="_blank" className={groupItem}>
+              Print
+            </Link>
           </ActionGroup>
         </>
       }
       icon={<ModuleIcon module="solution" size="lg" />}
-      reference={solutionRef(solution.number, solPrefix)}
+      reference={reference}
       title={solution.title}
       meta={
         <>
-          <MetaField label="Topic">{topic?.path ?? "—"}</MetaField>
+          <MetaField label="Topic">{topicPath ?? "—"}</MetaField>
           <MetaSep />
           <MetaField label="Updated">{formatDateTime(solution.updatedAt)}</MetaField>
         </>
       }
       aside={
         <PropertiesPanel>
-          <PropRow label="Solution ID">{solutionRef(solution.number, solPrefix)}</PropRow>
-          <PropRow label="Topic">{topic?.path}</PropRow>
+          <PropRow label="Solution ID">{reference}</PropRow>
+          <PropRow label="Topic">{topicPath}</PropRow>
           <PropRow label="Updated">{formatDateTime(solution.updatedAt)}</PropRow>
           <PropRow label="Views">
             <span className="tabular-nums">{solution.views}</span>

@@ -5,7 +5,8 @@ import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { pageNumber } from "@/lib/record-number";
 import { RANGES, type RangeKey } from "@/lib/requests/queries";
-import { parseSystemLogParams, SYSTEM_LOG_DAYS, SYSTEM_LOG_PAGE_SIZE, systemLogQuery, systemLogWhere } from "@/lib/system-log";
+import { retentionSettings } from "@/lib/retention";
+import { parseSystemLogParams, SYSTEM_LOG_PAGE_SIZE, systemLogQuery, systemLogWhere } from "@/lib/system-log";
 import { formatDateTime } from "@/lib/time";
 import { deleteAllSystemLogsAction, deleteSystemLogsAction } from "./actions";
 
@@ -35,7 +36,7 @@ export default async function SystemLogPage({ searchParams }: PageProps<"/admin/
     <div>
       <PageHeader
         title="System log"
-        description={`What the system did on its own: scheduled jobs that changed something, their failures and mail that could not be sent. Kept ${SYSTEM_LOG_DAYS} days.`}
+        description={`What the system did on its own: scheduled jobs that changed something, their failures and mail that could not be sent. Kept ${(await retentionSettings()).systemLogDays} days (Setup > Data retention).`}
       />
       <form aria-label="Filter the system log" className="mb-3 flex flex-wrap items-end gap-2 text-[0.8667rem]">
         <input name="q" defaultValue={p.q} placeholder="Filter by message or cause" aria-label="Filter by message or cause" className={`${control} w-64`} />

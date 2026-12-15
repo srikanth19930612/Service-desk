@@ -59,8 +59,8 @@ export async function solutionCommentsFor(solutionId: string, user: CurrentUser,
     orderBy: { createdAt: "asc" },
     take: 500,
     include: {
-      author: { select: { id: true, name: true } },
-      replies: { where: tech ? {} : visible, orderBy: { createdAt: "asc" }, include: { author: { select: { id: true, name: true } } } },
+      author: { select: { id: true, name: true, avatarVersion: true } },
+      replies: { where: tech ? {} : visible, orderBy: { createdAt: "asc" }, include: { author: { select: { id: true, name: true, avatarVersion: true } } } },
     },
   });
 }

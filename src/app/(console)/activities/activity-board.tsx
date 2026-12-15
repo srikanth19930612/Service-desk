@@ -11,6 +11,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, useTransition, type 
 import type { GroupBy, QueueSource } from "@/lib/activity-queue";
 import type { FormState } from "@/lib/form";
 import { cx } from "@/components/ui";
+import { CloseMessage, messageTimeoutMs } from "@/components/message-stay";
 import { boardColumnAction, moveActivityCardAction } from "./actions";
 
 export type BoardCardData = { key: string; source: QueueSource; id: string; ref: string; title: string; href: string; meta: string; color?: string | null; colorLabel?: string; fcr?: boolean };
@@ -54,7 +55,10 @@ export function ActivityBoard({
 
   useEffect(() => {
     if (!notice) return;
-    const t = setTimeout(() => setNotice(null), 6000);
+    // Phase 359: the person's Message duration (My account); null keeps it until they close it.
+    const stay = messageTimeoutMs(6000);
+    if (stay === null) return;
+    const t = setTimeout(() => setNotice(null), stay);
     return () => clearTimeout(t);
   }, [notice]);
 
@@ -115,9 +119,12 @@ export function ActivityBoard({
   return (
     <>
       {!movable ? <p className="mb-2 text-[0.8rem] text-sd-muted">Drag and drop is not possible here: cards cannot be moved across modules.</p> : null}
-      <p role="status" aria-live="polite" className={cx("mb-2 min-h-5 text-[0.8667rem]", notice?.tone === "error" ? "text-red-700" : "text-green-700")}>
-        {pending ? "Saving…" : (notice?.text ?? "")}
-      </p>
+      <div className="mb-2 flex min-h-5 flex-wrap items-center gap-x-2">
+        <p role="status" aria-live="polite" className={cx("text-[0.8667rem]", notice?.tone === "error" ? "text-red-700" : "text-green-700")}>
+          {pending ? "Saving…" : (notice?.text ?? "")}
+        </p>
+        {notice && !pending ? <CloseMessage onClose={() => setNotice(null)} /> : null}
+      </div>
       <div className="overflow-x-auto pb-2" role="group" aria-label={label} data-ready={ready ? "true" : undefined}>
         <div className="flex min-w-max gap-3">
           {columns.map((col) => {

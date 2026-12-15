@@ -197,7 +197,7 @@ describe("change templates", () => {
 
 describe("department requests in the portal", () => {
   it("are readable by colleagues only when switched on, and never actionable", async () => {
-    const { departmentOnlyWhere, portalRequestWhere, portalVisibleWhere } = await import("@/lib/portal");
+    const { colleagueRequests, portalRequestWhere, portalVisibleWhere } = await import("@/lib/portal");
     const { getSetting, saveSetting } = await import("@/lib/settings");
     const dept = await db.department.create({ data: { name: "INTP8 Department" } });
     const [a, b, outsider] = await Promise.all([
@@ -212,15 +212,15 @@ describe("department requests in the portal", () => {
     try {
       await saveSetting("portal", { ...saved, showDepartmentRequests: false });
       expect([await sees(a.id), await sees(b.id), await sees(outsider.id)]).toEqual([true, false, false]);
-      expect(await departmentOnlyWhere(b.id)).toBeNull();
+      expect(await colleagueRequests(b.id)).toBeNull();
 
       await saveSetting("portal", { ...saved, showDepartmentRequests: true });
       expect([await sees(a.id), await sees(b.id), await sees(outsider.id)]).toEqual([true, true, false]);
       // Colleagues read it, but the "own" rule behind reply, close and cancel still excludes them.
       expect(await db.request.count({ where: { AND: [portalRequestWhere(b.id), { id: r.id }] } })).toBe(0);
-      const deptTab = await db.request.findMany({ where: { AND: [(await departmentOnlyWhere(b.id))!, { id: r.id }] } });
+      const deptTab = await db.request.findMany({ where: { AND: [(await colleagueRequests(b.id))!.where, { id: r.id }] } });
       expect(deptTab).toHaveLength(1);
-      expect(await db.request.count({ where: { AND: [(await departmentOnlyWhere(a.id))!, { id: r.id }] } })).toBe(0);
+      expect(await db.request.count({ where: { AND: [(await colleagueRequests(a.id))!.where, { id: r.id }] } })).toBe(0);
     } finally {
       await saveSetting("portal", saved);
       await db.auditLog.deleteMany({ where: { entityId: r.id } });

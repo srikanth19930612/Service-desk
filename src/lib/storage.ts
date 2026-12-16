@@ -10,10 +10,11 @@ export const MAX_FILES = 10;
 
 // Executable and script types are refused outright, and so are web pages a browser would run
 // once downloaded and opened, and disk images and installers that carry programs (Phase 161,
-// SEC-12). Office files with macros stay allowed: many desks need them.
+// SEC-12). Office files with macros stay allowed: many desks need them. SEC-25: SVG and XML files
+// run script too when opened from disk, so they are refused like web pages.
 export const BLOCKED_EXTENSIONS = new Set([
   ".exe", ".bat", ".cmd", ".com", ".msi", ".scr", ".ps1", ".vbs", ".js", ".jse", ".wsf", ".sh", ".dll", ".jar", ".app", ".hta", ".lnk",
-  ".html", ".htm", ".xhtml", ".shtml", ".mht", ".mhtml",
+  ".html", ".htm", ".xhtml", ".xht", ".shtml", ".mht", ".mhtml", ".svg", ".svgz", ".xml", ".xsl",
   ".vbe", ".wsh", ".ws", ".psm1", ".psd1", ".ps1xml", ".msp", ".mst", ".pif", ".cpl", ".reg", ".inf", ".scf", ".url", ".gadget", ".chm", ".jnlp", ".xll", ".application",
   ".iso", ".img", ".vhd", ".vhdx", ".msix", ".msixbundle", ".appx", ".appxbundle",
 ]);
@@ -31,18 +32,34 @@ export function validateFiles(files: File[]): string | null {
   let total = 0;
   for (const f of real) {
     if (f.size > MAX_FILE_BYTES) return `${f.name} is larger than 10 MB.`;
-    if (BLOCKED_EXTENSIONS.has(path.extname(f.name).toLowerCase())) return `${f.name}: this file type is not allowed.`;
+    // SEC-25: the type is judged on the name the file is kept and downloaded under, so a trailing dot
+    // or space ("a.exe.") or a name cut short at 150 characters cannot hide it.
+    if (BLOCKED_EXTENSIONS.has(extensionOf(storedName(f.name)))) return `${f.name}: this file type is not allowed.`;
     total += f.size;
   }
   if (total > MAX_TOTAL_BYTES) return "Attachments are larger than 25 MB in total.";
   return null;
 }
 
-const safeName = (name: string) =>
-  path
-    .basename(name)
-    .replace(/[^\w.\- ()]+/g, "_")
-    .slice(0, 150) || "file";
+/**
+ * The name a file is kept and downloaded under: no folders, only plain characters, at most 150 of
+ * them, and no trailing dots or spaces (Windows drops those, turning "a.exe." into "a.exe").
+ */
+export function storedName(name: string): string {
+  return (
+    path
+      .basename(name)
+      .replace(/[^\w.\- ()]+/g, "_")
+      .slice(0, 150)
+      .replace(/[. ]+$/, "") || "file"
+  );
+}
+
+/** The extension from the last dot, lower-cased; a name such as ".bat" counts as ".bat". */
+function extensionOf(name: string): string {
+  const dot = name.lastIndexOf(".");
+  return dot < 0 ? "" : name.slice(dot).toLowerCase();
+}
 
 /** Writes uploaded files under storage/YYYY/MM/<random>. Call validateFiles first. */
 export async function saveFiles(files: File[]): Promise<StoredFile[]> {
@@ -51,7 +68,7 @@ export async function saveFiles(files: File[]): Promise<StoredFile[]> {
   await mkdir(path.join(storageRoot(), dir), { recursive: true });
   const stored: StoredFile[] = [];
   for (const f of files.filter((x) => x.size > 0)) {
-    const fileName = safeName(f.name);
+    const fileName = storedName(f.name);
     const storageKey = path.posix.join(dir.replace(/\\/g, "/"), `${randomBytes(16).toString("hex")}`);
     await writeFile(path.join(storageRoot(), storageKey), Buffer.from(await f.arrayBuffer()));
     stored.push({ storageKey, fileName, mimeType: f.type || "application/octet-stream", size: f.size });

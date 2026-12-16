@@ -9,6 +9,7 @@ import { CHANGE_STAGE_LABEL } from "@/lib/changes/stages";
 import { totalCost } from "@/lib/costs";
 import { db } from "@/lib/db";
 import { scopeFor } from "@/lib/permissions";
+import { sharedWithWhere } from "@/lib/solutions/service";
 import { PROBLEM_STATUS_LABEL } from "@/lib/problems/labels";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { PURCHASE_STATUS_LABEL, purchaseWhereFor } from "@/lib/purchases/service";
@@ -396,7 +397,9 @@ const solutions: Dataset = {
   description: "Knowledge base articles, views and votes.",
   module: "solutions",
   delegate: () => db.solution as unknown as Delegate,
-  scope: (u) => (scopeFor(u.grants, "solutions", "view") ? { isDeleted: false } : null),
+  // SEC-24: only the articles shared with this person, as on the article's page.
+  scope: (u) =>
+    scopeFor(u.grants, "solutions", "view") ? { isDeleted: false, ...sharedWithWhere({ id: u.id, groupIds: u.groupIds, canApprove: !!scopeFor(u.grants, "solutions", "approve") }) } : null,
   dates: [
     { key: "createdAt", label: "Created" },
     { key: "updatedAt", label: "Updated" },

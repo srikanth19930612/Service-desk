@@ -11,6 +11,7 @@
 //     migrate node_modules/.bin/tsx reset-password.ts someone@example.com
 import { audit } from "@/lib/audit";
 import { hashPassword, PasswordSchema } from "@/lib/auth/password";
+import { revokeResetLinks } from "@/lib/auth/reset-tokens";
 import { clearAccountFailures } from "@/lib/auth/throttle";
 import { db } from "@/lib/db";
 
@@ -125,6 +126,8 @@ async function main() {
   await db.$transaction(async (tx) => {
     await tx.user.update({ where: { id: user.id }, data: { passwordHash, failedLoginCount: 0, lockedUntil: null } });
     await tx.session.deleteMany({ where: { userId: user.id } });
+    // SEC-28: links mailed earlier would otherwise set a password over this one.
+    await revokeResetLinks(user.id, tx);
     await audit(
       { actorType: "system", action: "password.reset", entityType: "User", entityId: user.id, changes: { via: "server script" } },
       tx,

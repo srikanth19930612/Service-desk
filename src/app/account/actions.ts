@@ -6,6 +6,7 @@ import { getSetting } from "@/lib/settings";
 import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { hashPassword, PasswordSchema, verifyPassword } from "@/lib/auth/password";
+import { revokeResetLinks } from "@/lib/auth/reset-tokens";
 import { hashToken, requireUser, SESSION_COOKIE } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { cookies } from "next/headers";
@@ -44,6 +45,8 @@ export async function changePassword(_: ChangePasswordState, formData: FormData)
   const currentToken = (await cookies()).get(SESSION_COOKIE)?.value;
   await db.$transaction(async (tx) => {
     await tx.user.update({ where: { id: me.id }, data: { passwordHash } });
+    // SEC-28: a reset or invite link still open would otherwise set a password over this one.
+    await revokeResetLinks(me.id, tx);
     // Keep this session, sign out all others.
     await tx.session.deleteMany({
       where: { userId: me.id, NOT: currentToken ? { tokenHash: hashToken(currentToken) } : undefined },

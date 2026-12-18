@@ -77,7 +77,7 @@ All server settings are in `/opt/servicedesk/.env.deploy`. The file `.env.deploy
 | `IMAP_HOST`, `IMAP_PORT`, `IMAP_SECURE`, `IMAP_USER`, `IMAP_PASSWORD`, `IMAP_MAILBOX` | The mailbox that new requests come in to | `<imap-host>`, `993` |
 | `SETTINGS_SECRET_KEY` | Required. Seals the mail passwords, Microsoft secrets and two-factor secrets kept in the database. | 32 random bytes as base64 |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | The first administrator, used once by the seed | `<admin-email>` |
-| `WEBHOOK_ALLOWED_HOSTS` | Hosts that webhooks may call | `<host-list>` |
+| `WEBHOOK_ALLOWED_HOSTS` | Internal hosts that webhooks may call, and that a mail server set in Setup may be | `<host-list>` |
 | `BACKUP_FOLDERS` | Extra folders that backups may go into, separated by `:` | `<backup-folder>` |
 
 Create `SETTINGS_SECRET_KEY` on the server with `openssl rand -base64 32`, and the two database passwords with `openssl rand -hex 32`.

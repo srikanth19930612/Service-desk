@@ -262,7 +262,10 @@ block. Remove the `caddy` service from the compose file and publish `web` on
   downloads.
 - Webhooks never call the server itself or the internal network (unless
   `WEBHOOK_ALLOWED_HOSTS` allows it), and mail servers set in Setup cannot be the server itself
-  or a link-local address.
+  or an address where a cloud answers its machines (link-local, 168.63.129.16). The address is
+  checked at every connection, not only when the server is saved, so a name that later leads there
+  is refused too: the mail waits, with the reason. Servers set with `SMTP_*` and `IMAP_*` in
+  `.env.deploy` are yours to choose and are not checked.
 
 Keep `.env.deploy` readable by root only, keep the server patched, and allow only ports
 22, 80 and 443 through the firewall.

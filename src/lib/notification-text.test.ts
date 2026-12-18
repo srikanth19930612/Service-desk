@@ -14,6 +14,9 @@ describe("noticeLink", () => {
     expect(noticeLink("https://evil.example/requests/1", APP)).toBeNull();
     expect(noticeLink(`${APP}.evil.example/requests/1`, APP)).toBeNull();
     expect(noticeLink(`${APP}/reset-password?token=abc`, APP)).toBeNull();
+    // SEC-27: reset and invite links carry the token after "#" now.
+    expect(noticeLink(`${APP}/reset-password#token=abc`, APP)).toBeNull();
+    expect(noticeLink(`${APP}/reset-password#token=abc then ${APP}/requests/7`, APP)).toBe("/requests/7");
     expect(noticeLink(`${APP}/survey/tok123`, APP)).toBeNull();
     expect(noticeLink(`${APP}/reset-password?token=abc then ${APP}/requests/7`, APP)).toBe("/requests/7");
     expect(noticeLink("no links here", APP)).toBeNull();

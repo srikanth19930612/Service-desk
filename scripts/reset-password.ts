@@ -11,6 +11,7 @@
 //     migrate node_modules/.bin/tsx reset-password.ts someone@example.com
 import { audit } from "@/lib/audit";
 import { hashPassword, PasswordSchema } from "@/lib/auth/password";
+import { mailPasswordChanged } from "@/lib/auth/owner-mail";
 import { revokeResetLinks } from "@/lib/auth/reset-tokens";
 import { clearAccountFailures } from "@/lib/auth/throttle";
 import { db } from "@/lib/db";
@@ -134,6 +135,8 @@ async function main() {
     );
   });
   await clearAccountFailures(user.id);
+  // SEC-29: the owner hears of every new password (queued; the worker sends it).
+  await mailPasswordChanged(user.id, "set by an administrator on the server");
   console.log("PASSWORD CHANGED. Sign in with the new password; any open sessions were signed out.");
 }
 

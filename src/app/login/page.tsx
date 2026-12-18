@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { ENTRA_FAILURE_TEXT, type EntraFailure } from "@/lib/auth/entra";
 import { entraOffered } from "@/lib/auth/entra-settings";
 import { getCurrentUser } from "@/lib/auth/session";
+import { getSetting } from "@/lib/settings";
 import { LoginForm } from "./login-form";
 import { instanceSettings, logoUrl } from "@/lib/instance";
 import Image from "next/image";
@@ -20,7 +21,9 @@ export default async function LoginPage({
   const user = await getCurrentUser();
   if (user) redirect(user.userType === "TECHNICIAN" ? "/" : "/portal");
   const { next, reset, sso } = await searchParams;
-  const [instance, microsoft] = await Promise.all([instanceSettings(), entraOffered()]);
+  const [instance, microsoft, entra] = await Promise.all([instanceSettings(), entraOffered(), getSetting("entraSignIn")]);
+  // SEC-26: said to everyone up front, so a refused password never needs its own message.
+  const adminsOnly = microsoft && entra.passwordSignIn === "admins";
   // Only our own fixed messages: nothing from the address bar is shown as it came.
   const ssoError = sso && Object.hasOwn(ENTRA_FAILURE_TEXT, sso) ? ENTRA_FAILURE_TEXT[sso as EntraFailure] : null;
   const start = `/auth/entra/start${next ? `?next=${encodeURIComponent(next)}` : ""}`;
@@ -61,7 +64,7 @@ export default async function LoginPage({
             </a>
             <div className="my-4 flex items-center gap-3 text-xs text-slate-400">
               <span className="h-px flex-1 bg-slate-200" />
-              or with a password
+              {adminsOnly ? "administrators only: with a password" : "or with a password"}
               <span className="h-px flex-1 bg-slate-200" />
             </div>
           </>

@@ -32,6 +32,13 @@ export type LoginState = { error?: string; fieldErrors?: Record<string, string[]
  */
 const FAILED = `Incorrect email or password. After several failed attempts, sign-in is held back for ${ACCOUNT_LIMITS.minutes} minutes.`;
 
+/**
+ * SEC-26: while passwords are kept for administrators, every failed sign-in gets this one answer,
+ * including the right password of someone who must use Microsoft. It depends only on the setting,
+ * never on the account, so it confirms neither the account nor the password.
+ */
+const FAILED_ADMINS_ONLY = `${FAILED} Passwords are kept for administrators here: everyone else signs in with Microsoft.`;
+
 // Compared against when the email is unknown, so timing does not reveal valid accounts.
 let dummyHash: string | undefined;
 const getDummyHash = () => (dummyHash ??= bcrypt.hashSync("not-a-real-password", 12));
@@ -61,11 +68,20 @@ export async function login(_: LoginState, formData: FormData): Promise<LoginSta
     return { error: "Too many failed sign-ins from your network. Wait a few minutes and try again." };
   }
 
+  // Phase 162: with sign-in with Microsoft on, passwords may be kept for administrators only (so
+  // Setup stays reachable if Microsoft does not).
+  const entra = await getSetting("entraSignIn");
+  const adminsOnly = entra.enabled && entra.passwordSignIn === "admins";
+
   // Held back: the account is locked, or this address failed on it too often. The password is
   // still compared, so the answer takes as long as any other.
   const heldBack = Boolean(user && ((user.lockedUntil && user.lockedUntil > new Date()) || (await isAccountThrottled(user.id, ip))));
   const ok = await bcrypt.compare(password, user?.passwordHash ?? getDummyHash());
-  if (!user || heldBack || !ok || !user.isActive || !user.loginEnabled || !user.passwordHash) {
+  // SEC-26: someone who must use Microsoft is refused like any wrong password: the same answer,
+  // the same count towards the lock. Looked up for every known account, whatever the password, so
+  // neither the answer nor the time tells a right password from a wrong one.
+  const refused = Boolean(user && adminsOnly && !hasSetupRights((await loadUserContext(user.id))?.grants ?? []));
+  if (!user || heldBack || !ok || refused || !user.isActive || !user.loginEnabled || !user.passwordHash) {
     await recordAttempt("login", ip);
     if (user && !heldBack) {
       const lock = await recordAccountFailure(user.id, ip);
@@ -73,7 +89,8 @@ export async function login(_: LoginState, formData: FormData): Promise<LoginSta
         where: { id: user.id },
         data: { failedLoginCount: { increment: 1 }, ...(lock ? { lockedUntil: new Date(Date.now() + ACCOUNT_LIMITS.minutes * 60_000), failedLoginCount: 0 } : {}) },
       });
-      await audit({ actorId: user.id, action: lock ? "login.locked" : "login.failed", entityType: "User", entityId: user.id, ipAddress: ip });
+      // The audit log, which only administrators read, still says when the password was right.
+      await audit({ actorId: user.id, action: lock ? "login.locked" : ok && refused ? "login.password_refused" : "login.failed", entityType: "User", entityId: user.id, ipAddress: ip });
       if (lock) {
         await clearAccountFailures(user.id);
         if (user.isActive) await mailLocked(user);
@@ -81,18 +98,7 @@ export async function login(_: LoginState, formData: FormData): Promise<LoginSta
     } else if (user) {
       await audit({ actorId: user.id, action: "login.held_back", entityType: "User", entityId: user.id, ipAddress: ip });
     }
-    return { error: FAILED };
-  }
-
-  // Phase 162: with sign-in with Microsoft on, passwords may be kept for administrators only (so
-  // Setup stays reachable if Microsoft does not). Said only once the password was right.
-  const entra = await getSetting("entraSignIn");
-  if (entra.enabled && entra.passwordSignIn === "admins") {
-    const context = await loadUserContext(user.id);
-    if (!hasSetupRights(context?.grants ?? [])) {
-      await audit({ actorId: user.id, action: "login.password_refused", entityType: "User", entityId: user.id, ipAddress: ip });
-      return { error: "Sign in with Microsoft: passwords are kept for administrators here." };
-    }
+    return { error: adminsOnly ? FAILED_ADMINS_ONLY : FAILED };
   }
 
   // Only same-site paths: "//host", "/\host" and similar tricks would leave the site.

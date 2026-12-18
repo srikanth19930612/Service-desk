@@ -137,7 +137,143 @@ export const VIZ_CSS = `.viz-cat{${vizVars(VIZ_LIGHT)};${RING_LIGHT}}:root[data-
  * records. `fallback` is the widget's own chart; `as` the one a custom dashboard chose for it.
  */
 export function Chart({ as, fallback, label, rows, href }: { as?: ChartKind; fallback: ChartKind; label: string; rows: { key: string; label: string; value: number }[]; href?: (key: string) => string }) {
-  return (as ?? fallback) === "donut" ? <Donut label={label} rows={rows} href={href} /> : <Bars label={label} rows={rows} href={href} />;
+  switch (as ?? fallback) {
+    case "donut":
+      return <Donut label={label} rows={rows} href={href} />;
+    // Phase 388: columns and a table. Lines and areas are never offered on categories (look.ts).
+    case "columns":
+      return rows.some((r) => r.value) ? <Columns label={label} rows={rows.map((r) => ({ ...r, title: `${r.label}: ${r.value}` }))} tone="indigo" href={href} /> : <p className="text-sm text-slate-500">Nothing to show.</p>;
+    case "table":
+      return <CountTable label={label} rows={rows} href={href} />;
+    default:
+      return <Bars label={label} rows={rows} href={href} />;
+  }
+}
+
+/** Phase 388: the right-aligned figure cells of a chart's table. */
+const numCell = "px-2 py-1.5 text-right tabular-nums";
+
+/**
+ * Phase 388: a count by category as a table: each name, its count (opening its records, as its
+ * slice or bar does) and its share of the total, with the total underneath.
+ */
+export function CountTable({ label, rows, href }: { label: string; rows: { key: string; label: string; value: number }[]; href?: (key: string) => string }) {
+  const total = rows.reduce((a, r) => a + r.value, 0);
+  if (!total) return <p className="text-sm text-slate-500">Nothing to show.</p>;
+  return (
+    <table className="w-full text-[0.8125rem]" aria-label={label}>
+      <thead className="text-[0.75rem] text-sd-muted">
+        <tr className="border-b border-sd-border">
+          <th scope="col" className="px-2 py-1.5 text-left font-semibold">
+            Name
+          </th>
+          <th scope="col" className={cx(numCell, "font-semibold")}>
+            Count
+          </th>
+          <th scope="col" className={cx(numCell, "font-semibold")}>
+            Share
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.key} className="border-b border-sd-border/60">
+            <th scope="row" className="px-2 py-1.5 text-left font-normal text-sd-text">
+              {r.label}
+            </th>
+            <td className={numCell}>
+              {href && r.value ? (
+                <Link href={href(r.key)} aria-label={`${r.label}: ${r.value}`} className="font-semibold text-indigo-700 hover:underline">
+                  {r.value}
+                </Link>
+              ) : (
+                r.value
+              )}
+            </td>
+            <td className={cx(numCell, "text-sd-muted")}>{Math.round((r.value / total) * 100)}%</td>
+          </tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr>
+          <th scope="row" className="px-2 py-1.5 text-left font-semibold text-sd-text">
+            Total
+          </th>
+          <td className={cx(numCell, "font-semibold")}>{total}</td>
+          <td className={cx(numCell, "text-sd-muted")}>100%</td>
+        </tr>
+      </tfoot>
+    </table>
+  );
+}
+
+/** Phase 388: one or more counts per day, as the widget's own chart or the one a custom dashboard chose. */
+export type DaySeries = { key: string; label: string; values: number[] };
+
+/**
+ * Phase 388: counts per day drawn as columns or bars (one series), lines, an area (one series) or a
+ * table. Every column, bar, point and cell opens the records behind it (`href(series, day)`).
+ */
+export function SeriesChart({ as, fallback, label, days, series, href }: { as?: ChartKind; fallback: ChartKind; label: string; days: DateTime[]; series: DaySeries[]; href?: (series: string, day: string) => string }) {
+  const kind = as ?? fallback;
+  const one = series[0];
+  const dayRows = (s: DaySeries) => days.map((d, i) => ({ key: d.toISODate()!, label: d.toFormat("d LLL"), value: s.values[i], title: `${d.toFormat("cccc d LLL")}: ${s.values[i]} ${s.label.toLowerCase()}` }));
+  if (kind === "table") return <SeriesTable label={label} days={days} series={series} href={href} />;
+  if (series.length === 1 && kind === "columns") return <Columns label={label} rows={dayRows(one)} tone="indigo" href={href ? (day) => href(one.key, day) : undefined} />;
+  if (series.length === 1 && kind === "bars") return <Bars label={label} rows={dayRows(one)} href={href ? (day) => href(one.key, day) : undefined} />;
+  return <Lines label={label} days={days} series={series} href={href} area={kind === "area" && series.length === 1} />;
+}
+
+/** Phase 388: counts per day as a table: a row per day, a column per series, totals underneath. */
+function SeriesTable({ label, days, series, href }: { label: string; days: DateTime[]; series: DaySeries[]; href?: (series: string, day: string) => string }) {
+  return (
+    <table className="w-full text-[0.8125rem]" aria-label={label}>
+      <thead className="text-[0.75rem] text-sd-muted">
+        <tr className="border-b border-sd-border">
+          <th scope="col" className="px-2 py-1.5 text-left font-semibold">
+            Day
+          </th>
+          {series.map((s) => (
+            <th key={s.key} scope="col" className={cx(numCell, "font-semibold")}>
+              {s.label}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {days.map((d, i) => (
+          <tr key={d.toISODate()} className="border-b border-sd-border/60">
+            <th scope="row" className="px-2 py-1.5 text-left font-normal text-sd-text">
+              {d.toFormat("ccc d LLL")}
+            </th>
+            {series.map((s) => (
+              <td key={s.key} className={numCell}>
+                {href && s.values[i] ? (
+                  <Link href={href(s.key, d.toISODate()!)} aria-label={`${d.toFormat("cccc d LLL")}: ${s.values[i]} ${s.label.toLowerCase()}`} className="font-semibold text-indigo-700 hover:underline">
+                    {s.values[i]}
+                  </Link>
+                ) : (
+                  s.values[i]
+                )}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr>
+          <th scope="row" className="px-2 py-1.5 text-left font-semibold text-sd-text">
+            Total
+          </th>
+          {series.map((s) => (
+            <td key={s.key} className={cx(numCell, "font-semibold")}>
+              {s.values.reduce((a, v) => a + v, 0)}
+            </td>
+          ))}
+        </tr>
+      </tfoot>
+    </table>
+  );
 }
 
 export function Donut({ rows: all, label, href }: { rows: { key: string; label: string; value: number }[]; label: string; href?: (key: string) => string }) {
@@ -298,12 +434,15 @@ export function Lines({
   days,
   series,
   href,
+  area = false,
 }: {
   label: string;
   days: DateTime[];
   series: { key: string; label: string; values: number[] }[];
   /** Phase 371: the list a point opens, by series and day (yyyy-mm-dd). */
   href?: (series: string, day: string) => string;
+  /** Phase 388: a soft wash of the series' colour under its line, down to the baseline. */
+  area?: boolean;
 }) {
   const W = 520;
   const H = 210;
@@ -348,6 +487,14 @@ export function Lines({
         ))}
         {series.map((s, si) => (
           <g key={s.key}>
+            {area && s.values.length ? (
+              <polygon
+                data-area={s.key}
+                points={[`${x(0)},${base}`, ...s.values.map((v, i) => `${x(i)},${y(v)}`), `${x(s.values.length - 1)},${base}`].join(" ")}
+                fill={`var(--viz-${si + 1})`}
+                fillOpacity={0.1}
+              />
+            ) : null}
             <polyline points={s.values.map((v, i) => `${x(i)},${y(v)}`).join(" ")} fill="none" stroke={`var(--viz-${si + 1})`} strokeWidth={2} strokeLinejoin="round" />
             {s.values.map((v, i) => {
               // A ring in the card colour keeps overlapping dots apart.
@@ -363,6 +510,8 @@ export function Lines({
           </g>
         ))}
       </svg>
+      {/* Phase 388: one series needs no legend; the widget's title names it. */}
+      {series.length > 1 ? (
       <ul className="mt-1 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[0.8rem] text-sd-text">
         {series.map((s, si) => (
           <li key={s.key} className="flex items-center gap-1.5">
@@ -372,6 +521,7 @@ export function Lines({
           </li>
         ))}
       </ul>
+      ) : null}
     </div>
   );
 }

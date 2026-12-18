@@ -11,7 +11,7 @@ import { Button, ButtonLink, Card, Field, Input, PageHeader, Textarea } from "@/
 import { can, requireUser } from "@/lib/auth/session";
 import { DASHBOARD_KEYS, DASHBOARDS, type DashboardKey } from "@/lib/dashboard-layout";
 import { dashboardFor, sharesOf } from "@/lib/dashboards/custom";
-import { BACKGROUNDS, CHART_DEFAULT, CHART_LABEL, WIDTHS, type ChartKind } from "@/lib/dashboards/look";
+import { BACKGROUNDS, CHART_LABEL, chartOptions, WIDTHS, type ChartKind } from "@/lib/dashboards/look";
 import { customKey, MAX_GROUP, MAX_NAME, MAX_REPORTS, MAX_TEXT, MAX_TITLE, MAX_URL, MAX_WIDGETS, OWNER_OF, widgetDef, type Instance } from "@/lib/dashboards/instances";
 import { reportsFor } from "@/lib/dashboards/reports";
 import { db } from "@/lib/db";
@@ -66,11 +66,12 @@ function rowKind(w: Instance): string {
 
 /** The chart choice of a widget that counts by category (nothing for others). */
 function ChartSelect({ id, widgetKey, chart, label }: { id: string; widgetKey: string; chart?: ChartKind; label: string }) {
-  const fallback = CHART_DEFAULT[widgetKey as keyof typeof CHART_DEFAULT];
-  if (!fallback) return null;
+  // Phase 388: each widget's own set (counts by category or per day).
+  const offered = chartOptions(widgetKey);
+  if (!offered) return null;
   return (
-    <select name={`chart_${id}`} defaultValue={chart ?? fallback} aria-label={`Chart of ${label}`} className="rounded border border-slate-300 bg-white px-2 py-1 text-xs">
-      {(["donut", "bars"] as const).map((k) => (
+    <select name={`chart_${id}`} defaultValue={chart ?? offered.own} aria-label={`Chart of ${label}`} className="rounded border border-slate-300 bg-white px-2 py-1 text-xs">
+      {offered.options.map((k) => (
         <option key={k} value={k}>
           {CHART_LABEL[k]}
         </option>

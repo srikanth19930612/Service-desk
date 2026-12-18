@@ -7,7 +7,7 @@ import { cx, menuItem } from "@/components/ui";
 import type { HeatMode } from "@/lib/dashboards/analytics";
 import { dashboardRange, type DashboardRange } from "@/lib/dashboards/range";
 import type { ChartKind } from "@/lib/dashboards/look";
-import { AllClear, Bars, Chart, Columns, Frame, type FrameTarget, Lines, Share, Tile } from "./dashboard-charts";
+import { AllClear, Chart, Columns, Frame, type FrameTarget, SeriesChart, Share, Tile } from "./dashboard-charts";
 import { Ageing, Forecast, Heatmap, Workload } from "./dashboard-analytics";
 import { Insights } from "./dashboard-insights";
 import { KeyNumbers } from "./dashboard-kpis";
@@ -268,13 +268,15 @@ async function Received({ ctx }: { ctx: WidgetCtx }) {
   const from = today.minus({ days: 19 });
   const rows = await db.request.findMany({ where: { AND: [ctx.scope, { createdAt: { gte: from.toJSDate() } }] }, select: { createdAt: true }, take: 20_000 });
   const days = Array.from({ length: 20 }, (_, i) => from.plus({ days: i }));
-  const bars = days.map((d) => {
-    const value = rows.filter((r) => DateTime.fromJSDate(r.createdAt, { zone }).hasSame(d, "day")).length;
-    return { key: d.toISODate()!, label: d.toFormat("d LLL"), value, title: `${d.toFormat("cccc d LLL")}: ${value} received` };
-  });
+  const values = days.map((d) => rows.filter((r) => DateTime.fromJSDate(r.createdAt, { zone }).hasSame(d, "day")).length);
   return (
     <Frame dashboard={ctx.dashboard} title={`Requests received in the last 20 days (${rows.length})`}>
-      {rows.length ? <Columns label="Requests received per day" rows={bars} tone="indigo" href={(day) => listHref(ctx, { view: "all", created: day })} /> : <p className="text-[0.8125rem] text-sd-muted">No requests in the last 20 days.</p>}
+      {/* Phase 388: columns unless a custom dashboard chose a line, an area or a table. */}
+      {rows.length ? (
+        <SeriesChart as={ctx.chart} fallback="columns" label="Requests received per day" days={days} series={[{ key: "received", label: "Received", values }]} href={(_, day) => listHref(ctx, { view: "all", created: day })} />
+      ) : (
+        <p className="text-[0.8125rem] text-sd-muted">No requests in the last 20 days.</p>
+      )}
     </Frame>
   );
 }
@@ -326,14 +328,15 @@ async function Completed({ ctx }: { ctx: WidgetCtx }) {
   });
   const days = Array.from({ length: 20 }, (_, i) => from.plus({ days: i }));
   const doneAt = (r: { resolvedAt: Date | null; closedAt: Date | null }) => r.resolvedAt ?? r.closedAt!;
-  const bars = days.map((d) => ({
-    key: d.toISODate()!,
-    label: d.toFormat("d LLL"),
-    value: rows.filter((r) => DateTime.fromJSDate(doneAt(r), { zone }).hasSame(d, "day")).length,
-  }));
+  const values = days.map((d) => rows.filter((r) => DateTime.fromJSDate(doneAt(r), { zone }).hasSame(d, "day")).length);
   return (
     <Frame dashboard={ctx.dashboard} title={`Requests completed in the last 20 days (${rows.length})`}>
-      <Bars label="Requests completed per day" rows={bars} href={(day) => listHref(ctx, { view: "completed", completed: day })} />
+      {/* Phase 388: bars unless a custom dashboard chose columns, a line, an area or a table. */}
+      {rows.length ? (
+        <SeriesChart as={ctx.chart} fallback="bars" label="Requests completed per day" days={days} series={[{ key: "completed", label: "Completed", values }]} href={(_, day) => listHref(ctx, { view: "completed", completed: day })} />
+      ) : (
+        <p className="text-sm text-slate-500">Nothing to show.</p>
+      )}
     </Frame>
   );
 }
@@ -363,7 +366,10 @@ async function Trend({ ctx }: { ctx: WidgetCtx }) {
         </Link>
       ))}
     >
-      <Lines
+      {/* Phase 388: lines unless a custom dashboard chose the table. */}
+      <SeriesChart
+        as={ctx.chart}
+        fallback="lines"
         label={`${title}: received, overdue and completed per day`}
         days={days}
         series={series}

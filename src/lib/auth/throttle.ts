@@ -2,6 +2,7 @@
 // holds across several web server processes. The per-account limits (below) stop guessing one
 // password; the per-address limit stops one address spraying many accounts or reset emails.
 import { db } from "@/lib/db";
+import { throttleKey } from "./client-ip";
 
 export const LIMITS = {
   /** Failed sign-ins per address. */
@@ -21,18 +22,27 @@ const ACCOUNT_KIND = "login-account";
 
 export { clientIp } from "./client-ip";
 
-/** True when the address has used up its attempts for this kind. */
+/**
+ * True when the address has used up its attempts for this kind. SEC-32: with no address known
+ * (no proxy of ours in front, or a misconfigured one) there is no address to count, and one
+ * bucket shared by every visitor would let anyone stop everyone signing in or resetting: then
+ * only the per-account limits apply (sign-in: 5 per address and 20 in all; reset mails: 3 per
+ * account in 15 minutes).
+ */
 export async function isThrottled(kind: AttemptKind, ip: string | null) {
+  if (ip === null) return false;
   const { max, minutes } = LIMITS[kind];
-  const count = await db.authAttempt.count({ where: { kind, ip: ip ?? "unknown", createdAt: { gt: new Date(Date.now() - minutes * 60_000) } } });
+  const count = await db.authAttempt.count({ where: { kind, ip: throttleKey(ip), createdAt: { gt: new Date(Date.now() - minutes * 60_000) } } });
   return count >= max;
 }
 
 export async function recordAttempt(kind: AttemptKind, ip: string | null) {
-  await db.authAttempt.create({ data: { kind, ip: ip ?? "unknown" } });
+  if (ip === null) return;
+  await db.authAttempt.create({ data: { kind, ip: throttleKey(ip) } });
 }
 
-const accountKey = (userId: string, ip: string | null) => `${userId}|${ip ?? "unknown"}`;
+/** An account's failures from one address (an IPv6 address by its /64, SEC-32). */
+const accountKey = (userId: string, ip: string | null) => `${userId}|${ip === null ? "unknown" : throttleKey(ip)}`;
 const since = () => new Date(Date.now() - ACCOUNT_LIMITS.minutes * 60_000);
 
 /** True when this address has failed too often on this account lately. */

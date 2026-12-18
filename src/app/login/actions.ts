@@ -9,8 +9,8 @@ import { destroySession } from "@/lib/auth/session";
 import { hasSetupRights } from "@/lib/auth/setup-rights";
 import { finishSignIn, homeFor } from "@/lib/auth/sign-in";
 import { ACCOUNT_LIMITS, clearAccountFailures, clientIp, isAccountThrottled, isThrottled, recordAccountFailure, recordAttempt } from "@/lib/auth/throttle";
-import { newTotpSecret } from "@/lib/auth/totp";
-import { accountFingerprint, PENDING_COOKIE, PENDING_MINUTES, PENDING_PATH, sealPending, stageFor } from "@/lib/auth/two-factor";
+import { accountFingerprint, mailSetupCode, PENDING_COOKIE, pendingCookieOptions, SETUP_MAIL_LIMIT, sealPending, stageFor } from "@/lib/auth/two-factor";
+import { outgoingConfig } from "@/lib/mail/config";
 import { canSealSecrets } from "@/lib/secret-box";
 import { db } from "@/lib/db";
 import { loadUserContext } from "@/lib/auth/user-context";
@@ -107,20 +107,26 @@ export async function login(_: LoginState, formData: FormData): Promise<LoginSta
   // Phase 164: the right password, but the account uses two-factor sign-in (or must): not signed
   // in yet. A sealed cookie, sent only to the sign-in pages, holds the sign-in for 10 minutes.
   const stage = await stageFor(user);
-  if (stage === "enrol" && !canSealSecrets()) {
-    // Without the server's key no secret can be kept; Setup refuses the rule then, but the key
-    // may have gone since. Let the person in rather than lock everyone out, and say so.
-    await audit({ actorId: user.id, action: "login.two_factor_unavailable", entityType: "User", entityId: user.id, ipAddress: ip });
+  // SEC-31: setting the app up needs a code mailed to the account's address as well as the
+  // password, so without outgoing mail it cannot be offered. Setup > Two-factor says so.
+  const unavailable = stage === "enrol" ? (!canSealSecrets() ? "no SETTINGS_SECRET_KEY" : !(await outgoingConfig()) ? "no outgoing mail" : null) : null;
+  if (unavailable) {
+    // Without the server's key no secret can be kept, and without mail the owner cannot be told
+    // apart from someone who has the password. Let the person in rather than lock everyone out
+    // (or let whoever has the password bind their own phone), and say so.
+    await audit({ actorId: user.id, action: "login.two_factor_unavailable", entityType: "User", entityId: user.id, ipAddress: ip, changes: { reason: unavailable } });
   } else if (stage !== "none") {
+    let mc: string | undefined;
+    if (stage === "enrol") {
+      mc = (await mailSetupCode(user.id)) ?? undefined;
+      if (!mc) {
+        await audit({ actorId: user.id, action: "login.setup_mail_held_back", entityType: "User", entityId: user.id, ipAddress: ip });
+        return { error: `Setup codes were mailed to you ${SETUP_MAIL_LIMIT.max} times in the last ${SETUP_MAIL_LIMIT.minutes} minutes. Enter the latest one on the page that asked for it, or wait ${SETUP_MAIL_LIMIT.minutes} minutes and sign in again.` };
+      }
+    }
     await db.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null } });
     await clearAccountFailures(user.id);
-    (await cookies()).set(PENDING_COOKIE, sealPending({ u: user.id, at: Date.now(), next: target, fp: accountFingerprint(user), ...(stage === "enrol" ? { cand: newTotpSecret() } : {}) }), {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: PENDING_PATH,
-      maxAge: PENDING_MINUTES * 60,
-    });
+    (await cookies()).set(PENDING_COOKIE, sealPending({ u: user.id, at: Date.now(), next: target, fp: accountFingerprint(user), ...(mc ? { mc } : {}) }), pendingCookieOptions());
     await audit({ actorId: user.id, action: "login.code_asked", entityType: "User", entityId: user.id, ipAddress: ip, changes: { stage } });
     redirect("/login/two-factor");
   }

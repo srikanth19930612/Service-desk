@@ -136,10 +136,11 @@ The **Version and database** card after an upgrade:
 
 ## 5. Backups
 
-A backup is two files written side by side:
+A backup is three files written side by side:
 
 - `db-<time>.dump`, the whole database
 - `storage-<time>.tar.gz`, every attachment
+- `sha256-<time>.txt`, the checksums of the other two, which a restore compares them with
 
 `scripts/backup.sh` makes both files, checks that the dump can be read back, and records the backup in the database. It keeps backups for a number of days (14 unless the schedule says otherwise), and it never deletes the two newest backups or any file it did not write.
 
@@ -486,6 +487,7 @@ scripts/restore.sh backups/db-<time>.dump backups/storage-<time>.tar.gz --yes
 
 The script works in this order:
 
+- It compares the files with the checksums recorded when the backup was made, and stops if one differs. Keep `sha256-<time>.txt` beside the other two files.
 - It restores the backup into a new, empty database. If that fails, nothing has changed and the desk keeps running.
 - It stops `web` and `worker` and swaps the databases by renaming them. The previous database is kept as `servicedesk_old_<time>`.
 - It replaces the attachments with the backup's.

@@ -70,7 +70,7 @@ describe("SEC-29: Change password is limited, audited and mailed", () => {
     expect(await mails()).toEqual([]);
   });
 
-  it("a change once the wait is over is audited, mailed to the owner, and clears the count", async () => {
+  it("a change once the wait is over is audited and mailed to the owner, and keeps the count (SEC-30)", async () => {
     // As if 15 minutes had passed.
     await db.authAttempt.updateMany({ where: { ip: userId }, data: { createdAt: new Date(Date.now() - (CODE_LIMITS.minutes + 1) * 60_000) } });
     expect(await change(PASSWORD, "Changed-pass-SEC29-1")).toEqual({ ok: true });
@@ -79,7 +79,8 @@ describe("SEC-29: Change password is limited, audited and mailed", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0].toAddresses).toEqual([`tech${MARK}`]);
     expect(sent[0].textBody).toContain("changed in My account");
-    expect(await db.authAttempt.count({ where: { ip: userId } })).toBe(0);
+    // SEC-30: a new password from a session does not lift holds, or a stolen session could.
+    expect(await db.authAttempt.count({ where: { kind: "login-code", ip: userId } })).toBe(CODE_LIMITS.perAccount);
   });
 
   it("a reset with an emailed link is mailed to the owner too", async () => {

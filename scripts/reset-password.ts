@@ -13,7 +13,7 @@ import { audit } from "@/lib/audit";
 import { hashPassword, PasswordSchema } from "@/lib/auth/password";
 import { mailPasswordChanged } from "@/lib/auth/owner-mail";
 import { revokeResetLinks } from "@/lib/auth/reset-tokens";
-import { clearAccountFailures } from "@/lib/auth/throttle";
+import { clearAccountFailures, clearCodeFailures } from "@/lib/auth/throttle";
 import { db } from "@/lib/db";
 
 function askHidden(question: string): Promise<string> {
@@ -135,6 +135,8 @@ async function main() {
     );
   });
   await clearAccountFailures(user.id);
+  // SEC-30: an administrator's new password lifts a hold on two-factor codes too.
+  await clearCodeFailures(user.id);
   // SEC-29: the owner hears of every new password (queued; the worker sends it).
   await mailPasswordChanged(user.id, "set by an administrator on the server");
   console.log("PASSWORD CHANGED. Sign in with the new password; any open sessions were signed out.");

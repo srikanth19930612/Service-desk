@@ -10,6 +10,7 @@ import {
   checkCode,
   checkSetupCode,
   CODE_TEXT,
+  heldText,
   openPending,
   openSetup,
   replaceRecoveryCodes,
@@ -62,7 +63,7 @@ async function cleanup() {
   const ids = users.map((u) => u.id);
   await db.auditLog.deleteMany({ where: { OR: [{ actorId: { in: ids } }, { entityId: { in: ids } }] } });
   await db.emailMessage.deleteMany({ where: { entityType: "User", entityId: { in: ids } } });
-  await db.authAttempt.deleteMany({ where: { kind: "login-code", ip: { in: ids } } });
+  await db.authAttempt.deleteMany({ where: { kind: { in: ["login-code", "login-code-hold"] }, ip: { in: ids } } });
   await db.user.deleteMany({ where: { id: { in: ids } } });
 }
 
@@ -86,12 +87,12 @@ describe("codes from the app", () => {
   it("accepts a code once, and never a code older than the last one accepted", async () => {
     const { user, secret } = await enrolled();
     const now = totpStep();
-    expect(await checkCode(user.id, codeAt(secret, now), null)).toMatchObject({ ok: true, method: "app" });
+    expect(await checkCode(user.id, codeAt(secret, now), null, "sign-in")).toMatchObject({ ok: true, method: "app" });
     // The same code again, then the one before it: both refused.
-    expect(await checkCode(user.id, codeAt(secret, now), null)).toEqual({ ok: false, error: CODE_TEXT.wrong });
-    expect(await checkCode(user.id, codeAt(secret, now - 1), null)).toEqual({ ok: false, error: CODE_TEXT.wrong });
+    expect(await checkCode(user.id, codeAt(secret, now), null, "sign-in")).toEqual({ ok: false, error: CODE_TEXT.wrong });
+    expect(await checkCode(user.id, codeAt(secret, now - 1), null, "sign-in")).toEqual({ ok: false, error: CODE_TEXT.wrong });
     // The next step's code (a phone clock a little ahead) still works.
-    expect(await checkCode(user.id, codeAt(secret, now + 1), null)).toMatchObject({ ok: true });
+    expect(await checkCode(user.id, codeAt(secret, now + 1), null, "sign-in")).toMatchObject({ ok: true });
     expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).totpLastStep).toBe(now + 1);
     await clearCodeFailures(user.id);
   });
@@ -99,27 +100,27 @@ describe("codes from the app", () => {
   it("lets only one of two sign-ins sent at once with the same code through", async () => {
     const { user, secret } = await enrolled();
     const code = codeAt(secret, totpStep());
-    const results = await Promise.all([checkCode(user.id, code, null), checkCode(user.id, code, null), checkCode(user.id, code, null)]);
+    const results = await Promise.all([checkCode(user.id, code, null, "sign-in"), checkCode(user.id, code, null, "sign-in"), checkCode(user.id, code, null, "sign-in")]);
     expect(results.filter((r) => r.ok)).toHaveLength(1);
     await clearCodeFailures(user.id);
   });
 
   it("stops checking after five wrong codes, even the right one, and records each", async () => {
     const { user, secret } = await enrolled();
-    for (let i = 0; i < CODE_LIMITS.perAccount; i++) expect((await checkCode(user.id, wrongCode(secret), "198.51.100.7")).ok).toBe(false);
-    expect(await checkCode(user.id, codeAt(secret, totpStep()), null)).toEqual({ ok: false, error: CODE_TEXT.throttled });
+    for (let i = 0; i < CODE_LIMITS.perAccount; i++) expect((await checkCode(user.id, wrongCode(secret), "198.51.100.7", "sign-in")).ok).toBe(false);
+    expect(await checkCode(user.id, codeAt(secret, totpStep()), null, "sign-in")).toEqual({ ok: false, error: heldText(CODE_LIMITS.minutes) });
     expect(await db.auditLog.count({ where: { action: "two_factor.code_failed", entityId: user.id } })).toBe(CODE_LIMITS.perAccount);
     await clearCodeFailures(user.id);
-    expect(await checkCode(user.id, codeAt(secret, totpStep()), null)).toMatchObject({ ok: true });
+    expect(await checkCode(user.id, codeAt(secret, totpStep()), null, "sign-in")).toMatchObject({ ok: true });
   });
 
   it("points to the recovery codes when the secret cannot be opened (the server key changed)", async () => {
     const { user, secret, codes } = await enrolled();
     process.env.SETTINGS_SECRET_KEY = Buffer.alloc(32, 8).toString("base64");
     try {
-      expect(await checkCode(user.id, codeAt(secret, totpStep()), null)).toEqual({ ok: false, error: CODE_TEXT.unreadable });
+      expect(await checkCode(user.id, codeAt(secret, totpStep()), null, "sign-in")).toEqual({ ok: false, error: CODE_TEXT.unreadable });
       // Recovery codes are hashes, not sealed: they still work.
-      expect(await checkCode(user.id, codes[0], null)).toMatchObject({ ok: true, method: "recovery" });
+      expect(await checkCode(user.id, codes[0], null, "sign-in")).toMatchObject({ ok: true, method: "recovery" });
     } finally {
       process.env.SETTINGS_SECRET_KEY = KEY;
     }
@@ -129,9 +130,9 @@ describe("codes from the app", () => {
 describe("recovery codes", () => {
   it("works once each, typed in any case, and only one of two at once", async () => {
     const { user, codes } = await enrolled();
-    expect(await checkCode(user.id, codes[0].toUpperCase(), null)).toEqual({ ok: true, method: "recovery", left: 9 });
-    expect((await checkCode(user.id, codes[0], null)).ok).toBe(false);
-    const both = await Promise.all([checkCode(user.id, codes[1], null), checkCode(user.id, codes[1], null)]);
+    expect(await checkCode(user.id, codes[0].toUpperCase(), null, "sign-in")).toEqual({ ok: true, method: "recovery", left: 9 });
+    expect((await checkCode(user.id, codes[0], null, "sign-in")).ok).toBe(false);
+    const both = await Promise.all([checkCode(user.id, codes[1], null, "sign-in"), checkCode(user.id, codes[1], null, "sign-in")]);
     expect(both.filter((r) => r.ok)).toHaveLength(1);
     expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).recoveryCodes).toHaveLength(8);
     await clearCodeFailures(user.id);
@@ -141,8 +142,8 @@ describe("recovery codes", () => {
     const { user, codes } = await enrolled();
     const fresh = await replaceRecoveryCodes(user.id, null);
     expect(fresh).toHaveLength(10);
-    expect((await checkCode(user.id, codes[2], null)).ok).toBe(false);
-    expect((await checkCode(user.id, fresh[0], null)).ok).toBe(true);
+    expect((await checkCode(user.id, codes[2], null, "sign-in")).ok).toBe(false);
+    expect((await checkCode(user.id, fresh[0], null, "sign-in")).ok).toBe(true);
     // Only hashes are kept.
     const kept = (await db.user.findUniqueOrThrow({ where: { id: user.id } })).recoveryCodes;
     expect(kept.some((h) => fresh.includes(h))).toBe(false);
@@ -154,8 +155,8 @@ describe("turning it on and off", () => {
   it("turns on only with a code from the new secret, and seals the secret", async () => {
     const user = await person();
     const secret = newTotpSecret();
-    expect((await checkSetupCode(user.id, secret, wrongCode(secret), null)).ok).toBe(false);
-    const ok = await checkSetupCode(user.id, secret, codeAt(secret, totpStep()), null);
+    expect((await checkSetupCode(user.id, secret, wrongCode(secret), null, "sign-in")).ok).toBe(false);
+    const ok = await checkSetupCode(user.id, secret, codeAt(secret, totpStep()), null, "sign-in");
     expect(ok.ok).toBe(true);
     if (!ok.ok) return;
     const codes = await turnOn(user.id, secret, ok.step, null);
@@ -168,7 +169,7 @@ describe("turning it on and off", () => {
     expect(await turnOn(user.id, newTotpSecret(), ok.step, null)).toBeNull();
     expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).totpSecret).toBe(row.totpSecret);
     // The code used to turn it on does not sign in afterwards.
-    expect((await checkCode(user.id, codeAt(secret, ok.step), null)).ok).toBe(false);
+    expect((await checkCode(user.id, codeAt(secret, ok.step), null, "sign-in")).ok).toBe(false);
     expect(await db.emailMessage.count({ where: { entityType: "User", entityId: user.id, subject: "Two-factor sign-in is on" } })).toBe(1);
     await clearCodeFailures(user.id);
   });

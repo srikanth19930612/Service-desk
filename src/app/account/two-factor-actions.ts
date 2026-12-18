@@ -5,9 +5,9 @@ import { cookies, headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { verifyPassword } from "@/lib/auth/password";
 import { hashToken, requireUser, SESSION_COOKIE } from "@/lib/auth/session";
-import { clientIp, isCodeThrottled, recordCodeFailure } from "@/lib/auth/throttle";
+import { clientIp, codeHoldMinutes } from "@/lib/auth/throttle";
 import { newTotpSecret } from "@/lib/auth/totp";
-import { checkCode, checkSetupCode, CODE_TEXT, openSetup, replaceRecoveryCodes, requiredForUser, sealSetup, SETUP_COOKIE, SETUP_MINUTES, SETUP_PATH, turnOff, turnOn } from "@/lib/auth/two-factor";
+import { checkCode, checkSetupCode, countWrongCode, heldText, openSetup, replaceRecoveryCodes, requiredForUser, sealSetup, SETUP_COOKIE, SETUP_MINUTES, SETUP_PATH, turnOff, turnOn } from "@/lib/auth/two-factor";
 import { db } from "@/lib/db";
 import { canSealSecrets } from "@/lib/secret-box";
 
@@ -40,13 +40,14 @@ export async function confirmSetup(_: TwoFactorState, formData: FormData): Promi
   // The password too, where the account has one: a session left open, or taken, is not enough
   // to bind someone else's phone to the account. (Microsoft-only accounts have none.)
   // Wrong passwords here count with wrong codes, so the form cannot be used to guess one.
-  if (await isCodeThrottled(me.id)) return { error: CODE_TEXT.throttled };
+  const held = await codeHoldMinutes(me.id);
+  if (held) return { error: heldText(held) };
+  const address = await ip();
   if (current.passwordHash && !(await verifyPassword(String(formData.get("password") ?? ""), current.passwordHash))) {
-    await recordCodeFailure(me.id);
+    await countWrongCode(me.id, address, "account");
     return { error: "Your current password is not right." };
   }
-  const address = await ip();
-  const check = await checkSetupCode(me.id, secret, String(formData.get("code") ?? "").slice(0, 40), address);
+  const check = await checkSetupCode(me.id, secret, String(formData.get("code") ?? "").slice(0, 40), address, "account");
   if (!check.ok) return { error: check.error };
   const codes = await turnOn(me.id, secret, check.step, address);
   if (!codes) return { error: "Two-factor sign-in is already on." };
@@ -61,7 +62,7 @@ export async function confirmSetup(_: TwoFactorState, formData: FormData): Promi
 export async function newCodes(_: TwoFactorState, formData: FormData): Promise<TwoFactorState> {
   const me = await requireUser();
   const address = await ip();
-  const check = await checkCode(me.id, String(formData.get("code") ?? "").slice(0, 40), address);
+  const check = await checkCode(me.id, String(formData.get("code") ?? "").slice(0, 40), address, "account");
   if (!check.ok) return { error: check.error };
   return { codes: await replaceRecoveryCodes(me.id, address), message: "New recovery codes made; the old ones no longer work." };
 }
@@ -70,7 +71,7 @@ export async function turnOffMine(_: TwoFactorState, formData: FormData): Promis
   const me = await requireUser();
   if (await requiredForUser(me.id, me.userType)) return { error: "Your organisation requires two-factor sign-in for your account, so it cannot be turned off." };
   const address = await ip();
-  const check = await checkCode(me.id, String(formData.get("code") ?? "").slice(0, 40), address);
+  const check = await checkCode(me.id, String(formData.get("code") ?? "").slice(0, 40), address, "account");
   if (!check.ok) return { error: check.error };
   await turnOff(me.id, { actorId: me.id, ip: address });
   revalidatePath("/account");

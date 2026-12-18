@@ -278,17 +278,18 @@ async function trySmtp(c: Parameters<typeof smtpOptions>[0]) {
 }
 
 async function tryImap(c: Parameters<typeof imapOptions>[0] & { mailbox: string }) {
-  const client = new ImapFlow(imapOptions(c));
-  // A refused connection is reported by connect(); keep a late socket error from going unhandled.
-  client.on("error", () => undefined);
+  let client: ImapFlow | null = null;
   try {
+    client = new ImapFlow(imapOptions(c));
+    // A refused connection is reported by connect(); keep a late socket error from going unhandled.
+    client.on("error", () => undefined);
     await client.connect();
     const status = await client.status(c.mailbox, { unseen: true });
     if (!status) throw new Error(`folder "${c.mailbox}" not found`);
     await client.logout();
     return { error: null, unseen: status.unseen ?? 0 };
   } catch (err) {
-    client.close();
+    client?.close();
     return { error: failure(err), unseen: 0 };
   }
 }

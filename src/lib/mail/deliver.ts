@@ -19,8 +19,9 @@ let cached: { key: string; transport: Transporter } | null = null;
 
 /** A transport for these settings (SMTP, or Microsoft 365 through Graph), kept while they stay the same, so a save in Setup takes effect at once. */
 export function transportFor(c: OutgoingConfig): Transporter {
+  // Where the settings come from counts too: it decides whether the address is checked (SEC-36).
   const key = createHash("sha256")
-    .update(c.kind === "graph" ? JSON.stringify(["graph", c.graph]) : JSON.stringify(["smtp", smtpOptions(c)]))
+    .update(c.kind === "graph" ? JSON.stringify(["graph", c.graph]) : JSON.stringify(["smtp", c.source, smtpOptions(c)]))
     .digest("hex");
   if (cached?.key !== key) {
     cached?.transport.close();

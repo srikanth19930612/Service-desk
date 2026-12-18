@@ -2,7 +2,7 @@
 // network behind it (SEC-01, docs/security/2026-11-08-review.md). Host names are checked by the
 // address they resolve to, at the moment of connecting, so a name that points inside (or a DNS
 // answer that changes between a check and the call) is refused too.
-import { BlockList, isIP } from "node:net";
+import { BlockList, isIP, type LookupFunction } from "node:net";
 import { lookup as dnsLookup, type LookupAddress } from "node:dns";
 
 const own = new BlockList();
@@ -32,10 +32,14 @@ for (const [net, bits] of [
   ["2001:db8::", 32], // documentation
 ] as const)
   internal.addSubnet(net, bits, "ipv6");
+// SEC-36: Azure's own service for its machines. A public-looking address, answered by the host the
+// server runs on, with the machine's configuration (as 169.254.169.254 does).
+const AZURE_HOST = "168.63.129.16";
+internal.addAddress(AZURE_HOST, "ipv4");
 
-/** An IPv4 address carried in IPv6 (::ffff:a.b.c.d or ::ffff:hhhh:hhhh), as IPv4; else null. */
-function mappedV4(ip: string): string | null {
-  const m = /^::ffff:(?:0:)?(.+)$/i.exec(ip);
+/** An IPv4 address carried in IPv6 (::ffff:a.b.c.d or ::ffff:hhhh:hhhh; with NAT64, 64:ff9b::), as IPv4; else null. */
+function mappedV4(ip: string, nat64 = false): string | null {
+  const m = (nat64 ? /^64:ff9b::(.+)$/i : /^::ffff:(?:0:)?(.+)$/i).exec(ip);
   if (!m) return null;
   if (isIP(m[1]) === 4) return m[1];
   const hex = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(m[1]);
@@ -105,18 +109,36 @@ export function hostError(hostname: string, env: Record<string, string | undefin
   return verdict === "own" ? OWN_ADDRESS_MESSAGE : INTERNAL_ADDRESS_MESSAGE;
 }
 
-/** Link-local ranges, where clouds answer with the server's own credentials (169.254.169.254). */
+/** Link-local ranges and the like, where clouds answer with the server's own credentials (169.254.169.254). */
 const linkLocal = new BlockList();
 linkLocal.addSubnet("169.254.0.0", 16, "ipv4");
 linkLocal.addSubnet("fe80::", 10, "ipv6");
+linkLocal.addAddress(AZURE_HOST, "ipv4");
+linkLocal.addAddress("fd00:ec2::254", "ipv6");
 
 export const MAIL_HOST_MESSAGE = "A mail server cannot be this server itself or a link-local address. The server configuration can allow it (WEBHOOK_ALLOWED_HOSTS).";
+
+/** Whether a mail server may not be at this address: this server itself, or where a cloud answers. */
+function mailAddressRefused(address: string, allow: ReturnType<typeof allowedInternal>): boolean {
+  const ip = address.replace(/^\[|\]$/g, "").replace(/%.*$/, "");
+  const plain = mappedV4(ip) ?? mappedV4(ip, true) ?? ip;
+  const family = isIP(plain);
+  if (!family || allow.address(plain)) return false;
+  return addressVerdict(plain) === "own" || linkLocal.check(plain, family === 4 ? "ipv4" : "ipv6");
+}
+
+/** MAIL_HOST_MESSAGE for an address, not a name, that a mail server may not have; else null. */
+export function mailLiteralError(hostname: string, env: Record<string, string | undefined> = process.env): string | null {
+  const allow = allowedInternal(env);
+  return !allow.host(hostname.replace(/^\[|\]$/g, "")) && mailAddressRefused(hostname, allow) ? MAIL_HOST_MESSAGE : null;
+}
 
 /**
  * Phase 165 (SEC-16): a mail server set in Setup may be on the internal network (an on-site
  * Exchange is common), but in production not this machine or a link-local address, so "Test
  * connection" cannot probe the server itself or a cloud's metadata service. Names are checked by
  * every address they resolve to. Development keeps every address, for a local test mail server.
+ * This is for the form; what counts is the same check at each connection (SEC-36, mailLookup).
  */
 export async function mailHostError(hostname: string, env: Record<string, string | undefined> = process.env): Promise<string | null> {
   if (env.NODE_ENV !== "production") return null;
@@ -130,22 +152,16 @@ export async function mailHostError(hostname: string, env: Record<string, string
     try {
       addresses = (await dnsLookupAll(host)).map((a) => a.address);
     } catch {
-      return null; // An unknown name fails in the connection test with its own message.
+      return null; // An unknown name fails when connecting, with its own message.
     }
   }
-  for (const a of addresses) {
-    const plain = mappedV4(a) ?? a;
-    const family = isIP(plain);
-    if (!family || allow.address(plain)) continue;
-    if (addressVerdict(plain) === "own" || linkLocal.check(plain, family === 4 ? "ipv4" : "ipv6")) return MAIL_HOST_MESSAGE;
-  }
-  return null;
+  return addresses.some((a) => mailAddressRefused(a, allow)) ? MAIL_HOST_MESSAGE : null;
 }
 
 const dnsLookupAll = (host: string) =>
   new Promise<LookupAddress[]>((resolve, reject) => dnsLookup(host, { all: true }, (err, list) => (err ? reject(err) : resolve(list))));
 
-type LookupCallback =(err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void;
+type LookupCallback = (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void;
 
 /**
  * A `lookup` for http(s).request: resolves the name, then refuses it when any address it gives
@@ -153,14 +169,31 @@ type LookupCallback =(err: NodeJS.ErrnoException | null, address: string | Looku
  */
 export function guardedLookup(env: Record<string, string | undefined> = process.env) {
   const allow = allowedInternal(env);
+  return checkedLookup(allow, (address) => {
+    const verdict = addressVerdict(address);
+    return verdict && !allow.address(address) ? new BlockedAddressError(verdict) : null;
+  });
+}
+
+/**
+ * SEC-36: the same for a connection to a mail server set in Setup, which may be on the internal
+ * network but not this server or where a cloud answers. An address instead of a name is not looked
+ * up by a connection, so it has to be checked first (mailLiteralError).
+ */
+export function mailLookup(env: Record<string, string | undefined> = process.env): LookupFunction {
+  const allow = allowedInternal(env);
+  return checkedLookup(allow, (address) => (mailAddressRefused(address, allow) ? new Error(MAIL_HOST_MESSAGE) : null)) as LookupFunction;
+}
+
+function checkedLookup(allow: ReturnType<typeof allowedInternal>, refusal: (address: string) => Error | null) {
   return (hostname: string, options: { all?: boolean; family?: number } | number, callback: LookupCallback) => {
     const opts = typeof options === "number" ? { family: options } : options;
     dnsLookup(hostname, { all: true, family: opts.family ?? 0 }, (err, addresses) => {
       if (err) return callback(err, opts.all ? [] : "");
       if (!allow.host(hostname)) {
         for (const a of addresses) {
-          const verdict = addressVerdict(a.address);
-          if (verdict && !allow.address(a.address)) return callback(new BlockedAddressError(verdict), opts.all ? [] : "");
+          const refused = refusal(a.address);
+          if (refused) return callback(refused, opts.all ? [] : "");
         }
       }
       if (opts.all) callback(null, addresses);

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as z from "zod";
 import { audit } from "@/lib/audit";
+import { beyond, grantsOfRoles, rightsText } from "@/lib/auth/rights-ceiling";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { dbErrorToState, formToObject, zOptionalText, zText, type FormState } from "@/lib/form";
@@ -32,6 +33,16 @@ export async function saveRole(id: string | null, _: FormState, formData: FormDa
       }
     }
   }
+
+  // SEC-33: a role gets only rights its editor holds, and a role with rights the editor lacks is
+  // left alone (or the Users right could add every right to its own role, or strip an
+  // administrator's).
+  if (id) {
+    const held = beyond(await grantsOfRoles([id]), admin.grants);
+    if (held.length) return { error: `This role has rights you do not have (${rightsText(held)}), so only someone who holds those rights can change it.` };
+  }
+  const more = beyond(grants, admin.grants);
+  if (more.length) return { error: `You cannot give a role rights you do not have yourself (${rightsText(more)}).` };
 
   try {
     const role = await db.$transaction(async (tx) => {

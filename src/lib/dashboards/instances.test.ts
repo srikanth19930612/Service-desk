@@ -2,7 +2,7 @@
 // Phase 375: links, notes and groups of widgets.
 import { describe, expect, it } from "vitest";
 import { widgetsFromForm } from "./editor-form";
-import { builtInWidgets, customIdOf, customKey, instancesFromLayout, MAX_GROUP, MAX_WIDGETS, OWNER_OF, parseInstances, safeUrl, type Instance } from "./instances";
+import { builtInWidgets, customIdOf, customKey, instanceSizes, instancesFromLayout, MAX_GROUP, MAX_WIDGETS, OWNER_OF, parseInstances, safeUrl, type Instance } from "./instances";
 
 const form = (fields: [string, string][]) => (name: string) => fields.filter(([k]) => k === name).map(([, v]) => v);
 /** A built-in widget's key, or another kind's name. */
@@ -162,5 +162,43 @@ describe("the custom dashboard editor's rows", () => {
     expect(widgetsFromForm(form(note), "save")).toMatchObject({ error: "bad-text", keepStored: true });
     const fine: [string, string][] = [["w", "wlink0001"], ["kind_wlink0001", "url"], ["title_wlink0001", "New title"], ["url_wlink0001", "https://b.example"]];
     expect(widgetsFromForm(form(fine), "save")).toEqual({ widgets: [{ id: "wlink0001", kind: "url", title: "New title", url: "https://b.example/", size: "half" }] });
+  });
+});
+
+describe("widths on custom dashboards (Phase 390)", () => {
+  it("keeps the four widths, rows of numbers half at least, and a group as wide as its widgets allow", () => {
+    const list = parseInstances([
+      { id: "wthird01", key: "by-mode", size: "third" },
+      { id: "wtiles01", key: "tiles", size: "third" },
+      { id: "wtwo0001", key: "overdue", size: "twothirds" },
+      { id: "wbad0001", key: "overdue", size: "huge" },
+      { id: "wurl0001", kind: "url", url: "https://example.com", size: "third" },
+      { id: "wtext001", kind: "text", text: "Hello", size: "third" },
+      { id: "wrep0001", kind: "report", reportId: "c" + "a".repeat(24), size: "twothirds" },
+      { id: "wgrp0001", kind: "group", title: "G", size: "third", children: [{ key: "by-mode" }, { key: "prb-overview" }] },
+      { id: "wgrp0002", kind: "group", title: "H", size: "third", children: [{ key: "by-mode" }, { key: "overdue" }] },
+    ]);
+    expect(Object.fromEntries(list.map((i) => [i.id, i.size]))).toEqual({
+      wthird01: "third",
+      wtiles01: "half",
+      wtwo0001: "twothirds",
+      wbad0001: "half",
+      wurl0001: "third",
+      wtext001: "third",
+      wrep0001: "twothirds",
+      wgrp0001: "half",
+      wgrp0002: "third",
+    });
+    const group = list.find((i) => i.id === "wgrp0001")!;
+    expect(instanceSizes(group)).toEqual(["half", "twothirds", "full"]);
+    expect(instanceSizes(list.find((i) => i.id === "wurl0001")!)).toEqual(["third", "half", "twothirds", "full"]);
+  });
+
+  it("adds a widget or report at the width chosen in the editor", () => {
+    const all = (form: Record<string, string[]>) => (name: string) => form[name] ?? [];
+    const added = widgetsFromForm(all({ add_key: ["by-mode"], add_size: ["third"] }), "add").widgets;
+    expect(added.map((i) => i.size)).toEqual(["third"]);
+    const tiles = widgetsFromForm(all({ add_key: ["tiles"], add_size: ["third"] }), "add").widgets;
+    expect(tiles.map((i) => i.size)).toEqual(["half"]);
   });
 });

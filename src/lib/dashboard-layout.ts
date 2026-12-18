@@ -3,7 +3,26 @@
 // person's layout of each (which widgets, in what order, how wide). Pure: no database access, so
 // the page, the save action and the tests share it.
 
-export type WidgetSize = "half" | "full";
+/** Phase 390: four widths on a six-column grid; layouts stored before it hold "half" or "full" and read the same. */
+export const WIDGET_SIZES = ["third", "half", "twothirds", "full"] as const;
+export type WidgetSize = (typeof WIDGET_SIZES)[number];
+export const SIZE_LABEL: Record<WidgetSize, string> = { third: "One third", half: "Half", twothirds: "Two thirds", full: "Full width" };
+export const isWidgetSize = (v: unknown): v is WidgetSize => typeof v === "string" && (WIDGET_SIZES as readonly string[]).includes(v);
+/** Columns of the six each width takes on a wide screen (one column below that). */
+const SPAN: Record<WidgetSize, number> = { third: 2, half: 3, twothirds: 4, full: 6 };
+const OF_SPAN: Record<number, WidgetSize> = { 2: "third", 3: "half", 4: "twothirds", 6: "full" };
+/**
+ * The dashboard grid, and each width's place in it (whole class names, so the stylesheet keeps
+ * them). Each place is a container: rows of tiles inside a widget lay out by the widget's own width
+ * (`@lg:`, `@3xl:`), not the screen's, so they fit at a third or half as at full width.
+ */
+export const GRID_CLASS = "grid gap-4 lg:grid-cols-6";
+export const SPAN_CLASS: Record<WidgetSize, string> = {
+  third: "@container min-w-0 lg:col-span-2",
+  half: "@container min-w-0 lg:col-span-3",
+  twothirds: "@container min-w-0 lg:col-span-4",
+  full: "@container min-w-0 lg:col-span-6",
+};
 
 type WidgetDef = { key: string; label: string; description: string; size: WidgetSize };
 
@@ -206,7 +225,7 @@ export function ownLayout(json: unknown, dashboard: DashboardKey = "helpdesk"): 
     const key = item && typeof item.key === "string" ? item.key : "";
     if (!keys.has(key) || seen.has(key)) continue;
     seen.add(key);
-    out.push({ key: key as WidgetKey, size: item.size === "full" ? "full" : "half" });
+    out.push({ key: key as WidgetKey, size: fitSize(key, item.size) });
   }
   return out.length ? out : null;
 }
@@ -250,24 +269,39 @@ export function layoutFromForm(get: (name: string) => string | null, dashboard: 
     .map((w, i) => ({ w, i, order: Number(get(`order_${w.key}`)) }))
     .filter(({ w }) => get(`show_${w.key}`) === "on")
     .sort((a, b) => (Number.isFinite(a.order) ? a.order : 999) - (Number.isFinite(b.order) ? b.order : 999) || a.i - b.i)
-    .map(({ w }) => ({ key: w.key as WidgetKey, size: get(`size_${w.key}`) === "full" ? "full" : "half" }));
+    .map(({ w }) => ({ key: w.key as WidgetKey, size: fitSize(w.key, get(`size_${w.key}`)) }));
 }
 
 /**
- * Phase 383: how wide each widget is drawn in the two-column grid: as laid out, except that a
- * half-width widget left alone on the last row stretches across it, so the grid ends square.
+ * Phase 390: the widths a widget may take. Widgets laid out full width by default (rows of tiles,
+ * overviews, key numbers) are half width at least: narrower, their tiles no longer fit.
+ */
+export function sizesFor(key: string): readonly WidgetSize[] {
+  const own = DASHBOARD_KEYS.flatMap((d) => DASHBOARDS[d].widgets).find((w) => w.key === key);
+  return own?.size === "full" ? AT_LEAST_HALF : WIDGET_SIZES;
+}
+const AT_LEAST_HALF: readonly WidgetSize[] = WIDGET_SIZES.filter((s) => SPAN[s] >= SPAN.half);
+
+/** A stored or sent width, read for this widget: unknown values are half width, too narrow ones its narrowest. */
+export function fitSize(key: string, raw: unknown): WidgetSize {
+  const size = isWidgetSize(raw) ? raw : "half";
+  const offered = sizesFor(key);
+  return offered.includes(size) ? size : offered[0];
+}
+
+/**
+ * Phase 383: how wide each widget is drawn: as laid out, except that the last widget stretches to
+ * the end of the last row, so the grid ends square. Phase 390: on the six-column grid, as the
+ * browser places them (a widget that does not fit the rest of a row starts the next).
  */
 export function drawnSizes(sizes: readonly WidgetSize[]): WidgetSize[] {
   let column = 0;
-  let lastAlone = -1;
-  sizes.forEach((size, i) => {
-    if (size === "full") {
-      column = 0;
-      lastAlone = -1;
-    } else {
-      lastAlone = column === 0 ? i : -1;
-      column = column === 0 ? 1 : 0;
-    }
-  });
-  return sizes.map((size, i) => (i === lastAlone && i === sizes.length - 1 ? "full" : size));
+  for (const size of sizes) {
+    if (column + SPAN[size] > 6) column = 0;
+    column = (column + SPAN[size]) % 6;
+  }
+  const out = [...sizes];
+  const last = out.length - 1;
+  if (last >= 0 && column > 0) out[last] = OF_SPAN[SPAN[out[last]] + 6 - column] ?? out[last];
+  return out;
 }

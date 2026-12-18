@@ -51,7 +51,7 @@ export async function KeyNumbers({ ctx }: { ctx: WidgetCtx }) {
     "resolution-time": listHref(ctx, { view: "all", completed: span }),
   };
   return (
-    <section aria-label="Key numbers" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+    <section aria-label="Key numbers" className="grid grid-cols-2 gap-3 @xl:grid-cols-3 @3xl:grid-cols-6">
       {list.map((k) => (
         <KpiCard key={k.key} kpi={k} href={hrefOf[k.key]} periodName={compareName} bucket={period.bucket} ended={!running} />
       ))}

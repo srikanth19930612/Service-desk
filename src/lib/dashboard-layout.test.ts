@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DASHBOARDS, DASHBOARD_KEYS, DEFAULT_LAYOUT, drawnSizes, isDashboardKey, layoutFromForm, layoutFromJson, ownLayout, parseLayout, withLayout } from "./dashboard-layout";
+import { DASHBOARDS, DASHBOARD_KEYS, DEFAULT_LAYOUT, drawnSizes, fitSize, isDashboardKey, layoutFromForm, layoutFromJson, ownLayout, parseLayout, sizesFor, SPAN_CLASS, WIDGET_SIZES, withLayout } from "./dashboard-layout";
 
 describe("dashboard layout", () => {
   it("keeps known widgets once and falls back to the standard layout", () => {
@@ -81,5 +81,42 @@ describe("drawn sizes (Phase 383)", () => {
     expect(drawnSizes(["half", "full"])).toEqual(["half", "full"]);
     expect(drawnSizes(["half"])).toEqual(["full"]);
     expect(drawnSizes([])).toEqual([]);
+  });
+});
+
+describe("widths (Phase 390)", () => {
+  it("draws mixed widths as the six-column grid places them, the last one filling the last row", () => {
+    // A third and a half leave one column; the next half starts a new row and fills it.
+    expect(drawnSizes(["third", "half", "half"])).toEqual(["third", "half", "full"]);
+    expect(drawnSizes(["third", "third", "third"])).toEqual(["third", "third", "third"]);
+    expect(drawnSizes(["third", "third"])).toEqual(["third", "twothirds"]);
+    expect(drawnSizes(["twothirds", "third", "third"])).toEqual(["twothirds", "third", "full"]);
+    expect(drawnSizes(["half", "third"])).toEqual(["half", "half"]);
+    expect(drawnSizes(["third", "half"])).toEqual(["third", "twothirds"]);
+    expect(drawnSizes(["twothirds"])).toEqual(["full"]);
+    // A gap before a wide widget stays: only the last row is filled.
+    expect(drawnSizes(["third", "full", "half", "half"])).toEqual(["third", "full", "half", "half"]);
+  });
+
+  it("offers rows of numbers half width at least, and reads unknown or too narrow widths", () => {
+    expect(sizesFor("by-mode")).toEqual(WIDGET_SIZES);
+    for (const key of ["tiles", "kpis", "prb-overview", "rel-overview"]) expect(sizesFor(key), key).toEqual(["half", "twothirds", "full"]);
+    expect(fitSize("by-mode", "third")).toBe("third");
+    expect(fitSize("tiles", "third")).toBe("half");
+    expect(fitSize("tiles", "twothirds")).toBe("twothirds");
+    for (const bad of [undefined, null, 3, "wide", "FULL", "__proto__"]) expect(fitSize("by-mode", bad), String(bad)).toBe("half");
+    // Stored half and full layouts read as before; the new widths are kept.
+    expect(ownLayout({ helpdesk: [{ key: "tiles", size: "full" }, { key: "by-mode", size: "half" }, { key: "overdue", size: "third" }, { key: "kpis", size: "third" }] })).toEqual([
+      { key: "tiles", size: "full" },
+      { key: "by-mode", size: "half" },
+      { key: "overdue", size: "third" },
+      { key: "kpis", size: "half" },
+    ]);
+    const form: Record<string, string> = { show_overdue: "on", size_overdue: "twothirds", show_tiles: "on", size_tiles: "third" };
+    expect(layoutFromForm((n) => form[n] ?? null).map((l) => l.size)).toEqual(["half", "twothirds"]);
+  });
+
+  it("names each width's place in the grid in full, and makes each place a container", () => {
+    expect(Object.values(SPAN_CLASS)).toEqual(["@container min-w-0 lg:col-span-2", "@container min-w-0 lg:col-span-3", "@container min-w-0 lg:col-span-4", "@container min-w-0 lg:col-span-6"]);
   });
 });

@@ -6,7 +6,7 @@ import { HomeTabs } from "@/components/home-tabs";
 import { AutoSubmitSelect } from "@/components/screens-client";
 import { ButtonLink, cx, menuItem, PageHeader } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
-import { DASHBOARD_KEYS, DASHBOARDS, drawnSizes, isDashboardKey, type DashboardKey } from "@/lib/dashboard-layout";
+import { DASHBOARD_KEYS, DASHBOARDS, drawnSizes, GRID_CLASS, isDashboardKey, sizesFor, SPAN_CLASS, type DashboardKey } from "@/lib/dashboard-layout";
 import { db } from "@/lib/db";
 import { appTimeZone } from "@/lib/time";
 import { layoutFor } from "@/lib/dashboard-defaults";
@@ -153,8 +153,8 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
       ) : null}
       <DashboardArranger
         title={`Arrange your ${def.label} dashboard`}
-        layout={layout.map((w) => ({ key: w.key, label: labelOf.get(w.key) ?? w.key, size: w.size }))}
-        widgets={def.widgets.map((w) => ({ key: w.key, label: w.label, size: w.size }))}
+        layout={layout.map((w) => ({ key: w.key, label: labelOf.get(w.key) ?? w.key, size: w.size, sizes: sizesFor(w.key) }))}
+        widgets={def.widgets.map((w) => ({ key: w.key, label: w.label, size: w.size, sizes: sizesFor(w.key) }))}
         nodes={Object.fromEntries(def.widgets.map((w) => [w.key, nodeOf(w.key)]))}
         action={arrangeDashboardAction}
         hidden={{ dashboard, site: siteId, group: groupId }}
@@ -164,9 +164,9 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   ) : custom ? (
     custom.widgets.length ? (
       // Phase 378: the dashboard's own width and background.
-      <div className={cx("grid gap-4 lg:grid-cols-2", lookClasses(custom.width, custom.background))} data-look={`${custom.width} ${custom.background}`}>
+      <div className={cx(GRID_CLASS, lookClasses(custom.width, custom.background))} data-look={`${custom.width} ${custom.background}`}>
         {custom.widgets.map((w, i, all) => (
-          <div key={w.id} className={drawnSizes(all.map((x) => x.size))[i] === "full" ? "lg:col-span-2" : undefined}>
+          <div key={w.id} className={SPAN_CLASS[drawnSizes(all.map((x) => x.size))[i]]}>
             {customNodeOf!(w)}
           </div>
         ))}
@@ -182,9 +182,9 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
       </p>
     )
   ) : (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className={GRID_CLASS}>
       {layout.map((w, i, all) => (
-        <div key={w.key} className={drawnSizes(all.map((x) => x.size))[i] === "full" ? "lg:col-span-2" : undefined}>
+        <div key={w.key} className={SPAN_CLASS[drawnSizes(all.map((x) => x.size))[i]]}>
           {nodeOf(w.key)}
         </div>
       ))}

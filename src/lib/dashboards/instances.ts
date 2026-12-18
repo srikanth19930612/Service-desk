@@ -5,7 +5,7 @@
 // of the built-in widgets of any dashboard; it counts as that dashboard's widget does, with the
 // viewer's own scope. Phase 375 adds links ("url"), notes ("text") and groups of built-in widgets.
 // Phase 380: saved reports ("report"), shown to each viewer only if they may open the report.
-import { DASHBOARD_KEYS, DASHBOARDS, type DashboardKey, type LayoutItem, type WidgetKey, type WidgetSize } from "@/lib/dashboard-layout";
+import { DASHBOARD_KEYS, DASHBOARDS, fitSize, sizesFor, type DashboardKey, type LayoutItem, type WidgetKey, type WidgetSize } from "@/lib/dashboard-layout";
 import { chartOf, type ChartKind } from "./look";
 
 /** A built-in widget of any dashboard; Phase 378: with the chart chosen for it, where it offers one. */
@@ -98,7 +98,7 @@ export function parseInstances(json: unknown): Instance[] {
     const key = typeof item.key === "string" ? item.key : "";
     if (!OWNER_OF.has(key)) return null;
     const chart = chartOf(key, item.chart);
-    return { id: idOf(item.id), kind: "widget", key: key as WidgetKey, size: item.size === "full" ? "full" : "half", ...(chart ? { chart } : {}) };
+    return { id: idOf(item.id), kind: "widget", key: key as WidgetKey, size: fitSize(key, item.size), ...(chart ? { chart } : {}) };
   };
   const out: Instance[] = [];
   let reports = 0;
@@ -106,7 +106,8 @@ export function parseInstances(json: unknown): Instance[] {
     if (out.length >= MAX_WIDGETS) break;
     if (!raw || typeof raw !== "object") continue;
     const item = raw as Record<string, unknown>;
-    const size: WidgetSize = item.size === "full" ? "full" : "half";
+    // Phase 390: links, notes and reports take any width; groups take the widths their widgets do.
+    const size: WidgetSize = fitSize("", item.size);
     switch (item.kind ?? "widget") {
       case "widget": {
         const w = widget(item);
@@ -129,7 +130,7 @@ export function parseInstances(json: unknown): Instance[] {
           .map(widget)
           .filter((c): c is WidgetInstance => c !== null)
           .slice(0, MAX_GROUP);
-        if (children.length) out.push({ id: idOf(item.id), kind: "group", title: line(item.title, MAX_TITLE) || "Widgets", children, size });
+        if (children.length) out.push({ id: idOf(item.id), kind: "group", title: line(item.title, MAX_TITLE) || "Widgets", children, size: groupSize(children, size) });
         break;
       }
       case "report": {
@@ -142,6 +143,19 @@ export function parseInstances(json: unknown): Instance[] {
     }
   }
   return out;
+}
+
+/** Phase 390: the widths an instance may take (a group: those all its widgets may take). */
+export function instanceSizes(i: Instance): readonly WidgetSize[] {
+  if (i.kind === "widget") return sizesFor(i.key);
+  if (i.kind === "group") return i.children.reduce<readonly WidgetSize[]>((acc, c) => acc.filter((s) => sizesFor(c.key).includes(s)), sizesFor(""));
+  return sizesFor("");
+}
+
+/** A group's width: as asked, or the narrowest its widgets all allow. */
+function groupSize(children: WidgetInstance[], size: WidgetSize): WidgetSize {
+  const offered = instanceSizes({ id: "", kind: "group", title: "", children, size });
+  return offered.includes(size) ? size : offered[0];
 }
 
 /** Every built-in widget a dashboard shows, groups opened up. */

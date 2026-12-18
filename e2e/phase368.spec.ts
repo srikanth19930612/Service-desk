@@ -50,11 +50,11 @@ test("a technician arranges their dashboard by keyboard and by dragging, and it 
   await page.getByRole("button", { name: `Move ${secondName}`, exact: true }).dragTo(cards(page).first());
   expect(await order(page)).toEqual([second, first, ...start.slice(2)]);
 
-  // Width, then remove and add back (at the end).
-  const widthOf = page.getByRole("button", { name: `Full width: ${firstName}` });
-  const wasFull = (await widthOf.getAttribute("aria-pressed")) === "true";
-  await widthOf.click();
-  await expect(widthOf).toHaveAttribute("aria-pressed", String(!wasFull));
+  // Width (Phase 390: a choice of the widths the widget may take), then remove and add back (at the end).
+  const widthOf = page.getByRole("combobox", { name: `Width of ${firstName}` });
+  const other = (await widthOf.inputValue()) === "half" ? "twothirds" : "half";
+  await widthOf.selectOption(other);
+  await expect(widthOf).toHaveValue(other);
   await page.getByRole("button", { name: `Remove ${secondName}` }).click();
   expect(await order(page)).not.toContain(second);
   await page.getByLabel("Add a widget").selectOption({ label: secondName });
@@ -70,7 +70,7 @@ test("a technician arranges their dashboard by keyboard and by dragging, and it 
   // Again, quickly by keyboard, then saved.
   await page.getByRole("button", { name: `Move ${firstName}`, exact: true }).focus();
   await page.keyboard.press("ArrowDown");
-  await page.getByRole("button", { name: `Full width: ${firstName}` }).click();
+  await page.getByRole("combobox", { name: `Width of ${firstName}` }).selectOption(other);
   const saved = await order(page);
   await page.getByRole("button", { name: "Save layout" }).click();
   await expect(page).toHaveURL(/\/$/);
@@ -78,7 +78,7 @@ test("a technician arranges their dashboard by keyboard and by dragging, and it 
   await page.getByRole("link", { name: "Arrange widgets" }).click();
   await expect(arranger(page)).toBeVisible();
   expect(await order(page)).toEqual(saved);
-  await expect(page.getByRole("button", { name: `Full width: ${firstName}` })).toHaveAttribute("aria-pressed", String(!wasFull));
+  await expect(page.getByRole("combobox", { name: `Width of ${firstName}` })).toHaveValue(other);
 
   // Back to the standard layout for the other tests.
   await page.goto("/dashboard/customise");

@@ -9,7 +9,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/session";
 import { layoutFor } from "@/lib/dashboard-defaults";
-import { DASHBOARD_KEYS, DASHBOARDS, drawnSizes, isDashboardKey, type DashboardKey } from "@/lib/dashboard-layout";
+import { DASHBOARD_KEYS, DASHBOARDS, drawnSizes, GRID_CLASS, isDashboardKey, SPAN_CLASS, type DashboardKey } from "@/lib/dashboard-layout";
 import { db } from "@/lib/db";
 import { appTimeZone } from "@/lib/time";
 import { parseRefresh, parseWallTheme, wallHref } from "@/lib/wall";
@@ -75,15 +75,15 @@ export default async function WallPage({ searchParams }: PageProps<"/wall">) {
         </Link>
       </header>
       <div className="p-6">
-      <div className={custom ? `grid gap-4 lg:grid-cols-2 ${lookClasses(custom.width, custom.background)}` : "grid gap-4 lg:grid-cols-2"}>
+      <div className={custom ? `${GRID_CLASS} ${lookClasses(custom.width, custom.background)}` : GRID_CLASS}>
         {custom
           ? custom.widgets.map((w, i, all) => (
-              <div key={w.id} className={drawnSizes(all.map((x) => x.size))[i] === "full" ? "lg:col-span-2" : undefined}>
+              <div key={w.id} className={SPAN_CLASS[drawnSizes(all.map((x) => x.size))[i]]}>
                 {customNodeOf!(w)}
               </div>
             ))
           : layout.map((w, i, all) => (
-              <div key={w.key} className={drawnSizes(all.map((x) => x.size))[i] === "full" ? "lg:col-span-2" : undefined}>
+              <div key={w.key} className={SPAN_CLASS[drawnSizes(all.map((x) => x.size))[i]]}>
                 {nodeOf(w.key)}
               </div>
             ))}

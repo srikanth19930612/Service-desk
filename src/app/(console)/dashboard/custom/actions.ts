@@ -8,7 +8,7 @@ import { requireUser } from "@/lib/auth/session";
 import { DASHBOARDS, isDashboardKey } from "@/lib/dashboard-layout";
 import { layoutFor } from "@/lib/dashboard-defaults";
 import { dashboardFor } from "@/lib/dashboards/custom";
-import { customIdOf, customKey, instancesFromLayout, MAX_NAME, type Instance } from "@/lib/dashboards/instances";
+import { customIdOf, customKey, instancesFromLayout, MAX_NAME, MAX_REPORTS, MAX_WIDGETS, parseInstances, type Instance } from "@/lib/dashboards/instances";
 import { widgetsFromForm } from "@/lib/dashboards/editor-form";
 import { backgroundOf, widthOf } from "@/lib/dashboards/look";
 import { reportAvailableTo } from "@/lib/dashboards/reports";
@@ -90,15 +90,37 @@ export async function saveDashboardAction(formData: FormData) {
         db.technicianGroup.findMany({ where: { id: { in: askedGroups } }, select: { id: true } }),
       ])
     : [[], []];
-  await db.$transaction([
-    db.dashboard.update({ where: { id }, data: { name, description, visibility, width, background, ...(keepStored ? {} : { widgets }) } }),
-    db.dashboardShare.deleteMany({ where: { dashboardId: id } }),
-    db.dashboardShare.createMany({ data: [...people.map((p) => ({ dashboardId: id, userId: p.id })), ...groups.map((g) => ({ dashboardId: id, groupId: g.id }))] }),
-  ]);
+  // Phase 390: "move:<widget id>" takes the widget, as edited, to another dashboard of the person's
+  // own ("move_<widget id>"). Both dashboards change together, or neither does.
+  const moving = op.startsWith("move:") && !error ? { widget: widgets.find((w) => w.id === op.slice(5)), to: String(formData.get(`move_${op.slice(5)}`) ?? "") } : null;
+  let refusal: string | null = null;
+  await db.$transaction(async (tx) => {
+    let kept = widgets;
+    if (moving) {
+      const target = ID.test(moving.to) && moving.to !== id ? await tx.dashboard.findFirst({ where: { id: moving.to, ownerId: user.id }, select: { widgets: true } }) : null;
+      refusal = !target || !moving.widget ? "move-target" : moveRefusal(target.widgets, moving.widget);
+      if (refusal) return;
+      await tx.dashboard.update({ where: { id: moving.to }, data: { widgets: parseInstances([...parseInstances(target!.widgets), moving.widget!]) } });
+      kept = widgets.filter((w) => w.id !== moving.widget!.id);
+    }
+    await tx.dashboard.update({ where: { id }, data: { name, description, visibility, width, background, ...(keepStored ? {} : { widgets: kept }) } });
+    await tx.dashboardShare.deleteMany({ where: { dashboardId: id } });
+    await tx.dashboardShare.createMany({ data: [...people.map((p) => ({ dashboardId: id, userId: p.id })), ...groups.map((g) => ({ dashboardId: id, groupId: g.id }))] });
+  });
+  if (refusal) redirect(`/dashboard/custom/${id}?error=${refusal}`);
   revalidatePath("/");
   if (error) redirect(`/dashboard/custom/${id}?error=${error}`);
   if (op === "view") redirect(`/?dashboard=${customKey(id)}`);
+  if (moving) redirect(`/dashboard/custom/${id}?saved=moved&to=${moving.to}`);
   redirect(`/dashboard/custom/${id}?saved=${op === "save" ? "1" : "widgets"}`);
+}
+
+/** Phase 390: why a widget cannot join a dashboard holding `stored` (full, or full of reports), or null. */
+function moveRefusal(stored: unknown, widget: Instance): string | null {
+  const before = parseInstances(stored);
+  if (before.length >= MAX_WIDGETS) return "move-full";
+  if (widget.kind === "report" && before.filter((w) => w.kind === "report").length >= MAX_REPORTS) return "move-reports-full";
+  return null;
 }
 
 /** Deletes the owner's dashboard. */

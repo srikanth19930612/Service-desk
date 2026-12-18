@@ -8337,13 +8337,13 @@ Asked for on 2026-12-11: widgets were put in order by typing numbers on the Cust
 - **Arrange widgets.** A button beside Customise on Home (and "Arrange widgets" in every widget's menu) opens the dashboard in arrange mode (`?arrange=1`, the site and group kept). A bar at the top says how it works and has Cancel and "Save layout". Each widget shows as it will look, with its links and menus asleep, inside a dashed frame whose top line holds:
   - a handle, "Move <widget>": drag it onto another widget to take that widget's place, or focus it and use the arrow keys (up or left: earlier; down or right: later), Home and End for the first and last place; the focus stays on the handle and each move is announced ("<widget> moved to place 2 of 11.");
   - its place ("2 of 11"), and buttons to move it earlier and later (for touch screens, where dragging does not work);
-  - a width switch, "Full width: <widget>" (pressed: full width);
+  - a width switch, "Full width: <widget>" (pressed: full width; a choice of four widths since Phase 390);
   - Remove (not for the last widget: a dashboard keeps one at least).
 - Widgets not on the dashboard are listed under "Add a widget"; one added goes at the end and shows as it will look. Every widget the dashboard offers is drawn in arrange mode for this.
 - **Nothing is kept until "Save layout".** Cancel goes back to the dashboard as it was. The layout is sent as JSON and read on the server like a stored one (`layoutFromJson`): widgets the dashboard does not offer and repeats are dropped, and a layout left with none is not stored (the dashboard opens in arrange mode again with "Keep at least one widget on the dashboard."). Only that dashboard's layout changes; the others are kept.
 - **Customise** keeps the widgets to show and their width, listed in the dashboard's order, and no longer asks for order numbers: it points to arranging on the dashboard. A widget shown there for the first time goes at the end.
 - **Code:** `src/app/(console)/dashboard-arranger.tsx` (client; free of any one dashboard, so Setup can reuse it), `src/app/(console)/dashboard/arrange-actions.ts`.
-- **Not built:** resizing to sizes other than half and full width; moving widgets between dashboards.
+- **Not built:** resizing to sizes other than half and full width; moving widgets between dashboards (both built in Phase 390, the move between one's own custom dashboards).
 - **Tests:**
   - **Unit tests** (`src/lib/dashboard-layout.test.ts`, 1 more): an arranged layout keeps the dashboard's widgets once, in order, with their width; another dashboard's widget, an empty list, text that is not JSON, an object and an overlong value give nothing.
   - **Browser test** (`e2e/phase368.spec.ts`, 1): Customise has no order numbers and links to arranging; in arrange mode the first widget's handle moves it down one place with the arrow key (focus kept, "2 of 11", the announcement), End and Home take it to the last and first place; dragging the second widget's handle onto the first swaps them; the width switch changes; a widget removed is added back at the end; Cancel keeps nothing; a new order and width are saved and shown again in arrange mode. Run as a technician, put back to the standard layout at both ends.
@@ -8811,6 +8811,59 @@ Asked for on 2026-12-17 ("Charts and arranging"): the Phase 377 pop-up opened on
     - Breaking the problems view filter makes 2 fail; giving the change assign rights to everyone who views makes 1 fail.
   - **Browser test** (`e2e/phase389.spec.ts`, 1): on a site of its own with two open, unassigned problems (`p389` in `e2e/db-tasks.ts`), "2 Unassigned and open" on the Problems dashboard opens the pop-up with the problems' columns. Pick up makes one the administrator's and Assign gives the other to the E2E technician, as the database confirms; the number then reads 0, and **Go to list** opens the list the number links to.
   - **Older tests run with this phase:** integration `phase377`; browser `phase14`, `phase174`, `phase218`, `phase220`, `phase301`, `phase302`, `phase367`, `phase370`, `phase373`, `phase374`, `phase377`, `phase379` and `phase386`. `phase367` and `phase373` clicked Problems, Changes and Releases numbers straight to their lists; they now go through the pop-up's **Go to list**.
+
+## Phase 390 — Four widget widths, and moving a widget to another dashboard
+
+Asked for on 2026-12-17 ("Charts and arranging"): widgets were half or full width, and a widget on a custom dashboard could only be removed and added again elsewhere.
+
+- **Four widths:** One third, Half, Two thirds and Full width.
+  - On large screens the dashboard is a grid of six columns: a third takes two, a half three, two thirds four.
+  - On smaller screens every widget is full width, as before.
+  - The last widget still stretches to the end of its row (Phase 383), so the grid ends square. A widget that does not fit the rest of a row starts the next.
+- **Rows of numbers are half width at least.** The overviews of each dashboard, Key numbers, What stands out and My summary are full width as standard. A third is too narrow for their tiles, so they offer only Half, Two thirds and Full width.
+  - A stored or sent width they do not offer reads as Half. So does an unknown width, for any widget.
+  - Links, notes and saved reports on custom dashboards take any width.
+  - A group of widgets takes the widths all its widgets allow.
+- **Where the width is chosen:**
+  - the arranger on Home and in Setup's standard layouts: a choice, "Width of <widget>", in place of the "Full width" switch; each change is announced ("<widget> is now one third width.");
+  - Customise;
+  - a custom dashboard's editor: each row, and Add a widget and Add a saved report. A hint says rows of numbers are half width at least.
+- **Tiles fit their widget.** The tiles of the overviews, Key numbers and My summary wrap by the width of their own widget, not of the screen. They no longer spill out of a narrow widget.
+- **Moving a widget** to another custom dashboard of one's own:
+  - **Where:** in the editor, each row has "Move to another dashboard…" listing the owner's other dashboards, and **Move**. It shows only when the owner has another dashboard.
+  - **What it does:** the widget goes, as edited in the form (its width and chart), to the end of the chosen dashboard. The rest of the form is saved with it. If an id is taken on the other dashboard, the widget gets a new one.
+  - The editor then says "Dashboard saved, and the widget moved.", with a link to the other dashboard.
+  - **Refused, and nothing is saved, not even the rest of the form:**
+    - a dashboard that is not the person's own, the same dashboard, or none chosen ("Choose another of your dashboards…");
+    - a widget that is not on the dashboard;
+    - a dashboard that already holds 40 widgets;
+    - a saved report to a dashboard that already holds its 6 reports. Other widgets still fit there.
+  - Both dashboards change in one transaction, or neither does. Only the owner of the dashboard being edited may move its widgets; anyone else is sent back to Home.
+  - A saved report moves like any widget: each person still sees it only if they may open the report.
+- **Code:**
+  - `WIDGET_SIZES`, `SIZE_LABEL`, `sizesFor`, `fitSize`, `GRID_CLASS`, `SPAN_CLASS` and `drawnSizes` in `src/lib/dashboard-layout.ts`;
+  - `instanceSizes` in `src/lib/dashboards/instances.ts`;
+  - the move in `saveDashboardAction` (`src/app/(console)/dashboard/custom/actions.ts`, `op` "move:<widget id>").
+- **Not built:** moving or copying a widget between built-in dashboards, or from a built-in dashboard to a custom one; moving a widget into or out of a group.
+- **Schema:** none (widths are stored in the layouts' JSON as before).
+- **Tests:**
+  - **Unit tests:**
+    - `src/lib/dashboard-layout.test.ts` (3 more): where widgets of mixed widths are drawn and which one stretches; the widths each widget offers and how a stored or sent width is read; the column span of each width.
+    - `src/lib/dashboards/instances.test.ts` (2 more): the four widths on a custom dashboard, a row of numbers raised to half, an unknown width read as half, links, notes and reports at any width, a group limited by its widgets; a widget added at the width chosen.
+  - **Integration tests** (`src/lib/phase390.int.test.ts`, 4):
+    - a widget moved with the width and chart set in the form, the rest of the form saved, and a new id where the target already uses its id;
+    - a saved report moved, and My summary moved at the width it may take;
+    - refusals: another person's dashboard, the same one, none chosen, an address that is not an id, a widget that is not there, a full dashboard, one full of reports. Neither dashboard changes, nor the source's name; a widget still fits beside 6 reports;
+    - someone else posting the owner's dashboard is sent home, and nothing moves.
+    - Taking the owner check off the target, or the full-dashboard check, makes 1 fail each.
+  - **Browser test** (`e2e/phase390.spec.ts`, 1): the administrator makes two dashboards (`p390` in `e2e/db-tasks.ts` removes them). On the first, "Open requests by mode" at one third and "My summary" asked for at one third:
+    - My summary is half and offers only Half, Two thirds and Full width;
+    - on Home the first takes two of six columns and the summary the rest of the row, with its tiles inside it.
+    - The widget is then moved to the second dashboard, opened from the message, and keeps one third in its editor.
+  - **Older tests run with this phase:**
+    - browser `phase14`, `phase91`, `phase367`, `phase368`, `phase369`, `phase370`, `phase371`, `phase373`, `phase374`, `phase375`, `phase378`, `phase379`, `phase380`, `phase383`, `phase384`, `phase385`, `phase387`, `phase388` and `phase389`;
+    - `phase368` now uses the width choice;
+    - two faults found and fixed along the way: the key numbers' six-column step, which kept the arranger's drag from landing, and the arranger's top line, which hid a narrow widget's name.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

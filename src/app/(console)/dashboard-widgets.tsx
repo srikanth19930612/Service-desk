@@ -152,7 +152,7 @@ async function Tiles({ ctx }: { ctx: WidgetCtx }) {
   return (
     // Fixed hues (not the accent): white text keeps 4.5:1 or better on every stop. My approvals
     // opens the approvals page, which has no site or group: it counts every pending approval.
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+    <div className="grid grid-cols-2 gap-3 @xl:grid-cols-4 @3xl:grid-cols-7">
       <Tile label="My open" value={mine} href={listHref(ctx, { view: "mine" })} from="oklch(52% 0.2 262)" to="oklch(62% 0.17 255)" Icon={Ticket} />
       <Tile label="My overdue" value={myOverdue} href={listHref(ctx, { view: "overdue", technician: user.id })} from="oklch(52% 0.21 25)" to="oklch(60% 0.19 32)" Icon={AlarmClock} />
       <Tile label="My due today" value={today} href={listHref(ctx, { view: "due_today", technician: user.id })} from="oklch(54% 0.16 50)" to="oklch(60% 0.15 60)" Icon={CalendarClock} />

@@ -3122,6 +3122,11 @@ async function p388(what: string | undefined) {
   await db.dashboard.deleteMany({ where: { name: { startsWith: "E2E P388" } } });
 }
 
+async function p390(what: string | undefined) {
+  if (what !== "off") throw new Error("Usage: p390 off");
+  await db.dashboard.deleteMany({ where: { name: { startsWith: "E2E P390" } } });
+}
+
 async function p378(what: string | undefined) {
   if (what !== "off") throw new Error("Usage: p378 off");
   await db.dashboard.deleteMany({ where: { name: { startsWith: "E2E P378" } } });
@@ -3465,6 +3470,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p357"
                                                                                                                       ? p357(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p390"
+                                                                                                                      ? p390(process.argv[3])
                                                                                                                     : task === "p389"
                                                                                                                       ? p389(process.argv[3], process.argv[4])
                                                                                                                     : task === "p388"

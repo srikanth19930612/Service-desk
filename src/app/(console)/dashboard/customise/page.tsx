@@ -3,7 +3,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { DASHBOARDS_ADMIN_AREA, layoutFor, sourceLabel, standardFor } from "@/lib/dashboard-defaults";
-import { DASHBOARDS, isDashboardKey, type DashboardKey } from "@/lib/dashboard-layout";
+import { DASHBOARDS, isDashboardKey, SIZE_LABEL, sizesFor, type DashboardKey } from "@/lib/dashboard-layout";
 import { db } from "@/lib/db";
 import { arrangeHref } from "../../dashboard-charts";
 import { resetDashboardAction, saveDashboardAction } from "./actions";
@@ -68,8 +68,12 @@ export default async function CustomiseDashboardPage({ searchParams }: PageProps
                 <label className="flex items-center gap-1 text-xs text-slate-600">
                   Width
                   <select name={`size_${w.key}`} defaultValue={current?.size ?? w.size} aria-label={`Width of ${w.label}`} className="rounded border border-slate-300 bg-white px-2 py-1">
-                    <option value="half">Half</option>
-                    <option value="full">Full</option>
+                    {/* Phase 390: four widths, those the widget may take. */}
+                    {sizesFor(w.key).map((s) => (
+                      <option key={s} value={s}>
+                        {SIZE_LABEL[s]}
+                      </option>
+                    ))}
                   </select>
                 </label>
               </li>

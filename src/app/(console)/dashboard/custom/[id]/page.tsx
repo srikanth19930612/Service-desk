@@ -9,10 +9,10 @@ import { ConfirmButton } from "@/components/action-form";
 import { MultiUserPicker } from "@/components/multi-user-picker";
 import { Button, ButtonLink, Card, Field, Input, PageHeader, Textarea } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
-import { DASHBOARD_KEYS, DASHBOARDS, type DashboardKey } from "@/lib/dashboard-layout";
+import { DASHBOARD_KEYS, DASHBOARDS, SIZE_LABEL, WIDGET_SIZES, type DashboardKey } from "@/lib/dashboard-layout";
 import { dashboardFor, sharesOf } from "@/lib/dashboards/custom";
 import { BACKGROUNDS, CHART_LABEL, chartOptions, WIDTHS, type ChartKind } from "@/lib/dashboards/look";
-import { customKey, MAX_GROUP, MAX_NAME, MAX_REPORTS, MAX_TEXT, MAX_TITLE, MAX_URL, MAX_WIDGETS, OWNER_OF, widgetDef, type Instance } from "@/lib/dashboards/instances";
+import { customKey, MAX_GROUP, MAX_NAME, MAX_REPORTS, MAX_TEXT, MAX_TITLE, MAX_URL, MAX_WIDGETS, OWNER_OF, instanceSizes, widgetDef, type Instance } from "@/lib/dashboards/instances";
 import { reportsFor } from "@/lib/dashboards/reports";
 import { db } from "@/lib/db";
 import { dashboardScopes } from "../../../dashboard-nodes";
@@ -27,6 +27,7 @@ const VISIBILITY = [
 const MESSAGES: Record<string, string> = {
   created: "Dashboard created. Add its widgets and choose who sees it.",
   "1": "Dashboard saved.",
+  moved: "Dashboard saved, and the widget moved.",
 };
 const ERRORS: Record<string, string> = {
   name: "Give the dashboard a name.",
@@ -40,6 +41,10 @@ const ERRORS: Record<string, string> = {
   report: "Choose a report to add.",
   "reports-full": `A dashboard holds at most ${MAX_REPORTS} saved reports.`,
   "report-unavailable": "That report is not available to you.",
+  // Phase 390: moving a widget to another of the person's dashboards; nothing is saved when refused.
+  "move-target": "Choose another of your dashboards to move the widget to. Nothing was saved.",
+  "move-full": `That dashboard already holds ${MAX_WIDGETS} widgets. Nothing was saved.`,
+  "move-reports-full": `That dashboard already holds ${MAX_REPORTS} saved reports. Nothing was saved.`,
 };
 
 /** A row's name in the editor (Phase 380: a report by its name, where the owner may open it). */
@@ -130,7 +135,14 @@ export default async function EditDashboardPage({ params, searchParams }: PagePr
 
   const scopes = dashboardScopes(user);
   const offered = DASHBOARD_KEYS.filter((k) => scopes[DASHBOARDS[k].module]);
-  const [shares, groups, reports] = await Promise.all([sharesOf(id), db.technicianGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }), reportsFor(user)]);
+  const [shares, groups, reports, others] = await Promise.all([
+    sharesOf(id),
+    db.technicianGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    reportsFor(user),
+    // Phase 390: the person's other dashboards, which a widget can be moved to.
+    db.dashboard.findMany({ where: { ownerId: user.id, id: { not: id } }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+  ]);
+  const movedTo = sp.saved === "moved" && typeof sp.to === "string" ? others.find((o) => o.id === sp.to) : undefined;
   const reportNames = new Map(reports.map((r) => [r.id, r.name]));
   const saved = typeof sp.saved === "string" ? MESSAGES[sp.saved] : undefined;
   const error = typeof sp.error === "string" ? ERRORS[sp.error] : undefined;
@@ -146,6 +158,14 @@ export default async function EditDashboardPage({ params, searchParams }: PagePr
       {saved ? (
         <p role="status" className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">
           {saved}
+          {movedTo ? (
+            <>
+              {" "}
+              <Link href={`/?dashboard=${customKey(movedTo.id)}`} className="font-medium underline">
+                Open {movedTo.name}
+              </Link>
+            </>
+          ) : null}
         </p>
       ) : null}
       {error ? (
@@ -243,8 +263,11 @@ export default async function EditDashboardPage({ params, searchParams }: PagePr
                     </span>
                     {w.kind === "widget" ? <ChartSelect id={w.id} widgetKey={w.key} chart={w.chart} label={label} /> : null}
                     <select name={`size_${w.id}`} defaultValue={w.size} aria-label={`Width of ${label}`} className="rounded border border-slate-300 bg-white px-2 py-1 text-xs">
-                      <option value="half">Half</option>
-                      <option value="full">Full</option>
+                      {instanceSizes(w).map((s) => (
+                        <option key={s} value={s}>
+                          {SIZE_LABEL[s]}
+                        </option>
+                      ))}
                     </select>
                     <button type="submit" name="op" value={`up:${w.id}`} disabled={i === 0} aria-label={`Move ${label} up`} className={iconButton}>
                       <ArrowUp className="h-4 w-4" aria-hidden />
@@ -256,6 +279,22 @@ export default async function EditDashboardPage({ params, searchParams }: PagePr
                       <X className="h-4 w-4" aria-hidden />
                     </button>
                   </div>
+                  {/* Phase 390: to another of the person's own dashboards, with its width and chart. */}
+                  {others.length ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select name={`move_${w.id}`} defaultValue="" aria-label={`Dashboard to move ${label} to`} className="rounded border border-slate-300 bg-white px-2 py-1 text-xs">
+                        <option value="">Move to another dashboard…</option>
+                        {others.map((o) => (
+                          <option key={o.id} value={o.id}>
+                            {o.name}
+                          </option>
+                        ))}
+                      </select>
+                      <button type="submit" name="op" value={`move:${w.id}`} aria-label={`Move ${label} to the chosen dashboard`} className="rounded border border-sd-border bg-white px-2 py-1 text-xs font-semibold text-sd-text hover:text-indigo-700">
+                        Move
+                      </button>
+                    </div>
+                  ) : null}
                   {w.kind === "url" ? (
                     <div className="grid gap-2 sm:grid-cols-2">
                       <Input name={`title_${w.id}`} defaultValue={w.title} maxLength={MAX_TITLE} aria-label={`Title of ${label}`} />
@@ -309,13 +348,13 @@ export default async function EditDashboardPage({ params, searchParams }: PagePr
               <label className="flex flex-col text-xs font-semibold text-sd-text">
                 Width
                 <select name="add_size" defaultValue="half" className="mt-1 h-[2.375rem] rounded-lg border border-sd-input bg-white px-2 text-sm font-normal">
-                  <option value="half">Half</option>
-                  <option value="full">Full</option>
+                  <SizeOptions />
                 </select>
               </label>
               <Button type="submit" name="op" value="add" variant="secondary">
                 Add widget
               </Button>
+              <p className="basis-full text-xs text-sd-muted">Rows of numbers (overviews, key numbers, My summary) are half width at least.</p>
             </fieldset>
             {/* Phase 380: a saved report the owner may open. */}
             {can(user, "reports", "view") ? (
@@ -337,8 +376,7 @@ export default async function EditDashboardPage({ params, searchParams }: PagePr
                     <label className="flex flex-col text-xs font-semibold text-sd-text">
                       Width
                       <select name="add_report_size" defaultValue="half" className="mt-1 h-[2.375rem] rounded-lg border border-sd-input bg-white px-2 text-sm font-normal">
-                        <option value="half">Half</option>
-                        <option value="full">Full</option>
+                        <SizeOptions />
                       </select>
                     </label>
                     <Button type="submit" name="op" value="add-report" variant="secondary">
@@ -415,4 +453,13 @@ export default async function EditDashboardPage({ params, searchParams }: PagePr
       </form>
     </div>
   );
+}
+
+/** Phase 390: the four widths, for a widget or report about to be added (kept to those it may take when saved). */
+function SizeOptions() {
+  return WIDGET_SIZES.map((s) => (
+    <option key={s} value={s}>
+      {SIZE_LABEL[s]}
+    </option>
+  ));
 }

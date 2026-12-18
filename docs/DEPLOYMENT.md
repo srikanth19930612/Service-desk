@@ -1,11 +1,12 @@
 # Deploying SVNT Service Desk
 
 This guide runs the service desk on one Linux server with Docker Compose. The stack in
-[`docker-compose.prod.yml`](../docker-compose.prod.yml) has five services:
+[`docker-compose.prod.yml`](../docker-compose.prod.yml) has six services:
 
 | Service | What it does |
 | --- | --- |
 | `db` | PostgreSQL 17. Not reachable from outside the server. |
+| `db-role` | Makes the database role the app signs in as and hands it the database, then exits. `migrate` waits for it. |
 | `migrate` | Applies database migrations, then exits. `web` and `worker` wait for it. |
 | `web` | The Next.js app on port 3000 inside the Docker network. |
 | `worker` | Background jobs: email out and in, SLA timers, auto-close, scheduled reports, contract reminders, preventive maintenance. |
@@ -37,8 +38,11 @@ any production build, so it would leak Docker-only settings into a local `npm st
 Edit `.env.deploy`:
 - `DOMAIN` and `APP_URL`: the public name. `APP_URL` must start with `https://`: the app
   refuses to start with `http://`, except on the server itself (`*.localhost`).
-- `POSTGRES_PASSWORD`: a long random value (`openssl rand -base64 32`), and the same value
-  inside `DATABASE_URL`.
+- `POSTGRES_PASSWORD`: a long random value (`openssl rand -hex 32`). It is the password of the
+  database superuser, which the app never uses.
+- `DATABASE_URL`: put a second, different value (`openssl rand -hex 32`) in place of `CHANGE_ME`.
+  It is the password of `servicedesk_app`, the app's own database role. The `db-role` step makes
+  that role at the first start.
 - `APP_TIME_ZONE` and `TZ`: your working time zone, the same in both.
 - `SMTP_*` / `IMAP_*`: your mail settings (section 4).
 - `SETTINGS_SECRET_KEY`: required. 32 random bytes as base64
@@ -89,6 +93,20 @@ APP_VERSION=$(git describe --always --dirty) docker compose --env-file .env.depl
 (npm on Windows can drop them), before the image build would; the script says how to repair it.
 `migrate` applies new migrations before `web` and `worker` start again. Migrations only add
 or change what a release needs; they are applied in order and recorded in the database.
+
+**Once, on a desk installed before 18 December 2026: give the app its own database role.** Until
+then the app signed in as the database superuser, so a flaw in it, or a backup someone had changed,
+could have run commands in the database container. After `git pull` and before `up`, point
+`DATABASE_URL` at the new role with a new password; leave `POSTGRES_PASSWORD` as it is:
+```bash
+sed -i "s#^DATABASE_URL=.*#DATABASE_URL=\"postgresql://servicedesk_app:$(openssl rand -hex 32)@db:5432/servicedesk?schema=public\"#" .env.deploy
+```
+Then start the stack as above, and save the changed `.env.deploy` where you keep its copy. The
+`db-role` step makes the role and hands it the database before the migrations run, all or nothing;
+it tries again if the desk is busy. Do not leave the change out: if `DATABASE_URL` still names the
+superuser, that step stops with a message saying so (`... logs db-role`). The database is untouched,
+but `web` and `worker` stay down until you make the change and run `up` again. Databases kept by an
+earlier restore (`servicedesk_old_<time>`) stay the superuser's.
 
 ## 4. Email
 - **Outgoing:** set `SMTP_HOST`, `SMTP_PORT` (587 for STARTTLS, 465 for TLS), `SMTP_USER`,
@@ -164,7 +182,8 @@ To restore (this replaces the current data, so it needs `--yes`):
 scripts/restore.sh backups/db-<time>.dump backups/storage-<time>.tar.gz --yes
 ```
 What happens:
-1. The backup is restored into a new, empty database (`servicedesk_restore`). If that
+1. The backup is restored into a new, empty database (`servicedesk_restore`), as the app's own
+   database role: a backup someone has changed can do no more than the app itself. If that
    fails, nothing has changed and the app keeps running.
 2. The web server and worker stop, and the databases are swapped by renaming. The previous
    database is kept as `servicedesk_old_<time>` in case you need it; the script prints the

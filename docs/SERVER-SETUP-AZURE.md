@@ -192,7 +192,8 @@ Docker writes its own rules around it.
 2. On the server: `git clone -b release /tmp/servicedesk-<date>.bundle /opt/servicedesk`.
 3. `cp .env.deploy.example .env.deploy`, `chmod 600 .env.deploy`, and fill it in:
    - `DOMAIN` and `APP_URL`: the desk's address (`APP_URL` with `https://`).
-   - `POSTGRES_PASSWORD`: `openssl rand -base64 32`, and the same value inside `DATABASE_URL`.
+   - `POSTGRES_PASSWORD`: `openssl rand -hex 32` (the database superuser; the app never uses it).
+   - `DATABASE_URL`: a second `openssl rand -hex 32` in place of `CHANGE_ME` (the app's own role).
    - `SETTINGS_SECRET_KEY`: `openssl rand -base64 32`.
    - `APP_TIME_ZONE` and `TZ`: `Asia/Kolkata`.
    - `TRUSTED_PROXY_COUNT`: `1` (Caddy only; nothing else in front on Azure).

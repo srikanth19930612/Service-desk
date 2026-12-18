@@ -23,6 +23,10 @@ export function checkEnvironment(env: Record<string, string | undefined> = proce
   const production = env.NODE_ENV === "production";
 
   if (!env.DATABASE_URL) errors.push("DATABASE_URL is not set.");
+  // SEC-34: the names PostgreSQL superusers have in this project's compose files and by default.
+  else if (production && /^postgres(ql)?:\/\/(servicedesk|postgres)[:@]/.test(env.DATABASE_URL)) {
+    warnings.push("DATABASE_URL signs in as the database superuser. Use a role of the app's own (docs/DEPLOYMENT.md, section 3).");
+  }
 
   if (!env.APP_URL) {
     (production ? errors : warnings).push("APP_URL is not set; links in emails will point at http://localhost:3000.");

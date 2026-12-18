@@ -19,10 +19,12 @@ set -euo pipefail
 ACCOUNT="${BACKUP_STORAGE_ACCOUNT:-}"
 CONTAINER="${BACKUP_CONTAINER:-servicedesk-backups}"
 COMPOSE="${COMPOSE:-docker compose --env-file .env.deploy -f docker-compose.prod.yml}"
+# The app's own database role, not the superuser (SEC-34).
+. "$(dirname "$0")/db-user.sh" "$COMPOSE"
 # Without BACKUP_DIR: the folder of the newest recorded backup (Setup > Backups may have chosen
 # another than ./backups, Phase 366), when it is on this server.
 if [ -z "${BACKUP_DIR:-}" ]; then
-  newest_folder="$(echo 'SELECT "folder" FROM "BackupRun" WHERE "folder" IS NOT NULL ORDER BY "at" DESC LIMIT 1;' | $COMPOSE exec -T db psql -U servicedesk -d servicedesk -qAt 2> /dev/null || true)"
+  newest_folder="$(echo 'SELECT "folder" FROM "BackupRun" WHERE "folder" IS NOT NULL ORDER BY "at" DESC LIMIT 1;' | $COMPOSE exec -T db psql -U "$DB_USER" -d servicedesk -qAt 2> /dev/null || true)"
   if [ -n "$newest_folder" ] && [ -d "$newest_folder" ]; then BACKUP_DIR="$newest_folder"; fi
 fi
 BACKUP_DIR="${BACKUP_DIR:-./backups}"
@@ -32,7 +34,7 @@ RECORD="${OFFSITE_RECORD:-1}"
 record() {
   [ "$RECORD" = "1" ] || return 0
   local type="$1" message="${2//\'/\'\'}"
-  if ! $COMPOSE exec -T db psql -U servicedesk -d servicedesk -v ON_ERROR_STOP=1 -q -c \
+  if ! $COMPOSE exec -T db psql -U "$DB_USER" -d servicedesk -v ON_ERROR_STOP=1 -q -c \
     "INSERT INTO \"SystemLog\" (\"id\", \"message\", \"module\", \"subModule\", \"action\", \"type\", \"createdAt\") VALUES (gen_random_uuid()::text, '$message', 'Admin', 'System status', 'Backup', '$type', now() AT TIME ZONE 'UTC')" > /dev/null 2>&1; then
     echo "[offsite] warning: the outcome could not be written to the System log" >&2
   fi

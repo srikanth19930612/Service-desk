@@ -11,6 +11,8 @@
 #   The previous database is kept as servicedesk_old_<time>; drop it once you are happy.
 # - Restoring into an empty database means the result holds exactly what the backup holds,
 #   so migrations bring an older backup up to date when the stack starts again.
+# - The backup is read as the app's own database role (SEC-34), so a backup that was tampered with
+#   can do no more than the app itself. The superuser only makes, renames and drops databases.
 set -euo pipefail
 
 COMPOSE="${COMPOSE:-docker compose --env-file .env.deploy -f docker-compose.prod.yml}"
@@ -20,6 +22,7 @@ confirm="${3:-}"
 LIVE="servicedesk"
 STAGING="servicedesk_restore"
 # Lower case: Postgres folds unquoted names, and the printed name must match.
+APP_ROLE="servicedesk_app"
 OLD="servicedesk_old_$(date -u +%Y%m%d_%H%M%S)"
 
 if [ -z "$db_file" ] || [ -z "$files_file" ]; then
@@ -40,13 +43,17 @@ psql_admin() { $COMPOSE exec -T db psql -U servicedesk -d postgres -v ON_ERROR_S
 # Refuse a damaged backup before touching anything.
 $COMPOSE exec -T db pg_restore --list < "$db_file" > /dev/null
 gzip -t "$files_file"
+if [ "$(psql_admin -c "SELECT rolname FROM pg_roles WHERE rolname = '$APP_ROLE' AND NOT rolsuper;" | tr -d '\r')" != "$APP_ROLE" ]; then
+  echo "[restore] the database has no $APP_ROLE role yet. Make it with: $COMPOSE run --rm db-role" >&2
+  exit 2
+fi
 
 echo "[restore] restoring into a new database ($STAGING)"
 # A staging database left over from an earlier failed attempt is ours to replace.
 psql_admin -c "DROP DATABASE IF EXISTS $STAGING;"
-psql_admin -c "CREATE DATABASE $STAGING OWNER servicedesk;"
+psql_admin -c "CREATE DATABASE $STAGING OWNER $APP_ROLE;"
 trap 'echo "[restore] FAILED before the swap: the live data is unchanged" >&2; psql_admin -c "DROP DATABASE IF EXISTS $STAGING;" || true' ERR
-$COMPOSE exec -T db pg_restore -U servicedesk -d "$STAGING" --no-owner --exit-on-error --single-transaction < "$db_file"
+$COMPOSE exec -T db pg_restore -U "$APP_ROLE" -d "$STAGING" --no-owner --exit-on-error --single-transaction < "$db_file"
 
 echo "[restore] stopping web and worker"
 $COMPOSE stop web worker

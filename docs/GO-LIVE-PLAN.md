@@ -66,7 +66,7 @@ docs/SERVER-SETUP-AZURE.md is the step-by-step plan for the setup chosen on 2026
 1. **Server:** Linux with Docker. Only ports 80 and 443 open; SSH limited to your addresses. Automatic security updates on.
 2. **Domain:** a DNS record for the desk's name pointing at the server; Caddy obtains the certificate itself.
 3. **`.env.deploy`:**
-   - generate `POSTGRES_PASSWORD` and `SETTINGS_SECRET_KEY`;
+   - generate `POSTGRES_PASSWORD`, the app's own password in `DATABASE_URL`, and `SETTINGS_SECRET_KEY`;
    - keep a copy of the key with the backups, away from the server;
    - after the first sign-in, remove `SEED_ADMIN_PASSWORD`.
 4. **Mail:** SMTP and IMAP, or Microsoft 365 (docs/MICROSOFT-365.md). Send a test mail both ways. Check that SPF, DKIM and DMARC pass, since the sender check from Phase 161 relies on them.

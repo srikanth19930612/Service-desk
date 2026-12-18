@@ -1,4 +1,4 @@
-# Production stack on one host: PostgreSQL, migrations, web server, worker and Caddy for TLS.
+# Production stack on one host: PostgreSQL, its app role, migrations, web server, worker and Caddy for TLS.
 # Settings come from .env.deploy (copy .env.deploy.example; never commit it). Always pass it with
 # --env-file: the database and Caddy take only their own values from it, and compose stops with a
 # message when it is missing.
@@ -21,6 +21,9 @@ x-app: &app
   image: servicedesk:latest
   build: *build
   env_file: .env.deploy
+  environment: &no-superuser
+    # The superuser's password stays out of the app's containers (SEC-34).
+    POSTGRES_PASSWORD: ""
   restart: unless-stopped
   volumes:
     - storage:/data/storage
@@ -46,16 +49,31 @@ services:
       timeout: 5s
       retries: 20
 
+  # Makes the role the app signs in as (DATABASE_URL) and hands it the database, then exits
+  # (SEC-34). Only this step signs in as the superuser.
+  db-role:
+    image: servicedesk:latest
+    build: *build
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Run docker compose with --env-file .env.deploy}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run docker compose with --env-file .env.deploy}
+    command: ["node_modules/.bin/tsx", "src/lib/db-role/cli.ts"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
   # Applies pending migrations, then exits; web and worker wait for it.
   migrate:
     image: servicedesk:latest
     build: *build
     env_file: .env.deploy
+    environment: *no-superuser
     command: ["node_modules/.bin/prisma", "migrate", "deploy"]
     restart: "no"
     depends_on:
-      db:
-        condition: service_healthy
+      db-role:
+        condition: service_completed_successfully
 
   web:
     <<: *app

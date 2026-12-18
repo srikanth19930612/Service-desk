@@ -23,6 +23,19 @@ services:
       timeout: 5s
       retries: 40
 
+  # The app's own database role, as in production (SEC-34).
+  db-role:
+    image: ${DRILL_IMAGE:-servicedesk:latest}
+    pull_policy: never
+    env_file: ${DRILL_ENV_FILE:?Run scripts/restore-drill.sh, not docker compose}
+    environment:
+      POSTGRES_PASSWORD: ${DRILL_DB_PASSWORD:?Run scripts/restore-drill.sh, not docker compose}
+    command: ["node_modules/.bin/tsx", "src/lib/db-role/cli.ts"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
   # The image production runs; DRILL_IMAGE names another build to try a new version on a backup first.
   migrate:
     image: ${DRILL_IMAGE:-servicedesk:latest}

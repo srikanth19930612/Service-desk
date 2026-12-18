@@ -2,12 +2,27 @@
 
 // Phase 377: the drill-down pop-up's reading. Pick up and Assign go through the requests list's
 // own bulk action (src/app/(console)/requests/actions.ts), which checks each request's rights.
+// Phase 389: problems, changes and releases too, each through its own list's bulk action.
 import { requireUser } from "@/lib/auth/session";
-import { drillRequests, type Drill } from "@/lib/dashboards/drill";
+import { drillRecords, type Drill } from "@/lib/dashboards/drill";
+import type { FormState } from "@/lib/form";
+import { bulkChangeAction } from "../changes/actions";
+import { bulkProblemAction } from "../problems/actions";
+import { bulkReleaseAction } from "../releases/actions";
+import { bulkAction } from "../requests/actions";
 
-/** The requests behind a dashboard number, or null for an address that is not the requests list. */
+/** The records behind a dashboard number, or null for an address the pop-up does not read. */
 export async function drillAction(href: string): Promise<Drill | null> {
   const user = await requireUser();
   if (typeof href !== "string" || href.length > 4000) return null;
-  return drillRequests(user, href);
+  return drillRecords(user, href);
+}
+
+const BULK = { requests: bulkAction, problems: bulkProblemAction, changes: bulkChangeAction, releases: bulkReleaseAction } as const;
+
+/** Pick up or Assign from the pop-up, through the list's own bulk action (only these two operations). */
+export async function drillBulkAction(module: string, formData: FormData): Promise<FormState> {
+  const op = String(formData.get("op") ?? "");
+  if (!Object.hasOwn(BULK, module) || (op !== "pickup" && op !== "assign")) return { error: "Choose an action." };
+  return BULK[module as keyof typeof BULK](undefined, formData);
 }

@@ -8557,7 +8557,7 @@ Asked for on 2026-12-11, from the dashboard gaps list: a number on a dashboard o
   - **Pick up** shows on unassigned requests; **Assign** (a technician and/or a group) on every request, in both cases only where the person may assign it.
   - Both go through the requests list's own bulk action, so the same rights, rules, SLA and notifications apply, and a request someone else picked up meanwhile is reported, not taken.
   - The pop-up then reads its requests again, and the dashboard's numbers update behind it.
-- **Not built:** the pop-up for problems, changes, releases and other records (their numbers open their lists as before).
+- **Not built:** the pop-up for problems, changes, releases (built in Phase 389) and other records (their numbers open their lists as before).
 - **Tests:**
   - **Integration tests** (`src/lib/phase377.int.test.ts`, 4):
     - Only the requests list's address on this site is read; others, other sites and `javascript:` are not.
@@ -8782,6 +8782,35 @@ Asked for on 2026-12-17, from the gaps list ("Charts and arranging"): Phase 378 
   - **Integration tests** (`src/lib/phase388.int.test.ts`, 4): every count by category offers the four category charts, the three counts per day their own set, and counters and parts of a whole none; every widget that counts by category is rendered as Home renders it as bars, columns and table, and the records each number opens are the same (the donut's are among them: it folds parts past the seventh into "Other"); every count per day opens the same records in each of its charts; on a site and group of the test's own, the table of open releases by stage counts 2 and 1, received counts 3 and completed 1. Pointing the table's counts at another address makes 1 fail.
   - **Browser test** (`e2e/phase388.spec.ts`, 1): the administrator adds "Open requests by mode" (offered Donut, Bars, Columns, Table) and "Requests received in the last 20 days" (offered Columns, Line, Area, Table), draws them as a table and an area; on Home the table has its headings and total and its first count opens the request list; the area is drawn under its line; their own charts again remove both. `p388` in `e2e/db-tasks.ts` removes the dashboards.
   - **Older tests run with this phase:** `e2e/phase378.spec.ts`.
+
+## Phase 389 — The drill-down pop-up for problems, changes and releases
+
+Asked for on 2026-12-17 ("Charts and arranging"): the Phase 377 pop-up opened only for request numbers. Numbers that open the problems, changes or releases list now open it too.
+
+- **Where:** on Home, every number, bar, slice or link on a dashboard (built-in or custom) that opens the problems, changes or releases list: the Problems, Changes and Releases dashboards, the Helpdesk's "Problems and changes" widget, and those widgets on custom dashboards. A click with Ctrl, Shift, Alt or the middle button still opens the list itself, as in Phase 377. Other lists (projects, purchase orders, contracts, assets, CMDB, software) open as before.
+- **What it shows:** the first 20 records, in the list's order, with the total ("3 problems; the first 20 are shown"). The columns follow the list:
+  - problems: Problem, Title, Status, Technician, Due by;
+  - changes: Change, Title, Status, Change owner, Scheduled end;
+  - releases: Release, Title, Status, Release engineer, Scheduled end.
+  - Each ID opens the record; **Go to list** opens the list the number links to.
+- **The same records as the list:** the pop-up reads the address with the list page's own rules: a custom view's conditions (the dashboards' links), or the list's view (open, unassigned, waiting for CAB and the like), plus its search and person filter. It counts within the person's view scope and leaves the trash out. So its total is the number clicked. A link to the trash, or one the person may not view, opens the list instead. The list's own sort is kept for the columns the database sorts; the per-record sorts (people, pick lists, stages) fall back to the view's order.
+- **Pick up and Assign** where the person may assign the record (the edit scope and the assign permission, as on the list), through that list's own bulk action:
+  - **Pick up** on records with nobody in charge: no technician (problems), no change owner (changes) or no release engineer (releases).
+  - **Assign:** technician and group (problems), change owner and group (changes), release manager and release engineer (releases).
+  - The pop-up then reads its records again and the dashboard's numbers follow.
+  - Someone who may only view sees the records with no buttons.
+- **Code:** `src/lib/dashboards/drill-modules.ts` (reading each list's address); `drillRecords` in `src/lib/dashboards/drill.ts`; `drillBulkAction` in `src/app/(console)/dashboard/drill-actions.ts`, which passes only Pick up and Assign to the list's bulk action. `src/app/(console)/dashboard-drill.tsx` draws the columns and Assign's selects from what is read.
+- **Not built:** the pop-up for projects, purchase orders, contracts, assets, CMDB and software numbers; closing records from the pop-up.
+- **Schema:** none.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase389.int.test.ts`, 4):
+    - only the three lists, on this site, are read;
+    - every number on the Problems, Changes and Releases dashboards (on a site of the test's own) and on the Helpdesk's "Problems and changes" widget gives a pop-up whose total is that number, with as many rows as fit, for a person who sees every record and for a group-scoped technician;
+    - Pick up only where nobody is in charge and Assign only where the person may assign, with each list's own fields; the group-scoped technician sees and assigns their group's records only; a reader gets neither;
+    - a person without the module, the trash, another list and another site read nothing.
+    - Breaking the problems view filter makes 2 fail; giving the change assign rights to everyone who views makes 1 fail.
+  - **Browser test** (`e2e/phase389.spec.ts`, 1): on a site of its own with two open, unassigned problems (`p389` in `e2e/db-tasks.ts`), "2 Unassigned and open" on the Problems dashboard opens the pop-up with the problems' columns. Pick up makes one the administrator's and Assign gives the other to the E2E technician, as the database confirms; the number then reads 0, and **Go to list** opens the list the number links to.
+  - **Older tests run with this phase:** integration `phase377`; browser `phase14`, `phase174`, `phase218`, `phase220`, `phase301`, `phase302`, `phase367`, `phase370`, `phase373`, `phase374`, `phase377`, `phase379` and `phase386`. `phase367` and `phase373` clicked Problems, Changes and Releases numbers straight to their lists; they now go through the pop-up's **Go to list**.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

@@ -4,20 +4,20 @@
 // this instead: the first of exactly those requests, each with Pick up (when unassigned) and Assign
 // where the person may assign it, and "Go to list" for all of them. A modified click (new tab,
 // new window) still opens the list, as does any address the pop-up does not read.
+// Phase 389: the problems, changes and releases lists too.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type MouseEvent, type ReactNode } from "react";
-import { bulkAction } from "./requests/actions";
-import { drillAction } from "./dashboard/drill-actions";
+import { drillAction, drillBulkAction } from "./dashboard/drill-actions";
 import type { Drill } from "@/lib/dashboards/drill";
 import { crossFilterOf, crossFiltersIn } from "@/lib/dashboards/cross-filter";
 import type { FormState } from "@/lib/form";
 
 const small = "inline-flex h-7 items-center rounded-md border border-sd-border bg-white px-2 text-[0.75rem] font-semibold text-sd-text hover:border-indigo-400 hover:text-indigo-700 disabled:opacity-50";
 
-/** Whether a link opens the requests list. */
-function isRequestList(href: string) {
-  return href === "/requests" || href.startsWith("/requests?");
+/** Whether a link opens a list the pop-up reads: requests (Phase 377), problems, changes or releases (Phase 389). */
+function isDrillList(href: string) {
+  return ["/requests", "/problems", "/changes", "/releases"].some((p) => href === p || href.startsWith(`${p}?`));
 }
 
 export function DrillDown({ children }: { children: ReactNode }) {
@@ -68,7 +68,7 @@ export function DrillDown({ children }: { children: ReactNode }) {
     // The pop-up's own links ("Go to list", a request) open as links.
     if (!a || !e.currentTarget.contains(a) || dialog.current?.contains(a) || a.getAttribute("target")) return;
     const href = a.getAttribute("href") ?? "";
-    if (!isRequestList(href)) return;
+    if (!isDrillList(href)) return;
     e.preventDefault();
     // The link's own name: its label, or its text as shown ("12 Unassigned", not "12Unassigned").
     open(href, (a.getAttribute("aria-label") || (a as HTMLElement).innerText || "Requests").trim().replace(/\s+/g, " "));
@@ -77,7 +77,7 @@ export function DrillDown({ children }: { children: ReactNode }) {
   const act = (formData: FormData) => {
     if (!target) return;
     start(async () => {
-      const r = await bulkAction(undefined, formData);
+      const r = await drillBulkAction(drill?.module ?? "requests", formData);
       setResult(r);
       setDrill(await drillAction(target.href));
       // The dashboard's numbers change with it.
@@ -104,7 +104,7 @@ export function DrillDown({ children }: { children: ReactNode }) {
           <div className="space-y-3 px-4 py-3">
             {drill === undefined ? (
               <p role="status" className="text-sm text-sd-muted">
-                Loading the requests…
+                Loading…
               </p>
             ) : drill ? (
               <>
@@ -119,8 +119,8 @@ export function DrillDown({ children }: { children: ReactNode }) {
                 ) : null}
                 <p className="text-sm text-sd-muted" aria-live="polite">
                   {drill.total === 0
-                    ? "No requests."
-                    : `${drill.total} ${drill.total === 1 ? "request" : "requests"}${drill.total > drill.rows.length ? `; the first ${drill.rows.length} are shown` : ""}.`}
+                    ? `No ${drill.noun.many}.`
+                    : `${drill.total} ${drill.total === 1 ? drill.noun.one : drill.noun.many}${drill.total > drill.rows.length ? `; the first ${drill.rows.length} are shown` : ""}.`}
                 </p>
                 {drill.rows.length ? (
                   <div className="max-h-[60vh] overflow-auto rounded-lg border border-slate-200">
@@ -128,11 +128,11 @@ export function DrillDown({ children }: { children: ReactNode }) {
                       <caption className="sr-only">{target.title}</caption>
                       <thead className="sticky top-0 bg-slate-50 text-left text-[0.75rem] font-semibold text-sd-muted">
                         <tr>
-                          <th scope="col" className="px-3 py-2">Request</th>
-                          <th scope="col" className="px-3 py-2">Subject</th>
+                          <th scope="col" className="px-3 py-2">{drill.noun.one.charAt(0).toUpperCase() + drill.noun.one.slice(1)}</th>
+                          <th scope="col" className="px-3 py-2">{drill.module === "requests" ? "Subject" : "Title"}</th>
                           <th scope="col" className="px-3 py-2">Status</th>
-                          <th scope="col" className="px-3 py-2">Technician</th>
-                          <th scope="col" className="px-3 py-2">Due by</th>
+                          <th scope="col" className="px-3 py-2">{drill.labels.who}</th>
+                          <th scope="col" className="px-3 py-2">{drill.labels.due}</th>
                           <th scope="col" className="px-3 py-2">
                             <span className="sr-only">Actions</span>
                           </th>
@@ -142,7 +142,7 @@ export function DrillDown({ children }: { children: ReactNode }) {
                         {drill.rows.map((r) => (
                           <tr key={r.id}>
                             <td className="whitespace-nowrap px-3 py-2">
-                              <Link href={`/requests/${r.number}`} className="font-semibold text-indigo-700 hover:underline">
+                              <Link href={r.href} className="font-semibold text-indigo-700 hover:underline">
                                 {r.ref}
                               </Link>
                             </td>
@@ -165,22 +165,16 @@ export function DrillDown({ children }: { children: ReactNode }) {
                                   <form action={act} className="flex items-center gap-1">
                                     <input type="hidden" name="ids" value={r.id} />
                                     <input type="hidden" name="op" value="assign" />
-                                    <select name="technicianId" defaultValue="" aria-label={`Technician for ${r.ref}`} className="h-7 max-w-[10rem] rounded-md border border-sd-border bg-white px-1 text-[0.75rem]">
-                                      <option value="">Technician…</option>
-                                      {drill.technicians.map((t) => (
-                                        <option key={t.id} value={t.id}>
-                                          {t.name}
-                                        </option>
-                                      ))}
-                                    </select>
-                                    <select name="groupId" defaultValue="" aria-label={`Group for ${r.ref}`} className="h-7 max-w-[9rem] rounded-md border border-sd-border bg-white px-1 text-[0.75rem]">
-                                      <option value="">Group…</option>
-                                      {drill.groups.map((g) => (
-                                        <option key={g.id} value={g.id}>
-                                          {g.name}
-                                        </option>
-                                      ))}
-                                    </select>
+                                    {drill.assignFields.map((f) => (
+                                      <select key={f.name} name={f.name} defaultValue="" aria-label={`${f.label} for ${r.ref}`} className="h-7 max-w-[10rem] rounded-md border border-sd-border bg-white px-1 text-[0.75rem]">
+                                        <option value="">{f.label}…</option>
+                                        {f.options.map((o) => (
+                                          <option key={o.id} value={o.id}>
+                                            {o.name}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    ))}
                                     <button type="submit" disabled={pending} aria-label={`Assign ${r.ref}`} className={small}>
                                       Assign
                                     </button>

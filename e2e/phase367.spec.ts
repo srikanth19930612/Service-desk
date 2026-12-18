@@ -45,6 +45,8 @@ test("the module dashboards count what the filter keeps and open those very reco
   const unassigned = overview.getByRole("link").filter({ hasText: "Unassigned and open" });
   await expect(unassigned).toContainText("1");
   await unassigned.click();
+  // Phase 389: the number opens its problems in a pop-up first; "Go to list" opens the list.
+  await page.getByRole("dialog").getByRole("link", { name: "Go to list" }).click();
   await expect(page).toHaveURL(/\/problems\?cv=/);
   await expect(page.getByText(`${label} problem 1`)).toBeVisible();
   for (const n of [2, 3, 4]) await expect(page.getByText(`${label} problem ${n}`)).toHaveCount(0);
@@ -57,6 +59,7 @@ test("the module dashboards count what the filter keeps and open those very reco
   const cab = page.getByRole("group", { name: "Changes overview" }).getByRole("link").filter({ hasText: "Waiting for CAB" });
   await expect(cab).toContainText("1");
   await cab.click();
+  await page.getByRole("dialog").getByRole("link", { name: "Go to list" }).click();
   await expect(page).toHaveURL(/\/changes\?cv=/);
   await expect(page.getByText(`${label} change 1`)).toBeVisible();
   await expect(page.getByText(`${label} change 2`)).toHaveCount(0);

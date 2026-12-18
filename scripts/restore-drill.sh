@@ -22,10 +22,12 @@ export MSYS_NO_PATHCONV=1
 
 KEY_FILE="${DRILL_KEY_FILE:-.env.deploy}"
 PROD_COMPOSE="${PROD_COMPOSE:-docker compose --env-file .env.deploy -f docker-compose.prod.yml}"
+# The app's own database role, not the superuser (SEC-34).
+. "$(dirname "$0")/db-user.sh" "$PROD_COMPOSE"
 # Without BACKUP_DIR: the folder of the newest recorded backup (Setup > Backups may have chosen
 # another than ./backups, Phase 366), when it is on this server.
 if [ -z "${BACKUP_DIR:-}" ]; then
-  newest_folder="$(echo 'SELECT "folder" FROM "BackupRun" WHERE "folder" IS NOT NULL ORDER BY "at" DESC LIMIT 1;' | $PROD_COMPOSE exec -T db psql -U servicedesk -d servicedesk -qAt 2> /dev/null || true)"
+  newest_folder="$(echo 'SELECT "folder" FROM "BackupRun" WHERE "folder" IS NOT NULL ORDER BY "at" DESC LIMIT 1;' | $PROD_COMPOSE exec -T db psql -U "$DB_USER" -d servicedesk -qAt 2> /dev/null || true)"
   if [ -n "$newest_folder" ] && [ -d "$newest_folder" ]; then BACKUP_DIR="$newest_folder"; fi
 fi
 BACKUP_DIR="${BACKUP_DIR:-./backups}"
@@ -56,9 +58,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# The copy's settings: its own database password, this machine's address, and the settings key.
+# The copy's settings: its own database passwords, this machine's address, and the settings key.
 read_key() { [ -f "$KEY_FILE" ] && grep -E "^$1=" "$KEY_FILE" | tail -n 1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" || true; }
-db_password="$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)"
+random_password() { head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24; }
+db_password="$(random_password)"
+app_password="$(random_password)"
 key="$(read_key SETTINGS_SECRET_KEY)"
 zone="$(read_key APP_TIME_ZONE)"
 key_given=1
@@ -69,7 +73,7 @@ if [ -z "$key" ]; then
   echo "[drill] no SETTINGS_SECRET_KEY in $KEY_FILE: saved passwords cannot be opened" >&2
 fi
 {
-  echo "DATABASE_URL=postgresql://servicedesk:$db_password@db:5432/servicedesk?schema=public"
+  echo "DATABASE_URL=postgresql://servicedesk_app:$app_password@db:5432/servicedesk?schema=public"
   echo "APP_URL=http://localhost:$PORT"
   echo "TRUSTED_PROXY_COUNT=0"
   echo "SETTINGS_SECRET_KEY=$key"
@@ -97,7 +101,7 @@ fail() {
 }
 record() {
   [ "$RECORD" = "1" ] || return 0
-  if $PROD_COMPOSE exec -T db psql -U servicedesk -d servicedesk -v ON_ERROR_STOP=1 -q < "$sql_file" > /dev/null; then
+  if $PROD_COMPOSE exec -T db psql -U "$DB_USER" -d servicedesk -v ON_ERROR_STOP=1 -q < "$sql_file" > /dev/null; then
     echo "[drill] recorded on the live desk (Setup > System status)"
   else
     echo "[drill] warning: the drill could not be recorded on the live desk" >&2
@@ -112,10 +116,12 @@ archive_list="$(tar tzf - < "$files_file")" || fail "the attachments archive can
 archive_files="$(printf '%s' "$archive_list" | grep -c '[^/]$' || true)"
 drill up -d --wait db > /dev/null 2>&1 || fail "the copy's database did not start"
 drill exec -T db pg_restore --list < "$db_file" > /dev/null || fail "the database dump cannot be read"
+# As on the live desk (SEC-34): the backup is read, migrated and served as the app's own role.
+drill run --rm db-role > /dev/null || fail "making the app's database role"
 
 t0=$(date +%s)
 echo "[drill] restoring the database into the copy"
-drill exec -T db pg_restore -U servicedesk -d servicedesk --no-owner --exit-on-error --single-transaction < "$db_file" || fail "restoring the database"
+drill exec -T db pg_restore -U servicedesk_app -d servicedesk --no-owner --exit-on-error --single-transaction < "$db_file" || fail "restoring the database"
 echo "[drill] restoring the attachments"
 drill run --rm --no-deps -T --entrypoint sh web -c 'tar xzf - -C /data' < "$files_file" || fail "restoring the attachments"
 t1=$(date +%s)

@@ -23,9 +23,11 @@ set -euo pipefail
 umask 077
 
 COMPOSE="${COMPOSE:-docker compose --env-file .env.deploy -f docker-compose.prod.yml}"
+# The app's own database role, not the superuser (SEC-34).
+. "$(dirname "$0")/db-user.sh" "$COMPOSE"
 
 # SQL read from standard input, so psql variables (-v name=value, used as :'name') quote values.
-sql() { $COMPOSE exec -T db psql -U servicedesk -d servicedesk -v ON_ERROR_STOP=1 -qAt "$@"; }
+sql() { $COMPOSE exec -T db psql -U "$DB_USER" -d servicedesk -v ON_ERROR_STOP=1 -qAt "$@"; }
 
 if [ "${1:-}" = "--queue" ]; then
   # Check in, so Setup > Backups and System status know the timer runs.
@@ -181,7 +183,7 @@ echo "[backup] database -> $db_file"
 # Written to a temporary name first, so a failed dump never looks like a good backup.
 # The pg-boss job queue (schema pgboss) is short-lived state the worker recreates; it is left
 # out so a restore never fights its partitioned tables.
-$COMPOSE exec -T db pg_dump -U servicedesk -d servicedesk -Fc --no-owner --exclude-schema=pgboss > "$db_file.part"
+$COMPOSE exec -T db pg_dump -U "$DB_USER" -d servicedesk -Fc --no-owner --exclude-schema=pgboss > "$db_file.part"
 mv "$db_file.part" "$db_file"
 
 echo "[backup] attachments -> $files_file"
@@ -200,7 +202,7 @@ files_bytes="$(wc -c < "$files_file" | tr -d ' ')"
 # newest backup wherever Setup > Backups put it (Phase 366).
 folder_real="$(cd "$BACKUP_DIR" && pwd -P)"
 record() {
-  echo "$1" | $COMPOSE exec -T db psql -U servicedesk -d servicedesk -v ON_ERROR_STOP=1 -q \
+  echo "$1" | $COMPOSE exec -T db psql -U "$DB_USER" -d servicedesk -v ON_ERROR_STOP=1 -q \
     -v stamp="$STAMP" -v db_bytes="$db_bytes" -v files_bytes="$files_bytes" -v folder="$folder_real" > /dev/null
 }
 if record "INSERT INTO \"BackupRun\" (\"at\", \"name\", \"dbBytes\", \"filesBytes\", \"folder\") VALUES (now() AT TIME ZONE 'UTC', :'stamp', :'db_bytes', :'files_bytes', :'folder');" 2> /dev/null \

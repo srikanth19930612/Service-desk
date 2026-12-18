@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { hashPassword, PasswordSchema } from "@/lib/auth/password";
+import { mailPasswordChanged } from "@/lib/auth/owner-mail";
 import { claimResetLink, revokeResetLinks } from "@/lib/auth/reset-tokens";
 import { hashToken } from "@/lib/auth/session";
 import { clearAccountFailures } from "@/lib/auth/throttle";
@@ -51,5 +52,7 @@ export async function resetPassword(_: ResetState, formData: FormData): Promise<
   }
   // Failed sign-ins before the new password no longer hold the account back (Phase 161).
   await clearAccountFailures(record.userId);
+  // SEC-29: the owner hears of every new password.
+  await mailPasswordChanged(record.userId, "reset with an emailed link");
   redirect("/login?reset=1");
 }

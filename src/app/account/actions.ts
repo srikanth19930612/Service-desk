@@ -6,10 +6,12 @@ import { getSetting } from "@/lib/settings";
 import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { hashPassword, PasswordSchema, verifyPassword } from "@/lib/auth/password";
+import { mailPasswordChanged } from "@/lib/auth/owner-mail";
 import { revokeResetLinks } from "@/lib/auth/reset-tokens";
 import { hashToken, requireUser, SESSION_COOKIE } from "@/lib/auth/session";
+import { clearCodeFailures, clientIp, CODE_LIMITS, isCodeThrottled, recordCodeFailure } from "@/lib/auth/throttle";
 import { db } from "@/lib/db";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { accentOf, fontSizeOf, themeOf, navStyleOf, navBackgroundOf } from "@/lib/appearance";
 import type { FormState } from "@/lib/form";
@@ -38,7 +40,16 @@ export async function changePassword(_: ChangePasswordState, formData: FormData)
   if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors };
 
   const user = await db.user.findUniqueOrThrow({ where: { id: me.id } });
+  const ip = clientIp((await headers()).get("x-forwarded-for"));
+  // SEC-29: wrong current passwords count with wrong two-factor codes (5 in 15 minutes for the
+  // account), so a session left open, or taken, cannot be used to guess the password here.
+  if (await isCodeThrottled(me.id)) {
+    await audit({ actorId: me.id, action: "password.change_held_back", entityType: "User", entityId: me.id, ipAddress: ip });
+    return { fieldErrors: { current: [`Too many wrong passwords. Wait ${CODE_LIMITS.minutes} minutes, then try again.`] } };
+  }
   if (!user.passwordHash || !(await verifyPassword(parsed.data.current, user.passwordHash))) {
+    await recordCodeFailure(me.id);
+    await audit({ actorId: me.id, action: "password.change_failed", entityType: "User", entityId: me.id, ipAddress: ip });
     return { fieldErrors: { current: ["Current password is incorrect."] } };
   }
   const passwordHash = await hashPassword(parsed.data.password);
@@ -51,8 +62,11 @@ export async function changePassword(_: ChangePasswordState, formData: FormData)
     await tx.session.deleteMany({
       where: { userId: me.id, NOT: currentToken ? { tokenHash: hashToken(currentToken) } : undefined },
     });
-    await audit({ actorId: me.id, action: "password.changed", entityType: "User", entityId: me.id }, tx);
+    await audit({ actorId: me.id, action: "password.changed", entityType: "User", entityId: me.id, ipAddress: ip }, tx);
   });
+  await clearCodeFailures(me.id);
+  // SEC-29: the owner hears of every new password, so a change they did not make is noticed.
+  await mailPasswordChanged(me.id, "changed in My account");
   return { ok: true };
 }
 

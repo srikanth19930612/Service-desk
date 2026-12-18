@@ -166,6 +166,56 @@ export function builtInWidgets(list: Instance[]): WidgetInstance[] {
 /** Phase 380: the saved reports a dashboard shows. */
 export const reportIdsOf = (list: Instance[]) => list.flatMap((i) => (i.kind === "report" ? [i.reportId] : []));
 
+/** A widget's name in the editor and the arranger: a saved report by its name, where the person may open it. */
+export function instanceLabel(i: Instance, reportNames: ReadonlyMap<string, string>): string {
+  if (i.kind === "report") return reportNames.get(i.reportId) ?? "Saved report";
+  return i.kind === "widget" ? (widgetDef(i.key)?.label ?? i.key) : i.title;
+}
+
+/**
+ * Phase 391: the widgets of a custom dashboard, by id, for the arranger on Home. The same widget
+ * twice (with two charts, say) is told apart by a number, so each handle has a name of its own.
+ */
+export function arrangeItems(list: Instance[], reportNames: ReadonlyMap<string, string>) {
+  const count = new Map<string, number>();
+  return list.map((i) => {
+    const name = instanceLabel(i, reportNames);
+    const n = (count.get(name) ?? 0) + 1;
+    count.set(name, n);
+    return { key: i.id, label: n > 1 ? `${name} (${n})` : name, size: i.size, sizes: instanceSizes(i) };
+  });
+}
+
+/**
+ * Phase 391: a custom dashboard as arranged on Home. `json` is the order and widths sent, by
+ * widget id; `known` the ids the arranger started with. Each widget keeps all it has stored but
+ * its place and width (read as the widget allows). One the arranger knew and left out is
+ * removed; one added since arranging began stays, at the end. Unknown ids and repeats are
+ * dropped. Null when nothing would be left, or for anything that is not such a list.
+ */
+export function arrangedInstances(stored: unknown, json: string, known: ReadonlySet<string>): Instance[] | null {
+  let sent: unknown = null;
+  try {
+    sent = json.length <= 20_000 ? JSON.parse(json) : null;
+  } catch {
+    sent = null;
+  }
+  if (!Array.isArray(sent)) return null;
+  const byId = new Map(parseInstances(stored).map((i) => [i.id, i]));
+  const placed = new Set<string>();
+  const out: Instance[] = [];
+  for (const item of sent.slice(0, MAX_WIDGETS)) {
+    const key = item && typeof item === "object" ? (item as Record<string, unknown>).key : undefined;
+    const found = typeof key === "string" ? byId.get(key) : undefined;
+    if (!found || placed.has(found.id)) continue;
+    placed.add(found.id);
+    out.push({ ...found, size: (item as Record<string, unknown>).size } as Instance);
+  }
+  if (!out.length) return null;
+  for (const i of byId.values()) if (!placed.has(i.id) && !known.has(i.id)) out.push(i);
+  return parseInstances(out);
+}
+
 /** A built-in dashboard's layout as instances (copying it to a custom dashboard). */
 export function instancesFromLayout(layout: LayoutItem[]): Instance[] {
   return parseInstances(layout.map((l) => ({ kind: "widget", key: l.key, size: l.size })));

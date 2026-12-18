@@ -12,7 +12,7 @@ import { can, requireUser } from "@/lib/auth/session";
 import { DASHBOARD_KEYS, DASHBOARDS, SIZE_LABEL, WIDGET_SIZES, type DashboardKey } from "@/lib/dashboard-layout";
 import { dashboardFor, sharesOf } from "@/lib/dashboards/custom";
 import { BACKGROUNDS, CHART_LABEL, chartOptions, WIDTHS, type ChartKind } from "@/lib/dashboards/look";
-import { customKey, MAX_GROUP, MAX_NAME, MAX_REPORTS, MAX_TEXT, MAX_TITLE, MAX_URL, MAX_WIDGETS, OWNER_OF, instanceSizes, widgetDef, type Instance } from "@/lib/dashboards/instances";
+import { customKey, MAX_GROUP, MAX_NAME, MAX_REPORTS, MAX_TEXT, MAX_TITLE, MAX_URL, MAX_WIDGETS, OWNER_OF, instanceLabel, instanceSizes, widgetDef, type Instance } from "@/lib/dashboards/instances";
 import { reportsFor } from "@/lib/dashboards/reports";
 import { db } from "@/lib/db";
 import { dashboardScopes } from "../../../dashboard-nodes";
@@ -48,10 +48,7 @@ const ERRORS: Record<string, string> = {
 };
 
 /** A row's name in the editor (Phase 380: a report by its name, where the owner may open it). */
-function rowLabel(w: Instance, reportNames: ReadonlyMap<string, string>): string {
-  if (w.kind === "report") return reportNames.get(w.reportId) ?? "Saved report";
-  return w.kind === "widget" ? (widgetDef(w.key)?.label ?? w.key) : w.title;
-}
+const rowLabel = instanceLabel;
 
 /** What a row is, under its name. */
 function rowKind(w: Instance): string {

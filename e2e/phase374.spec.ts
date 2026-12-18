@@ -57,8 +57,8 @@ test("a custom dashboard is made, shared with a group, seen and copied by its me
   await expect(admin.getByRole("group", { name: "Releases overview" })).toBeVisible();
   await expect(admin.getByRole("heading", { name: "Unassigned and open requests", level: 2 })).toBeVisible();
   await expect(admin.getByRole("link", { name: "Edit dashboard", exact: true })).toBeVisible();
-  // A custom dashboard is not arranged or customised like the built-in ones.
-  await expect(admin.getByRole("link", { name: "Arrange widgets" })).toHaveCount(0);
+  // A custom dashboard is not customised like the built-in ones; its owner arranges it on Home (Phase 391).
+  await expect(admin.getByRole("link", { name: "Arrange widgets" })).toHaveAttribute("href", /arrange=1/);
   await expect(admin.getByRole("link", { name: "Customise" })).toHaveCount(0);
   // The filter keeps the dashboard; the wall screen shows it by name.
   const dashboardParam = new URL(admin.url()).searchParams.get("dashboard")!;
@@ -79,6 +79,11 @@ test("a custom dashboard is made, shared with a group, seen and copied by its me
   await listed.click();
   await expect(tech.getByRole("heading", { level: 1 })).toContainText(name);
   await expect(tech.getByRole("link", { name: "Edit dashboard", exact: true })).toHaveCount(0);
+  // Phase 391: only the owner arranges it; the address alone does not open arrange mode.
+  await expect(tech.getByRole("link", { name: "Arrange widgets" })).toHaveCount(0);
+  await tech.goto(`${tech.url()}&arrange=1`);
+  await expect(tech.getByRole("heading", { level: 1 })).toContainText(name);
+  await expect(tech.getByRole("button", { name: "Save layout" })).toHaveCount(0);
   await tech.getByRole("link", { name: "Copy dashboard" }).click();
   await expect(tech.getByLabel("Name of your copy")).toHaveValue(`Copy of ${name}`);
   await expect(tech.getByRole("button", { name: "Save dashboard" })).toHaveCount(0);

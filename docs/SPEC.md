@@ -8469,7 +8469,7 @@ Asked for on 2026-12-11, from the dashboard gaps list: technicians make dashboar
   - Only the owner edits, shares or deletes a dashboard. A dashboard goes with its owner's account.
   - The built-in Arrange and Customise actions refuse a custom dashboard.
 - **Data:** tables `Dashboard` (name, description, owner, visibility, widgets as a list of instances `{ id, kind, key, size }`) and `DashboardShare` (a technician or a technician group). Migration `20261231110000_phase374_custom_dashboards`.
-- **Not built:** arranging a custom dashboard by drag and drop on Home (its order is set on its editing page); administrators editing other people's dashboards.
+- **Not built:** arranging a custom dashboard by drag and drop on Home (its order is set on its editing page; built in Phase 391); administrators editing other people's dashboards.
 - **Tests:**
   - **Unit tests** (`src/lib/dashboards/instances.test.ts`, 9): instances keep known widgets, each id once, at most 40, the same widget twice; `d:<id>` addresses; the editor's move, remove and add, and the limit.
   - **Integration tests** (`src/lib/phase374.int.test.ts`, 4):
@@ -8864,6 +8864,43 @@ Asked for on 2026-12-17 ("Charts and arranging"): widgets were half or full widt
     - browser `phase14`, `phase91`, `phase367`, `phase368`, `phase369`, `phase370`, `phase371`, `phase373`, `phase374`, `phase375`, `phase378`, `phase379`, `phase380`, `phase383`, `phase384`, `phase385`, `phase387`, `phase388` and `phase389`;
     - `phase368` now uses the width choice;
     - two faults found and fixed along the way: the key numbers' six-column step, which kept the arranger's drag from landing, and the arranger's top line, which hid a narrow widget's name.
+
+## Phase 391 — Arranging a custom dashboard on Home
+
+Asked for on 2026-12-17 ("Charts and arranging"): a built-in dashboard was arranged on Home by dragging (Phase 368). A custom dashboard's order could only be set with the arrows on its editing page.
+
+- **Arrange widgets** shows on the owner's custom dashboards that have widgets. It is the same button as on a built-in dashboard, and opens `?dashboard=d:<id>&arrange=1` with the site and group kept. Anyone else sees the dashboard as it is, and the address alone does not open arrange mode for them.
+- **Same arranger as Phase 368:** drag a handle, the arrow keys and Home and End, earlier and later buttons, and a width choice of the widths each widget may take (Phase 390). Remove takes a widget off; it is listed under "Add a widget" to be put back until the layout is saved.
+  - The dashboard's own width and background are kept while arranging.
+  - Widgets are named as in the editor: a saved report by its name, a link, note or group by its title. A widget on the dashboard twice is told apart by a number ("Open requests by mode (2)").
+- **Save layout** stores the order and widths only. Each widget keeps everything else it has: its chart, a link's address, a note's text, a group's widgets.
+  - A widget removed in the arranger is taken off the dashboard.
+  - A widget added in the editor (another tab) after arranging began stays, at the end.
+  - Unknown widgets and repeats are dropped.
+  - A layout left with no widget, or one that cannot be read, is not stored: arrange mode opens again with "Keep at least one widget on the dashboard."
+  - **Cancel** keeps nothing.
+- **Only the owner.** The action stores the layout only for the owner of the dashboard, checked again inside the transaction that re-reads and writes it. Anyone else posting it, or a dashboard that is gone, is sent to Home and nothing changes.
+- **Code:**
+  - `instanceLabel`, `arrangeItems` and `arrangedInstances` in `src/lib/dashboards/instances.ts`;
+  - `arrangeCustomDashboardAction` in `src/app/(console)/dashboard/custom/actions.ts`;
+  - Home (`src/app/(console)/page.tsx`) hands the custom dashboard's widgets, by id, to `DashboardArranger`.
+- **Not built:** adding new widgets in arrange mode (they are added in the editor); arranging the widgets inside a group on Home.
+- **Schema:** none.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/instances.test.ts`, 4 more): names for the arranger, a repeated widget numbered, each with its widths; an arranged layout takes only place and width, a row of numbers kept half width at least; a widget left out removed, one added meanwhile kept at the end, unknown ids and repeats dropped; an empty, unreadable, oversized or unknown layout gives nothing.
+  - **Integration tests** (`src/lib/phase391.int.test.ts`, 4):
+    - the owner's order and widths stored, with the chart, the note's text and the group's widgets kept, and back to the dashboard with a well-formed site kept;
+    - a widget left out removed and one added meanwhile kept;
+    - an empty, unreadable or unknown layout changes nothing and opens arrange mode again;
+    - someone else, an address that is not an id and a deleted dashboard change nothing.
+    - Taking off both owner checks makes 1 fail; dropping widgets added meanwhile makes 1 fail.
+  - **Browser test** (`e2e/phase391.spec.ts`, 1): the administrator makes a dashboard with a note and two widgets (`p391` in `e2e/db-tasks.ts` removes it). In arrange mode on Home:
+    - the note goes last with End, keeping the focus;
+    - "Open requests by mode" is made one third;
+    - Overdue is removed and added back at the end.
+    - Cancel keeps nothing. Done again and saved, the dashboard draws the third in two of six columns with the note's text.
+    - The editor lists the new order, the width and the note's text.
+  - **Older tests run with this phase:** browser `phase14`, `phase368`, `phase369`, `phase374`, `phase375`, `phase378`, `phase379`, `phase380` and `phase390`. `phase374` checked that custom dashboards have no Arrange button. It now checks that the owner has one, and that a member the dashboard is shared with has none and cannot open arrange mode from the address.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

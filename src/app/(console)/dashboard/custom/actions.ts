@@ -8,7 +8,7 @@ import { requireUser } from "@/lib/auth/session";
 import { DASHBOARDS, isDashboardKey } from "@/lib/dashboard-layout";
 import { layoutFor } from "@/lib/dashboard-defaults";
 import { dashboardFor } from "@/lib/dashboards/custom";
-import { customIdOf, customKey, instancesFromLayout, MAX_NAME, MAX_REPORTS, MAX_WIDGETS, parseInstances, type Instance } from "@/lib/dashboards/instances";
+import { arrangedInstances, customIdOf, customKey, instancesFromLayout, MAX_NAME, MAX_REPORTS, MAX_WIDGETS, parseInstances, type Instance } from "@/lib/dashboards/instances";
 import { widgetsFromForm } from "@/lib/dashboards/editor-form";
 import { backgroundOf, widthOf } from "@/lib/dashboards/look";
 import { reportAvailableTo } from "@/lib/dashboards/reports";
@@ -121,6 +121,32 @@ function moveRefusal(stored: unknown, widget: Instance): string | null {
   if (before.length >= MAX_WIDGETS) return "move-full";
   if (widget.kind === "report" && before.filter((w) => w.kind === "report").length >= MAX_REPORTS) return "move-reports-full";
   return null;
+}
+
+/**
+ * Phase 391: the order and widths of the owner's dashboard, arranged on Home (JSON in `layout`,
+ * by widget id). Everything else each widget has is kept; see `arrangedInstances`. Someone
+ * else's dashboard is not changed; a layout left with no widget is not stored.
+ */
+export async function arrangeCustomDashboardAction(formData: FormData) {
+  const user = await requireUser();
+  const id = String(formData.get("id") ?? "");
+  const own = ID.test(id) ? await ownDashboard(user.id, id) : null;
+  if (!own) redirect("/");
+  const site = String(formData.get("site") ?? "");
+  const group = String(formData.get("group") ?? "");
+  const back = (extra: Record<string, string> = {}) =>
+    `/?${new URLSearchParams({ dashboard: customKey(id), ...(ID.test(site) ? { site } : {}), ...(ID.test(group) ? { group } : {}), ...extra })}`;
+  const known = new Set(String(formData.get("known") ?? "").split(",").filter((v) => v.length > 0));
+  const saved = await db.$transaction(async (tx) => {
+    const row = await tx.dashboard.findFirst({ where: { id, ownerId: user.id }, select: { widgets: true } });
+    const widgets = row ? arrangedInstances(row.widgets, String(formData.get("layout") ?? ""), known) : null;
+    if (widgets) await tx.dashboard.update({ where: { id }, data: { widgets } });
+    return widgets !== null;
+  });
+  if (!saved) redirect(back({ arrange: "1", error: "empty" }));
+  revalidatePath("/");
+  redirect(back());
 }
 
 /** Deletes the owner's dashboard. */

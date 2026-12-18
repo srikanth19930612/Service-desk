@@ -2,7 +2,7 @@
 // Phase 375: links, notes and groups of widgets.
 import { describe, expect, it } from "vitest";
 import { widgetsFromForm } from "./editor-form";
-import { builtInWidgets, customIdOf, customKey, instanceSizes, instancesFromLayout, MAX_GROUP, MAX_WIDGETS, OWNER_OF, parseInstances, safeUrl, type Instance } from "./instances";
+import { arrangedInstances, arrangeItems, builtInWidgets, customIdOf, customKey, instanceSizes, instancesFromLayout, MAX_GROUP, MAX_WIDGETS, OWNER_OF, parseInstances, safeUrl, type Instance } from "./instances";
 
 const form = (fields: [string, string][]) => (name: string) => fields.filter(([k]) => k === name).map(([, v]) => v);
 /** A built-in widget's key, or another kind's name. */
@@ -200,5 +200,50 @@ describe("widths on custom dashboards (Phase 390)", () => {
     expect(added.map((i) => i.size)).toEqual(["third"]);
     const tiles = widgetsFromForm(all({ add_key: ["tiles"], add_size: ["third"] }), "add").widgets;
     expect(tiles.map((i) => i.size)).toEqual(["half"]);
+  });
+});
+
+describe("arranging a custom dashboard on Home (Phase 391)", () => {
+  const stored: Instance[] = [
+    { id: "wmode0001", kind: "widget", key: "by-mode", size: "half", chart: "bars" },
+    { id: "wtiles001", kind: "widget", key: "tiles", size: "full" },
+    { id: "wnote0001", kind: "text", title: "Read me", text: "Hello", size: "third" },
+    { id: "wmode0002", kind: "widget", key: "by-mode", size: "third" },
+  ];
+  const known = new Set(stored.map((i) => i.id));
+  const send = (list: unknown) => JSON.stringify(list);
+
+  it("names each widget once, with its widths", () => {
+    const items = arrangeItems(stored, new Map());
+    expect(items.map((i) => i.label)).toEqual(["Open requests by mode", "My summary", "Read me", "Open requests by mode (2)"]);
+    expect(items[1].sizes).toEqual(["half", "twothirds", "full"]);
+    expect(items[2]).toMatchObject({ key: "wnote0001", size: "third" });
+  });
+
+  it("keeps each widget's own settings and takes only its place and width", () => {
+    const out = arrangedInstances(stored, send([{ key: "wnote0001", size: "full" }, { key: "wtiles001", size: "third" }, { key: "wmode0001", size: "twothirds" }, { key: "wmode0002", size: "third" }]), known);
+    expect(out).toEqual([
+      { id: "wnote0001", kind: "text", title: "Read me", text: "Hello", size: "full" },
+      // a row of numbers is half width at least
+      { id: "wtiles001", kind: "widget", key: "tiles", size: "half" },
+      { id: "wmode0001", kind: "widget", key: "by-mode", size: "twothirds", chart: "bars" },
+      { id: "wmode0002", kind: "widget", key: "by-mode", size: "third" },
+    ]);
+  });
+
+  it("removes what was left out, keeps what was added meanwhile, and drops unknown ids and repeats", () => {
+    const added: Instance = { id: "wnew00001", kind: "widget", key: "overdue", size: "half" };
+    const out = arrangedInstances([...stored, added], send([{ key: "wmode0002", size: "half" }, { key: "wzzz00001", size: "full" }, { key: "wmode0002", size: "full" }, { key: "wnote0001" }]), known);
+    expect(out?.map((i) => [i.id, i.size])).toEqual([
+      ["wmode0002", "half"],
+      ["wnote0001", "half"],
+      ["wnew00001", "half"],
+    ]);
+  });
+
+  it("stores nothing for an empty or unreadable layout", () => {
+    for (const json of ["[]", "", "not json", "{}", send([{ key: "wzzz00001" }]), send([1, null, "wmode0001"]), "[" + " ".repeat(20_001) + "]"]) {
+      expect(arrangedInstances(stored, json, known), json.slice(0, 20)).toBeNull();
+    }
   });
 });

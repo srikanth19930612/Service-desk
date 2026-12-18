@@ -38,7 +38,7 @@ export async function submitCode(_: CodeState, formData: FormData): Promise<Code
   const stage = await stageFor(user);
   if (stage === "verify") {
     if (!typed) return { error: "Enter the code from your app." };
-    const check = await checkCode(user.id, typed, ip);
+    const check = await checkCode(user.id, typed, ip, "sign-in");
     if (!check.ok) {
       await recordAttempt("login", ip);
       return { error: check.error };
@@ -57,7 +57,7 @@ export async function submitCode(_: CodeState, formData: FormData): Promise<Code
       return EXPIRED;
     }
     if (!typed) return { error: "Enter the code your app shows." };
-    const check = await checkSetupCode(user.id, pending.cand, typed, ip);
+    const check = await checkSetupCode(user.id, pending.cand, typed, ip, "sign-in");
     if (!check.ok) {
       await recordAttempt("login", ip);
       return { error: check.error };

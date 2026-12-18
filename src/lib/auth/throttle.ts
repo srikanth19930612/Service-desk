@@ -55,23 +55,79 @@ export async function clearAccountFailures(userId: string) {
 
 /**
  * Phase 164: wrong two-factor codes (app or recovery) for one account, from anywhere. Five in 15
- * minutes stop code checks for that account until the window passes; a million six-digit codes
- * cannot be walked through five at a time.
+ * minutes stop code checks for that account for a while; a million six-digit codes cannot be
+ * walked through five at a time.
+ *
+ * SEC-30: each time the limit is reached a hold starts, and every further hold within a day lasts
+ * four times longer (15 minutes, 1 hour, 4 hours, 16 hours, then a day), so guessing slows to a few
+ * codes a day. Only codes typed after a hold began count towards the next one. A day after the
+ * last hold the account starts afresh (purgeAttempts removes the rows).
  */
-export const CODE_LIMITS = { perAccount: 5, minutes: 15 } as const;
+export const CODE_LIMITS = { perAccount: 5, minutes: 15, growth: 4, maxMinutes: 24 * 60 } as const;
 const CODE_KIND = "login-code";
+const HOLD_KIND = "login-code-hold";
+const DAY_MS = 24 * 3600_000;
+
+/** How long the n-th hold within a day lasts, in minutes. */
+export function holdMinutes(n: number) {
+  return Math.min(CODE_LIMITS.minutes * CODE_LIMITS.growth ** Math.max(0, n - 1), CODE_LIMITS.maxMinutes);
+}
+
+async function holdsToday(userId: string, now: number) {
+  return db.authAttempt.findMany({ where: { kind: HOLD_KIND, ip: userId, createdAt: { gt: new Date(now - DAY_MS) } }, orderBy: { createdAt: "asc" }, select: { createdAt: true } });
+}
+
+/** Whole minutes until codes are checked again for this account; 0 when they are checked now. */
+export async function codeHoldMinutes(userId: string, now = Date.now()) {
+  const holds = await holdsToday(userId, now);
+  const last = holds.at(-1);
+  if (last) {
+    const until = last.createdAt.getTime() + holdMinutes(holds.length) * 60_000;
+    if (until > now) return Math.ceil((until - now) / 60_000);
+  }
+  // No hold on: the limit itself still applies (two wrong codes at the same moment can both
+  // pass the check above before either is counted).
+  const count = await failuresSince(userId, now, last?.createdAt);
+  return count >= CODE_LIMITS.perAccount ? CODE_LIMITS.minutes : 0;
+}
 
 export async function isCodeThrottled(userId: string) {
-  const count = await db.authAttempt.count({ where: { kind: CODE_KIND, ip: userId, createdAt: { gt: new Date(Date.now() - CODE_LIMITS.minutes * 60_000) } } });
-  return count >= CODE_LIMITS.perAccount;
+  return (await codeHoldMinutes(userId)) > 0;
 }
 
-export async function recordCodeFailure(userId: string) {
+function failuresSince(userId: string, now: number, lastHold?: Date) {
+  const windowStart = now - CODE_LIMITS.minutes * 60_000;
+  const from = lastHold && lastHold.getTime() > windowStart ? lastHold : new Date(windowStart);
+  return db.authAttempt.count({ where: { kind: CODE_KIND, ip: userId, createdAt: { gt: from } } });
+}
+
+/**
+ * Counts a wrong code (or a wrong password where the code limit guards it). When this one reaches
+ * the limit a hold starts: the result says how long it lasts and how many holds there were today,
+ * so the owner can be told once per hold rather than once per guess.
+ */
+export async function recordCodeFailure(userId: string): Promise<{ held: false } | { held: true; minutes: number; holds: number }> {
   await db.authAttempt.create({ data: { kind: CODE_KIND, ip: userId } });
+  const now = Date.now();
+  const holds = await holdsToday(userId, now);
+  const last = holds.at(-1);
+  if (last && last.createdAt.getTime() + holdMinutes(holds.length) * 60_000 > now) return { held: false };
+  if ((await failuresSince(userId, now, last?.createdAt)) < CODE_LIMITS.perAccount) return { held: false };
+  await db.authAttempt.create({ data: { kind: HOLD_KIND, ip: userId } });
+  return { held: true, minutes: holdMinutes(holds.length + 1), holds: holds.length + 1 };
 }
 
+/** A right code, a password reset by link or an administrator's reset forgets the failures and holds. */
 export async function clearCodeFailures(userId: string) {
-  await db.authAttempt.deleteMany({ where: { kind: CODE_KIND, ip: userId } });
+  await db.authAttempt.deleteMany({ where: { kind: { in: [CODE_KIND, HOLD_KIND] }, ip: userId } });
+}
+
+/** "15 minutes", "4 hours", "1 day": a hold's length as people say it. */
+export function waitText(minutes: number) {
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"}`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"}`;
+  return "1 day";
 }
 
 /** Worker housekeeping: attempts older than a day no longer matter. */

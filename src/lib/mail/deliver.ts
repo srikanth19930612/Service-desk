@@ -1,7 +1,6 @@
-import { existsSync } from "node:fs";
 import nodemailer, { type Transporter } from "nodemailer";
 import { db } from "@/lib/db";
-import { storagePath, storedFiles } from "@/lib/storage";
+import { storedFilePath, storedFiles } from "@/lib/storage";
 import { logSystem } from "@/lib/system-log";
 import { withInstanceName } from "@/lib/instance";
 import { getSetting } from "@/lib/settings";
@@ -80,8 +79,9 @@ export async function deliverQueuedEmails(batchSize = 25, given?: Pick<Transport
     try {
       // Files are streamed from storage; one gone since the mail was queued is left out and noted.
       const files = storedFiles(msg.attachments);
-      const present = files.filter((f) => existsSync(storagePath(f.storageKey)));
-      const missing = files.filter((f) => !present.includes(f)).map((f) => f.fileName);
+      const places = await Promise.all(files.map((f) => storedFilePath(f.storageKey).catch(() => null)));
+      const present = files.flatMap((f, i) => (places[i] ? [{ filename: f.fileName, path: places[i], contentType: f.mimeType }] : []));
+      const missing = files.filter((_, i) => !places[i]).map((f) => f.fileName);
       const note = missing.length ? `Sent without missing files: ${missing.join(", ")}` : null;
       if (transport) {
         const info = await transport.sendMail({
@@ -89,7 +89,7 @@ export async function deliverQueuedEmails(batchSize = 25, given?: Pick<Transport
           to: msg.toAddresses,
           cc: msg.ccAddresses.length ? msg.ccAddresses : undefined,
           bcc: msg.bccAddresses.length ? msg.bccAddresses : undefined,
-          attachments: present.length ? present.map((f) => ({ filename: f.fileName, path: storagePath(f.storageKey), contentType: f.mimeType })) : undefined,
+          attachments: present.length ? present : undefined,
           subject: msg.subject,
           text: msg.textBody ?? undefined,
           html: msg.htmlBody ? withInstanceName(msg.htmlBody, name) : undefined,

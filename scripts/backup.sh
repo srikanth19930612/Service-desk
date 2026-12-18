@@ -25,6 +25,8 @@ umask 077
 COMPOSE="${COMPOSE:-docker compose --env-file .env.deploy -f docker-compose.prod.yml}"
 # The app's own database role, not the superuser (SEC-34).
 . "$(dirname "$0")/db-user.sh" "$COMPOSE"
+# The checks on folders and files the scripts share (SEC-35).
+. "$(dirname "$0")/backup-lib.sh"
 
 # SQL read from standard input, so psql variables (-v name=value, used as :'name') quote values.
 sql() { $COMPOSE exec -T db psql -U "$DB_USER" -d servicedesk -v ON_ERROR_STOP=1 -qAt "$@"; }
@@ -37,7 +39,8 @@ if [ "${1:-}" = "--queue" ]; then
   # five minutes between runs; a run that finds another still working only checks in.
   if command -v flock > /dev/null 2>&1; then
     mkdir -p ./backups
-    exec 9> ./backups/.timer.lock
+    # The folder itself is the lock: a lock file could be a link to something else (SEC-35).
+    exec 9< ./backups
     flock -n 9 || exit 0
   fi
 
@@ -65,44 +68,13 @@ if [ "${1:-}" = "--queue" ]; then
   dir="./backups"
   if [ -n "$folder" ]; then
     # The folder was checked when it was chosen; it is checked again here, where it is used.
-    reason=""
-    if ! [[ "$folder" =~ ^/[A-Za-z0-9._/-]*$ ]] || [[ "/$folder/" == *"/./"* || "/$folder/" == *"/../"* ]]; then
-      reason="The folder $folder is not a plain full path."
-    else
-      case "$folder" in
-        /tmp|/tmp/*|/var/tmp|/var/tmp/*|/dev|/dev/*|/proc|/proc/*|/sys|/sys/*|/run|/run/*|/etc|/etc/*|/boot|/boot/*|/bin|/bin/*|/sbin|/sbin/*|/usr|/usr/*|/lib|/lib/*|/lib64|/lib64/*)
-          reason="The folder $folder is a temporary or system folder." ;;
-      esac
-    fi
-    roots="${BACKUP_FOLDERS-}"
-    if [ -z "$roots" ] && [ -f .env.deploy ]; then
-      roots="$(sed -n 's/^BACKUP_FOLDERS=//p' .env.deploy | tail -n 1 | tr -d "\"'")"
-    fi
-    inside=""
-    if [ -z "$reason" ]; then
-      IFS=':' read -r -a list <<< "$roots"
-      for root in "${list[@]}"; do
-        root="${root%/}"
-        [[ "$root" =~ ^/[A-Za-z0-9._/-]+$ ]] || continue
-        if [ "$folder" = "$root" ] || [[ "$folder" == "$root"/* ]]; then inside="$root"; break; fi
-      done
-      [ -n "$inside" ] || reason="The folder $folder is not inside one of BACKUP_FOLDERS on the server."
-    fi
-    if [ -z "$reason" ]; then
-      # A link inside an allowed folder must not lead out of it.
-      if ! mkdir -p "$folder" 2> /dev/null; then
-        reason="The folder $folder cannot be created on the server."
-      else
-        real="$(cd "$folder" && pwd -P)"; realroot="$(cd "$inside" && pwd -P)"
-        if [ "$real" != "$realroot" ] && [[ "$real" != "$realroot"/* ]]; then reason="The folder $folder leads outside $inside."; fi
-      fi
-    fi
-    if [ -n "$reason" ]; then
-      finish FAILED "$reason"
-      echo "[backup] $reason" >&2
+    if ! check_backup_folder "$folder" create; then
+      finish FAILED "$FOLDER_PROBLEM"
+      echo "[backup] $FOLDER_PROBLEM" >&2
       exit 1
     fi
-    dir="$folder"
+    # The real folder, so a link changed after the check leads nowhere else.
+    dir="$FOLDER_REAL"
   fi
 
   # Phase 382: the off-site copy's outcome on the backup. $1: RUNNING, DONE or FAILED; $2: why it failed.
@@ -176,22 +148,41 @@ STAMP="${BACKUP_STAMP:-$(date -u +%Y%m%dT%H%M%SZ)}"
 mkdir -p "$BACKUP_DIR"
 db_file="$BACKUP_DIR/db-$STAMP.dump"
 files_file="$BACKUP_DIR/storage-$STAMP.tar.gz"
-# A failed step leaves no partial files behind.
-trap 'rm -f "$db_file.part" "$files_file.part"' ERR
+sums_file="$BACKUP_DIR/sha256-$STAMP.txt"
+# Written under new names of their own first (SEC-35): mktemp never opens a file or a link that is
+# already there, and a failed step never looks like a good backup or leaves a partial one behind.
+db_tmp=""; files_tmp=""; sums_tmp=""
+trap 'rm -f ${db_tmp:+"$db_tmp"} ${files_tmp:+"$files_tmp"} ${sums_tmp:+"$sums_tmp"}' EXIT
+db_tmp="$(mktemp "$BACKUP_DIR/.db-$STAMP.XXXXXX")"
+files_tmp="$(mktemp "$BACKUP_DIR/.storage-$STAMP.XXXXXX")"
+sums_tmp="$(mktemp "$BACKUP_DIR/.sha256-$STAMP.XXXXXX")"
 
 echo "[backup] database -> $db_file"
-# Written to a temporary name first, so a failed dump never looks like a good backup.
 # The pg-boss job queue (schema pgboss) is short-lived state the worker recreates; it is left
 # out so a restore never fights its partitioned tables.
-$COMPOSE exec -T db pg_dump -U "$DB_USER" -d servicedesk -Fc --no-owner --exclude-schema=pgboss > "$db_file.part"
-mv "$db_file.part" "$db_file"
+$COMPOSE exec -T db pg_dump -U "$DB_USER" -d servicedesk -Fc --no-owner --exclude-schema=pgboss > "$db_tmp"
+# Check the dump can be read before calling it done.
+$COMPOSE exec -T db pg_restore --list < "$db_tmp" > /dev/null
 
 echo "[backup] attachments -> $files_file"
-$COMPOSE exec -T web tar czf - -C /data storage > "$files_file.part"
-mv "$files_file.part" "$files_file"
+$COMPOSE exec -T web tar czf - --hard-dereference -C /data storage > "$files_tmp"
+# A restore refuses an archive with a link in it, so a backup with one is no backup: better to hear
+# of it now than on the day it is needed.
+problem="$(archive_problem "$files_tmp")"
+if [ -n "$problem" ]; then
+  echo "[backup] the attachments cannot be backed up: $problem. Remove it from the storage folder and find out how it got there." >&2
+  exit 1
+fi
 
-# Check the dump can be read before calling it done.
-$COMPOSE exec -T db pg_restore --list < "$db_file" > /dev/null
+# SEC-35: what a restore, the drill and the off-site copy compare the files with.
+db_sha="$(file_sha256 "$db_tmp")"
+files_sha="$(file_sha256 "$files_tmp")"
+printf '%s  %s\n' "$db_sha" "${db_file##*/}" "$files_sha" "${files_file##*/}" > "$sums_tmp"
+# -T: a link with the final name is replaced, never followed. The dump goes last: a backup is
+# looked for by its dump, so one that is found is complete.
+mv -fT "$sums_tmp" "$sums_file"
+mv -fT "$files_tmp" "$files_file"
+mv -fT "$db_tmp" "$db_file"
 echo "[backup] verified $(wc -c < "$db_file") bytes of database dump"
 
 # Recorded in the database, so Setup > System status and its alerts know the newest backup.
@@ -203,11 +194,14 @@ files_bytes="$(wc -c < "$files_file" | tr -d ' ')"
 folder_real="$(cd "$BACKUP_DIR" && pwd -P)"
 record() {
   echo "$1" | $COMPOSE exec -T db psql -U "$DB_USER" -d servicedesk -v ON_ERROR_STOP=1 -q \
-    -v stamp="$STAMP" -v db_bytes="$db_bytes" -v files_bytes="$files_bytes" -v folder="$folder_real" > /dev/null
+    -v stamp="$STAMP" -v db_bytes="$db_bytes" -v files_bytes="$files_bytes" -v folder="$folder_real" \
+    -v db_sha="$db_sha" -v files_sha="$files_sha" > /dev/null
 }
-if record "INSERT INTO \"BackupRun\" (\"at\", \"name\", \"dbBytes\", \"filesBytes\", \"folder\") VALUES (now() AT TIME ZONE 'UTC', :'stamp', :'db_bytes', :'files_bytes', :'folder');" 2> /dev/null \
+if record "INSERT INTO \"BackupRun\" (\"at\", \"name\", \"dbBytes\", \"filesBytes\", \"folder\", \"dbSha256\", \"filesSha256\") VALUES (now() AT TIME ZONE 'UTC', :'stamp', :'db_bytes', :'files_bytes', :'folder', :'db_sha', :'files_sha');" 2> /dev/null \
+  || record "INSERT INTO \"BackupRun\" (\"at\", \"name\", \"dbBytes\", \"filesBytes\", \"folder\") VALUES (now() AT TIME ZONE 'UTC', :'stamp', :'db_bytes', :'files_bytes', :'folder');" 2> /dev/null \
   || record "INSERT INTO \"BackupRun\" (\"at\", \"name\", \"dbBytes\", \"filesBytes\") VALUES (now() AT TIME ZONE 'UTC', :'stamp', :'db_bytes', :'files_bytes');"; then
-  # (The second form: a database from before Phase 366, which has no folder column yet.)
+  # (The other forms: a database from before SEC-35, with no checksum columns yet, and one from
+  # before Phase 366, with no folder column either.)
   echo "[backup] recorded in the database"
 else
   echo "[backup] warning: the backup could not be recorded in the database; Setup > System status will not see it" >&2
@@ -215,7 +209,7 @@ fi
 
 if [[ "$KEEP_DAYS" =~ ^[0-9]+$ ]] && [ "$KEEP_DAYS" -gt 0 ]; then
   # Only this script's own files in the backup folder, and never the two newest of each kind.
-  for pattern in 'db-*.dump' 'storage-*.tar.gz'; do
+  for pattern in 'db-*.dump' 'storage-*.tar.gz' 'sha256-*.txt'; do
     find "$BACKUP_DIR" -maxdepth 1 -type f -name "$pattern" | sort -r | tail -n +3 | while read -r f; do
       if [ -n "$(find "$f" -maxdepth 0 -mtime +"$KEEP_DAYS")" ]; then echo "$f"; rm -f -- "$f"; fi
     done || true

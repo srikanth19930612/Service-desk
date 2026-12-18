@@ -2,11 +2,11 @@
 // throwaway copy (src/lib/drill/cli.ts), never against the live desk by the drill script. It only
 // reads: counts, migrations, whether each Attachment row's file came back, and whether the saved
 // passwords and keys open with the settings key given (never what they say).
-import { access, readdir } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { db } from "@/lib/db";
 import { migrationFacts } from "@/lib/monitoring/gather";
 import { openSecret, secretKey } from "@/lib/secret-box";
-import { storagePath, storageRoot } from "@/lib/storage";
+import { storageRoot, storedFilePath } from "@/lib/storage";
 import { isSealed, sealedIn, type DrillFacts, type SecretPlace } from "./verdict";
 
 function tally(place: string, sealed: string[]): SecretPlace {
@@ -50,7 +50,7 @@ export async function drillFacts(): Promise<DrillFacts> {
   for (const a of attachmentRows) {
     let present = false;
     try {
-      await access(storagePath(a.storageKey));
+      await storedFilePath(a.storageKey);
       present = true;
     } catch {
       present = false;

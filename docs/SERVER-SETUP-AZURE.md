@@ -296,7 +296,7 @@ Staff who sign in with Microsoft follow your Entra multi-factor rules instead.
    cd /opt/servicedesk && scripts/backup.sh && BACKUP_STORAGE_ACCOUNT=<storage-account> scripts/backup-offsite.sh
    ```
    Then check:
-   - the two files are in the container (Azure portal, or the `az storage blob list` line from
+   - the three files are in the container (Azure portal, or the `az storage blob list` line from
      step 3.5);
    - Setup > System status lists the backup;
    - Setup > System log has the off-site line.

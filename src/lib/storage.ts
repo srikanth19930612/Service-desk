@@ -1,7 +1,7 @@
 // Attachment storage on local disk (outside the web root). Files are only served through
 // the access-checked download route. Swap this module for object storage if needed.
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -61,6 +61,9 @@ function extensionOf(name: string): string {
   return dot < 0 ? "" : name.slice(dot).toLowerCase();
 }
 
+// SEC-35: names are random, so nothing has one yet; a link put there is refused, not written through.
+const NEW_FILE = { flag: "wx" } as const;
+
 /** Writes uploaded files under storage/YYYY/MM/<random>. Call validateFiles first. */
 export async function saveFiles(files: File[]): Promise<StoredFile[]> {
   const now = new Date();
@@ -70,7 +73,7 @@ export async function saveFiles(files: File[]): Promise<StoredFile[]> {
   for (const f of files.filter((x) => x.size > 0)) {
     const fileName = storedName(f.name);
     const storageKey = path.posix.join(dir.replace(/\\/g, "/"), `${randomBytes(16).toString("hex")}`);
-    await writeFile(path.join(storageRoot(), storageKey), Buffer.from(await f.arrayBuffer()));
+    await writeFile(path.join(storageRoot(), storageKey), Buffer.from(await f.arrayBuffer()), NEW_FILE);
     stored.push({ storageKey, fileName, mimeType: f.type || "application/octet-stream", size: f.size });
   }
   return stored;
@@ -88,8 +91,21 @@ export function storagePath(storageKey: string) {
   return full;
 }
 
+/**
+ * The place of a stored file that is to be read (SEC-35): a real file that really is where its key
+ * says. The app never makes links, so one in the storage folder was put there, perhaps by a changed
+ * backup, and could lead to any file the app can read. Throws for a link, and when there is no file.
+ */
+export async function storedFilePath(storageKey: string) {
+  const full = storagePath(storageKey);
+  // Both resolved: the storage folder itself may well be a link, or a mounted disk.
+  const [root, real] = await Promise.all([realpath(storageRoot()), realpath(full)]);
+  if (real !== path.join(root, path.relative(storageRoot(), full)) || !(await lstat(real)).isFile()) throw new Error("Not a stored file");
+  return real;
+}
+
 export async function readStoredFile(storageKey: string) {
-  return readFile(storagePath(storageKey));
+  return readFile(await storedFilePath(storageKey));
 }
 
 /** A JSON list of stored files (a schedule's, a mail's), read defensively. */
@@ -112,7 +128,7 @@ export async function saveBufferIn(folder: string, data: Uint8Array): Promise<st
   if (!/^[a-z][a-z0-9-]*$/.test(folder)) throw new Error("Invalid storage folder");
   await mkdir(path.join(storageRoot(), folder), { recursive: true });
   const storageKey = path.posix.join(folder, randomBytes(16).toString("hex"));
-  await writeFile(storagePath(storageKey), data);
+  await writeFile(storagePath(storageKey), data, NEW_FILE);
   return storageKey;
 }
 

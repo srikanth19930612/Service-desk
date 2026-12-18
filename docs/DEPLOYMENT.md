@@ -126,9 +126,10 @@ earlier restore (`servicedesk_old_<time>`) stay the superuser's.
   forged sender address could change requests.
 
 ## 5. Backups and restores
-[`scripts/backup.sh`](../scripts/backup.sh) writes two files into `./backups`: a database
-dump (`db-<time>.dump`) and the attachments (`storage-<time>.tar.gz`). It checks the dump can
-be read, records the backup in the database (Setup > System status lists the newest, and
+[`scripts/backup.sh`](../scripts/backup.sh) writes three files into `./backups`: a database
+dump (`db-<time>.dump`), the attachments (`storage-<time>.tar.gz`) and the SHA-256 of both
+(`sha256-<time>.txt`). It checks the dump can be read and the attachments hold only files and
+folders, records the backup in the database (Setup > System status lists the newest, and
 warns when it is more than 2 days old; with a schedule in Setup > Backups, when it is older than the
 longest gap between two scheduled backups plus a day), and keeps 14 days (`KEEP_DAYS`).
 It never deletes the two newest backups, nor any file it did not write.
@@ -155,7 +156,9 @@ links resolved, before it writes. Mount a second disk or a network share there t
 off the system disk.
 
 Each backup records its folder, so `scripts/restore-drill.sh` and `scripts/backup-offsite.sh`, run
-without `BACKUP_DIR`, use the folder of the newest backup. After the folder is changed, the
+without `BACKUP_DIR`, use the folder of the newest backup. They check it as the timer does, and stop
+with a message when it is neither the installation's own `backups` nor inside `BACKUP_FOLDERS`: list it
+there, or give `BACKUP_DIR` yourself. After the folder is changed, the
 backups left in the old one are no longer deleted after their days: remove them by hand once the
 new folder holds enough.
 
@@ -182,14 +185,19 @@ To restore (this replaces the current data, so it needs `--yes`):
 scripts/restore.sh backups/db-<time>.dump backups/storage-<time>.tar.gz --yes
 ```
 What happens:
-1. The backup is restored into a new, empty database (`servicedesk_restore`), as the app's own
+1. The files are compared with the SHA-256 recorded in the live desk's database and in
+   `sha256-<time>.txt` beside them; keep that file with the other two. If one differs, or the
+   attachments hold anything but files and folders, the restore stops and nothing has changed. A
+   backup made before checksums were recorded restores with a note. `SKIP_CHECKSUM=1` in front of
+   the command restores a file that differs: only when you know why it does.
+2. The backup is restored into a new, empty database (`servicedesk_restore`), as the app's own
    database role: a backup someone has changed can do no more than the app itself. If that
    fails, nothing has changed and the app keeps running.
-2. The web server and worker stop, and the databases are swapped by renaming. The previous
+3. The web server and worker stop, and the databases are swapped by renaming. The previous
    database is kept as `servicedesk_old_<time>` in case you need it; the script prints the
    command to drop it once you are satisfied.
-3. The attachments are replaced with the backup's.
-4. The stack starts with migrations first. Because the restored database holds exactly what
+4. The attachments are replaced with the backup's.
+5. The stack starts with migrations first. Because the restored database holds exactly what
    the backup holds, a backup from an older version is brought up to date.
 
 The job queue (schema `pgboss`) is not backed up: the worker recreates its schedules on
@@ -205,6 +213,7 @@ DRILL_KEY_FILE=/safe/place/settings-key.env scripts/restore-drill.sh   # with th
   worker. The copy holds the live desk's mail servers and webhooks, and nothing in it may
   send, poll or call out.
 - The checks:
+  - the files are the ones that were backed up (SHA-256), with no links among the attachments;
   - the database restores in one transaction, stopping at the first error;
   - migrations bring it to this version;
   - every attachment row has its file, and the archive's files all came back;

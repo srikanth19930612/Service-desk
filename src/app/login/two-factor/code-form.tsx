@@ -8,7 +8,7 @@ import { submitCode } from "./actions";
 const input =
   "mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-center font-mono text-lg tracking-widest shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200";
 
-export function CodeForm({ stage }: { stage: "verify" | "enrol" | "none" }) {
+export function CodeForm({ stage }: { stage: "verify" | "mail" | "enrol" | "none" }) {
   const [state, action, pending] = useActionState(submitCode, undefined);
 
   if (state?.codes) {
@@ -31,9 +31,9 @@ export function CodeForm({ stage }: { stage: "verify" | "enrol" | "none" }) {
       {stage === "none" ? null : (
         <div>
           <label htmlFor="code" className="block text-sm font-medium text-slate-700">
-            {stage === "enrol" ? "Code from the app" : "Code"}
+            {stage === "enrol" ? "Code from the app" : stage === "mail" ? "Code from the email" : "Code"}
           </label>
-          <input id="code" name="code" type="text" inputMode={stage === "enrol" ? "numeric" : "text"} autoComplete="one-time-code" autoFocus required maxLength={20} className={input} />
+          <input id="code" name="code" type="text" inputMode={stage === "enrol" || stage === "mail" ? "numeric" : "text"} autoComplete="one-time-code" autoFocus required maxLength={20} className={input} />
           {stage === "verify" ? <p className="mt-1 text-xs text-slate-500">The six digits your authenticator app shows, or one of your recovery codes.</p> : null}
         </div>
       )}
@@ -48,7 +48,7 @@ export function CodeForm({ stage }: { stage: "verify" | "enrol" | "none" }) {
         </Link>
       ) : (
         <button type="submit" disabled={pending} className="w-full rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
-          {pending ? "Checking…" : stage === "enrol" ? "Turn on and sign in" : stage === "none" ? "Continue" : "Sign in"}
+          {pending ? "Checking…" : stage === "enrol" ? "Turn on and sign in" : stage === "none" || stage === "mail" ? "Continue" : "Sign in"}
         </button>
       )}
     </form>

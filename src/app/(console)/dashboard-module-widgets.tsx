@@ -134,7 +134,7 @@ export function SliceDonut({ label, slices, emptyText = "Nothing to show.", as }
 /** Counters in a row: each a tile opening its list. */
 export function TileRow({ tiles }: { tiles: { label: string; value: number; href: string; from: string; to: string; Icon: typeof Inbox }[] }) {
   return (
-    <div className={cx("grid grid-cols-2 gap-3 sm:grid-cols-3", tiles.length > 5 ? "lg:grid-cols-6" : "lg:grid-cols-5")}>
+    <div className={cx("grid grid-cols-2 gap-3 @md:grid-cols-3", tiles.length > 5 ? "@3xl:grid-cols-6" : "@3xl:grid-cols-5")}>
       {tiles.map((t) => (
         <Tile key={t.label} {...t} />
       ))}
@@ -199,7 +199,7 @@ async function ProblemOverview({ ctx }: { ctx: ModuleCtx }) {
   const tiles = PROBLEM_STATUSES.map((s, i) => ({ label: PROBLEM_STATUS_LABEL[s].label, value: counts[i], href: cvHref("problems", [...f, { field: "status", operator: "is", value: s }]), ...hue[i], Icon: icons[i] }));
   tiles.push({ label: "Unassigned and open", value: counts[PROBLEM_STATUSES.length], href: cvHref("problems", unassigned), ...HUES.pink, Icon: Inbox });
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7" aria-label={title} role="group">
+    <div className="grid grid-cols-2 gap-3 @xl:grid-cols-4 @3xl:grid-cols-7" aria-label={title} role="group">
       {tiles.map((t) => (
         <Tile key={t.label} {...t} />
       ))}

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { audienceName, DASHBOARDS_ADMIN_AREA, parseTarget, startingLayout } from "@/lib/dashboard-defaults";
-import { DASHBOARDS, isDashboardKey, type DashboardKey } from "@/lib/dashboard-layout";
+import { DASHBOARDS, isDashboardKey, sizesFor, type DashboardKey } from "@/lib/dashboard-layout";
 import { DashboardArranger } from "../../../dashboard-arranger";
 import { widgetNodes } from "../../../dashboard-nodes";
 import { saveDefaultAction } from "../actions";
@@ -31,8 +31,8 @@ export default async function EditDashboardDefaultPage({ searchParams }: PagePro
       ) : null}
       <DashboardArranger
         title={`Arrange the standard ${def.label} dashboard`}
-        layout={layout.map((w) => ({ key: w.key, label: labelOf.get(w.key) ?? w.key, size: w.size }))}
-        widgets={def.widgets.map((w) => ({ key: w.key, label: w.label, size: w.size }))}
+        layout={layout.map((w) => ({ key: w.key, label: labelOf.get(w.key) ?? w.key, size: w.size, sizes: sizesFor(w.key) }))}
+        widgets={def.widgets.map((w) => ({ key: w.key, label: w.label, size: w.size, sizes: sizesFor(w.key) }))}
         nodes={Object.fromEntries(def.widgets.map((w) => [w.key, nodeOf(w.key)]))}
         action={saveDefaultAction}
         hidden={{ dashboard, target: sp.target as string }}

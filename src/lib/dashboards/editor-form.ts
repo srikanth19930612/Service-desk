@@ -60,7 +60,8 @@ export function widgetsFromForm(all: (name: string) => string[], op: string): { 
       const key = one("add_key");
       if (!OWNER_OF.has(key)) return done("widget");
       if (!room()) return done("full");
-      rows.push({ kind: "widget", key, size: one("add_size") === "full" ? "full" : "half" });
+      // Phase 390: any of the four widths; parseInstances keeps it to those the widget may take.
+      rows.push({ kind: "widget", key, size: one("add_size") || "half" });
       return done();
     }
     case "add-url": {
@@ -81,7 +82,7 @@ export function widgetsFromForm(all: (name: string) => string[], op: string): { 
       if (!REPORT_ID.test(reportId)) return done("report");
       if (parseInstances(rows).filter((r) => r.kind === "report").length >= MAX_REPORTS) return done("reports-full");
       if (!room()) return done("full");
-      rows.push({ kind: "report", reportId, size: one("add_report_size") === "full" ? "full" : "half" });
+      rows.push({ kind: "report", reportId, size: one("add_report_size") || "half" });
       return done();
     }
     case "add-group": {

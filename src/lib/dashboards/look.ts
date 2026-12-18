@@ -28,8 +28,27 @@ export function lookClasses(width: DashboardWidth, background: DashboardBackgrou
   return [width === "fixed" ? "mx-auto w-full max-w-[75rem]" : "", tint ? `${tint} rounded-2xl p-4` : ""].filter(Boolean).join(" ");
 }
 
-export type ChartKind = "donut" | "bars";
-export const CHART_LABEL: Record<ChartKind, string> = { donut: "Donut", bars: "Bars" };
+/**
+ * Phase 388: columns and tables for counts by category; columns, lines, areas and tables for
+ * counts per day. A line or an area joins its points, so it is offered on days only: across
+ * categories with no order it would draw a trend that is not there.
+ */
+export type ChartKind = "donut" | "bars" | "columns" | "table" | "lines" | "area";
+export const CHART_LABEL: Record<ChartKind, string> = { donut: "Donut", bars: "Bars", columns: "Columns", table: "Table", lines: "Line", area: "Area" };
+
+/** Phase 388: the charts a count by category may be drawn as. */
+export const PARTITION_CHARTS: readonly ChartKind[] = ["donut", "bars", "columns", "table"];
+
+/**
+ * Phase 388: the widgets that count per day, with the charts they offer (their own first). The
+ * trend has three series: three overlapping areas would hide each other, so it offers lines and a
+ * table only.
+ */
+export const SERIES_CHARTS: Partial<Record<WidgetKey, readonly ChartKind[]>> = {
+  received: ["columns", "lines", "area", "table"],
+  completed: ["bars", "columns", "lines", "area", "table"],
+  trend: ["lines", "table"],
+};
 
 /**
  * The widgets that count records by one property (a partition), with the chart they draw unless
@@ -73,8 +92,19 @@ export const CHART_DEFAULT: Partial<Record<WidgetKey, ChartKind>> = {
   "sw-by-category": "donut",
 };
 
+/**
+ * Phase 388: the charts a widget offers, its own first; none for a widget without the switch
+ * (counters, lists, a part against its whole).
+ */
+export function chartOptions(key: string): { own: ChartKind; options: readonly ChartKind[] } | null {
+  const series = SERIES_CHARTS[key as WidgetKey];
+  if (series) return { own: series[0], options: series };
+  const own = CHART_DEFAULT[key as WidgetKey];
+  return own ? { own, options: PARTITION_CHARTS } : null;
+}
+
 /** A widget's chart as stored: one it offers, other than its own default; anything else is none. */
 export function chartOf(key: string, v: unknown): ChartKind | undefined {
-  const fallback = CHART_DEFAULT[key as WidgetKey];
-  return fallback && (v === "donut" || v === "bars") && v !== fallback ? v : undefined;
+  const offered = chartOptions(key);
+  return offered && typeof v === "string" && offered.options.includes(v as ChartKind) && v !== offered.own ? (v as ChartKind) : undefined;
 }

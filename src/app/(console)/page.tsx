@@ -6,13 +6,15 @@ import { HomeTabs } from "@/components/home-tabs";
 import { AutoSubmitSelect } from "@/components/screens-client";
 import { ButtonLink, cx, menuItem, PageHeader } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
-import { DASHBOARD_KEYS, DASHBOARDS, drawnSizes, isDashboardKey, type DashboardKey } from "@/lib/dashboard-layout";
+import { DASHBOARD_KEYS, DASHBOARDS, drawnSizes, GRID_CLASS, isDashboardKey, sizesFor, SPAN_CLASS, type DashboardKey } from "@/lib/dashboard-layout";
 import { db } from "@/lib/db";
 import { appTimeZone } from "@/lib/time";
 import { layoutFor } from "@/lib/dashboard-defaults";
 import { wallHref } from "@/lib/wall";
 import { dashboardFor, visibleDashboards } from "@/lib/dashboards/custom";
-import { builtInWidgets, customIdOf, customKey } from "@/lib/dashboards/instances";
+import { arrangeItems, builtInWidgets, customIdOf, customKey } from "@/lib/dashboards/instances";
+import { reportsFor } from "@/lib/dashboards/reports";
+import { arrangeCustomDashboardAction } from "./dashboard/custom/actions";
 import { COMPARES, dashboardRange, MAX_CUSTOM_DAYS, RANGES } from "@/lib/dashboards/range";
 import { crossFiltersIn } from "@/lib/dashboards/cross-filter";
 import { LiveRefresh } from "./dashboard-live";
@@ -141,9 +143,12 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   const nodeOf = await widgetNodes(user, dashboard, { siteId, groupId, trend: sp.trend, heat: sp.heat, range, cross });
   const customNodeOf = custom ? await customNodes(user, custom.widgets, { siteId, groupId, trend: sp.trend, heat: sp.heat, range, cross, frame: current }) : null;
   // Phase 368: arranging on the dashboard itself. Every widget it offers is drawn, so one added
-  // back shows as it will look. Custom dashboards are arranged on their editing page.
-  const arranging = !custom && sp.arrange === "1";
+  // back shows as it will look. Phase 391: the owner arranges a custom dashboard with widgets the
+  // same way, each widget by its id (anyone else sees the dashboard as it is).
+  const customArrangeable = !!custom?.mine && custom.widgets.length > 0;
+  const arranging = sp.arrange === "1" && (!custom || customArrangeable);
   const labelOf = new Map<string, string>(def.widgets.map((w) => [w.key, w.label]));
+  const customItems = arranging && custom ? arrangeItems(custom.widgets, new Map((await reportsFor(user)).map((r) => [r.id, r.name]))) : [];
   const body = arranging ? (
     <>
       {sp.error === "empty" ? (
@@ -151,22 +156,36 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
           Keep at least one widget on the dashboard.
         </p>
       ) : null}
-      <DashboardArranger
-        title={`Arrange your ${def.label} dashboard`}
-        layout={layout.map((w) => ({ key: w.key, label: labelOf.get(w.key) ?? w.key, size: w.size }))}
-        widgets={def.widgets.map((w) => ({ key: w.key, label: w.label, size: w.size }))}
-        nodes={Object.fromEntries(def.widgets.map((w) => [w.key, nodeOf(w.key)]))}
-        action={arrangeDashboardAction}
-        hidden={{ dashboard, site: siteId, group: groupId }}
-        cancelHref={hrefOf(dashboard)}
-      />
+      {custom ? (
+        <div className={lookClasses(custom.width, custom.background)}>
+          <DashboardArranger
+            title={`Arrange ${custom.name}`}
+            layout={customItems}
+            widgets={customItems}
+            nodes={Object.fromEntries(custom.widgets.map((w) => [w.id, customNodeOf!(w)]))}
+            action={arrangeCustomDashboardAction}
+            hidden={{ id: custom.id, known: custom.widgets.map((w) => w.id).join(","), site: siteId, group: groupId }}
+            cancelHref={customHref(custom.id)}
+          />
+        </div>
+      ) : (
+        <DashboardArranger
+          title={`Arrange your ${def.label} dashboard`}
+          layout={layout.map((w) => ({ key: w.key, label: labelOf.get(w.key) ?? w.key, size: w.size, sizes: sizesFor(w.key) }))}
+          widgets={def.widgets.map((w) => ({ key: w.key, label: w.label, size: w.size, sizes: sizesFor(w.key) }))}
+          nodes={Object.fromEntries(def.widgets.map((w) => [w.key, nodeOf(w.key)]))}
+          action={arrangeDashboardAction}
+          hidden={{ dashboard, site: siteId, group: groupId }}
+          cancelHref={hrefOf(dashboard)}
+        />
+      )}
     </>
   ) : custom ? (
     custom.widgets.length ? (
       // Phase 378: the dashboard's own width and background.
-      <div className={cx("grid gap-4 lg:grid-cols-2", lookClasses(custom.width, custom.background))} data-look={`${custom.width} ${custom.background}`}>
+      <div className={cx(GRID_CLASS, lookClasses(custom.width, custom.background))} data-look={`${custom.width} ${custom.background}`}>
         {custom.widgets.map((w, i, all) => (
-          <div key={w.id} className={drawnSizes(all.map((x) => x.size))[i] === "full" ? "lg:col-span-2" : undefined}>
+          <div key={w.id} className={SPAN_CLASS[drawnSizes(all.map((x) => x.size))[i]]}>
             {customNodeOf!(w)}
           </div>
         ))}
@@ -182,9 +201,9 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
       </p>
     )
   ) : (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className={GRID_CLASS}>
       {layout.map((w, i, all) => (
-        <div key={w.key} className={drawnSizes(all.map((x) => x.size))[i] === "full" ? "lg:col-span-2" : undefined}>
+        <div key={w.key} className={SPAN_CLASS[drawnSizes(all.map((x) => x.size))[i]]}>
           {nodeOf(w.key)}
         </div>
       ))}
@@ -394,9 +413,9 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
               <Monitor className="h-4 w-4" aria-hidden />
             </Link>
           )}
-          {arranging || custom ? null : (
+          {arranging || (custom && !customArrangeable) ? null : (
             <Link
-              href={hrefOf(dashboard, { arrange: "1" })}
+              href={custom ? `${customHref(custom.id)}&arrange=1` : hrefOf(dashboard, { arrange: "1" })}
               aria-label="Arrange widgets"
               title="Arrange widgets"
               className="inline-flex h-10 w-10 items-center justify-center rounded-[0.75rem] bg-white text-sd-muted shadow-card hover:text-indigo-700"

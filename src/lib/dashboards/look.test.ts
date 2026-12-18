@@ -31,6 +31,16 @@ describe("a custom dashboard's look", () => {
     expect(chartOf("by-mode", "donut")).toBeUndefined();
     expect(chartOf("by-mode", "pie")).toBeUndefined();
     expect(chartOf("tiles", "bars")).toBeUndefined();
+    // Phase 388: columns and tables on categories, lines and areas on days only.
+    expect(chartOf("by-mode", "columns")).toBe("columns");
+    expect(chartOf("by-mode", "table")).toBe("table");
+    expect(chartOf("by-mode", "lines")).toBeUndefined();
+    expect(chartOf("by-mode", "area")).toBeUndefined();
+    expect(chartOf("received", "area")).toBe("area");
+    expect(chartOf("received", "columns")).toBeUndefined();
+    expect(chartOf("trend", "area")).toBeUndefined();
+    expect(chartOf("trend", "table")).toBe("table");
+    expect(chartOf("by-mode", "toString")).toBeUndefined();
     const out = parseInstances([
       { id: "wchart001", key: "by-priority", chart: "donut" },
       { id: "wchart002", key: "by-priority", chart: "bars" },

@@ -3083,6 +3083,55 @@ async function p379(what: string | undefined) {
 }
 
 /** Phase 378: "off" removes the custom dashboards named after the phase (copies included). */
+/**
+ * Phase 389: the drill-down pop-up for problems. "on RUN": a site of the run's own with two open,
+ * unassigned problems; prints the site's id, both titles and the E2E technician's id after "P389 ".
+ * "who RUN": each problem's technician's email. "off RUN": removes the problems and the site.
+ */
+async function p389(what: string | undefined, run: string | undefined) {
+  const prefix = `E2E P389 ${run ?? "-"}`;
+  if (what === "off") {
+    const ids = (await db.problem.findMany({ where: { title: { startsWith: prefix } }, select: { id: true } })).map((r) => r.id);
+    await db.auditLog.deleteMany({ where: { entityType: "Problem", entityId: { in: ids } } });
+    await db.emailMessage.deleteMany({ where: { entityType: "Problem", entityId: { in: ids } } });
+    await db.problem.deleteMany({ where: { id: { in: ids } } });
+    await db.site.deleteMany({ where: { name: prefix } });
+    return;
+  }
+  if (what === "who") {
+    const rows = await db.problem.findMany({ where: { title: { startsWith: prefix } }, select: { title: true, technician: { select: { email: true } } } });
+    console.log(`P389 ${JSON.stringify(Object.fromEntries(rows.map((r) => [r.title, r.technician?.email ?? null])))}`);
+    return;
+  }
+  if (what !== "on" || !run) throw new Error("Usage: p389 on RUN | who RUN | off RUN");
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL }, select: { id: true } });
+  const site = await db.site.create({ data: { name: prefix } });
+  const raise = async (name: string) => {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('problem_number_seq')`;
+    const title = `${prefix} ${name}`;
+    await db.problem.create({ data: { number: Number(nextval), title, status: "OPEN", siteId: site.id } });
+    return title;
+  };
+  const pick = await raise("Mail server crashes");
+  const give = await raise("Backups fail");
+  console.log(`P389 ${JSON.stringify({ site: site.id, pick, give, tech: tech.id })}`);
+}
+
+async function p388(what: string | undefined) {
+  if (what !== "off") throw new Error("Usage: p388 off");
+  await db.dashboard.deleteMany({ where: { name: { startsWith: "E2E P388" } } });
+}
+
+async function p390(what: string | undefined) {
+  if (what !== "off") throw new Error("Usage: p390 off");
+  await db.dashboard.deleteMany({ where: { name: { startsWith: "E2E P390" } } });
+}
+
+async function p391(what: string | undefined) {
+  if (what !== "off") throw new Error("Usage: p391 off");
+  await db.dashboard.deleteMany({ where: { name: { startsWith: "E2E P391" } } });
+}
+
 async function p378(what: string | undefined) {
   if (what !== "off") throw new Error("Usage: p378 off");
   await db.dashboard.deleteMany({ where: { name: { startsWith: "E2E P378" } } });
@@ -3426,6 +3475,14 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p341(process.argv[3], process.argv[4])
                                                                                                                     : task === "p357"
                                                                                                                       ? p357(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p391"
+                                                                                                                      ? p391(process.argv[3])
+                                                                                                                    : task === "p390"
+                                                                                                                      ? p390(process.argv[3])
+                                                                                                                    : task === "p389"
+                                                                                                                      ? p389(process.argv[3], process.argv[4])
+                                                                                                                    : task === "p388"
+                                                                                                                      ? p388(process.argv[3])
                                                                                                                     : task === "p387"
                                                                                                                       ? p387(process.argv[3], process.argv[4])
                                                                                                                     : task === "p386"

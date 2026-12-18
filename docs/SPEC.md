@@ -8323,7 +8323,7 @@ Asked for on 2026-12-11: Home had only the Helpdesk dashboard. The reference shi
   - Assets open the asset list with its own filters. The asset list's filter gained Site (any, no site, a site) and State; its views and filters moved to one place (`src/lib/assets/list-filter.ts`) shared with the dashboard, so the two cannot drift.
 - **Customise per dashboard.** The gear opens Customise for the dashboard shown ("Customise your Problems dashboard"); saving or going back to the standard layout changes that dashboard only. The layouts are kept together in `User.dashboardLayout`, one per dashboard; a layout saved before this phase (a plain list) is read as the Helpdesk's. No migration.
 - **Code:** the dashboards and their widgets are listed in `src/lib/dashboard-layout.ts` (`DASHBOARDS`); the counting and the list addresses in `src/lib/dashboard-modules.ts`; the widgets in `src/app/(console)/dashboard-module-widgets.tsx`; the frame, counters and charts shared with the Helpdesk widgets moved to `dashboard-charts.tsx`.
-- **Not built** (in the dashboard notes as follow-ups): the reference's Software, Release, Purchase, Contract and CMDB dashboards; dashboards of one's own, shared with users or groups; widgets from saved reports; a pop-up of the records behind a number (the list opens instead); switching a widget's chart type.
+- **Not built** (in the dashboard notes as follow-ups): the reference's Software, Release, Purchase, Contract and CMDB dashboards (built in Phase 373); dashboards of one's own, shared with users or groups (built in Phase 374); widgets from saved reports (built in Phase 380); a pop-up of the records behind a number (the list opens instead; built for requests in Phase 377); switching a widget's chart type (built in Phase 378, more charts in Phase 388).
 - **Tests:**
   - **Unit tests** (`src/lib/dashboard-layout.test.ts`, 4 more): a layout per dashboard, an older plain list read as the Helpdesk's, another dashboard's widgets dropped, a widget once; saving and resetting one dashboard keeps the others; the Customise form read for one dashboard; each dashboard's standard layout uses only its own widgets.
   - **Integration tests** (`src/lib/phase367.int.test.ts`, 7): every widget of the four dashboards is rendered as Home renders it, and every number that is a link is checked against the list it opens, read the way that list reads its address, for the same person: with a site and a group, with "No group", with all groups, for a technician whose scope is their group (the problems of no group and of another group stay out, their own assigned problem counts), on Changes, Projects and Assets with a site; deleted problems and assets stay out; someone who may view none of the modules gets no numbers. The fixed counts are checked too (open, in progress, unassigned and open, without update, by priority; open, waiting for CAB, starting this week; pending, past their end date, completed; all and IT assets).
@@ -8337,13 +8337,13 @@ Asked for on 2026-12-11: widgets were put in order by typing numbers on the Cust
 - **Arrange widgets.** A button beside Customise on Home (and "Arrange widgets" in every widget's menu) opens the dashboard in arrange mode (`?arrange=1`, the site and group kept). A bar at the top says how it works and has Cancel and "Save layout". Each widget shows as it will look, with its links and menus asleep, inside a dashed frame whose top line holds:
   - a handle, "Move <widget>": drag it onto another widget to take that widget's place, or focus it and use the arrow keys (up or left: earlier; down or right: later), Home and End for the first and last place; the focus stays on the handle and each move is announced ("<widget> moved to place 2 of 11.");
   - its place ("2 of 11"), and buttons to move it earlier and later (for touch screens, where dragging does not work);
-  - a width switch, "Full width: <widget>" (pressed: full width);
+  - a width switch, "Full width: <widget>" (pressed: full width; a choice of four widths since Phase 390);
   - Remove (not for the last widget: a dashboard keeps one at least).
 - Widgets not on the dashboard are listed under "Add a widget"; one added goes at the end and shows as it will look. Every widget the dashboard offers is drawn in arrange mode for this.
 - **Nothing is kept until "Save layout".** Cancel goes back to the dashboard as it was. The layout is sent as JSON and read on the server like a stored one (`layoutFromJson`): widgets the dashboard does not offer and repeats are dropped, and a layout left with none is not stored (the dashboard opens in arrange mode again with "Keep at least one widget on the dashboard."). Only that dashboard's layout changes; the others are kept.
 - **Customise** keeps the widgets to show and their width, listed in the dashboard's order, and no longer asks for order numbers: it points to arranging on the dashboard. A widget shown there for the first time goes at the end.
 - **Code:** `src/app/(console)/dashboard-arranger.tsx` (client; free of any one dashboard, so Setup can reuse it), `src/app/(console)/dashboard/arrange-actions.ts`.
-- **Not built:** resizing to sizes other than half and full width; moving widgets between dashboards.
+- **Not built:** resizing to sizes other than half and full width; moving widgets between dashboards (both built in Phase 390, the move between one's own custom dashboards).
 - **Tests:**
   - **Unit tests** (`src/lib/dashboard-layout.test.ts`, 1 more): an arranged layout keeps the dashboard's widgets once, in order, with their width; another dashboard's widget, an empty list, text that is not JSON, an object and an overlong value give nothing.
   - **Browser test** (`e2e/phase368.spec.ts`, 1): Customise has no order numbers and links to arranging; in arrange mode the first widget's handle moves it down one place with the arrow key (focus kept, "2 of 11", the announcement), End and Home take it to the last and first place; dragging the second widget's handle onto the first swaps them; the width switch changes; a widget removed is added back at the end; Cancel keeps nothing; a new order and width are saved and shown again in arrange mode. Run as a technician, put back to the standard layout at both ends.
@@ -8367,7 +8367,7 @@ Asked for on 2026-12-11: an administrator should be able to set a dashboard for 
 - **Customise** says where the layout comes from: "You see the standard layout set for the <name> group." (or role, everyone, the built-in one), or "You see your own layout. 'Back to the standard layout' gives you …".
 - **Data:** a new table `DashboardDefault` (migration `20261231100000_phase369_dashboard_defaults`): the dashboard, the audience (`target`: "everyone", "role:<id>", "group:<id>", one per dashboard), the role or group (deleting it removes its layouts), the rank, the layout (JSON, as a person's), who changed it last and when. Each change writes an audit entry (`DashboardDefault`, create, update or delete).
 - **Code:** `src/lib/dashboard-defaults.ts`; the widgets are drawn for Home and the editor by one function (`src/app/(console)/dashboard-nodes.tsx`).
-- **Not built:** an entry in the Setup tree (the Setup navigation was being changed by another batch: add it when the two meet); layouts per site or per department; locking a layout so people cannot change it; the reference's sharing of a dashboard with chosen users.
+- **Not built:** an entry in the Setup tree (the Setup navigation was being changed by another batch: add it when the two meet); layouts per site or per department; locking a layout so people cannot change it; the reference's sharing of a dashboard with chosen users (built in Phase 374, for custom dashboards).
 - **Tests:**
   - **Integration tests** (`src/lib/phase369.int.test.ts`, 9): the built-in layout when none is set, everyone's once set, one's own above it (another dashboard's own layout does not count); a role's above everyone's and a group's above a role's; among two roles the lower rank wins although the name comes later, the arrows swap them (the first cannot move up), and with the same rank the name decides; the same among groups, and saving a group's layout again keeps its place; a stored layout without any of the dashboard's widgets is passed over; a role that is gone and an empty layout are refused, the changes are recorded and removing a layout gives the next one; deleting a role removes its layout; the editor's starting layout; only well-formed audiences are read. Dropping the rank from the order fails 2 of them.
   - **Browser test** (`e2e/phase369.spec.ts`, 1): the administrator sets the Helpdesk dashboard for everyone without "Requests approaching SLA violation", then for a technician group, starting from everyone's, with "My reminders" and that widget added; the technician in the group sees both and Customise names the group; the editor (not in it) sees neither and Customise says everyone's; the editor's own layout comes first and "Back to the standard layout" returns to everyone's; once the group's layout is removed the technician gets everyone's. The run's task (`p369` in `e2e/db-tasks.ts`) keeps the Helpdesk's standard layouts aside and puts them back.
@@ -8469,7 +8469,7 @@ Asked for on 2026-12-11, from the dashboard gaps list: technicians make dashboar
   - Only the owner edits, shares or deletes a dashboard. A dashboard goes with its owner's account.
   - The built-in Arrange and Customise actions refuse a custom dashboard.
 - **Data:** tables `Dashboard` (name, description, owner, visibility, widgets as a list of instances `{ id, kind, key, size }`) and `DashboardShare` (a technician or a technician group). Migration `20261231110000_phase374_custom_dashboards`.
-- **Not built:** arranging a custom dashboard by drag and drop on Home (its order is set on its editing page); administrators editing other people's dashboards.
+- **Not built:** arranging a custom dashboard by drag and drop on Home (its order is set on its editing page; built in Phase 391); administrators editing other people's dashboards.
 - **Tests:**
   - **Unit tests** (`src/lib/dashboards/instances.test.ts`, 9): instances keep known widgets, each id once, at most 40, the same widget twice; `d:<id>` addresses; the editor's move, remove and add, and the limit.
   - **Integration tests** (`src/lib/phase374.int.test.ts`, 4):
@@ -8557,7 +8557,7 @@ Asked for on 2026-12-11, from the dashboard gaps list: a number on a dashboard o
   - **Pick up** shows on unassigned requests; **Assign** (a technician and/or a group) on every request, in both cases only where the person may assign it.
   - Both go through the requests list's own bulk action, so the same rights, rules, SLA and notifications apply, and a request someone else picked up meanwhile is reported, not taken.
   - The pop-up then reads its requests again, and the dashboard's numbers update behind it.
-- **Not built:** the pop-up for problems, changes, releases and other records (their numbers open their lists as before).
+- **Not built:** the pop-up for problems, changes, releases (built in Phase 389) and other records (their numbers open their lists as before).
 - **Tests:**
   - **Integration tests** (`src/lib/phase377.int.test.ts`, 4):
     - Only the requests list's address on this site is read; others, other sites and `javascript:` are not.
@@ -8584,7 +8584,7 @@ Asked for on 2026-12-11, from the dashboard gaps list: a chart type switch per w
 - **Background:** None, Grey, Indigo, Teal, Amber or Rose: a soft tint behind the widgets, which stay white. Only these names are stored; nothing typed reaches a class or a style.
 - Both apply on Home and on the wall screen. A copy of a dashboard keeps its width, background and charts.
 - **Schema:** `Dashboard.width` (default `fluid`) and `Dashboard.background` (default `none`); migration `20261231120000_phase378_dashboard_look`. The widgets' chart choice is kept in the widgets list itself.
-- **Not built:** chart types beyond donut and bars (lines, areas, tables), and any free colour picker.
+- **Not built:** chart types beyond donut and bars (lines, areas, tables; built in Phase 388), and any free colour picker.
 - **Tests:**
   - **Unit tests** (`src/lib/dashboards/look.test.ts`, 5): widths and tints are kept only by name; the classes for a fixed width and a tint; the switch is offered only on widgets that exist and not on counts against a whole or series over time; a widget keeps a chart only where it offers one and it differs from its own (groups included); the editor reads each row's chart.
   - **Browser test** (`e2e/phase378.spec.ts`, 1): the administrator adds "Open requests by priority" (offered the switch, on Bars) and "Unassigned and open requests" (not offered), draws the first as a donut on a fixed, teal dashboard, and sees both on Home; a copy keeps chart, width and background; Bars, Fluid and None bring the list back. A check that ignoring the stored chart makes it fail.
@@ -8760,6 +8760,147 @@ The smart-insights direction chosen on 2026-12-12 (Phase 383): automatic call-ou
   - **Integration tests** (`src/lib/phase387.int.test.ts`, 3): none set at first; an out-of-range level refused with nothing saved or recorded; levels saved with an audit entry of what changed, none when nothing changed, a level cleared recorded too. A check that records every save, changed or not, makes 1 fail.
   - **Browser test** (`e2e/phase387.spec.ts`, 1): on a site of its own with four overdue, unassigned requests raised two days ago (`p387` in `e2e/db-tasks.ts`, which sets the saved levels aside and puts them back): the call-out on requests with no technician; in Setup a bad level is refused, then overdue at 3 and unassigned at 10 are saved and kept; the dashboard shows the one alert reached, whose Show opens exactly the four; cleared, the alert goes. A check that ignores the saved levels makes it fail.
   - **Older tests run with this phase:** browser tests `phase14`, `phase91`, `phase367`–`phase371`, `phase374`, `phase377`–`phase379` and `phase383`–`phase386`, and the Setup pages that must open; all unit tests; integration tests `phase367`, `phase369`, `phase371`, `phase373`, `phase374`, `phase376`, `phase377`, `phase379` and `phase380`. `phase371` now also reads the part-of-whole figure Phase 383 introduced (unassigned and SLA violated against all open), so those numbers are again checked against the list they open; pointing Unassigned at the open list makes 3 fail. It also checks the key numbers that count requests (received, resolved, open backlog, overdue), the forecast's past days, the backlog by age and the technician workload against the lists they open; pointing the age rows at all requests makes 3 fail. Within target and time to resolve open lists whose total is not the figure, so they are left out. The other widget walkers (`phase367`, `phase373`, `phase374`, `phase377`) read the part-of-whole figure too. Browser tests `phase9`, `phase357`, `phase358`, `phase370`, `phase373`, `phase375`, `phase376` and `phase380`, and the request-list integration tests, were run as well; `phase34` fails on this database because its seed switched on the assigned-to-requester email, which that test expects off (no mail, template or seed code changed in this batch).
+
+## Phase 388 — Columns, tables, lines and areas on custom dashboards
+
+Asked for on 2026-12-17, from the gaps list ("Charts and arranging"): Phase 378 offered a donut or bars only. A widget on a custom dashboard can now be drawn in more ways, as the reference's own dashboards allow, chosen by what the widget counts.
+
+- **Counts by category** (the Phase 378 widgets: by priority, mode, category, impact, urgency, stage, status, type, site, state, vendor, cost center, manager, compliance and the like): **Donut**, **Bars**, **Columns** or **Table**.
+  - **Columns:** one colour, the value over each column, the names under them (thinned past eight, the full name on hover).
+  - **Table:** a row per name with its count and its share of the total, and the total underneath. Each count opens the same records its slice or bar opens.
+- **Counts per day:** "Requests received in the last 20 days" (**Columns**, **Line**, **Area**, **Table**), "Requests completed in the last 20 days" (**Bars**, **Columns**, **Line**, **Area**, **Table**) and the requests trend (**Line** or **Table**).
+  - **Area:** the line with a soft wash of its colour down to the baseline.
+  - **Table:** a row per day, a column per series (Inbound, Overdue, Completed on the trend), totals underneath; each number opens the requests of that day.
+  - A line with one series has no legend: the widget's title names it.
+- **Decided, 2026-12-17 (our own rule):** lines and areas are offered on counts per day only. Across categories with no order (modes, vendors, sites), a line would draw a trend that is not there. The trend's three series offer no area: three overlapping washes would hide each other.
+- **Where:** custom dashboards only, as in Phase 378; the built-in dashboards keep their charts. The editor lists, for each widget, the charts it offers, its own first. Only a choice other than the widget's own chart is stored; one a widget does not offer is dropped when read.
+- **Every part still opens its records:** columns, table cells, points and areas open the very list the widget's own chart opens, so the Phase 377 pop-up works the same.
+- **Code:** `src/lib/dashboards/look.ts` (`ChartKind`, `PARTITION_CHARTS`, `SERIES_CHARTS`, `chartOptions`); `src/app/(console)/dashboard-charts.tsx` (`CountTable`, `SeriesChart`, an `area` on `Lines`).
+- **Schema:** none (the choice is kept in the widgets list, as in Phase 378).
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/look.test.ts`, 1 more check): columns and tables kept on a count by category; lines and areas refused there; an area kept on received, refused on the trend; a name that is not a chart refused.
+  - **Integration tests** (`src/lib/phase388.int.test.ts`, 4): every count by category offers the four category charts, the three counts per day their own set, and counters and parts of a whole none; every widget that counts by category is rendered as Home renders it as bars, columns and table, and the records each number opens are the same (the donut's are among them: it folds parts past the seventh into "Other"); every count per day opens the same records in each of its charts; on a site and group of the test's own, the table of open releases by stage counts 2 and 1, received counts 3 and completed 1. Pointing the table's counts at another address makes 1 fail.
+  - **Browser test** (`e2e/phase388.spec.ts`, 1): the administrator adds "Open requests by mode" (offered Donut, Bars, Columns, Table) and "Requests received in the last 20 days" (offered Columns, Line, Area, Table), draws them as a table and an area; on Home the table has its headings and total and its first count opens the request list; the area is drawn under its line; their own charts again remove both. `p388` in `e2e/db-tasks.ts` removes the dashboards.
+  - **Older tests run with this phase:** `e2e/phase378.spec.ts`.
+
+## Phase 389 — The drill-down pop-up for problems, changes and releases
+
+Asked for on 2026-12-17 ("Charts and arranging"): the Phase 377 pop-up opened only for request numbers. Numbers that open the problems, changes or releases list now open it too.
+
+- **Where:** on Home, every number, bar, slice or link on a dashboard (built-in or custom) that opens the problems, changes or releases list: the Problems, Changes and Releases dashboards, the Helpdesk's "Problems and changes" widget, and those widgets on custom dashboards. A click with Ctrl, Shift, Alt or the middle button still opens the list itself, as in Phase 377. Other lists (projects, purchase orders, contracts, assets, CMDB, software) open as before.
+- **What it shows:** the first 20 records, in the list's order, with the total ("3 problems; the first 20 are shown"). The columns follow the list:
+  - problems: Problem, Title, Status, Technician, Due by;
+  - changes: Change, Title, Status, Change owner, Scheduled end;
+  - releases: Release, Title, Status, Release engineer, Scheduled end.
+  - Each ID opens the record; **Go to list** opens the list the number links to.
+- **The same records as the list:** the pop-up reads the address with the list page's own rules: a custom view's conditions (the dashboards' links), or the list's view (open, unassigned, waiting for CAB and the like), plus its search and person filter. It counts within the person's view scope and leaves the trash out. So its total is the number clicked. A link to the trash, or one the person may not view, opens the list instead. The list's own sort is kept for the columns the database sorts; the per-record sorts (people, pick lists, stages) fall back to the view's order.
+- **Pick up and Assign** where the person may assign the record (the edit scope and the assign permission, as on the list), through that list's own bulk action:
+  - **Pick up** on records with nobody in charge: no technician (problems), no change owner (changes) or no release engineer (releases).
+  - **Assign:** technician and group (problems), change owner and group (changes), release manager and release engineer (releases).
+  - The pop-up then reads its records again and the dashboard's numbers follow.
+  - Someone who may only view sees the records with no buttons.
+- **Code:** `src/lib/dashboards/drill-modules.ts` (reading each list's address); `drillRecords` in `src/lib/dashboards/drill.ts`; `drillBulkAction` in `src/app/(console)/dashboard/drill-actions.ts`, which passes only Pick up and Assign to the list's bulk action. `src/app/(console)/dashboard-drill.tsx` draws the columns and Assign's selects from what is read.
+- **Not built:** the pop-up for projects, purchase orders, contracts, assets, CMDB and software numbers; closing records from the pop-up.
+- **Schema:** none.
+- **Tests:**
+  - **Integration tests** (`src/lib/phase389.int.test.ts`, 4):
+    - only the three lists, on this site, are read;
+    - every number on the Problems, Changes and Releases dashboards (on a site of the test's own) and on the Helpdesk's "Problems and changes" widget gives a pop-up whose total is that number, with as many rows as fit, for a person who sees every record and for a group-scoped technician;
+    - Pick up only where nobody is in charge and Assign only where the person may assign, with each list's own fields; the group-scoped technician sees and assigns their group's records only; a reader gets neither;
+    - a person without the module, the trash, another list and another site read nothing.
+    - Breaking the problems view filter makes 2 fail; giving the change assign rights to everyone who views makes 1 fail.
+  - **Browser test** (`e2e/phase389.spec.ts`, 1): on a site of its own with two open, unassigned problems (`p389` in `e2e/db-tasks.ts`), "2 Unassigned and open" on the Problems dashboard opens the pop-up with the problems' columns. Pick up makes one the administrator's and Assign gives the other to the E2E technician, as the database confirms; the number then reads 0, and **Go to list** opens the list the number links to.
+  - **Older tests run with this phase:** integration `phase377`; browser `phase14`, `phase174`, `phase218`, `phase220`, `phase301`, `phase302`, `phase367`, `phase370`, `phase373`, `phase374`, `phase377`, `phase379` and `phase386`. `phase367` and `phase373` clicked Problems, Changes and Releases numbers straight to their lists; they now go through the pop-up's **Go to list**.
+
+## Phase 390 — Four widget widths, and moving a widget to another dashboard
+
+Asked for on 2026-12-17 ("Charts and arranging"): widgets were half or full width, and a widget on a custom dashboard could only be removed and added again elsewhere.
+
+- **Four widths:** One third, Half, Two thirds and Full width.
+  - On large screens the dashboard is a grid of six columns: a third takes two, a half three, two thirds four.
+  - On smaller screens every widget is full width, as before.
+  - The last widget still stretches to the end of its row (Phase 383), so the grid ends square. A widget that does not fit the rest of a row starts the next.
+- **Rows of numbers are half width at least.** The overviews of each dashboard, Key numbers, What stands out and My summary are full width as standard. A third is too narrow for their tiles, so they offer only Half, Two thirds and Full width.
+  - A stored or sent width they do not offer reads as Half. So does an unknown width, for any widget.
+  - Links, notes and saved reports on custom dashboards take any width.
+  - A group of widgets takes the widths all its widgets allow.
+- **Where the width is chosen:**
+  - the arranger on Home and in Setup's standard layouts: a choice, "Width of <widget>", in place of the "Full width" switch; each change is announced ("<widget> is now one third width.");
+  - Customise;
+  - a custom dashboard's editor: each row, and Add a widget and Add a saved report. A hint says rows of numbers are half width at least.
+- **Tiles fit their widget.** The tiles of the overviews, Key numbers and My summary wrap by the width of their own widget, not of the screen. They no longer spill out of a narrow widget.
+- **Moving a widget** to another custom dashboard of one's own:
+  - **Where:** in the editor, each row has "Move to another dashboard…" listing the owner's other dashboards, and **Move**. It shows only when the owner has another dashboard.
+  - **What it does:** the widget goes, as edited in the form (its width and chart), to the end of the chosen dashboard. The rest of the form is saved with it. If an id is taken on the other dashboard, the widget gets a new one.
+  - The editor then says "Dashboard saved, and the widget moved.", with a link to the other dashboard.
+  - **Refused, and nothing is saved, not even the rest of the form:**
+    - a dashboard that is not the person's own, the same dashboard, or none chosen ("Choose another of your dashboards…");
+    - a widget that is not on the dashboard;
+    - a dashboard that already holds 40 widgets;
+    - a saved report to a dashboard that already holds its 6 reports. Other widgets still fit there.
+  - Both dashboards change in one transaction, or neither does. Only the owner of the dashboard being edited may move its widgets; anyone else is sent back to Home.
+  - A saved report moves like any widget: each person still sees it only if they may open the report.
+- **Code:**
+  - `WIDGET_SIZES`, `SIZE_LABEL`, `sizesFor`, `fitSize`, `GRID_CLASS`, `SPAN_CLASS` and `drawnSizes` in `src/lib/dashboard-layout.ts`;
+  - `instanceSizes` in `src/lib/dashboards/instances.ts`;
+  - the move in `saveDashboardAction` (`src/app/(console)/dashboard/custom/actions.ts`, `op` "move:<widget id>").
+- **Not built:** moving or copying a widget between built-in dashboards, or from a built-in dashboard to a custom one; moving a widget into or out of a group.
+- **Schema:** none (widths are stored in the layouts' JSON as before).
+- **Tests:**
+  - **Unit tests:**
+    - `src/lib/dashboard-layout.test.ts` (3 more): where widgets of mixed widths are drawn and which one stretches; the widths each widget offers and how a stored or sent width is read; the column span of each width.
+    - `src/lib/dashboards/instances.test.ts` (2 more): the four widths on a custom dashboard, a row of numbers raised to half, an unknown width read as half, links, notes and reports at any width, a group limited by its widgets; a widget added at the width chosen.
+  - **Integration tests** (`src/lib/phase390.int.test.ts`, 4):
+    - a widget moved with the width and chart set in the form, the rest of the form saved, and a new id where the target already uses its id;
+    - a saved report moved, and My summary moved at the width it may take;
+    - refusals: another person's dashboard, the same one, none chosen, an address that is not an id, a widget that is not there, a full dashboard, one full of reports. Neither dashboard changes, nor the source's name; a widget still fits beside 6 reports;
+    - someone else posting the owner's dashboard is sent home, and nothing moves.
+    - Taking the owner check off the target, or the full-dashboard check, makes 1 fail each.
+  - **Browser test** (`e2e/phase390.spec.ts`, 1): the administrator makes two dashboards (`p390` in `e2e/db-tasks.ts` removes them). On the first, "Open requests by mode" at one third and "My summary" asked for at one third:
+    - My summary is half and offers only Half, Two thirds and Full width;
+    - on Home the first takes two of six columns and the summary the rest of the row, with its tiles inside it.
+    - The widget is then moved to the second dashboard, opened from the message, and keeps one third in its editor.
+  - **Older tests run with this phase:**
+    - browser `phase14`, `phase91`, `phase367`, `phase368`, `phase369`, `phase370`, `phase371`, `phase373`, `phase374`, `phase375`, `phase378`, `phase379`, `phase380`, `phase383`, `phase384`, `phase385`, `phase387`, `phase388` and `phase389`;
+    - `phase368` now uses the width choice;
+    - two faults found and fixed along the way: the key numbers' six-column step, which kept the arranger's drag from landing, and the arranger's top line, which hid a narrow widget's name.
+
+## Phase 391 — Arranging a custom dashboard on Home
+
+Asked for on 2026-12-17 ("Charts and arranging"): a built-in dashboard was arranged on Home by dragging (Phase 368). A custom dashboard's order could only be set with the arrows on its editing page.
+
+- **Arrange widgets** shows on the owner's custom dashboards that have widgets. It is the same button as on a built-in dashboard, and opens `?dashboard=d:<id>&arrange=1` with the site and group kept. Anyone else sees the dashboard as it is, and the address alone does not open arrange mode for them.
+- **Same arranger as Phase 368:** drag a handle, the arrow keys and Home and End, earlier and later buttons, and a width choice of the widths each widget may take (Phase 390). Remove takes a widget off; it is listed under "Add a widget" to be put back until the layout is saved.
+  - The dashboard's own width and background are kept while arranging.
+  - Widgets are named as in the editor: a saved report by its name, a link, note or group by its title. A widget on the dashboard twice is told apart by a number ("Open requests by mode (2)").
+- **Save layout** stores the order and widths only. Each widget keeps everything else it has: its chart, a link's address, a note's text, a group's widgets.
+  - A widget removed in the arranger is taken off the dashboard.
+  - A widget added in the editor (another tab) after arranging began stays, at the end.
+  - Unknown widgets and repeats are dropped.
+  - A layout left with no widget, or one that cannot be read, is not stored: arrange mode opens again with "Keep at least one widget on the dashboard."
+  - **Cancel** keeps nothing.
+- **Only the owner.** The action stores the layout only for the owner of the dashboard, checked again inside the transaction that re-reads and writes it. Anyone else posting it, or a dashboard that is gone, is sent to Home and nothing changes.
+- **Code:**
+  - `instanceLabel`, `arrangeItems` and `arrangedInstances` in `src/lib/dashboards/instances.ts`;
+  - `arrangeCustomDashboardAction` in `src/app/(console)/dashboard/custom/actions.ts`;
+  - Home (`src/app/(console)/page.tsx`) hands the custom dashboard's widgets, by id, to `DashboardArranger`.
+- **Not built:** adding new widgets in arrange mode (they are added in the editor); arranging the widgets inside a group on Home.
+- **Schema:** none.
+- **Tests:**
+  - **Unit tests** (`src/lib/dashboards/instances.test.ts`, 4 more): names for the arranger, a repeated widget numbered, each with its widths; an arranged layout takes only place and width, a row of numbers kept half width at least; a widget left out removed, one added meanwhile kept at the end, unknown ids and repeats dropped; an empty, unreadable, oversized or unknown layout gives nothing.
+  - **Integration tests** (`src/lib/phase391.int.test.ts`, 4):
+    - the owner's order and widths stored, with the chart, the note's text and the group's widgets kept, and back to the dashboard with a well-formed site kept;
+    - a widget left out removed and one added meanwhile kept;
+    - an empty, unreadable or unknown layout changes nothing and opens arrange mode again;
+    - someone else, an address that is not an id and a deleted dashboard change nothing.
+    - Taking off both owner checks makes 1 fail; dropping widgets added meanwhile makes 1 fail.
+  - **Browser test** (`e2e/phase391.spec.ts`, 1): the administrator makes a dashboard with a note and two widgets (`p391` in `e2e/db-tasks.ts` removes it). In arrange mode on Home:
+    - the note goes last with End, keeping the focus;
+    - "Open requests by mode" is made one third;
+    - Overdue is removed and added back at the end.
+    - Cancel keeps nothing. Done again and saved, the dashboard draws the third in two of six columns with the note's text.
+    - The editor lists the new order, the width and the note's text.
+  - **Older tests run with this phase:** browser `phase14`, `phase368`, `phase369`, `phase374`, `phase375`, `phase378`, `phase379`, `phase380` and `phase390`. `phase374` checked that custom dashboards have no Arrange button. It now checks that the owner has one, and that a member the dashboard is shared with has none and cannot open arrange mode from the address.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

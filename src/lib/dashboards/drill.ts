@@ -5,6 +5,7 @@
 // list's own bulk action.
 import "server-only";
 import { db } from "@/lib/db";
+import { MODULE_READERS, moduleListParams, type AssignField, type DrillModule } from "@/lib/dashboards/drill-modules";
 import { firstWeekday } from "@/lib/instance";
 import { buildListWhere, maintenanceRequestIds, parseListParams, requestOrderBy, updatedByMeIds } from "@/lib/requests/queries";
 import { formatRef } from "@/lib/requests/ref";
@@ -21,8 +22,11 @@ export type DrillRow = {
   id: string;
   number: number;
   ref: string;
+  /** Phase 389: the record's own page. */
+  href: string;
   subject: string;
   status: string;
+  /** Who works on it: the technician (requests, problems), change owner or release engineer. */
   technician: string | null;
   group: string | null;
   due: string | null;
@@ -33,9 +37,16 @@ export type DrillRow = {
 };
 
 export type Drill = {
+  /** Phase 389: which list the records come from, and so which bulk action Pick up and Assign use. */
+  module: "requests" | DrillModule;
   href: string;
   total: number;
   rows: DrillRow[];
+  noun: { one: string; many: string };
+  /** The headings of the "who" and "when" columns. */
+  labels: { who: string; due: string };
+  /** The selects of Assign, empty when the person may assign none of the rows. */
+  assignFields: AssignField[];
   technicians: { id: string; name: string }[];
   groups: { id: string; name: string }[];
 };
@@ -110,6 +121,7 @@ export async function drillRequests(user: ScopedUser & { id: string }, href: str
       id: r.id,
       number: r.number,
       ref: formatRef(r, prefixes),
+      href: `/requests/${r.number}`,
       subject: r.subject,
       status: r.status.name,
       technician: r.technician?.name ?? null,
@@ -119,5 +131,57 @@ export async function drillRequests(user: ScopedUser & { id: string }, href: str
       assign: assignable.has(r.id),
     })),
   );
-  return { href, total, rows, technicians, groups };
+  return {
+    module: "requests",
+    href,
+    total,
+    rows,
+    noun: { one: "request", many: "requests" },
+    labels: { who: "Technician", due: "Due by" },
+    assignFields: assignable.size
+      ? [
+          { name: "technicianId", label: "Technician", options: technicians },
+          { name: "groupId", label: "Group", options: groups },
+        ]
+      : [],
+    technicians,
+    groups,
+  };
+}
+
+/**
+ * Phase 389: the records behind a dashboard number that opens the requests, problems, changes or
+ * releases list, read as that list reads its address. Null for any other address, or when the person
+ * may not view that list.
+ */
+export async function drillRecords(user: ScopedUser & { id: string }, href: string, now = new Date()): Promise<Drill | null> {
+  if (requestListParams(href)) return drillRequests(user, href, now);
+  const list = moduleListParams(href);
+  if (!list) return null;
+  const read = await MODULE_READERS[list.module](user, list.sp, now, DRILL_ROWS);
+  if (!read) return null;
+  const rows: DrillRow[] = read.found.map((r) => ({
+    id: r.id,
+    number: r.number,
+    ref: `${read.prefix}${r.number}`,
+    href: `/${list.module}/${r.number}`,
+    subject: r.title,
+    status: r.status,
+    technician: r.who,
+    group: r.group,
+    due: r.due ? r.due.toISOString() : null,
+    pickUp: read.assignable.has(r.id) && !r.taken,
+    assign: read.assignable.has(r.id),
+  }));
+  return {
+    module: list.module,
+    href,
+    total: read.total,
+    rows,
+    noun: { one: read.labels.one, many: read.labels.many },
+    labels: { who: read.labels.who, due: read.labels.due },
+    assignFields: read.assignable.size ? await read.assign() : [],
+    technicians: [],
+    groups: [],
+  };
 }

@@ -42,6 +42,8 @@ test("the release, purchase, contract, CMDB and software dashboards open the ver
   const open = tile(page, "Releases overview", "Open");
   await expect(open).toContainText("1");
   await open.click();
+  // Phase 389: the number opens its releases in a pop-up first; "Go to list" opens the list.
+  await page.getByRole("dialog").getByRole("link", { name: "Go to list" }).click();
   await expect(page).toHaveURL(/\/releases\?cv=/);
   await expect(page.getByText(`${label} release 1`)).toBeVisible();
   await expect(page.getByText(`${label} release 2`)).toHaveCount(0);

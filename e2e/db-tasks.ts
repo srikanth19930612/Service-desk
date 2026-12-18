@@ -1,6 +1,7 @@
 // Run by global setup/teardown through tsx (the Prisma client is ESM).
 // Usage: tsx e2e/db-tasks.ts setup|teardown  (setup reads passwords from env)
 import "dotenv/config";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import bcrypt from "bcryptjs";
@@ -309,6 +310,22 @@ async function throwawayUser(email: string | undefined) {
   const role = await db.role.findUniqueOrThrow({ where: { name: "Requester" } });
   await db.user.deleteMany({ where: { email } });
   await db.user.create({ data: { email, name: "E2E Throwaway", userType: "REQUESTER", passwordHash: await bcrypt.hash(process.env.E2E_TMP_PASSWORD!, 10), roles: { create: { roleId: role.id } } } });
+}
+
+/**
+ * SEC-27: for the run's throwaway user (`email`), the path of the reset link in the last reset mail
+ * the app queued for them, and an old-style "?token=" link made here as links were before SEC-27.
+ * Removes the user's mails afterwards.
+ */
+async function sec27(email: string | undefined) {
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Only addresses of the run's own domain.");
+  const user = await db.user.findUniqueOrThrow({ where: { email } });
+  const mail = await db.emailMessage.findFirst({ where: { entityType: "User", entityId: user.id, subject: "Reset your Service Desk password" }, orderBy: { createdAt: "desc" } });
+  const link = /\/reset-password[^\s"<>]*/.exec(mail?.textBody ?? "")?.[0] ?? null;
+  const token = randomBytes(32).toString("base64url");
+  await db.passwordResetToken.create({ data: { userId: user.id, tokenHash: createHash("sha256").update(token).digest("hex"), expiresAt: new Date(Date.now() + 3600_000) } });
+  await db.emailMessage.deleteMany({ where: { entityType: "User", entityId: user.id } });
+  console.log(`SEC27 ${JSON.stringify({ link, legacy: `/reset-password?token=${token}` })}`);
 }
 
 /** Phase 166: a recorded backup this many hours old (as scripts/backup.sh records one), named "E2E-…". */
@@ -3333,6 +3350,8 @@ const task = process.argv[2];(task === "setup"
   ? setup()
   : task === "user"
     ? throwawayUser(process.argv[3])
+  : task === "sec27"
+    ? sec27(process.argv[3])
     : task === "backup"
       ? backupRun(process.argv[3], process.argv[4])
       : task === "backups-clear"

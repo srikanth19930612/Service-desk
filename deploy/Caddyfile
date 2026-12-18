@@ -10,7 +10,16 @@
 	reverse_proxy web:3000
 	log {
 		output stdout
-		format console
+		# SEC-27: password links carry their token after "#" now, which never reaches the server.
+		# Links sent before that carried "?token=": keep it out of the log while they last (72 h).
+		format filter {
+			wrap console
+			fields {
+				request>uri query {
+					delete token
+				}
+			}
+		}
 	}
 }
 

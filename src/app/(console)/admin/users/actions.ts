@@ -7,6 +7,7 @@ import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { removeAvatar } from "@/lib/avatar-store";
 import { sendPasswordLink } from "@/lib/auth/reset";
+import { personOutOfReach, rolesOutOfReach } from "@/lib/auth/rights-ceiling";
 import { requireAdmin } from "@/lib/auth/session";
 import { clientIp } from "@/lib/auth/throttle";
 import { turnOff } from "@/lib/auth/two-factor";
@@ -103,6 +104,12 @@ export async function saveUser(id: string | null, _: FormState, formData: FormDa
   if (id === admin.id && (!data.isActive || !data.loginEnabled)) {
     return { error: "You cannot deactivate your own account." };
   }
+  // SEC-33: nobody changes the account of someone with rights they lack (their email, roles or
+  // sign-in, which would hand over that person's rights).
+  if (id) {
+    const outOfReach = await personOutOfReach(id, admin.grants);
+    if (outOfReach) return { error: outOfReach };
+  }
   // Phase 252: an anonymized person's details stay erased.
   if (id && (await db.user.findUnique({ where: { id }, select: { anonymizedAt: true } }))?.anonymizedAt) {
     return { error: "This person was anonymized: their details can no longer be changed." };
@@ -124,6 +131,9 @@ export async function saveUser(id: string | null, _: FormState, formData: FormDa
   const roles =
     data.userType === "REQUESTER" ? [...(requesterRole ? [requesterRole.id] : []), ...(raisesChanges ? [await changeRequesterRoleId()] : [])] : roleIds;
   if (data.userType === "TECHNICIAN" && roles.length === 0) return { fieldErrors: { roleIds: ["Pick at least one role."] } };
+  // SEC-33: and nobody gives rights they do not hold themself.
+  const tooMuch = await rolesOutOfReach(roles, admin.grants);
+  if (tooMuch) return { fieldErrors: { roleIds: [tooMuch] } };
 
   let savedId: string;
   try {
@@ -161,6 +171,8 @@ export async function saveUser(id: string | null, _: FormState, formData: FormDa
  */
 export async function changeToRequesterAction(id: string): Promise<FormState> {
   const admin = await requireAdmin("admin.users");
+  const outOfReach = await personOutOfReach(id, admin.grants);
+  if (outOfReach) return { error: outOfReach };
   let result: ToRequesterResult;
   try {
     result = await changeToRequester(id, { id: admin.id, name: admin.name });
@@ -188,6 +200,8 @@ export async function removeUserPicture(id: string): Promise<FormState> {
 
 export async function sendInvite(id: string): Promise<FormState> {
   const admin = await requireAdmin("admin.users");
+  const outOfReach = await personOutOfReach(id, admin.grants);
+  if (outOfReach) return { error: outOfReach };
   const user = await db.user.findUniqueOrThrow({ where: { id } });
   if (!user.isActive || !user.loginEnabled) return { error: "Enable login for this user first." };
   await db.$transaction(async (tx) => {
@@ -204,6 +218,9 @@ export async function sendInvite(id: string): Promise<FormState> {
  */
 export async function resetTwoFactor(id: string): Promise<FormState> {
   const admin = await requireAdmin("admin.users");
+  // SEC-33: resetting someone's two-factor weakens their sign-in: only within the editor's rights.
+  const outOfReach = await personOutOfReach(id, admin.grants);
+  if (outOfReach) return { error: outOfReach };
   const user = await db.user.findUniqueOrThrow({ where: { id }, select: { totpSecret: true } });
   if (!user.totpSecret) return { error: "Two-factor sign-in is not on for this user." };
   await turnOff(id, { actorId: admin.id, ip: clientIp((await headers()).get("x-forwarded-for")) });

@@ -1,7 +1,7 @@
 import { ActionForm, FieldError } from "@/components/action-form";
 import { Card, Checkbox, Field, Input, PageHeader, Table, Td } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
-import { allowedBackupRoots, allowedOffsiteAccounts, nextSlot } from "@/lib/backups/schedule";
+import { allowedBackupRoots, allowedOffsiteAccounts, minKeepDays, nextSlot } from "@/lib/backups/schedule";
 import { backupTimerSeen, JOB_STATUS_LABEL, OFFSITE_STATUS_LABEL, recentBackupJobs, timerState, type BackupJobStatus } from "@/lib/backups/service";
 import { getSetting } from "@/lib/settings";
 import { appTimeZone, formatDateTime, WEEKDAYS } from "@/lib/time";
@@ -20,6 +20,7 @@ export default async function BackupsPage() {
   const roots = allowedBackupRoots();
   const accounts = allowedOffsiteAccounts();
   const state = timerState(seen, now);
+  const fewestDays = minKeepDays();
   const next = nextSlot(settings, now, zone);
   const busy = jobs.some((j) => j.status === "PENDING" || j.status === "RUNNING");
 
@@ -75,8 +76,8 @@ export default async function BackupsPage() {
               <Input name="time" type="time" defaultValue={settings.time} required className="w-32" />
               <FieldError name="time" />
             </Field>
-            <Field label="Keep backups for (days)" name="keepDays" hint="Older backups in the folder are deleted after each new one. The two newest are always kept.">
-              <Input name="keepDays" type="number" min={1} max={3650} step={1} defaultValue={settings.keepDays} required className="w-32" />
+            <Field label="Keep backups for (days)" name="keepDays" hint={`Older backups in the folder are deleted after each new one. The two newest are always kept. At least ${fewestDays} days, a limit set on the server.`}>
+              <Input name="keepDays" type="number" min={fewestDays} max={3650} step={1} defaultValue={Math.max(settings.keepDays, fewestDays)} required className="w-32" />
               <FieldError name="keepDays" />
             </Field>
             <Field

@@ -37,7 +37,7 @@ export default async function UserGroupEdit({ params }: PageProps<"/admin/user-g
         <Field label="Description" name="description">
           <Textarea name="description" defaultValue={group?.description ?? undefined} />
         </Field>
-        <Field label="Members" name="memberIds" hint="Hold Ctrl (or Cmd) to select several.">
+        <Field label="Members" name="memberIds" hint="Click each one you want; click again to take it off.">
           <KeptEntries entries={kept} intro="Also members, but switched off (kept when you save)." />
           <select
             id="memberIds"

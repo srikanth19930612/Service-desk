@@ -1,3 +1,4 @@
+import { CheckList } from "@/components/check-list";
 import { trackView } from "@/lib/recent";
 import { RecordFieldValues } from "@/components/record-field-inputs";
 import { ciFieldDefs } from "@/lib/record-fields";
@@ -254,21 +255,8 @@ async function DowntimesTab({ ciId, canEdit, user, view, period }: { ciId: strin
         <FieldError name="actualEnd" />
       </Field>
       <div className="sm:col-span-2">
-      <Field label="CIs involved" name="ciIds" id={`${idp}cis`} hint="One downtime for all of them. Hold Ctrl (Cmd on a Mac) to pick several.">
-        <select
-          id={`${idp}cis`}
-          name="ciIds"
-          multiple
-          defaultValue={picked}
-          size={Math.min(6, Math.max(3, choices.length))}
-          className="mt-1 block w-full rounded border border-sd-input bg-white px-2 py-1 text-[0.8667rem] leading-5 text-sd-text focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-200"
-        >
-          {choices.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
+      <Field label="CIs involved" name="ciIds" id={`${idp}cis`} hint="One downtime for all of them.">
+        <CheckList id={`${idp}cis`} name="ciIds" label="CIs involved" options={choices.map((c) => ({ value: c.id, label: c.name }))} defaultValue={picked} />
         <FieldError name="ciIds" />
       </Field>
       </div>

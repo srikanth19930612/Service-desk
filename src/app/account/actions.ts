@@ -6,9 +6,13 @@ import { getSetting } from "@/lib/settings";
 import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { hashPassword, PasswordSchema, verifyPassword } from "@/lib/auth/password";
+import { mailPasswordChanged } from "@/lib/auth/owner-mail";
+import { revokeResetLinks } from "@/lib/auth/reset-tokens";
 import { hashToken, requireUser, SESSION_COOKIE } from "@/lib/auth/session";
+import { clientIp, codeHoldMinutes, waitText } from "@/lib/auth/throttle";
+import { countWrongCode } from "@/lib/auth/two-factor";
 import { db } from "@/lib/db";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { accentOf, fontSizeOf, themeOf, navStyleOf, navBackgroundOf } from "@/lib/appearance";
 import type { FormState } from "@/lib/form";
@@ -37,19 +41,36 @@ export async function changePassword(_: ChangePasswordState, formData: FormData)
   if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors };
 
   const user = await db.user.findUniqueOrThrow({ where: { id: me.id } });
+  const ip = clientIp((await headers()).get("x-forwarded-for"));
+  // SEC-29: wrong current passwords count with wrong two-factor codes (5 in 15 minutes for the
+  // account), so a session left open, or taken, cannot be used to guess the password here.
+  const held = await codeHoldMinutes(me.id);
+  if (held) {
+    await audit({ actorId: me.id, action: "password.change_held_back", entityType: "User", entityId: me.id, ipAddress: ip });
+    return { fieldErrors: { current: [`Too many wrong passwords. Wait ${waitText(held)}, then try again.`] } };
+  }
   if (!user.passwordHash || !(await verifyPassword(parsed.data.current, user.passwordHash))) {
+    await audit({ actorId: me.id, action: "password.change_failed", entityType: "User", entityId: me.id, ipAddress: ip });
+    // SEC-30: the owner is mailed when this starts a hold.
+    await countWrongCode(me.id, ip, "account");
     return { fieldErrors: { current: ["Current password is incorrect."] } };
   }
   const passwordHash = await hashPassword(parsed.data.password);
   const currentToken = (await cookies()).get(SESSION_COOKIE)?.value;
   await db.$transaction(async (tx) => {
     await tx.user.update({ where: { id: me.id }, data: { passwordHash } });
+    // SEC-28: a reset or invite link still open would otherwise set a password over this one.
+    await revokeResetLinks(me.id, tx);
     // Keep this session, sign out all others.
     await tx.session.deleteMany({
       where: { userId: me.id, NOT: currentToken ? { tokenHash: hashToken(currentToken) } : undefined },
     });
-    await audit({ actorId: me.id, action: "password.changed", entityType: "User", entityId: me.id }, tx);
+    await audit({ actorId: me.id, action: "password.changed", entityType: "User", entityId: me.id, ipAddress: ip }, tx);
   });
+  // SEC-30: a new password from a session does not lift a hold: whoever has a stolen session and
+  // the password could otherwise reset the count and go on guessing codes in My account.
+  // SEC-29: the owner hears of every new password, so a change they did not make is noticed.
+  await mailPasswordChanged(me.id, "changed in My account");
   return { ok: true };
 }
 

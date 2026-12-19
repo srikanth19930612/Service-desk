@@ -137,8 +137,7 @@ export async function StageRoleForm({ module, id }: { module: StageModuleKey; id
             Filter users based on criteria
           </label>
           <p className="text-xs text-sd-muted">
-            Only people who meet every criterion picked may be given the role (on the {t.noun} form and its roles); those already holding it keep it. Hold Ctrl (Cmd on a
-            Mac) to pick several.
+            Only people who meet every criterion picked may be given the role (on the {t.noun} form and its roles); those already holding it keep it. Click each one you want; click again to take it off.
           </p>
           <div className="grid gap-4 sm:grid-cols-3">
             {multi("filterDepartmentIds", "Department", departments, filter.departmentIds)}

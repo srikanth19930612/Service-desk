@@ -69,7 +69,7 @@ test("technicians edit their own problems but only view other groups' problems",
   await asAdmin(admin);
   await admin.goto("/problems/new");
   await admin.getByLabel("Title").fill("E2E Group B problem");
-  await admin.getByLabel("Group").selectOption({ label: "E2E Group B" });
+  await admin.getByLabel("Group", { exact: true }).selectOption({ label: "E2E Group B" });
   await admin.getByRole("button", { name: "Create problem" }).click();
   await expect(admin.getByRole("heading", { level: 1, name: "E2E Group B problem" })).toBeVisible();
   const otherUrl = admin.url();

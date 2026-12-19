@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { useFieldErrorFocus } from "@/components/form-errors";
 import { Button, FormError } from "@/components/ui";
 import type { FormState } from "@/lib/form";
 import type { SurveyTexts } from "@/lib/survey-translation";
@@ -33,6 +34,7 @@ export function SurveyForm({
   closed?: string;
 }) {
   const [state, action, pending] = useActionState(save, undefined);
+  const form = useFieldErrorFocus(state);
   if (state?.ok) {
     return (
       <p role="status" className="mt-6 rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
@@ -42,7 +44,7 @@ export function SurveyForm({
   }
   if (closed) return <p className="mt-4 text-sm text-slate-600">{closed}</p>;
   return (
-    <form action={preview ? undefined : action} className="mt-6">
+    <form ref={form} action={preview ? undefined : action} className="mt-6">
       <input type="hidden" name="lang" value={lang} />
       <fieldset disabled={preview} className="space-y-6">
         {questions.map((q) => (
@@ -69,7 +71,7 @@ export function SurveyForm({
             ) : (
               <textarea name={`q_${q.id}`} rows={3} aria-label={q.text} className="mt-2 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
             )}
-            {state?.fieldErrors?.[`q_${q.id}`] ? <p className="mt-1 text-xs text-red-600">{state.fieldErrors[`q_${q.id}`]![0]}</p> : null}
+            {state?.fieldErrors?.[`q_${q.id}`] ? <p data-field-error={`q_${q.id}`} className="mt-1 text-xs text-red-600">{state.fieldErrors[`q_${q.id}`]![0]}</p> : null}
           </fieldset>
         ))}
         <label className="block text-sm">

@@ -6,11 +6,12 @@ Everything here was checked against the desk's own operations pages. The command
 
 ## 1. How the desk is built
 
-The desk runs as one Docker Compose project with five services. All five run from one image, except the database and the web proxy.
+The desk runs as one Docker Compose project with six services. All run from one image, except the database and the web proxy.
 
 | Service | What it does | Notes |
 |---|---|---|
 | `db` | PostgreSQL 17, which holds all of the desk's data | No port is published. Only the other services can reach it. |
+| `db-role` | Prepares the desk's own database role, then exits | Runs before `migrate` every time the stack starts. The only service that signs in as the database superuser. |
 | `migrate` | Applies database migrations, then exits | Runs before `web` and `worker` every time the stack starts. |
 | `web` | The desk itself: the pages people use, and `/api/health` | Listens on port 3000 inside the project only. |
 | `worker` | Background work: scheduled jobs, sending mail, reading the mailbox, system checks | Without it, mail stops and no reminders run. |
@@ -68,18 +69,21 @@ All server settings are in `/opt/servicedesk/.env.deploy`. The file `.env.deploy
 |---|---|---|
 | `DOMAIN` | The name the proxy gets a certificate for | `<domain>` |
 | `APP_URL` | The full address of the desk, used in links in mail and for Microsoft sign-in | `https://<domain>` |
-| `POSTGRES_PASSWORD` | The database password. Use a long random value. | `<random-32-bytes>` |
-| `DATABASE_URL` | How the desk reaches the database. It contains the same password. | `postgresql://servicedesk:<password>@db:5432/servicedesk?schema=public` |
+| `POSTGRES_PASSWORD` | The database superuser's password. Use a long random value. The desk itself never uses it. | `<random-32-bytes>` |
+| `DATABASE_URL` | How the desk reaches the database, with the password of its own database role. Use a different random value. | `postgresql://servicedesk_app:<password>@db:5432/servicedesk?schema=public` |
 | `APP_TIME_ZONE` and `TZ` | The desk's working time zone. Keep the two the same. | `<area/city>` |
 | `TRUSTED_PROXY_COUNT` | How many proxies stand in front of the desk (Caddy counts as one) | `1` |
+| `SETUP_ALLOWED_ADDRESSES` | The addresses and ranges Setup opens from, separated by commas. Empty: from anywhere. | `203.0.113.7, 198.51.100.0/24` |
+| `RATE_LIMIT_PER_MINUTE` | Requests a minute from one address before more are refused. Empty: 600. `0`: no limit. | `600` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | The outgoing mail server | `<smtp-host>`, `587` |
 | `IMAP_HOST`, `IMAP_PORT`, `IMAP_SECURE`, `IMAP_USER`, `IMAP_PASSWORD`, `IMAP_MAILBOX` | The mailbox that new requests come in to | `<imap-host>`, `993` |
 | `SETTINGS_SECRET_KEY` | Required. Seals the mail passwords, Microsoft secrets and two-factor secrets kept in the database. | 32 random bytes as base64 |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | The first administrator, used once by the seed | `<admin-email>` |
-| `WEBHOOK_ALLOWED_HOSTS` | Hosts that webhooks may call | `<host-list>` |
+| `WEBHOOK_ALLOWED_HOSTS` | Internal hosts that webhooks may call, and that a mail server set in Setup may be | `<host-list>` |
 | `BACKUP_FOLDERS` | Extra folders that backups may go into, separated by `:` | `<backup-folder>` |
+| `BACKUP_MIN_KEEP_DAYS` | The fewest days an administrator may keep backups. Empty: 7. | `7` |
 
-Create random values on the server with `openssl rand -base64 32`.
+Create `SETTINGS_SECRET_KEY` on the server with `openssl rand -base64 32`, and the two database passwords with `openssl rand -hex 32`.
 
 > **Important:** Keep a copy of `SETTINGS_SECRET_KEY` away from the server, with your off-site backups. Without it, a restored database cannot open its saved mail passwords, Microsoft secrets or two-factor secrets, and they must all be entered or set up again.
 
@@ -115,11 +119,13 @@ scripts/check-lockfile.sh
 APP_VERSION=$(git describe --always --dirty) docker compose --env-file .env.deploy -f docker-compose.prod.yml up -d --build
 ```
 
-The `migrate` service applies any new migrations before `web` and `worker` start again. `APP_VERSION` is the version that System status shows.
+The first upgrade to a version from 18 December 2026 or later needs one change in `.env.deploy` before the last command: see section 3 of `docs/DEPLOYMENT.md`.
+
+The `db-role` service prepares the desk's own database role and exits. The `migrate` service applies any new migrations before `web` and `worker` start again. `APP_VERSION` is the version that System status shows.
 
 **After the upgrade**
 
-1. Check that all services are up and that `migrate` exited with code 0, with `docker compose --env-file .env.deploy -f docker-compose.prod.yml ps -a`.
+1. Check that all services are up and that `db-role` and `migrate` exited with code 0, with `docker compose --env-file .env.deploy -f docker-compose.prod.yml ps -a`.
 2. Check the health address: `curl -s https://<domain>/api/health?worker=required` should answer `{"status":"ok","worker":"ok"}`. The worker can take a few minutes to show `ok`, because it must first run a scheduled job.
 3. Open **Setup > Data > System status**. The **Version and database** card should show the new version, and **Pending migrations** should be **None**.
 4. Sign in as a technician and as a requester, and open a request.
@@ -133,10 +139,11 @@ The **Version and database** card after an upgrade:
 
 ## 5. Backups
 
-A backup is two files written side by side:
+A backup is three files written side by side:
 
 - `db-<time>.dump`, the whole database
 - `storage-<time>.tar.gz`, every attachment
+- `sha256-<time>.txt`, the checksums of the other two, which a restore compares them with
 
 `scripts/backup.sh` makes both files, checks that the dump can be read back, and records the backup in the database. It keeps backups for a number of days (14 unless the schedule says otherwise), and it never deletes the two newest backups or any file it did not write.
 
@@ -160,7 +167,7 @@ The schedule form sets when backups run, how long they are kept and where they g
 
 - **Back up on a schedule** turns scheduled backups on.
 - **Every day** or **On these days** sets the days; **At** sets the time, in the desk's time zone.
-- **Keep backups for (days)** can be 1 to 3650.
+- **Keep backups for (days)** can be 7 to 3650. The server's owner can change the 7 (`BACKUP_MIN_KEEP_DAYS`).
 - **Folder on the server** is empty for the installation's own `backups` folder.
 
 ![The backup schedule](images/backups-schedule-form.png)
@@ -441,7 +448,7 @@ docker compose --env-file .env.deploy -f docker-compose.prod.yml run --rm \
 
 **After an upgrade**
 
-- All services up, `migrate` exited 0, health `ok`, new version shown, **Pending migrations** **None**, a restore drill passed.
+- All services up, `db-role` and `migrate` exited 0, health `ok`, new version shown, **Pending migrations** **None**, a restore drill passed.
 
 ## 10. Troubleshooting
 
@@ -483,6 +490,7 @@ scripts/restore.sh backups/db-<time>.dump backups/storage-<time>.tar.gz --yes
 
 The script works in this order:
 
+- It compares the files with the checksums recorded when the backup was made, and stops if one differs. Keep `sha256-<time>.txt` beside the other two files.
 - It restores the backup into a new, empty database. If that fails, nothing has changed and the desk keeps running.
 - It stops `web` and `worker` and swaps the databases by renaming them. The previous database is kept as `servicedesk_old_<time>`.
 - It replaces the attachments with the backup's.

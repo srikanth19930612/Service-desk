@@ -11,7 +11,9 @@
 //     migrate node_modules/.bin/tsx reset-password.ts someone@example.com
 import { audit } from "@/lib/audit";
 import { hashPassword, PasswordSchema } from "@/lib/auth/password";
-import { clearAccountFailures } from "@/lib/auth/throttle";
+import { mailPasswordChanged } from "@/lib/auth/owner-mail";
+import { revokeResetLinks } from "@/lib/auth/reset-tokens";
+import { clearAccountFailures, clearCodeFailures } from "@/lib/auth/throttle";
 import { db } from "@/lib/db";
 
 function askHidden(question: string): Promise<string> {
@@ -125,12 +127,18 @@ async function main() {
   await db.$transaction(async (tx) => {
     await tx.user.update({ where: { id: user.id }, data: { passwordHash, failedLoginCount: 0, lockedUntil: null } });
     await tx.session.deleteMany({ where: { userId: user.id } });
+    // SEC-28: links mailed earlier would otherwise set a password over this one.
+    await revokeResetLinks(user.id, tx);
     await audit(
       { actorType: "system", action: "password.reset", entityType: "User", entityId: user.id, changes: { via: "server script" } },
       tx,
     );
   });
   await clearAccountFailures(user.id);
+  // SEC-30: an administrator's new password lifts a hold on two-factor codes too.
+  await clearCodeFailures(user.id);
+  // SEC-29: the owner hears of every new password (queued; the worker sends it).
+  await mailPasswordChanged(user.id, "set by an administrator on the server");
   console.log("PASSWORD CHANGED. Sign in with the new password; any open sessions were signed out.");
 }
 

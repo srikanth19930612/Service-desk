@@ -65,7 +65,7 @@ export function FileDrop({ id, name = "files", ariaLabel }: { id: string; name?:
           multiple
           aria-label={ariaLabel}
           onChange={(e) => setFiles(Array.from(e.currentTarget.files ?? []))}
-          className="block max-w-full text-sm"
+          className="block min-w-0 max-w-full text-sm"
         />
       </div>
       {files.length ? (

@@ -65,13 +65,17 @@
   --radius-lg: 1.125rem;
   --radius-xl: 1.375rem;
 
-  /* Neutrals: a lavender-tinted grey scale in place of Tailwind's slate. */
+  /*
+   * Neutrals: a lavender-tinted grey scale in place of Tailwind's slate. Phase 392: 400 and 500 are
+   * the faintest greys text uses (placeholders, hints, counts), so both read at 4.5:1 or better on a
+   * card, the canvas and the light grey fills.
+   */
   --color-slate-50: oklch(98.3% 0.005 292);
   --color-slate-100: oklch(96.3% 0.01 292);
   --color-slate-200: oklch(92.6% 0.013 292);
   --color-slate-300: oklch(87% 0.017 292);
-  --color-slate-400: oklch(71% 0.025 292);
-  --color-slate-500: oklch(56% 0.03 292);
+  --color-slate-400: oklch(54% 0.028 292);
+  --color-slate-500: oklch(51.5% 0.03 292);
   --color-slate-600: oklch(46.5% 0.032 292);
   --color-slate-700: oklch(38% 0.032 292);
   --color-slate-800: oklch(28.5% 0.03 292);
@@ -262,8 +266,8 @@ select option {
   --color-slate-100: oklch(22% 0.022 292);
   --color-slate-200: oklch(28.5% 0.022 292);
   --color-slate-300: oklch(36% 0.025 292);
-  --color-slate-400: oklch(46% 0.027 292);
-  --color-slate-500: oklch(57% 0.028 292);
+  --color-slate-400: oklch(63% 0.024 292);
+  --color-slate-500: oklch(67% 0.024 292);
   --color-slate-600: oklch(73% 0.022 292);
   --color-slate-700: oklch(86% 0.014 292);
   --color-slate-800: oklch(92.5% 0.008 292);
@@ -353,8 +357,8 @@ select option {
     --color-slate-100: oklch(22% 0.022 292);
     --color-slate-200: oklch(28.5% 0.022 292);
     --color-slate-300: oklch(36% 0.025 292);
-    --color-slate-400: oklch(46% 0.027 292);
-    --color-slate-500: oklch(57% 0.028 292);
+    --color-slate-400: oklch(63% 0.024 292);
+    --color-slate-500: oklch(67% 0.024 292);
     --color-slate-600: oklch(73% 0.022 292);
     --color-slate-700: oklch(86% 0.014 292);
     --color-slate-800: oklch(92.5% 0.008 292);
@@ -503,6 +507,205 @@ select option {
   dialog:modal {
     margin: auto;
   }
+  /* Phase 392: a fieldset is otherwise never narrower than its widest line, which widens a phone's page. */
+  fieldset {
+    min-width: 0;
+  }
+}
+
+/*
+ * Phase 392: on a phone a closed drop-down panel takes no room. Hidden as the browser hides it, its
+ * box still counts towards the page's width, so the whole page could be dragged sideways. An open
+ * one is kept inside the window by MenuCloser.
+ */
+@media (max-width: 767.98px) {
+  details:not([open])::details-content {
+    display: none;
+  }
+}
+
+/*
+ * Phase 393: a list on a phone. Each row is a card: the tick box, icons and number on its first line,
+ * the title under them, then the other columns as "Name value", empty ones left out. The rows are the
+ * same table rows as on a wide screen; the column names come as --c1, --c2 ... from cardTable()
+ * (src/components/card-table.ts). Outside Tailwind's layers, so a cell's own width and wrapping give way.
+ */
+@media (max-width: 639.98px) {
+  .sd-cards,
+  .sd-cards > thead,
+  .sd-cards > tbody {
+    display: block;
+    min-width: 0;
+    border: 0;
+  }
+  .sd-cards > thead th,
+  .sd-cards > thead > tr[data-column-search] {
+    display: none;
+  }
+  /* The heads that sort the list stay, as a line of small buttons over the cards. */
+  .sd-cards > thead > tr:not([data-column-search]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0 0.75rem 0.625rem;
+    border: 0;
+    background: transparent;
+  }
+  .sd-cards > thead > tr:has(th a)::before {
+    content: "Sort by";
+    color: var(--color-sd-muted);
+    font-size: 0.75rem;
+  }
+  .sd-cards > thead th:has(a) {
+    position: static;
+    display: inline-flex;
+    align-items: center;
+    width: auto;
+    min-width: 0;
+    height: 2rem;
+    padding: 0 0.625rem;
+    border: 1px solid var(--color-sd-border);
+    border-radius: 0.625rem;
+    background-color: var(--color-sd-surface);
+    font-size: 0.75rem;
+  }
+  /* The whole button is the link. */
+  .sd-cards > thead th a {
+    margin: 0 -0.625rem;
+    padding: 0.375rem 0.625rem;
+  }
+  .sd-cards > thead th[aria-sort] {
+    border-color: var(--color-indigo-400);
+    background-color: var(--color-indigo-50);
+  }
+  .sd-cards > thead th:has(input[type="checkbox"]) {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: auto;
+    height: auto;
+    flex: 1 0 100%;
+    order: -1;
+    padding: 0.25rem 0.875rem 0;
+  }
+  .sd-cards > thead th:has(input[type="checkbox"])::after {
+    content: "Select all";
+  }
+  .sd-cards > tbody {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.625rem;
+    padding: 0.125rem 0.75rem 1rem;
+  }
+  .sd-cards > tbody > tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem 0.875rem;
+    padding: 0.75rem 0.875rem;
+    border: 1px solid var(--color-sd-border);
+    border-radius: 1rem;
+    background-color: var(--color-sd-surface);
+    box-shadow: var(--shadow-card);
+  }
+  .sd-cards > tbody > tr:has(td:first-child input:checked) {
+    border-color: var(--color-indigo-400);
+    background-color: var(--color-indigo-50);
+  }
+  .sd-cards > tbody > tr > td {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 0.375rem;
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+    padding: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .sd-cards > tbody > tr > td::before {
+    flex-shrink: 0;
+    color: var(--color-sd-muted);
+    font-size: 0.75rem;
+  }
+  .sd-cards > tbody > tr > td[data-blank],
+  .sd-cards > tbody > tr > td:has(> [data-blank]:only-child) {
+    display: none;
+  }
+  .sd-cards[data-title="1"] > tbody > tr > td:nth-child(1),
+  .sd-cards[data-title="2"] > tbody > tr > td:nth-child(2),
+  .sd-cards[data-title="3"] > tbody > tr > td:nth-child(3),
+  .sd-cards[data-title="4"] > tbody > tr > td:nth-child(4),
+  .sd-cards[data-title="5"] > tbody > tr > td:nth-child(5) {
+    display: block;
+    flex: 1 0 100%;
+  }
+  /* A cell with the row's colour keeps it as a small label of its own. */
+  .sd-cards > tbody > tr[data-colour] > td[style*="background"] {
+    padding: 0.125rem 0.5rem;
+    border-radius: 0.5rem;
+  }
+  /* The line an empty list shows. */
+  .sd-cards > tbody > tr > td[colspan] {
+    display: block;
+    flex: 1 0 100%;
+    padding: 1.5rem 0.5rem;
+    text-align: center;
+  }
+  .sd-cards input[type="checkbox"] {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  .sd-cards td:nth-child(1)::before { content: var(--c1, none); }
+  .sd-cards td:nth-child(2)::before { content: var(--c2, none); }
+  .sd-cards td:nth-child(3)::before { content: var(--c3, none); }
+  .sd-cards td:nth-child(4)::before { content: var(--c4, none); }
+  .sd-cards td:nth-child(5)::before { content: var(--c5, none); }
+  .sd-cards td:nth-child(6)::before { content: var(--c6, none); }
+  .sd-cards td:nth-child(7)::before { content: var(--c7, none); }
+  .sd-cards td:nth-child(8)::before { content: var(--c8, none); }
+  .sd-cards td:nth-child(9)::before { content: var(--c9, none); }
+  .sd-cards td:nth-child(10)::before { content: var(--c10, none); }
+  .sd-cards td:nth-child(11)::before { content: var(--c11, none); }
+  .sd-cards td:nth-child(12)::before { content: var(--c12, none); }
+  .sd-cards td:nth-child(13)::before { content: var(--c13, none); }
+  .sd-cards td:nth-child(14)::before { content: var(--c14, none); }
+  .sd-cards td:nth-child(15)::before { content: var(--c15, none); }
+  .sd-cards td:nth-child(16)::before { content: var(--c16, none); }
+  .sd-cards td:nth-child(17)::before { content: var(--c17, none); }
+  .sd-cards td:nth-child(18)::before { content: var(--c18, none); }
+  .sd-cards td:nth-child(19)::before { content: var(--c19, none); }
+  .sd-cards td:nth-child(20)::before { content: var(--c20, none); }
+  .sd-cards td:nth-child(21)::before { content: var(--c21, none); }
+  .sd-cards td:nth-child(22)::before { content: var(--c22, none); }
+  .sd-cards td:nth-child(23)::before { content: var(--c23, none); }
+  .sd-cards td:nth-child(24)::before { content: var(--c24, none); }
+  .sd-cards td:nth-child(25)::before { content: var(--c25, none); }
+  .sd-cards td:nth-child(26)::before { content: var(--c26, none); }
+  .sd-cards td:nth-child(27)::before { content: var(--c27, none); }
+  .sd-cards td:nth-child(28)::before { content: var(--c28, none); }
+  .sd-cards td:nth-child(29)::before { content: var(--c29, none); }
+  .sd-cards td:nth-child(30)::before { content: var(--c30, none); }
+  .sd-cards td:nth-child(31)::before { content: var(--c31, none); }
+  .sd-cards td:nth-child(32)::before { content: var(--c32, none); }
+  .sd-cards td:nth-child(33)::before { content: var(--c33, none); }
+  .sd-cards td:nth-child(34)::before { content: var(--c34, none); }
+  .sd-cards td:nth-child(35)::before { content: var(--c35, none); }
+  .sd-cards td:nth-child(36)::before { content: var(--c36, none); }
+  .sd-cards td:nth-child(37)::before { content: var(--c37, none); }
+  .sd-cards td:nth-child(38)::before { content: var(--c38, none); }
+  .sd-cards td:nth-child(39)::before { content: var(--c39, none); }
+  .sd-cards td:nth-child(40)::before { content: var(--c40, none); }
+  .sd-cards td:nth-child(41)::before { content: var(--c41, none); }
+  .sd-cards td:nth-child(42)::before { content: var(--c42, none); }
+  .sd-cards td:nth-child(43)::before { content: var(--c43, none); }
+  .sd-cards td:nth-child(44)::before { content: var(--c44, none); }
+  .sd-cards td:nth-child(45)::before { content: var(--c45, none); }
+  .sd-cards td:nth-child(46)::before { content: var(--c46, none); }
+  .sd-cards td:nth-child(47)::before { content: var(--c47, none); }
+  .sd-cards td:nth-child(48)::before { content: var(--c48, none); }
 }
 
 /* Text size preference: everything is sized in rem, so the root size scales the whole app. */

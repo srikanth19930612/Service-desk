@@ -15,6 +15,7 @@ import { BulkForm } from "@/components/screens-client";
 import { SelectAll } from "@/components/select-all";
 import { TableSettings } from "@/components/table-settings";
 import { Badge, cx, Input, listToolButton, rowIconLink, Table, Td } from "@/components/ui";
+import { dayText } from "@/lib/history-values";
 import type { ListColumn } from "@/lib/list-columns";
 import type { ListDensity } from "@/lib/list-density";
 import { pageSizeOf, sortDirOf } from "@/lib/list-table";
@@ -29,7 +30,7 @@ import { bulkMilestoneAction, trashedMilestoneAction } from "../milestone-action
 
 const FORM = "milestone-bulk";
 const TRASH_FORM = "milestone-trash";
-const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
+const day = dayText;
 const pill = (on: boolean) => cx("rounded-full px-3 py-1 text-[0.8125rem]", on ? "bg-indigo-50 font-medium text-indigo-700" : "text-sd-text hover:bg-slate-100");
 const layoutLink = (on: boolean) => cx("flex w-[2rem] items-center justify-center", on ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-50");
 /** Phase 190: what Delete on the tab asks (the milestone page asks the same of one); Phase 381: the days kept come from Setup > Data retention. */

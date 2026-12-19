@@ -2,6 +2,7 @@ import Link from "next/link";
 import { DateTime } from "luxon";
 import { DownloadLink, PageHeader, Table, Td } from "@/components/ui";
 import { AUDIT_PAGE_SIZE, auditOrder, auditQuery, auditWhere, parseAuditParams } from "@/lib/audit-log";
+import { operationLabel, recordTypeLabel } from "@/lib/audit-labels";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { pageNumber } from "@/lib/record-number";
@@ -39,9 +40,9 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/admin/a
         <input name="q" defaultValue={p.q} placeholder="Filter by operation, record or person" aria-label="Filter by operation, record or person" className={`${control} w-72`} />
         <select name="entity" defaultValue={p.entity} aria-label="Record type" className={control}>
           <option value="">All record types</option>
-          {entityTypes.map((e) => (
+          {[...entityTypes].sort((a, b) => recordTypeLabel(a.entityType).localeCompare(recordTypeLabel(b.entityType))).map((e) => (
             <option key={e.entityType} value={e.entityType}>
-              {e.entityType}
+              {recordTypeLabel(e.entityType)}
             </option>
           ))}
         </select>
@@ -89,9 +90,10 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/admin/a
             <tr key={r.id}>
               <Td className="whitespace-nowrap">{formatDateTime(r.createdAt).split(", ").pop()}</Td>
               <Td>{r.actorType === "system" ? "System" : (r.actor?.name ?? "—")}</Td>
-              <Td>{r.action}</Td>
+              {/* Phase 394: in words; the code itself, which the export keeps, shows on hover. */}
+              <Td title={r.action}>{operationLabel(r.action)}</Td>
               <Td className="whitespace-nowrap">
-                {r.entityType}
+                <span title={r.entityType}>{recordTypeLabel(r.entityType)}</span>
                 {r.entityId ? <span className="text-xs text-slate-400"> {r.entityId.slice(-8)}</span> : null}
               </Td>
               <Td>

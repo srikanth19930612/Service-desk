@@ -48,7 +48,7 @@ export function ToolbarSearch({ name = "q", value, label, keep }: { name?: strin
     if (next && details.current && !details.current.open) details.current.open = true;
   }, [value]);
   return (
-    <div className="inline-flex items-center">
+    <div className="inline-flex min-w-0 max-w-full items-center">
       <details
         ref={details}
         open={startOpen}
@@ -71,7 +71,7 @@ export function ToolbarSearch({ name = "q", value, label, keep }: { name?: strin
         </summary>
       </details>
       {/* Shown while the magnifier's <details> is open (CSS only, so it also works without scripts). */}
-      <Form action="" prefetch={false} className="ml-1 hidden items-center peer-open:flex">
+      <Form action="" prefetch={false} className="ml-1 hidden min-w-0 items-center peer-open:flex">
         <KeepInputs keep={keep} />
         <input
           ref={input}
@@ -80,7 +80,7 @@ export function ToolbarSearch({ name = "q", value, label, keep }: { name?: strin
           defaultValue={value}
           aria-label={label}
           placeholder="Search"
-          className="h-[1.6667rem] w-56 rounded border border-sd-input bg-white px-2 text-[0.8rem] text-sd-text placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+          className="h-[1.6667rem] w-56 min-w-0 rounded border border-sd-input bg-white px-2 text-[0.8rem] text-sd-text placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
           onKeyDown={(e) => {
             if (e.key === "Escape") {
               e.preventDefault();
@@ -359,16 +359,16 @@ export function FormTemplatePicker({
 }) {
   if (!options.length) return null;
   return (
-    <Form action="" prefetch={false} className="flex items-center gap-2">
+    <Form action="" prefetch={false} className="flex min-w-0 max-w-full items-center gap-2">
       <KeepInputs keep={keep} />
-      <label htmlFor="form-template" className="text-[0.8667rem] text-sd-muted">
+      <label htmlFor="form-template" className="shrink-0 text-[0.8667rem] text-sd-muted">
         Select template
       </label>
       <AutoSubmitSelect
         id="form-template"
         name="template"
         defaultValue={current ?? ""}
-        className="h-[2rem] min-w-56 rounded border border-sd-input bg-white px-2 text-[0.8667rem] text-sd-text focus:border-indigo-500 focus:outline-none"
+        className="h-[2rem] min-w-0 max-w-full rounded sm:min-w-56 border border-sd-input bg-white px-2 text-[0.8667rem] text-sd-text focus:border-indigo-500 focus:outline-none"
       >
         {noneLabel !== undefined ? (
           <option value="">{noneLabel}</option>

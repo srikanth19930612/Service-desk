@@ -8902,6 +8902,54 @@ Asked for on 2026-12-17 ("Charts and arranging"): a built-in dashboard was arran
     - The editor lists the new order, the width and the note's text.
   - **Older tests run with this phase:** browser `phase14`, `phase368`, `phase369`, `phase374`, `phase375`, `phase378`, `phase379`, `phase380` and `phase390`. `phase374` checked that custom dashboards have no Arrange button. It now checks that the owner has one, and that a member the dashboard is shared with has none and cannot open arrange mode from the address.
 
+## Phase 392 — Clear form messages, friendly pages and pages that fit a phone
+
+Asked for on 2026-12-18 ("Build all seven"), after a review of 100 screens on a desktop and a phone. Phases 392 to 394 are its seven points.
+
+- **Messages in plain words.** A field left empty or out of range said what the validation library says ("Invalid input: expected string, received null"). `src/lib/form-messages.ts` gives every such problem plain words for the whole app. A form's own message still wins; an empty field uses the form's own "Choose a requester." when it has one, else "Required.".
+- **Straight to the problem.** When a save is refused, the first field with a problem is brought into view and focused, and a folded section it sits in is opened. Each such field is marked for screen readers (`aria-invalid`, and its message as its description).
+  - A problem whose field shows no message of its own is told in the form's message instead of being lost.
+  - It works in every form built on `ActionForm`, and on sign-in, the password forms, the survey and the mail server page (`src/components/form-errors.ts`).
+- **Friendly pages.** An address that leads nowhere, or a record that is gone or not open to the person, shows "We can't find this page" with ways on. An unexpected error shows "Something went wrong" with Try again and the reference the server logs, never the error's text.
+  - In the console and the portal the menu stays. Outside them the links fit the reader, signed in or not. The status is still 404.
+  - The page without access has the same look.
+- **Pages fit a phone.** 17 screens could be dragged sideways. The causes:
+  - closed drop-down panels, which a browser hides but still counts: under 768 px they take no room;
+  - open panels near the window's edge: `MenuCloser` now moves any panel inside the window, also one drawn only after its menu opens;
+  - the Home filter bar, the search results, the Gantt chart's fixed columns, the file picker, a record's side panel, the forms' field grids, and rows of buttons that did not wrap.
+- **Easier to read.** Unfilled drop-downs, hints and other pale text meet the 4.5 contrast of WCAG AA in the light and dark themes; so do the status labels and the Gantt chart's bars. The menu's words are no longer cut off at the bottom, and the portal home's "Waiting for you" tile grows with its content.
+- **Schema:** none.
+- **Tests:**
+  - **Unit tests** (`src/lib/form-messages.test.ts`, 5): an empty field uses the form's own words; a schema's own message wins; limits, choices and formats in plain words.
+  - **Browser tests** (`e2e/phase392.spec.ts`, 3): a request without a requester says "Choose a requester.", focuses the box, and keeps what was typed; the not-found page outside, in the console and in the portal, with status 404; 21 pages and a record of each kind fit 375 px, and every drop-down of the request list opens inside the window.
+
+## Phase 393 — Lists as cards on a phone
+
+- **Under 640 px each row of a list is a card**: the tick box, icons and number first, the title on a line of its own, then the other columns as "Status Open". Empty columns are left out. The heads that sort the list stay, as "Sort by" buttons over the cards. A wide screen shows the table as before.
+- **The same rows, not a second list.** `globals.css` (`.sd-cards`) lays out the table's own rows, so ticking, Select all, bulk actions, row colours and links work unchanged. `cardTable` (`src/components/card-table.ts`) gives the styles the column names and the place of the title: Subject, Title or Name, else the first column that is not a number or a code.
+- **Where:** the request list, and every list that fills its page (`Table` with `flush`): the modules' lists in the console and the portal. Tables inside a record or a Setup page are unchanged.
+- **Schema:** none.
+- **Tests:**
+  - **Unit tests** (`src/components/card-table.test.ts`, 4): a head's words; the column that names the row; the names quoted safely; empty cells told from zeros and real text.
+  - **Browser test** (`e2e/phase393.spec.ts`, 1): the problem list is a table on a wide screen and cards at 375 px, with the title across the card and "Status" named; Select all ticks both cards; the title opens the record.
+  - **Older tests:** `phase173` (the view builder at 420 px) now finds the list by its cards, as the heads are hidden there. `phase356` sorts the portal's list at 390 px with the "Sort by" buttons.
+
+## Phase 394 — Smaller polish
+
+- **Ticking instead of Ctrl.** Choosing several assets, CIs, approvers or people on the everyday forms is a tick list (`CheckList`), with a box to find a choice when there are nine or more. It posts what the old list posted. Form rules read it too.
+  - In Setup's lists that take several, a plain click adds a choice or takes it off (`MultiSelectClicks`). Ctrl, Shift and the keyboard still work as before.
+- **One date style.** Contracts, projects, milestones, tasks, purchases, releases, consumables, holidays and hours showed days as 2027-02-22. They now follow the desk's date format, as everywhere else. Date boxes are unchanged.
+- **The audit log in words:** "Contract created" instead of `contract.created`. The code shows on hover. Searching finds an entry by its words or its code. The CSV export keeps the codes.
+- **Home has one New button fewer:** the helpdesk's own is gone, as the menu's Raise a request and the top bar's New do the same. The other dashboards keep theirs.
+- A purchase without a discount shows no minus sign, and the list beside a tree has round corners.
+- **Schema:** none.
+- **Tests:**
+  - **Unit tests** (`src/lib/audit-labels.test.ts`, 3): operations and record types in words; the codes behind the words a person searches for.
+  - **Browser tests** (`e2e/phase394.spec.ts`, 2): ticking two people, narrowing the list without losing them or sending the form; plain clicks in a Setup list; a contract's days, the audit log's words, and Home's buttons.
+  - **Older tests changed** for the tick lists: browser `phase32`, `phase44`, `phase71`, `phase132`, `phase134`, `phase137`, `phase207`, `phase262`, `phase263`, `phase278`, `phase315` and `problems`.
+  - **Older tests changed** for the date style: browser `operations`, `phase20` and `phase49`.
+  - `reports` opens all 108 library reports within a minute. It now skips what pages fetch ahead of time, or it meets the limit on requests (SEC-37). The heaviest page measured sends 93 requests, against 3,000 a minute for a signed-in session.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

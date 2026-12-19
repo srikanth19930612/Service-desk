@@ -7,10 +7,25 @@
 # this machine only, the database on no port at all.
 name: servicedesk-drill
 
+# The limits production's containers run under (SEC-37): the drill proves the desk works within them.
+x-hardened: &hardened
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  read_only: true
+  tmpfs:
+    - /tmp:size=256m
+    - /app/.next/cache:size=64m,uid=1000,gid=1000,mode=0750
+    # npm's own log and cache, for the commands run through it (db:seed).
+    - /home/node:size=64m,uid=1000,gid=1000,mode=0750
+
 services:
   db:
     image: postgres:17-alpine
     restart: "no"
+    # It starts as root to prepare its folder, then runs as "postgres": only the rights for that.
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    cap_add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
     environment:
       POSTGRES_USER: servicedesk
       POSTGRES_DB: servicedesk
@@ -23,8 +38,23 @@ services:
       timeout: 5s
       retries: 40
 
+  # The app's own database role, as in production (SEC-34).
+  db-role:
+    <<: *hardened
+    image: ${DRILL_IMAGE:-servicedesk:latest}
+    pull_policy: never
+    env_file: ${DRILL_ENV_FILE:?Run scripts/restore-drill.sh, not docker compose}
+    environment:
+      POSTGRES_PASSWORD: ${DRILL_DB_PASSWORD:?Run scripts/restore-drill.sh, not docker compose}
+    command: ["node_modules/.bin/tsx", "src/lib/db-role/cli.ts"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
   # The image production runs; DRILL_IMAGE names another build to try a new version on a backup first.
   migrate:
+    <<: *hardened
     image: ${DRILL_IMAGE:-servicedesk:latest}
     pull_policy: never
     env_file: ${DRILL_ENV_FILE:?Run scripts/restore-drill.sh, not docker compose}
@@ -35,6 +65,7 @@ services:
         condition: service_healthy
 
   web:
+    <<: *hardened
     image: ${DRILL_IMAGE:-servicedesk:latest}
     pull_policy: never
     env_file: ${DRILL_ENV_FILE:?Run scripts/restore-drill.sh, not docker compose}

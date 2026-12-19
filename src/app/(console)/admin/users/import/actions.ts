@@ -2,6 +2,7 @@
 
 import { recordImportRun } from "@/lib/imports/wizard";
 import { revalidatePath } from "next/cache";
+import { personOutOfReach, rolesOutOfReach } from "@/lib/auth/rights-ceiling";
 import { requireAdmin } from "@/lib/auth/session";
 import { applyUserImport, validateUserImport, type UserImportRow } from "@/lib/users/import";
 
@@ -17,6 +18,14 @@ export async function importUsers(_: UserImportState, formData: FormData): Promi
   if (file.size > 5 * 1024 * 1024) return { error: "The file is larger than 5 MB." };
   const { rows, error } = await validateUserImport(await file.text());
   if (error) return { error };
+  // SEC-33: the same reach as editing one person: no rights beyond the importer's own, and no
+  // changes to people who hold rights the importer lacks.
+  for (const r of rows) {
+    const person = r.existingId ? await personOutOfReach(r.existingId, admin.grants) : null;
+    if (person) r.errors.push(person);
+    const roles = r.roleIds ? await rolesOutOfReach(r.roleIds, admin.grants) : null;
+    if (roles) r.errors.push(roles);
+  }
   const preview = (list: UserImportRow[]) => list.slice(0, 200).map((r) => ({ line: r.line, name: r.name, email: r.email, existing: Boolean(r.existingId), errors: r.errors }));
   const bad = rows.filter((r) => r.errors.length);
   if (formData.get("intent") !== "import" || bad.length) {

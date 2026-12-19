@@ -1,11 +1,12 @@
 # Deploying SVNT Service Desk
 
 This guide runs the service desk on one Linux server with Docker Compose. The stack in
-[`docker-compose.prod.yml`](../docker-compose.prod.yml) has five services:
+[`docker-compose.prod.yml`](../docker-compose.prod.yml) has six services:
 
 | Service | What it does |
 | --- | --- |
 | `db` | PostgreSQL 17. Not reachable from outside the server. |
+| `db-role` | Makes the database role the app signs in as and hands it the database, then exits. `migrate` waits for it. |
 | `migrate` | Applies database migrations, then exits. `web` and `worker` wait for it. |
 | `web` | The Next.js app on port 3000 inside the Docker network. |
 | `worker` | Background jobs: email out and in, SLA timers, auto-close, scheduled reports, contract reminders, preventive maintenance. |
@@ -37,8 +38,11 @@ any production build, so it would leak Docker-only settings into a local `npm st
 Edit `.env.deploy`:
 - `DOMAIN` and `APP_URL`: the public name. `APP_URL` must start with `https://`: the app
   refuses to start with `http://`, except on the server itself (`*.localhost`).
-- `POSTGRES_PASSWORD`: a long random value (`openssl rand -base64 32`), and the same value
-  inside `DATABASE_URL`.
+- `POSTGRES_PASSWORD`: a long random value (`openssl rand -hex 32`). It is the password of the
+  database superuser, which the app never uses.
+- `DATABASE_URL`: put a second, different value (`openssl rand -hex 32`) in place of `CHANGE_ME`.
+  It is the password of `servicedesk_app`, the app's own database role. The `db-role` step makes
+  that role at the first start.
 - `APP_TIME_ZONE` and `TZ`: your working time zone, the same in both.
 - `SMTP_*` / `IMAP_*`: your mail settings (section 4).
 - `SETTINGS_SECRET_KEY`: required. 32 random bytes as base64
@@ -90,6 +94,20 @@ APP_VERSION=$(git describe --always --dirty) docker compose --env-file .env.depl
 `migrate` applies new migrations before `web` and `worker` start again. Migrations only add
 or change what a release needs; they are applied in order and recorded in the database.
 
+**Once, on a desk installed before 18 December 2026: give the app its own database role.** Until
+then the app signed in as the database superuser, so a flaw in it, or a backup someone had changed,
+could have run commands in the database container. After `git pull` and before `up`, point
+`DATABASE_URL` at the new role with a new password; leave `POSTGRES_PASSWORD` as it is:
+```bash
+sed -i "s#^DATABASE_URL=.*#DATABASE_URL=\"postgresql://servicedesk_app:$(openssl rand -hex 32)@db:5432/servicedesk?schema=public\"#" .env.deploy
+```
+Then start the stack as above, and save the changed `.env.deploy` where you keep its copy. The
+`db-role` step makes the role and hands it the database before the migrations run, all or nothing;
+it tries again if the desk is busy. Do not leave the change out: if `DATABASE_URL` still names the
+superuser, that step stops with a message saying so (`... logs db-role`). The database is untouched,
+but `web` and `worker` stay down until you make the change and run `up` again. Databases kept by an
+earlier restore (`servicedesk_old_<time>`) stay the superuser's.
+
 ## 4. Email
 - **Outgoing:** set `SMTP_HOST`, `SMTP_PORT` (587 for STARTTLS, 465 for TLS), `SMTP_USER`,
   `SMTP_PASSWORD` and `SMTP_FROM`, or set the server in Setup > Mail server settings. With no
@@ -108,9 +126,10 @@ or change what a release needs; they are applied in order and recorded in the da
   forged sender address could change requests.
 
 ## 5. Backups and restores
-[`scripts/backup.sh`](../scripts/backup.sh) writes two files into `./backups`: a database
-dump (`db-<time>.dump`) and the attachments (`storage-<time>.tar.gz`). It checks the dump can
-be read, records the backup in the database (Setup > System status lists the newest, and
+[`scripts/backup.sh`](../scripts/backup.sh) writes three files into `./backups`: a database
+dump (`db-<time>.dump`), the attachments (`storage-<time>.tar.gz`) and the SHA-256 of both
+(`sha256-<time>.txt`). It checks the dump can be read and the attachments hold only files and
+folders, records the backup in the database (Setup > System status lists the newest, and
 warns when it is more than 2 days old; with a schedule in Setup > Backups, when it is older than the
 longest gap between two scheduled backups plus a day), and keeps 14 days (`KEEP_DAYS`).
 It never deletes the two newest backups, nor any file it did not write.
@@ -131,13 +150,20 @@ them in `.env.deploy`, separated by `:`, and restart the stack (`up -d`):
 ```bash
 BACKUP_FOLDERS=/mnt/backups:/srv/servicedesk-backups
 ```
+The server's owner also sets the fewest days backups may be kept, so that Setup rights are not
+enough to have older ones deleted: `BACKUP_MIN_KEEP_DAYS` in `.env.deploy`, 7 when it is empty. The
+timer applies it where it deletes, whatever the database says. `KEEP_DAYS` given to `scripts/backup.sh`
+by hand or in cron is the owner's own choice and is not limited.
+
 An administrator can then choose any folder inside one of these. Temporary and system folders
 (`/tmp`, `/etc`, `/usr` and the like) are never allowed, and the timer checks the folder again,
 links resolved, before it writes. Mount a second disk or a network share there to keep backups
 off the system disk.
 
 Each backup records its folder, so `scripts/restore-drill.sh` and `scripts/backup-offsite.sh`, run
-without `BACKUP_DIR`, use the folder of the newest backup. After the folder is changed, the
+without `BACKUP_DIR`, use the folder of the newest backup. They check it as the timer does, and stop
+with a message when it is neither the installation's own `backups` nor inside `BACKUP_FOLDERS`: list it
+there, or give `BACKUP_DIR` yourself. After the folder is changed, the
 backups left in the old one are no longer deleted after their days: remove them by hand once the
 new folder holds enough.
 
@@ -164,13 +190,19 @@ To restore (this replaces the current data, so it needs `--yes`):
 scripts/restore.sh backups/db-<time>.dump backups/storage-<time>.tar.gz --yes
 ```
 What happens:
-1. The backup is restored into a new, empty database (`servicedesk_restore`). If that
+1. The files are compared with the SHA-256 recorded in the live desk's database and in
+   `sha256-<time>.txt` beside them; keep that file with the other two. If one differs, or the
+   attachments hold anything but files and folders, the restore stops and nothing has changed. A
+   backup made before checksums were recorded restores with a note. `SKIP_CHECKSUM=1` in front of
+   the command restores a file that differs: only when you know why it does.
+2. The backup is restored into a new, empty database (`servicedesk_restore`), as the app's own
+   database role: a backup someone has changed can do no more than the app itself. If that
    fails, nothing has changed and the app keeps running.
-2. The web server and worker stop, and the databases are swapped by renaming. The previous
+3. The web server and worker stop, and the databases are swapped by renaming. The previous
    database is kept as `servicedesk_old_<time>` in case you need it; the script prints the
    command to drop it once you are satisfied.
-3. The attachments are replaced with the backup's.
-4. The stack starts with migrations first. Because the restored database holds exactly what
+4. The attachments are replaced with the backup's.
+5. The stack starts with migrations first. Because the restored database holds exactly what
    the backup holds, a backup from an older version is brought up to date.
 
 The job queue (schema `pgboss`) is not backed up: the worker recreates its schedules on
@@ -186,6 +218,7 @@ DRILL_KEY_FILE=/safe/place/settings-key.env scripts/restore-drill.sh   # with th
   worker. The copy holds the live desk's mail servers and webhooks, and nothing in it may
   send, poll or call out.
 - The checks:
+  - the files are the ones that were backed up (SHA-256), with no links among the attachments;
   - the database restores in one transaction, stopping at the first error;
   - migrations bring it to this version;
   - every attachment row has its file, and the archive's files all came back;
@@ -208,7 +241,8 @@ already run nginx or a load balancer instead:
   rejected (the browser's origin no longer matches the host the app sees).
 - Forward `X-Forwarded-Proto` and set `X-Forwarded-For` to the client address.
 - Set `TRUSTED_PROXY_COUNT` to the number of proxies in front of the app (1 for one nginx
-  or Caddy). Sign-in throttling uses it to find the real client address.
+  or Caddy). Sign-in throttling, the request limit and `SETUP_ALLOWED_ADDRESSES` (section 7) use it
+  to find the real client address. Too high a number lets a visitor choose their own address.
 - Allow request bodies of at least 30 MB (attachments are up to 25 MB per request).
 
 [`deploy/nginx.conf.example`](../deploy/nginx.conf.example) shows a working nginx server
@@ -229,12 +263,33 @@ block. Remove the `caddy` service from the compose file and publish `web` on
   technicians or everyone (docs/TWO-FACTOR-SIGN-IN.md).
 - Every server action and file download checks the user's permissions and record scope;
   sign-in redirects only go to pages on this site.
+- **Setup from the office only (optional).** `SETUP_ALLOWED_ADDRESSES` in `.env.deploy` lists the
+  addresses and ranges Setup rights count from, such as `"203.0.113.7, 198.51.100.0/24"`. From
+  anywhere else an administrator can still use the desk, but not Setup, nor what Setup rights allow
+  outside it (licence keys, removing announcement comments, the exports). Empty: from anywhere.
+  - Use the public address of the office or its VPN. An administrator who is refused sees the
+    address the server saw on the page that refuses them.
+  - Include both the IPv4 and the IPv6 address if the office has both.
+  - A wrong list shuts everyone out of Setup, never out of the server: correct it in `.env.deploy`
+    and run `up -d` again. The app does not start with an entry it cannot read.
+  - Two-factor sign-in is still required of administrators who are elsewhere.
+- **A limit on requests.** One address may make 600 requests a minute, and each signed-in person 3000
+  of their own, so a whole office behind one address is not held back. More are answered with
+  "Too many requests" (429) until the minute is over, and the web log names the address once a
+  minute. `RATE_LIMIT_PER_MINUTE` changes the 600, and the other with it; 0 turns both off. This
+  stops a script, not a large attack from many addresses: for that, put Azure Front Door or a
+  similar service in front.
+- The containers run without root rights to gain (`no-new-privileges`), without the kernel's
+  privileges they do not need (`cap_drop`), and with a read-only file system, except the database's.
 - The database has no published port, and receives none of the app's secrets; attachments
   live in a Docker volume and are only served through permission checks, always as
   downloads.
 - Webhooks never call the server itself or the internal network (unless
   `WEBHOOK_ALLOWED_HOSTS` allows it), and mail servers set in Setup cannot be the server itself
-  or a link-local address.
+  or an address where a cloud answers its machines (link-local, 168.63.129.16). The address is
+  checked at every connection, not only when the server is saved, so a name that later leads there
+  is refused too: the mail waits, with the reason. Servers set with `SMTP_*` and `IMAP_*` in
+  `.env.deploy` are yours to choose and are not checked.
 
 Keep `.env.deploy` readable by root only, keep the server patched, and allow only ports
 22, 80 and 443 through the firewall.

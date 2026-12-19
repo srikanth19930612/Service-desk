@@ -6,7 +6,7 @@
 #   scripts/restore-drill.sh                     the newest backup in ./backups (or BACKUP_DIR)
 #   scripts/restore-drill.sh backups/db-<time>.dump backups/storage-<time>.tar.gz
 #
-# What it checks: the database restores in one transaction with no error, migrations bring it to
+# What it checks: the files are the ones backed up (SHA-256), the database restores in one transaction with no error, migrations bring it to
 # this version, every attachment row has its file, the settings key opens the saved passwords and
 # keys, and the copy's health check and sign-in page answer. It times the restore (about what a
 # real one takes), writes a report beside the backups and records the drill on the live desk
@@ -22,11 +22,23 @@ export MSYS_NO_PATHCONV=1
 
 KEY_FILE="${DRILL_KEY_FILE:-.env.deploy}"
 PROD_COMPOSE="${PROD_COMPOSE:-docker compose --env-file .env.deploy -f docker-compose.prod.yml}"
+# The app's own database role, not the superuser (SEC-34).
+. "$(dirname "$0")/db-user.sh" "$PROD_COMPOSE"
+# The checks on folders and files the scripts share (SEC-35).
+. "$(dirname "$0")/backup-lib.sh"
 # Without BACKUP_DIR: the folder of the newest recorded backup (Setup > Backups may have chosen
-# another than ./backups, Phase 366), when it is on this server.
+# another than ./backups, Phase 366), checked as backup.sh checks it.
 if [ -z "${BACKUP_DIR:-}" ]; then
-  newest_folder="$(echo 'SELECT "folder" FROM "BackupRun" WHERE "folder" IS NOT NULL ORDER BY "at" DESC LIMIT 1;' | $PROD_COMPOSE exec -T db psql -U servicedesk -d servicedesk -qAt 2> /dev/null || true)"
-  if [ -n "$newest_folder" ] && [ -d "$newest_folder" ]; then BACKUP_DIR="$newest_folder"; fi
+  newest_folder="$(recorded_backup_folder "$PROD_COMPOSE")"
+  if [ -n "$newest_folder" ]; then
+    if check_backup_folder "$newest_folder"; then
+      BACKUP_DIR="$FOLDER_REAL"
+    elif [ -z "${1:-}" ]; then
+      # Never another folder instead: an older backup there would pass for the newest.
+      echo "[drill] the newest backup is recorded in a folder that is not used. $FOLDER_PROBLEM Set BACKUP_DIR, or name the two files." >&2
+      exit 2
+    fi
+  fi
 fi
 BACKUP_DIR="${BACKUP_DIR:-./backups}"
 REPORT_DIR="${DRILL_REPORT_DIR:-$BACKUP_DIR}"
@@ -40,7 +52,7 @@ case "$PROD_COMPOSE" in *drill*) echo "[drill] PROD_COMPOSE must name the live s
 db_file="${1:-}"
 files_file="${2:-}"
 if [ -z "$db_file" ]; then
-  db_file="$(ls -1t "$BACKUP_DIR"/db-*.dump 2>/dev/null | head -n 1 || true)"
+  db_file="$(newest_backup "$BACKUP_DIR")"
   [ -n "$db_file" ] || { echo "[drill] no backup in $BACKUP_DIR (run scripts/backup.sh first)" >&2; exit 2; }
 fi
 stamp="$(basename "$db_file" .dump)"; stamp="${stamp#db-}"
@@ -52,13 +64,15 @@ env_file="$(mktemp)"
 sql_file="$(mktemp)"
 cleanup() {
   drill down --volumes --remove-orphans > /dev/null 2>&1 || true
-  rm -f "$env_file" "$sql_file"
+  rm -f "$env_file" "$sql_file" ${report_tmp:+"$report_tmp"}
 }
 trap cleanup EXIT
 
-# The copy's settings: its own database password, this machine's address, and the settings key.
+# The copy's settings: its own database passwords, this machine's address, and the settings key.
 read_key() { [ -f "$KEY_FILE" ] && grep -E "^$1=" "$KEY_FILE" | tail -n 1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" || true; }
-db_password="$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)"
+random_password() { head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24; }
+db_password="$(random_password)"
+app_password="$(random_password)"
 key="$(read_key SETTINGS_SECRET_KEY)"
 zone="$(read_key APP_TIME_ZONE)"
 key_given=1
@@ -69,7 +83,7 @@ if [ -z "$key" ]; then
   echo "[drill] no SETTINGS_SECRET_KEY in $KEY_FILE: saved passwords cannot be opened" >&2
 fi
 {
-  echo "DATABASE_URL=postgresql://servicedesk:$db_password@db:5432/servicedesk?schema=public"
+  echo "DATABASE_URL=postgresql://servicedesk_app:$app_password@db:5432/servicedesk?schema=public"
   echo "APP_URL=http://localhost:$PORT"
   echo "TRUSTED_PROXY_COUNT=0"
   echo "SETTINGS_SECRET_KEY=$key"
@@ -81,6 +95,10 @@ if command -v cygpath > /dev/null 2>&1; then DRILL_ENV_FILE="$(cygpath -w "$env_
 
 report="$REPORT_DIR/drill-$stamp-$(date -u +%Y%m%dT%H%M%SZ).md"
 mkdir -p "$REPORT_DIR"
+# Written under a new name of its own, then renamed: a link with the report's name is replaced,
+# never written through (SEC-35).
+report_tmp="$(mktemp "$REPORT_DIR/.drill-$stamp.XXXXXX")"
+keep_report() { mv -fT "$report_tmp" "$report"; report_tmp=""; }
 db_bytes="$(wc -c < "$db_file" | tr -d ' ')"
 files_bytes="$(wc -c < "$files_file" | tr -d ' ')"
 
@@ -89,7 +107,8 @@ fail() {
   local step="$1" secs=$(( $(date +%s) - ${t0:-$(date +%s)} ))
   # Quotes doubled for SQL ("the copy's web server").
   local sql_step="${step//\'/\'\'}"
-  printf '# Restore drill, %s\n\nBackup `%s`.\n\n**Failed** at: %s\n\nSee the output above for the error.\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$stamp" "$step" > "$report"
+  printf '# Restore drill, %s\n\nBackup `%s`.\n\n**Failed** at: %s\n\nSee the output above for the error.\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$stamp" "$step" > "$report_tmp"
+  keep_report
   printf 'INSERT INTO "RestoreDrill" ("backupName", "ok", "seconds", "summary") VALUES (%s, false, %d, %s);\n' "'$stamp'" "$secs" "'Failed: $sql_step.'" > "$sql_file"
   record
   echo "[drill] FAILED: $step. Report: $report" >&2
@@ -97,7 +116,7 @@ fail() {
 }
 record() {
   [ "$RECORD" = "1" ] || return 0
-  if $PROD_COMPOSE exec -T db psql -U servicedesk -d servicedesk -v ON_ERROR_STOP=1 -q < "$sql_file" > /dev/null; then
+  if $PROD_COMPOSE exec -T db psql -U "$DB_USER" -d servicedesk -v ON_ERROR_STOP=1 -q < "$sql_file" > /dev/null; then
     echo "[drill] recorded on the live desk (Setup > System status)"
   else
     echo "[drill] warning: the drill could not be recorded on the live desk" >&2
@@ -107,15 +126,23 @@ record() {
 echo "[drill] backup $stamp: checking the files"
 drill down --volumes --remove-orphans > /dev/null 2>&1 || true
 gzip -t "$files_file" || fail "the attachments archive is damaged"
+for f in "$db_file" "$files_file"; do
+  check_checksum "$PROD_COMPOSE" "$f" || { echo "[drill] $CHECKSUM_PROBLEM" >&2; fail "comparing the backup with its checksums"; }
+  if [ "$CHECKSUM_FOUND" = "0" ]; then echo "[drill] note: no checksum is recorded for ${f##*/}" >&2; fi
+done
+problem="$(archive_problem "$files_file")"
+[ -z "$problem" ] || { echo "[drill] the attachments archive is refused: $problem" >&2; fail "checking what the attachments archive holds"; }
 # Read from standard input: given a name like C:/backups/..., tar would take "C:" for a remote host.
 archive_list="$(tar tzf - < "$files_file")" || fail "the attachments archive cannot be listed"
 archive_files="$(printf '%s' "$archive_list" | grep -c '[^/]$' || true)"
 drill up -d --wait db > /dev/null 2>&1 || fail "the copy's database did not start"
 drill exec -T db pg_restore --list < "$db_file" > /dev/null || fail "the database dump cannot be read"
+# As on the live desk (SEC-34): the backup is read, migrated and served as the app's own role.
+drill run --rm db-role > /dev/null || fail "making the app's database role"
 
 t0=$(date +%s)
 echo "[drill] restoring the database into the copy"
-drill exec -T db pg_restore -U servicedesk -d servicedesk --no-owner --exit-on-error --single-transaction < "$db_file" || fail "restoring the database"
+drill exec -T db pg_restore -U servicedesk_app -d servicedesk --no-owner --exit-on-error --single-transaction < "$db_file" || fail "restoring the database"
 echo "[drill] restoring the attachments"
 drill run --rm --no-deps -T --entrypoint sh web -c 'tar xzf - -C /data' < "$files_file" || fail "restoring the attachments"
 t1=$(date +%s)
@@ -139,8 +166,9 @@ steps="$(printf '{"backupName":"%s","dbBytes":%d,"filesBytes":%d,"archiveFiles":
   "$stamp" "$db_bytes" "$files_bytes" "$archive_files" $((t1 - t0)) $((t2 - t1)) $((t3 - t2)) $((t3 - t0)) "$health" "$login")"
 echo "[drill] checking the copy"
 status=0
-drill exec -T -e DRILL_STEPS="$steps" -e DRILL_KEY_GIVEN="$key_given" web node_modules/.bin/tsx src/lib/drill/cli.ts report > "$report" || status=$?
+drill exec -T -e DRILL_STEPS="$steps" -e DRILL_KEY_GIVEN="$key_given" web node_modules/.bin/tsx src/lib/drill/cli.ts report > "$report_tmp" || status=$?
 [ "$status" -le 1 ] || fail "checking the copy"
+keep_report
 drill exec -T -e DRILL_STEPS="$steps" -e DRILL_KEY_GIVEN="$key_given" web node_modules/.bin/tsx src/lib/drill/cli.ts record > "$sql_file" || true
 record
 sed -n '5p' "$report"

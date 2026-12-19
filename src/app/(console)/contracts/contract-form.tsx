@@ -1,3 +1,4 @@
+import { CheckList } from "@/components/check-list";
 import { ActionForm, FieldError, FormMessages, SubmitButton } from "@/components/action-form";
 import { FormFooter } from "@/components/screens";
 import { Button, ButtonLink, Field, Input, Select, Textarea } from "@/components/ui";
@@ -6,7 +7,7 @@ import { UserPicker } from "@/components/user-picker";
 type Opt = { value: string; label: string };
 const day = (d?: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
 // Two columns of side-labelled fields, as on the reference's forms.
-const grid = "grid gap-x-8 gap-y-3 lg:grid-cols-2";
+const grid = "grid grid-cols-1 gap-x-8 gap-y-3 lg:grid-cols-2";
 
 export function ContractForm({
   action,
@@ -82,13 +83,7 @@ export function ContractForm({
           <FieldError name="notifyDaysBefore" />
         </Field>
         <Field label="Also remind" name="notifyUserIds" hint="The owner is always reminded.">
-          <select id="notifyUserIds" name="notifyUserIds" multiple defaultValue={notify} className="mt-1 block h-24 w-full rounded border border-sd-input bg-white px-2 py-1 text-[0.8667rem]">
-            {technicians.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
-              </option>
-            ))}
-          </select>
+          <CheckList name="notifyUserIds" label="Also remind" options={technicians} defaultValue={notify} />
         </Field>
         <Field label="Emails to notify" name="emailsToNotify" hint="Addresses outside the desk, separated by commas.">
           <Input name="emailsToNotify" defaultValue={((values.emailsToNotify as string[] | undefined) ?? []).join(", ")} />

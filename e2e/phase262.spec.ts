@@ -33,9 +33,7 @@ async function problemWaitingOnMe(page: Page, title: string) {
   await page.goto(`${path}?tab=approvals`);
   await page.getByText("Add approval level", { exact: true }).click();
   await page.getByLabel("Approval level name").fill("Network leads");
-  const approvers = page.getByLabel("Approvers");
-  const me = await approvers.locator("option", { hasText: E2E_ADMIN_EMAIL }).getAttribute("value");
-  await approvers.selectOption(me!);
+  await page.getByRole("group", { name: "Approvers", exact: true }).getByRole("checkbox", { name: new RegExp(E2E_ADMIN_EMAIL.replace(/[.+]/g, "\\$&")) }).check();
   await page.getByRole("button", { name: "Save and send" }).click();
   await expect(page.getByText("Level 1: Network leads")).toBeVisible();
   return path;

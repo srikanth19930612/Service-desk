@@ -1,3 +1,4 @@
+import { CheckList } from "@/components/check-list";
 import { FieldError } from "@/components/action-form";
 import { RequiredMark } from "@/components/form-rules-runner";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui";
@@ -51,19 +52,7 @@ export function CustomFieldInput({ f, values = {}, idPrefix = "" }: { f: Def; va
           ) : f.type === "SELECT" ? (
             <Select id={id} name={name} placeholder="Choose…" options={choices} defaultValue={typeof v === "string" ? v : ""} />
           ) : f.type === "MULTI_SELECT" ? (
-            <select
-              id={id}
-              name={name}
-              multiple
-              defaultValue={Array.isArray(v) ? v : []}
-              className="mt-1 block h-28 w-full rounded-md border border-slate-300 px-2 py-1 text-sm"
-            >
-              {choices.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
+            <CheckList id={id} name={name} label={f.label} options={choices} defaultValue={Array.isArray(v) ? v : []} />
           ) : (
             <Input
               id={id}

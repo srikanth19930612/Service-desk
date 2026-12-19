@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { LIMITS } from "@/lib/monitoring/checks";
 import { getSetting, saveSetting, type SettingValue } from "@/lib/settings";
 import { appTimeZone } from "@/lib/time";
-import { allowedBackupRoots, allowedOffsiteAccounts, backupFolderError, latestSlot, normaliseBackupFolder, offsiteErrors, TIME_PATTERN } from "./schedule";
+import { allowedBackupRoots, allowedOffsiteAccounts, backupFolderError, latestSlot, minKeepDays, normaliseBackupFolder, offsiteErrors, TIME_PATTERN } from "./schedule";
 
 export type BackupSettings = SettingValue<"backups">;
 export type BackupJobStatus = "PENDING" | "RUNNING" | "DONE" | "FAILED" | "EXPIRED";
@@ -47,6 +47,8 @@ type Result = { ok: true; settings: BackupSettings } | { ok: false; fieldErrors:
 export async function saveBackupSettings(input: BackupSettingsInput, actor: Actor, now = new Date()): Promise<Result> {
   const parsed = form.safeParse(input);
   const fieldErrors: Record<string, string[]> = parsed.success ? {} : (z.flattenError(parsed.error).fieldErrors as Record<string, string[]>);
+  const fewest = minKeepDays();
+  if (parsed.success && parsed.data.keepDays < fewest) fieldErrors.keepDays = [`Keep backups for at least ${fewest} days. The server's owner sets this limit (BACKUP_MIN_KEEP_DAYS).`];
   const folder = normaliseBackupFolder(String(input.folder ?? ""));
   const folderError = backupFolderError(String(input.folder ?? ""), allowedBackupRoots());
   if (folderError) fieldErrors.folder = [folderError];
@@ -106,13 +108,15 @@ export async function requestBackupNow(actor: Actor): Promise<{ ok: true; id: nu
   const busy = await db.backupJob.findFirst({ where: { status: { in: ["PENDING", "RUNNING"] } }, select: { status: true } });
   if (busy) return { ok: false, error: busy.status === "RUNNING" ? "A backup is running now. Wait for it to finish." : "A backup is already waiting for the server. Wait for it to start." };
   const s = await getSetting("backups");
-  const job = await db.backupJob.create({ data: { trigger: "manual", requestedById: actor.id, folder: s.folder, keepDays: s.keepDays, ...offsiteOf(s) } });
+  // A number saved before the limit, or under a lower one, counts as the limit.
+  const keepDays = Math.max(s.keepDays, minKeepDays());
+  const job = await db.backupJob.create({ data: { trigger: "manual", requestedById: actor.id, folder: s.folder, keepDays, ...offsiteOf(s) } });
   await audit({
     actorId: actor.id,
     action: "backup.requested",
     entityType: "BackupJob",
     entityId: String(job.id),
-    changes: { folder: s.folder || "backups", keepDays: s.keepDays, ...(s.offsite ? { offsite: `${s.offsiteAccount}/${s.offsiteContainer}` } : {}) },
+    changes: { folder: s.folder || "backups", keepDays, ...(s.offsite ? { offsite: `${s.offsiteAccount}/${s.offsiteContainer}` } : {}) },
   });
   return { ok: true, id: job.id };
 }
@@ -139,7 +143,7 @@ export async function queueScheduledBackup(now = new Date()) {
   let queued = false;
   if (slot && !(await db.backupJob.findUnique({ where: { slotAt: slot }, select: { id: true } }))) {
     try {
-      await db.backupJob.create({ data: { trigger: "schedule", slotAt: slot, requestedAt: now, folder: s.folder, keepDays: s.keepDays, ...offsiteOf(s) } });
+      await db.backupJob.create({ data: { trigger: "schedule", slotAt: slot, requestedAt: now, folder: s.folder, keepDays: Math.max(s.keepDays, minKeepDays()), ...offsiteOf(s) } });
       queued = true;
     } catch (e) {
       // Another worker queued the same time meanwhile.

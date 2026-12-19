@@ -2,7 +2,7 @@
 // release's CIs shows on that CI's Downtimes tab with origin "Release", without Edit or Delete.
 import { expect, test } from "@playwright/test";
 import { E2E_ADMIN_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { signIn, tick } from "./helpers";
 
 test("a release plans a downtime over one of its CIs", async ({ page }) => {
   test.setTimeout(150_000);
@@ -16,7 +16,7 @@ test("a release plans a downtime over one of its CIs", async ({ page }) => {
 
   await page.goto("/releases/new");
   await page.getByLabel("Title", { exact: true }).fill("E2E P132 Payroll release");
-  await page.getByLabel("CIs involved").selectOption([{ label: "E2E P132 Payroll server" }]);
+  await tick(page, "CIs involved", "E2E P132 Payroll server");
   await page.getByRole("button", { name: "Create release" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "E2E P132 Payroll release" })).toBeVisible();
   const releaseUrl = page.url().split("?")[0];
@@ -29,7 +29,7 @@ test("a release plans a downtime over one of its CIs", async ({ page }) => {
   await add.getByLabel("Description").fill("E2E P132 Cut-over");
   await add.getByLabel("Scheduled start").fill("2031-05-01T22:00");
   await add.getByLabel("Scheduled end").fill("2031-05-02T01:00");
-  await add.getByLabel("CIs involved").selectOption([{ label: "E2E P132 Payroll server" }]);
+  await tick(add, "CIs involved", "E2E P132 Payroll server");
   // Phase 136: the services affected, as text.
   await add.getByLabel("Services affected").fill("Payroll");
   await add.getByRole("button", { name: "Add downtime" }).click();

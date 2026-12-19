@@ -13,6 +13,7 @@ import { BulkForm, ToolbarSearch } from "@/components/screens-client";
 import { SelectAll } from "@/components/select-all";
 import { TableSettings } from "@/components/table-settings";
 import { Badge, cx, listToolButton, Table, Td } from "@/components/ui";
+import { dayText } from "@/lib/history-values";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { customViewKey } from "@/lib/favourite-views";
@@ -38,7 +39,7 @@ import { bulkPurchaseAction } from "./actions";
 const FORM = "purchase-bulk";
 
 const layoutLink = (on: boolean) => cx("flex w-[2rem] items-center justify-center", on ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-50");
-const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+const day = (d: Date | null) => (d ? dayText(d) : null);
 
 // The lines, for the total and (Phase 266) the item-level cost center and GL code; one shape, so the
 // columns that need them merge into one include.

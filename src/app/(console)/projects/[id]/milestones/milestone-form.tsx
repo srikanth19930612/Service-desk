@@ -11,7 +11,7 @@ import { projectStatusOptions } from "@/lib/projects/service";
 
 type Option = { value: string; label: string };
 const day = (d?: unknown) => (d instanceof Date ? d.toISOString().slice(0, 10) : "");
-const grid = "grid gap-x-8 gap-y-3 lg:grid-cols-2";
+const grid = "grid grid-cols-1 gap-x-8 gap-y-3 lg:grid-cols-2";
 
 /** Members, statuses and priorities for the form (`statusId`: the milestone's own, kept when switched off). */
 export async function milestoneFormLists(projectId: string, statusId?: string | null) {

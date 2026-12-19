@@ -9,8 +9,8 @@ import { destroySession } from "@/lib/auth/session";
 import { hasSetupRights } from "@/lib/auth/setup-rights";
 import { finishSignIn, homeFor } from "@/lib/auth/sign-in";
 import { ACCOUNT_LIMITS, clearAccountFailures, clientIp, isAccountThrottled, isThrottled, recordAccountFailure, recordAttempt } from "@/lib/auth/throttle";
-import { newTotpSecret } from "@/lib/auth/totp";
-import { accountFingerprint, PENDING_COOKIE, PENDING_MINUTES, PENDING_PATH, sealPending, stageFor } from "@/lib/auth/two-factor";
+import { accountFingerprint, mailSetupCode, PENDING_COOKIE, pendingCookieOptions, SETUP_MAIL_LIMIT, sealPending, stageFor } from "@/lib/auth/two-factor";
+import { outgoingConfig } from "@/lib/mail/config";
 import { canSealSecrets } from "@/lib/secret-box";
 import { db } from "@/lib/db";
 import { loadUserContext } from "@/lib/auth/user-context";
@@ -31,6 +31,13 @@ export type LoginState = { error?: string; fieldErrors?: Record<string, string[]
  * or sign-in held back after failures, so the page never tells which accounts exist (SEC-08).
  */
 const FAILED = `Incorrect email or password. After several failed attempts, sign-in is held back for ${ACCOUNT_LIMITS.minutes} minutes.`;
+
+/**
+ * SEC-26: while passwords are kept for administrators, every failed sign-in gets this one answer,
+ * including the right password of someone who must use Microsoft. It depends only on the setting,
+ * never on the account, so it confirms neither the account nor the password.
+ */
+const FAILED_ADMINS_ONLY = `${FAILED} Passwords are kept for administrators here: everyone else signs in with Microsoft.`;
 
 // Compared against when the email is unknown, so timing does not reveal valid accounts.
 let dummyHash: string | undefined;
@@ -61,11 +68,20 @@ export async function login(_: LoginState, formData: FormData): Promise<LoginSta
     return { error: "Too many failed sign-ins from your network. Wait a few minutes and try again." };
   }
 
+  // Phase 162: with sign-in with Microsoft on, passwords may be kept for administrators only (so
+  // Setup stays reachable if Microsoft does not).
+  const entra = await getSetting("entraSignIn");
+  const adminsOnly = entra.enabled && entra.passwordSignIn === "admins";
+
   // Held back: the account is locked, or this address failed on it too often. The password is
   // still compared, so the answer takes as long as any other.
   const heldBack = Boolean(user && ((user.lockedUntil && user.lockedUntil > new Date()) || (await isAccountThrottled(user.id, ip))));
   const ok = await bcrypt.compare(password, user?.passwordHash ?? getDummyHash());
-  if (!user || heldBack || !ok || !user.isActive || !user.loginEnabled || !user.passwordHash) {
+  // SEC-26: someone who must use Microsoft is refused like any wrong password: the same answer,
+  // the same count towards the lock. Looked up for every known account, whatever the password, so
+  // neither the answer nor the time tells a right password from a wrong one.
+  const refused = Boolean(user && adminsOnly && !hasSetupRights((await loadUserContext(user.id))?.grants ?? []));
+  if (!user || heldBack || !ok || refused || !user.isActive || !user.loginEnabled || !user.passwordHash) {
     await recordAttempt("login", ip);
     if (user && !heldBack) {
       const lock = await recordAccountFailure(user.id, ip);
@@ -73,7 +89,8 @@ export async function login(_: LoginState, formData: FormData): Promise<LoginSta
         where: { id: user.id },
         data: { failedLoginCount: { increment: 1 }, ...(lock ? { lockedUntil: new Date(Date.now() + ACCOUNT_LIMITS.minutes * 60_000), failedLoginCount: 0 } : {}) },
       });
-      await audit({ actorId: user.id, action: lock ? "login.locked" : "login.failed", entityType: "User", entityId: user.id, ipAddress: ip });
+      // The audit log, which only administrators read, still says when the password was right.
+      await audit({ actorId: user.id, action: lock ? "login.locked" : ok && refused ? "login.password_refused" : "login.failed", entityType: "User", entityId: user.id, ipAddress: ip });
       if (lock) {
         await clearAccountFailures(user.id);
         if (user.isActive) await mailLocked(user);
@@ -81,18 +98,7 @@ export async function login(_: LoginState, formData: FormData): Promise<LoginSta
     } else if (user) {
       await audit({ actorId: user.id, action: "login.held_back", entityType: "User", entityId: user.id, ipAddress: ip });
     }
-    return { error: FAILED };
-  }
-
-  // Phase 162: with sign-in with Microsoft on, passwords may be kept for administrators only (so
-  // Setup stays reachable if Microsoft does not). Said only once the password was right.
-  const entra = await getSetting("entraSignIn");
-  if (entra.enabled && entra.passwordSignIn === "admins") {
-    const context = await loadUserContext(user.id);
-    if (!hasSetupRights(context?.grants ?? [])) {
-      await audit({ actorId: user.id, action: "login.password_refused", entityType: "User", entityId: user.id, ipAddress: ip });
-      return { error: "Sign in with Microsoft: passwords are kept for administrators here." };
-    }
+    return { error: adminsOnly ? FAILED_ADMINS_ONLY : FAILED };
   }
 
   // Only same-site paths: "//host", "/\host" and similar tricks would leave the site.
@@ -101,20 +107,26 @@ export async function login(_: LoginState, formData: FormData): Promise<LoginSta
   // Phase 164: the right password, but the account uses two-factor sign-in (or must): not signed
   // in yet. A sealed cookie, sent only to the sign-in pages, holds the sign-in for 10 minutes.
   const stage = await stageFor(user);
-  if (stage === "enrol" && !canSealSecrets()) {
-    // Without the server's key no secret can be kept; Setup refuses the rule then, but the key
-    // may have gone since. Let the person in rather than lock everyone out, and say so.
-    await audit({ actorId: user.id, action: "login.two_factor_unavailable", entityType: "User", entityId: user.id, ipAddress: ip });
+  // SEC-31: setting the app up needs a code mailed to the account's address as well as the
+  // password, so without outgoing mail it cannot be offered. Setup > Two-factor says so.
+  const unavailable = stage === "enrol" ? (!canSealSecrets() ? "no SETTINGS_SECRET_KEY" : !(await outgoingConfig()) ? "no outgoing mail" : null) : null;
+  if (unavailable) {
+    // Without the server's key no secret can be kept, and without mail the owner cannot be told
+    // apart from someone who has the password. Let the person in rather than lock everyone out
+    // (or let whoever has the password bind their own phone), and say so.
+    await audit({ actorId: user.id, action: "login.two_factor_unavailable", entityType: "User", entityId: user.id, ipAddress: ip, changes: { reason: unavailable } });
   } else if (stage !== "none") {
+    let mc: string | undefined;
+    if (stage === "enrol") {
+      mc = (await mailSetupCode(user.id)) ?? undefined;
+      if (!mc) {
+        await audit({ actorId: user.id, action: "login.setup_mail_held_back", entityType: "User", entityId: user.id, ipAddress: ip });
+        return { error: `Setup codes were mailed to you ${SETUP_MAIL_LIMIT.max} times in the last ${SETUP_MAIL_LIMIT.minutes} minutes. Enter the latest one on the page that asked for it, or wait ${SETUP_MAIL_LIMIT.minutes} minutes and sign in again.` };
+      }
+    }
     await db.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null } });
     await clearAccountFailures(user.id);
-    (await cookies()).set(PENDING_COOKIE, sealPending({ u: user.id, at: Date.now(), next: target, fp: accountFingerprint(user), ...(stage === "enrol" ? { cand: newTotpSecret() } : {}) }), {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: PENDING_PATH,
-      maxAge: PENDING_MINUTES * 60,
-    });
+    (await cookies()).set(PENDING_COOKIE, sealPending({ u: user.id, at: Date.now(), next: target, fp: accountFingerprint(user), ...(mc ? { mc } : {}) }), pendingCookieOptions());
     await audit({ actorId: user.id, action: "login.code_asked", entityType: "User", entityId: user.id, ipAddress: ip, changes: { stage } });
     redirect("/login/two-factor");
   }

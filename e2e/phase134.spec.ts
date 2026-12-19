@@ -2,7 +2,7 @@
 // until the approver (the E2E technician) approves it from My approvals.
 import { expect, test } from "@playwright/test";
 import { E2E_ADMIN_EMAIL, E2E_TECH_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { signIn, tick } from "./helpers";
 
 test("a release stage waits for its approval level, decided from My approvals", async ({ page, browser }) => {
   test.setTimeout(180_000);
@@ -18,7 +18,7 @@ test("a release stage waits for its approval level, decided from My approvals", 
   await expect(approvals.getByText("No approval configured.")).toBeVisible();
   await approvals.locator("summary").filter({ hasText: "Add approval level" }).click();
   await approvals.getByLabel("Approval level name").fill("E2E P134 Leads");
-  await approvals.getByLabel("Approvers").selectOption([{ label: `E2E Tech (${E2E_TECH_EMAIL})` }]);
+  await tick(approvals, "Approvers", `E2E Tech (${E2E_TECH_EMAIL})`);
   await approvals.getByRole("button", { name: "Save and send" }).click();
   await expect(page.getByText("Approval level saved.")).toBeVisible();
   await expect(approvals.getByText(/^Sent /)).toBeVisible();

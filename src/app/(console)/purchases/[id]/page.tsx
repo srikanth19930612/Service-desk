@@ -1,3 +1,4 @@
+import { dayText } from "@/lib/history-values";
 import { lineAmount, orderTotals, paymentState } from "@/lib/purchases/totals";
 import { moneyFormatter } from "@/lib/money";
 import { RecordFieldValues } from "@/components/record-field-inputs";
@@ -192,7 +193,7 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
           sections={
             <PropSection title="Totals">
               <PropRow label="Sub total">{money(totals.subTotal)}</PropRow>
-              <PropRow label={percent("Discount", po.discountPercent)}>{money(-totals.discount)}</PropRow>
+              <PropRow label={percent("Discount", po.discountPercent)}>{money(totals.discount ? -totals.discount : 0)}</PropRow>
               <PropRow label="Total (net)">{money(totals.net)}</PropRow>
               <PropRow label="Shipping cost">{money(totals.shipping)}</PropRow>
               <PropRow label={percent(po.taxShipping ? "Sales tax (incl. shipping)" : "Sales tax", po.salesTaxPercent)}>{money(totals.salesTax)}</PropRow>
@@ -250,7 +251,7 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
           <PropRow label="Cost centre">{po.costCenter?.name}</PropRow>
           <PropRow label="GL code">{po.glCode?.name}</PropRow>
           <PropRow label="Deliver to">{po.site?.name}</PropRow>
-          <PropRow label="Expected">{po.expectedAt ? po.expectedAt.toISOString().slice(0, 10) : null}</PropRow>
+          <PropRow label="Expected">{po.expectedAt ? dayText(po.expectedAt) : null}</PropRow>
           <PropRow label={po.status === "REJECTED" ? "Rejected by" : "Approved by"}>
             {po.decidedAt ? (
               <>
@@ -462,7 +463,7 @@ function BillingSection({
 }) {
   const billable = BILLABLE.includes(po.status);
   if (!billable && !po.invoices.length && !po.payments.length) return null;
-  const d = (x: Date | null) => (x ? x.toISOString().slice(0, 10) : "");
+  const d = (x: Date | null) => (x ? dayText(x) : "");
   return (
     <section className="space-y-3">
       <h2 className="font-semibold">Invoices and payments</h2>

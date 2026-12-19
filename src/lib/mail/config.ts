@@ -5,6 +5,8 @@ import type { ImapFlowOptions } from "imapflow";
 import type SMTPTransport from "nodemailer/lib/smtp-transport";
 import { openSecret } from "@/lib/secret-box";
 import { getSetting } from "@/lib/settings";
+import { mailLiteralError, mailLookup } from "@/lib/net/address-guard";
+import { guardedSocket, mailGuarded } from "./connect";
 import type { GraphConnection } from "./graph";
 
 /** How the connection is protected; "auto" is the server configuration's own behaviour. */
@@ -94,7 +96,7 @@ export async function mailIdentity(): Promise<{ address: string; from: string; i
 const TIMEOUT_MS = 15_000;
 
 /** nodemailer's options for an outgoing server: "none" never upgrades, STARTTLS must upgrade, SSL/TLS starts encrypted. */
-export function smtpOptions(c: Pick<SmtpConfig, "host" | "port" | "security" | "user" | "password">): SMTPTransport.Options {
+export function smtpOptions(c: Pick<SmtpConfig, "host" | "port" | "security" | "user" | "password"> & { source?: SmtpConfig["source"] }): SMTPTransport.Options {
   const security =
     c.security === "ssl" ? { secure: true } : c.security === "starttls" ? { secure: false, requireTLS: true } : c.security === "none" ? { secure: false, ignoreTLS: true } : { secure: c.port === 465 };
   return {
@@ -105,11 +107,19 @@ export function smtpOptions(c: Pick<SmtpConfig, "host" | "port" | "security" | "
     connectionTimeout: TIMEOUT_MS,
     greetingTimeout: TIMEOUT_MS,
     socketTimeout: 60_000,
+    // SEC-36: connected here, to an address checked at that moment.
+    ...(mailGuarded(c) ? { getSocket: guardedSocket({ host: c.host, port: c.port, timeoutMs: TIMEOUT_MS }) } : {}),
   };
 }
 
-/** imapflow's options for an incoming server. */
-export function imapOptions(c: Pick<ImapConfig, "host" | "port" | "security" | "user" | "password">): ImapFlowOptions {
+/** imapflow's options for an incoming server. Throws for an address a mail server may not have. */
+export function imapOptions(c: Pick<ImapConfig, "host" | "port" | "security" | "user" | "password"> & { source?: ImapConfig["source"] }): ImapFlowOptions {
   const security = c.security === "ssl" ? { secure: true } : c.security === "starttls" ? { secure: false, doSTARTTLS: true } : c.security === "none" ? { secure: false, doSTARTTLS: false } : { secure: false };
-  return { host: c.host, port: c.port, ...security, auth: { user: c.user, pass: c.password }, logger: false, connectionTimeout: TIMEOUT_MS, greetingTimeout: TIMEOUT_MS };
+  // SEC-36: imapflow hands these on to the connection, encrypted or not, so the name is looked up
+  // by the check and nowhere else. An address is not looked up at all: it is checked here.
+  const guarded = mailGuarded(c);
+  const refused = guarded ? mailLiteralError(c.host) : null;
+  if (refused) throw new Error(refused);
+  const tls = guarded ? ({ lookup: mailLookup() } as ImapFlowOptions["tls"]) : undefined;
+  return { host: c.host, port: c.port, ...security, ...(tls ? { tls } : {}), auth: { user: c.user, pass: c.password }, logger: false, connectionTimeout: TIMEOUT_MS, greetingTimeout: TIMEOUT_MS };
 }

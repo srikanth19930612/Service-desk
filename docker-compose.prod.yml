@@ -1,4 +1,4 @@
-# Production stack on one host: PostgreSQL, migrations, web server, worker and Caddy for TLS.
+# Production stack on one host: PostgreSQL, its app role, migrations, web server, worker and Caddy for TLS.
 # Settings come from .env.deploy (copy .env.deploy.example; never commit it). Always pass it with
 # --env-file: the database and Caddy take only their own values from it, and compose stops with a
 # message when it is missing.
@@ -17,10 +17,27 @@ x-build: &build
   args:
     APP_VERSION: ${APP_VERSION:-}
 
+# SEC-37: what the app's containers may do, so that a flaw in the app does not reach further: no root
+# rights to gain, none of the kernel's privileges, and nothing to write to but the attachments and
+# these places in memory.
+x-hardened: &hardened
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  read_only: true
+  tmpfs:
+    - /tmp:size=256m
+    - /app/.next/cache:size=64m,uid=1000,gid=1000,mode=0750
+    # npm's own log and cache, for the commands run through it (db:seed).
+    - /home/node:size=64m,uid=1000,gid=1000,mode=0750
+
 x-app: &app
+  <<: *hardened
   image: servicedesk:latest
   build: *build
   env_file: .env.deploy
+  environment: &no-superuser
+    # The superuser's password stays out of the app's containers (SEC-34).
+    POSTGRES_PASSWORD: ""
   restart: unless-stopped
   volumes:
     - storage:/data/storage
@@ -32,6 +49,10 @@ services:
   db:
     image: postgres:17-alpine
     restart: unless-stopped
+    # It starts as root to prepare its folder, then runs as "postgres": only the rights for that.
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    cap_add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
     # Only its own password, not the mail passwords or the settings key (SEC-13).
     environment:
       POSTGRES_USER: servicedesk
@@ -46,16 +67,33 @@ services:
       timeout: 5s
       retries: 20
 
-  # Applies pending migrations, then exits; web and worker wait for it.
-  migrate:
+  # Makes the role the app signs in as (DATABASE_URL) and hands it the database, then exits
+  # (SEC-34). Only this step signs in as the superuser.
+  db-role:
+    <<: *hardened
     image: servicedesk:latest
     build: *build
-    env_file: .env.deploy
-    command: ["node_modules/.bin/prisma", "migrate", "deploy"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Run docker compose with --env-file .env.deploy}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run docker compose with --env-file .env.deploy}
+    command: ["node_modules/.bin/tsx", "src/lib/db-role/cli.ts"]
     restart: "no"
     depends_on:
       db:
         condition: service_healthy
+
+  # Applies pending migrations, then exits; web and worker wait for it.
+  migrate:
+    <<: *hardened
+    image: servicedesk:latest
+    build: *build
+    env_file: .env.deploy
+    environment: *no-superuser
+    command: ["node_modules/.bin/prisma", "migrate", "deploy"]
+    restart: "no"
+    depends_on:
+      db-role:
+        condition: service_completed_successfully
 
   web:
     <<: *app
@@ -72,6 +110,11 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
+    # It writes only its certificates (the volumes below) and needs one right: ports 80 and 443 (SEC-37).
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    cap_add: ["NET_BIND_SERVICE"]
+    read_only: true
     # Only the site name it serves (SEC-13).
     environment:
       DOMAIN: ${DOMAIN:?Run docker compose with --env-file .env.deploy}

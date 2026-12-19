@@ -133,8 +133,8 @@ test("the release list takes custom views too, and the builder fits a narrow scr
   await expect(await reachable(form.getByRole("button", { name: "Apply" }))).toBe(true);
   await form.getByRole("button", { name: "Apply" }).click();
   await expect(page).toHaveURL(/cv=.*layout=table|layout=table.*cv=/);
-  // The list table (the column chooser holds a table of its own).
-  const list = page.locator("table").filter({ has: page.getByRole("columnheader", { name: "Release ID" }) });
+  // The list table (the column chooser holds a table of its own); at this width its rows are cards.
+  const list = page.locator("table.sd-cards");
   await expect(list.locator("tbody")).toHaveText("No releases here.");
   // A view the person cannot open says so and shows the list's own view.
   await page.goto("/releases?saved=not-a-view");

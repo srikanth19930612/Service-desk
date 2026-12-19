@@ -7,7 +7,7 @@ import { DEPRECIATION_LABEL } from "@/lib/assets/value";
 
 const day = (d?: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
 // Two columns of side-labelled fields under section headings, as on the reference forms.
-const grid = "grid gap-x-8 gap-y-3 lg:grid-cols-2";
+const grid = "grid grid-cols-1 gap-x-8 gap-y-3 lg:grid-cols-2";
 const heading = "mb-3 border-b border-sd-border pb-1 text-[0.8667rem] font-semibold text-sd-title";
 
 export function AssetForm({

@@ -5336,6 +5336,10 @@ model BackupRun {
   filesBytes BigInt?
   /// Phase 366: the folder it was written to, as a full path. Null: recorded before Phase 366 (./backups).
   folder     String?
+  /// SEC-35: the SHA-256 of its two files, which a restore, the drill and the off-site copy compare
+  /// them with. Null: recorded before SEC-35.
+  dbSha256    String?
+  filesSha256 String?
 
   @@index([at])
 }

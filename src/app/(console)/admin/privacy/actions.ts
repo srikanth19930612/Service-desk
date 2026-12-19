@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import * as z from "zod";
 import { audit } from "@/lib/audit";
+import { personOutOfReach } from "@/lib/auth/rights-ceiling";
 import { requireAdmin } from "@/lib/auth/session";
 import { parseForm, zCheckbox, zIdList, type FormState } from "@/lib/form";
 import { anonymizeUser, PrivacyError, savePrivacySettings } from "@/lib/privacy/anonymize-data";
@@ -36,6 +37,9 @@ export async function anonymizePerson(userId: string, _: FormState, formData: Fo
   const parsed = parseForm(AnonymizeSchema, formData);
   if (!parsed.ok) return parsed.state;
   if (!parsed.data.confirm) return { fieldErrors: { confirm: ["Tick the box to confirm: this cannot be undone."] } };
+  // SEC-33: erasing someone with rights the editor lacks is out of their reach too.
+  const outOfReach = await personOutOfReach(userId, admin.grants);
+  if (outOfReach) return { error: outOfReach };
   try {
     const { requests } = await anonymizeUser(userId, admin, parsed.data.name);
     revalidatePath(`/admin/users/${userId}`);

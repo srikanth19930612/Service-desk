@@ -7,6 +7,7 @@ import { ListScreen, listToolButton, NewSplitButton, Paging, rowTitleLink, ViewS
 import { BulkForm } from "@/components/screens-client";
 import { Badge, Table, Td } from "@/components/ui";
 import type { Prisma } from "@/generated/prisma/client";
+import { dayText } from "@/lib/history-values";
 import { can, requireUser } from "@/lib/auth/session";
 import { CONTRACT_STATE_LABEL, contractState, contractTrashWhereFor, contractWhereFor } from "@/lib/contracts/service";
 import { trashDays } from "@/lib/retention";
@@ -23,7 +24,7 @@ import { bulkTrashContractsAction, trashedContractsAction } from "./actions";
 
 const PAGE_SIZE = 25;
 const FORM = "contract-bulk";
-const day = (d: Date) => d.toISOString().slice(0, 10);
+const day = dayText;
 
 /** The reference's contract list: its views, newest contract first, and the trash. */
 export default async function ContractsPage({ searchParams }: PageProps<"/contracts">) {

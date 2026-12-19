@@ -1,3 +1,5 @@
+import { CheckList } from "@/components/check-list";
+import { dayText } from "@/lib/history-values";
 import { mayDeleteAnyNote } from "@/lib/work/access";
 import { RecordAnnouncements } from "@/components/record-announcements";
 import { RecordReminders } from "@/components/reminders";
@@ -835,7 +837,7 @@ async function MilestonesTab({ releaseId, canEdit, user }: { releaseId: string; 
   const choices = projects.length
     ? await db.projectMilestone.findMany({ where: { projectId: { in: projects.map((p) => p.projectId) }, ...LIVE_MILESTONE }, orderBy: [{ project: { number: "asc" } }, { sortOrder: "asc" }], select: { id: true, title: true, project: { select: { number: true } } }, take: 200 })
     : [];
-  const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
+  const day = dayText;
   return (
     <div className="space-y-3">
       <Table head={["Milestone", "Project", "Owner", "Status", "Schedule", ""]} empty="No milestones linked.">
@@ -1007,21 +1009,7 @@ async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { re
       </div>
       <div className="sm:col-span-2">
         <Field label="Associated changes" name="changeIds" id={`${idp}changes`} hint={ownChanges.length ? "Among the release's changes." : "The release has no changes yet (Changes)."}>
-          <select
-            id={`${idp}changes`}
-            name="changeIds"
-            multiple
-            defaultValue={d ? d.changes.map((l) => l.change.id) : []}
-            size={Math.min(5, Math.max(2, ownChanges.length))}
-            className="mt-1 block w-full rounded border border-sd-input bg-white px-2 py-1 text-[0.8667rem] leading-5 text-sd-text focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-200"
-          >
-            {ownChanges.map(({ change }) => (
-              <option key={change.id} value={change.id}>
-                {changePrefix}
-                {change.number} {change.title}
-              </option>
-            ))}
-          </select>
+          <CheckList id={`${idp}changes`} name="changeIds" label="Associated changes" options={ownChanges.map(({ change }) => ({ value: change.id, label: `${changePrefix}${change.number} ${change.title}` }))} defaultValue={d ? d.changes.map((l) => l.change.id) : []} empty="No changes to choose from." />
           {d && keptChangesNote(unlisted(d)) ? (
             <p className="mt-1 text-xs text-slate-500" data-unseen="changeIds">
               {keptChangesNote(unlisted(d))}
@@ -1031,21 +1019,8 @@ async function ReleaseDowntimes({ releaseId, canEdit, user, changePrefix }: { re
         </Field>
       </div>
       <div className="sm:col-span-2">
-        <Field label="CIs involved" name="ciIds" id={`${idp}cis`} hint={ciChoices.length ? "Among the release's CIs. Hold Ctrl (Cmd on a Mac) to pick several." : "The release has no CIs yet (Details > CIs involved)."}>
-          <select
-            id={`${idp}cis`}
-            name="ciIds"
-            multiple
-            defaultValue={d ? d.cis.map((l) => l.ci.id) : []}
-            size={Math.min(5, Math.max(2, ciChoices.length))}
-            className="mt-1 block w-full rounded border border-sd-input bg-white px-2 py-1 text-[0.8667rem] leading-5 text-sd-text focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-200"
-          >
-            {ciChoices.map((c) => (
-              <option key={c.id} value={c.id}>
-                {ciChoiceLabel(c)}
-              </option>
-            ))}
-          </select>
+        <Field label="CIs involved" name="ciIds" id={`${idp}cis`} hint={ciChoices.length ? "Among the release's CIs." : "The release has no CIs yet (Details > CIs involved)."}>
+          <CheckList id={`${idp}cis`} name="ciIds" label="CIs involved" options={ciChoices.map((c) => ({ value: c.id, label: ciChoiceLabel(c) }))} defaultValue={d ? d.cis.map((l) => l.ci.id) : []} empty="No CIs to choose from." />
           <FieldError name="ciIds" />
         </Field>
       </div>

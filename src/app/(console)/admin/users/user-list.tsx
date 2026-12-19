@@ -37,7 +37,7 @@ export async function UserList({ type, q, page, from }: { type: "TECHNICIAN" | "
         title={title}
         description={`${total} ${title.toLowerCase()}`}
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <ButtonLink href="/admin/users/import" variant="secondary">
               Import from CSV
             </ButtonLink>

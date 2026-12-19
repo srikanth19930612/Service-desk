@@ -11,6 +11,7 @@ import { RecordAttachments } from "@/components/record-attachments";
 import { ActionGroup, ActionsMenu, BackButton, groupItem, MenuItem, MetaField, ModuleIcon, PrevNext, PropertiesPanel, PropRow, PropSection, RecordScreen } from "@/components/screens";
 import { Badge, Table, Td } from "@/components/ui";
 import { HistoryTab, TimeSheetSummary } from "@/components/work-tabs";
+import { dayText } from "@/lib/history-values";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { scheduleNote } from "@/lib/projects/milestone-list";
@@ -32,7 +33,7 @@ const TABS = [
   ["history", "History"],
 ] as const;
 const HISTORY = { "milestone.created": "Milestone created", "milestone.updated": "Updated" };
-const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+const day = (d: Date | null) => (d ? dayText(d) : null);
 
 export default async function MilestonePage({ params, searchParams }: PageProps<"/projects/[id]/milestones/[milestoneId]">) {
   const user = await requireUser();

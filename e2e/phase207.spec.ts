@@ -4,7 +4,7 @@
 // the Downtime list of a release the change is in (global setup removes the "E2E " records).
 import { expect, test } from "@playwright/test";
 import { E2E_ADMIN_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { signIn, tick } from "./helpers";
 
 test("a change plans its own downtimes over its CIs", async ({ page }) => {
   test.setTimeout(240_000);
@@ -23,7 +23,7 @@ test("a change plans its own downtimes over its CIs", async ({ page }) => {
   await page.goto("/changes/new");
   await page.getByLabel("Title", { exact: true }).fill(title);
   await page.getByLabel("Workflow").selectOption({ label: "Normal change" });
-  await page.getByLabel("CIs involved").selectOption([{ label: ciName }]);
+  await tick(page, "CIs involved", ciName);
   await page.getByLabel("Downtime start").fill("2031-07-01T20:00");
   await page.getByLabel("Downtime end").fill("2031-07-01T21:00");
   await page.getByRole("button", { name: "Create change" }).click();
@@ -48,7 +48,7 @@ test("a change plans its own downtimes over its CIs", async ({ page }) => {
   await add.getByLabel("Description").fill(`E2E P207 ${run} Relay down`);
   await add.getByLabel("Scheduled start").fill("2031-07-01T22:00");
   await add.getByLabel("Scheduled end").fill("2031-07-02T01:00");
-  await add.getByLabel("CIs involved").selectOption([{ label: ciName }]);
+  await tick(add, "CIs involved", ciName);
   await add.getByLabel("Services affected").fill("Mail");
   await add.getByRole("button", { name: "Add downtime" }).click();
   await expect(page.getByText("Downtime added.")).toBeVisible({ timeout: 15_000 });

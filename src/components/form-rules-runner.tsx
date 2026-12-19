@@ -15,7 +15,11 @@ function readValues(form: HTMLFormElement): FormValues {
   for (const el of Array.from(form.elements) as (HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement)[]) {
     if (!el.name || el.name.startsWith("$ACTION")) continue;
     if (el instanceof HTMLSelectElement && el.multiple) values[el.name] = Array.from(el.selectedOptions).map((o) => o.value);
-    else if (el instanceof HTMLInputElement && el.type === "checkbox") values[el.name] = el.checked ? "true" : "";
+    // A tick list (CheckList): the ticked values, as a list that takes several gives its own.
+    else if (el.closest("[data-check-list]")) {
+      const ticked = (values[el.name] ??= []) as string[];
+      if ((el as HTMLInputElement).checked) ticked.push(el.value);
+    } else if (el instanceof HTMLInputElement && el.type === "checkbox") values[el.name] = el.checked ? "true" : "";
     else if (!(el instanceof HTMLInputElement && el.type === "file")) values[el.name] = el.value;
   }
   return values;
@@ -52,7 +56,8 @@ export function FormRulesRunner({ rules, base }: { rules: FormRule[]; base: Fiel
         for (const [key, s] of Object.entries(state)) {
           let wrapper = form.querySelector<HTMLElement>(`[data-rule-field="${CSS.escape(key)}"]`);
           if (!wrapper) {
-            const control = form.elements.namedItem(key);
+            const named = form.elements.namedItem(key);
+            const control = named instanceof RadioNodeList ? named[0] : named;
             wrapper = control instanceof HTMLElement ? control.closest<HTMLElement>(".field") : null;
             const label = wrapper?.querySelector<HTMLElement>(".field-label");
             if (label && !label.querySelector("[data-required-mark]")) {
@@ -67,7 +72,13 @@ export function FormRulesRunner({ rules, base }: { rules: FormRule[]; base: Fiel
           wrapper.querySelectorAll<HTMLElement>("[data-required-mark]").forEach((m) => (m.textContent = s.required ? " *" : ""));
         }
         for (const [key, value] of Object.entries(filled)) {
-          const el = form.elements.namedItem(key);
+          const named = form.elements.namedItem(key);
+          // In a tick list, the box with that value.
+          const el = named instanceof RadioNodeList ? [...named].find((n) => n instanceof HTMLInputElement && n.type === "checkbox" && n.value === value) : named;
+          if (el instanceof HTMLInputElement && el.closest("[data-check-list]")) {
+            if (!el.checked && el.value === value) el.click();
+            continue;
+          }
           if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) fill(el, value);
         }
       } finally {

@@ -34,7 +34,7 @@ export default async function ChatSettingsPage() {
               ]}
             />
           </Field>
-          <Field label="Chat representatives" name="representativeIds" hint="Hold Ctrl (or Cmd) to select several. Only these technicians answer chats.">
+          <Field label="Chat representatives" name="representativeIds" hint="Click each one you want; click again to take it off. Only these technicians answer chats.">
             <select id="representativeIds" name="representativeIds" multiple defaultValue={[...reps]} className="mt-1 block h-56 w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-sm">
               {technicians.map((t) => (
                 <option key={t.id} value={t.id}>

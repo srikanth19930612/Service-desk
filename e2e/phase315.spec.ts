@@ -22,10 +22,10 @@ test("a change's and a release's downtime keep CIs taken off the record or in th
     await expect(row).toContainText(`${ci("A")}, ${ci("B")} (no longer this ${kind}'s), ${ci("C")} (in the trash)`);
     await row.locator("summary").filter({ hasText: "Edit" }).click();
     const form = row.locator("form");
-    const select = form.getByLabel("CIs involved");
+    const list = form.getByRole("group", { name: "CIs involved", exact: true });
     // All three are offered and chosen: A as the record's, the other two marked.
-    await expect(select.locator("option")).toHaveText([ci("A"), `${ci("B")} (no longer this ${kind}'s)`, `${ci("C")} (in the trash)`]);
-    expect(await select.evaluate((s: HTMLSelectElement) => [...s.selectedOptions].map((o) => o.text))).toHaveLength(3);
+    await expect(list.locator("label")).toHaveText([ci("A"), `${ci("B")} (no longer this ${kind}'s)`, `${ci("C")} (in the trash)`]);
+    await expect(list.getByRole("checkbox", { checked: true })).toHaveCount(3);
     // Moving the end keeps all three.
     await form.getByLabel("Scheduled end").fill("2031-07-03T12:00");
     await form.getByRole("button", { name: "Save downtime" }).click();

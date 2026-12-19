@@ -1,3 +1,4 @@
+import { CheckList } from "@/components/check-list";
 import { markMentionsHtml, plainMentions } from "@/lib/requests/mentions";
 import { RichText } from "@/components/rich-text";
 import { RichTextEditor } from "@/components/rich-text-editor";
@@ -536,16 +537,8 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
                   <FieldError name="files" />
                 </Field>
                 {recipients.length ? (
-                  <Field label="Also keep informed" name="recipients" id="portal-recipients" hint="They get the updates on this request by email. Hold Ctrl to pick several.">
-                    <select id="portal-recipients" name="recipients" multiple className="mt-1 block h-28 w-full rounded-md border border-slate-300 px-2 py-1 text-sm">
-                      {recipients
-                        .filter((p) => !request.emailsToNotify.includes(p.email))
-                        .map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                    </select>
+                  <Field label="Also keep informed" name="recipients" id="portal-recipients" hint="They get the updates on this request by email.">
+                    <CheckList id="portal-recipients" name="recipients" label="Also keep informed" options={recipients.filter((p) => !request.emailsToNotify.includes(p.email)).map((p) => ({ value: p.id, label: p.name }))} />
                     <FieldError name="recipients" />
                   </Field>
                 ) : null}

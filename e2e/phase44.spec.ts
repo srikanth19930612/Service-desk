@@ -1,7 +1,7 @@
 // Phase 44: problem approvals and the problem's conversations.
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL, E2E_TECH_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { signIn, tick } from "./helpers";
 
 const asAdmin = (page: Page) => signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
 const asTech = (page: Page) => signIn(page, E2E_TECH_EMAIL, process.env.E2E_TECH_PASSWORD!);
@@ -23,7 +23,7 @@ test("a problem approval level is sent to an approver who approves it from My ap
   await page.getByText("Add approval level", { exact: true }).click();
   await page.getByLabel("Approval level name").fill("Network leads");
   await page.getByLabel("Rule").selectOption({ label: "Anyone to approve" });
-  await page.getByLabel("Approvers").selectOption({ label: `E2E Tech (${E2E_TECH_EMAIL})` });
+  await tick(page, "Approvers", `E2E Tech (${E2E_TECH_EMAIL})`);
   await page.getByRole("button", { name: "Save and send" }).click();
   await expect(page.getByText("Approval level saved.")).toBeVisible();
   await expect(page.getByText("Level 1: Network leads")).toBeVisible();

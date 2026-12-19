@@ -17,7 +17,10 @@ export async function sendPasswordLink(
 ) {
   const token = randomBytes(32).toString("base64url");
   const ttl = kind === "invite" ? 72 * 3600_000 : 3600_000;
-  const url = `${process.env.APP_URL ?? "http://localhost:3000"}/reset-password?token=${token}`;
+  // SEC-27: the token goes after "#". Browsers never send that part to the server, so it never
+  // reaches a request log (Caddy's, the app's or a proxy's) nor a Referer header. The page reads it
+  // in the browser and posts it in the form's body.
+  const url = `${process.env.APP_URL ?? "http://localhost:3000"}/reset-password#token=${token}`;
   await tx.passwordResetToken.create({
     data: { userId: user.id, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + ttl) },
   });

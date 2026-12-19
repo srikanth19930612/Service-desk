@@ -18,6 +18,20 @@ export type BackupSchedule = {
   since?: string;
 };
 
+/** SEC-37: the fewest days backups are kept, unless the server's owner says otherwise. */
+export const DEFAULT_MIN_KEEP_DAYS = 7;
+export const validMinKeepDays = (raw: string) => /^\d{1,4}$/.test(raw.trim()) && Number(raw) >= 1 && Number(raw) <= 3650;
+
+/**
+ * The fewest days an administrator may keep backups: BACKUP_MIN_KEEP_DAYS, the owner's to set. Someone
+ * with Setup rights could otherwise have all but the two newest deleted. The server's script applies
+ * the same limit where it deletes (scripts/backup.sh), whatever the database says.
+ */
+export function minKeepDays(env: Record<string, string | undefined> = process.env): number {
+  const raw = env.BACKUP_MIN_KEEP_DAYS;
+  return raw && validMinKeepDays(raw) ? Number(raw) : DEFAULT_MIN_KEEP_DAYS;
+}
+
 export const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 /** Luxon numbers weekdays 1 = Monday ... 7 = Sunday; ours follow WEEKDAYS (0 = Sunday). */

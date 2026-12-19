@@ -19,11 +19,18 @@ set -euo pipefail
 ACCOUNT="${BACKUP_STORAGE_ACCOUNT:-}"
 CONTAINER="${BACKUP_CONTAINER:-servicedesk-backups}"
 COMPOSE="${COMPOSE:-docker compose --env-file .env.deploy -f docker-compose.prod.yml}"
+# The app's own database role, not the superuser (SEC-34).
+. "$(dirname "$0")/db-user.sh" "$COMPOSE"
+# The checks on folders and files the scripts share (SEC-35).
+. "$(dirname "$0")/backup-lib.sh"
 # Without BACKUP_DIR: the folder of the newest recorded backup (Setup > Backups may have chosen
-# another than ./backups, Phase 366), when it is on this server.
+# another than ./backups, Phase 366), checked as backup.sh checks it.
+folder_problem=""
 if [ -z "${BACKUP_DIR:-}" ]; then
-  newest_folder="$(echo 'SELECT "folder" FROM "BackupRun" WHERE "folder" IS NOT NULL ORDER BY "at" DESC LIMIT 1;' | $COMPOSE exec -T db psql -U servicedesk -d servicedesk -qAt 2> /dev/null || true)"
-  if [ -n "$newest_folder" ] && [ -d "$newest_folder" ]; then BACKUP_DIR="$newest_folder"; fi
+  newest_folder="$(recorded_backup_folder "$COMPOSE")"
+  if [ -n "$newest_folder" ]; then
+    if check_backup_folder "$newest_folder"; then BACKUP_DIR="$FOLDER_REAL"; else folder_problem="$FOLDER_PROBLEM"; fi
+  fi
 fi
 BACKUP_DIR="${BACKUP_DIR:-./backups}"
 RECORD="${OFFSITE_RECORD:-1}"
@@ -32,7 +39,7 @@ RECORD="${OFFSITE_RECORD:-1}"
 record() {
   [ "$RECORD" = "1" ] || return 0
   local type="$1" message="${2//\'/\'\'}"
-  if ! $COMPOSE exec -T db psql -U servicedesk -d servicedesk -v ON_ERROR_STOP=1 -q -c \
+  if ! $COMPOSE exec -T db psql -U "$DB_USER" -d servicedesk -v ON_ERROR_STOP=1 -q -c \
     "INSERT INTO \"SystemLog\" (\"id\", \"message\", \"module\", \"subModule\", \"action\", \"type\", \"createdAt\") VALUES (gen_random_uuid()::text, '$message', 'Admin', 'System status', 'Backup', '$type', now() AT TIME ZONE 'UTC')" > /dev/null 2>&1; then
     echo "[offsite] warning: the outcome could not be written to the System log" >&2
   fi
@@ -46,13 +53,26 @@ fail() {
 [ -n "$ACCOUNT" ] || fail "BACKUP_STORAGE_ACCOUNT is not set"
 command -v az > /dev/null 2>&1 || fail "the Azure CLI (az) is not installed"
 
-newest="$(ls -1t "$BACKUP_DIR"/db-*.dump 2> /dev/null | head -n 1 || true)"
+# Never another folder instead: an older backup there would look like today's copy (SEC-35).
+[ -z "$folder_problem" ] || fail "the newest backup is recorded in a folder that is not used: ${folder_problem%.}. Set BACKUP_DIR if it is right"
+newest="$(newest_backup "$BACKUP_DIR")"
 [ -n "$newest" ] || fail "there is no backup in $BACKUP_DIR"
 stamp="$(basename "$newest" .dump)"; stamp="${stamp#db-}"
-[ -s "$BACKUP_DIR/storage-$stamp.tar.gz" ] || fail "the attachments file of backup $stamp is missing"
+files="$BACKUP_DIR/storage-$stamp.tar.gz"
+{ backup_file "$files" && [ -s "$files" ]; } || fail "the attachments file of backup $stamp is missing"
+for file in "$newest" "$files"; do check_checksum "$COMPOSE" "$file" || fail "$CHECKSUM_PROBLEM"; done
 
 az login --identity --allow-no-subscriptions --only-show-errors > /dev/null 2>&1 \
   || fail "the VM's managed identity could not sign in to Azure (is it turned on for the VM?)"
+
+# SEC-37: without a retention policy on the container, whoever breaks into this server can delete the
+# copies too. The copy is still made, and the System log says what is missing.
+immutable="$(az storage container show --account-name "$ACCOUNT" --name "$CONTAINER" --auth-mode login \
+  --query "properties.hasImmutabilityPolicy" --output tsv --only-show-errors 2> /dev/null | tr -d '\r' || true)"
+if [ "$immutable" = "false" ]; then
+  echo "[offsite] warning: the container $CONTAINER has no retention policy: the copies in it can be deleted from this server (docs/SERVER-SETUP-AZURE.md, section 1)" >&2
+  record ERROR "Off-site backup copy: the container $ACCOUNT/$CONTAINER has no retention policy, so the copies in it can be deleted from this server (docs/SERVER-SETUP-AZURE.md, section 1)."
+fi
 
 # What the container already has: one "name<TAB>bytes" line per file.
 listing() {
@@ -62,10 +82,15 @@ listing() {
 held="$(listing)" || fail "the container $CONTAINER in $ACCOUNT cannot be read (check the identity's role on it)"
 
 uploaded=0
-for file in "$BACKUP_DIR"/db-*.dump "$BACKUP_DIR"/storage-*.tar.gz; do
-  [ -f "$file" ] || continue
+for file in "$BACKUP_DIR"/db-*.dump "$BACKUP_DIR"/storage-*.tar.gz "$BACKUP_DIR"/sha256-*.txt; do
+  # Only backups, and never through a link: it could lead to any file of this server (SEC-35).
+  backup_file "$file" || continue
   name="$(basename "$file")"
   if printf '%s\n' "$held" | cut -f1 | grep -qxF "$name"; then continue; fi
+  if ! check_checksum "$COMPOSE" "$file"; then
+    echo "[offsite] left out: $CHECKSUM_PROBLEM" >&2
+    continue
+  fi
   echo "[offsite] uploading $name"
   az storage blob upload --account-name "$ACCOUNT" --container-name "$CONTAINER" --auth-mode login \
     --name "$name" --file "$file" --validate-content --no-progress --only-show-errors > /dev/null \
@@ -75,7 +100,8 @@ done
 
 # The newest backup must be there whole: the same size as here.
 held="$(listing)" || fail "the container $CONTAINER in $ACCOUNT cannot be read after the upload"
-for file in "$newest" "$BACKUP_DIR/storage-$stamp.tar.gz"; do
+for file in "$newest" "$files" "$BACKUP_DIR/sha256-$stamp.txt"; do
+  [ -f "$file" ] || continue
   name="$(basename "$file")"
   here="$(wc -c < "$file" | tr -d ' ')"
   there="$(printf '%s\n' "$held" | awk -F'\t' -v n="$name" '$1 == n { print $2 }' | tr -d '\r')"

@@ -1,5 +1,8 @@
 // Configuration checks run when the web server and the worker start, so a bad setting stops
 // the process with a clear message instead of failing on the first request or email.
+import { badSetupAddresses } from "@/lib/auth/setup-address";
+import { validMinKeepDays } from "@/lib/backups/schedule";
+import { validRateLimit } from "@/lib/net/rate-limit";
 import { secretKey } from "@/lib/secret-box";
 
 export type EnvReport = { errors: string[]; warnings: string[] };
@@ -23,6 +26,10 @@ export function checkEnvironment(env: Record<string, string | undefined> = proce
   const production = env.NODE_ENV === "production";
 
   if (!env.DATABASE_URL) errors.push("DATABASE_URL is not set.");
+  // SEC-34: the names PostgreSQL superusers have in this project's compose files and by default.
+  else if (production && /^postgres(ql)?:\/\/(servicedesk|postgres)[:@]/.test(env.DATABASE_URL)) {
+    warnings.push("DATABASE_URL signs in as the database superuser. Use a role of the app's own (docs/DEPLOYMENT.md, section 3).");
+  }
 
   if (!env.APP_URL) {
     (production ? errors : warnings).push("APP_URL is not set; links in emails will point at http://localhost:3000.");
@@ -51,6 +58,14 @@ export function checkEnvironment(env: Record<string, string | undefined> = proce
   if (env.TRUSTED_PROXY_COUNT !== undefined && env.TRUSTED_PROXY_COUNT !== "" && !/^\d+$/.test(env.TRUSTED_PROXY_COUNT)) {
     errors.push("TRUSTED_PROXY_COUNT must be a whole number (the reverse proxies in front of the app, usually 1).");
   }
+  // SEC-37: a mistyped limit must stop the start, not quietly lift the limit or lock everyone out.
+  const bad = badSetupAddresses(env);
+  if (bad.length) errors.push(`SETUP_ALLOWED_ADDRESSES has entries that are not an address or a range: ${bad.join(", ")}. Use for example "203.0.113.7, 198.51.100.0/24".`);
+  if (env.SETUP_ALLOWED_ADDRESSES?.trim() && env.TRUSTED_PROXY_COUNT?.trim() === "0") {
+    errors.push("SETUP_ALLOWED_ADDRESSES needs TRUSTED_PROXY_COUNT to be the proxies in front of the app (usually 1): without one the app does not know visitors' addresses and refuses Setup to everyone.");
+  }
+  if (env.RATE_LIMIT_PER_MINUTE?.trim() && !validRateLimit(env.RATE_LIMIT_PER_MINUTE)) errors.push("RATE_LIMIT_PER_MINUTE must be a whole number (0 for no limit).");
+  if (env.BACKUP_MIN_KEEP_DAYS?.trim() && !validMinKeepDays(env.BACKUP_MIN_KEEP_DAYS)) errors.push("BACKUP_MIN_KEEP_DAYS must be a whole number from 1 to 3650.");
   if (env.SMTP_HOST && !env.SMTP_FROM) warnings.push("SMTP_HOST is set but SMTP_FROM is not; emails will use the default sender.");
   if (!env.SMTP_HOST) {
     warnings.push(

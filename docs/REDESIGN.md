@@ -111,3 +111,12 @@ The redesign renames none of them.
   - In production with no outgoing server set, the Outgoing summary now shows an amber `role="alert"` line ("mail waits in the queue, unsent").
   - The redesign did not restyle this page, and the amber classes are unchanged, so take Phase 165's version.
 - **Production compose commands** now need `--env-file .env.deploy`. These notes give none, so nothing here changes.
+
+## Phases 392 to 394 (readability, phones, polish)
+
+- **Pale text:** `slate-400` and `slate-500` are redefined in `globals.css` so that text in them has a contrast of 4.5 or more, in the light theme and in both copies of the dark one. Keep the three in step.
+- **Status labels** (`pillStyle`): the text mixes 55% of the configured colour. A configured white, pale grey or black can still fall short.
+- **Phones:** `.sd-cards` in `globals.css` draws a list's rows as cards under 640 px. It sits outside Tailwind's layers on purpose, so a cell's own width and wrapping give way. A new full-page list gets it with `<Table flush>`.
+- **Drop-down panels** are kept inside the window by `MenuCloser`; give a new one `absolute` inside its `<details>` and nothing more. Never hide a page's sideways overflow globally: it hides the fault and cuts off menus.
+- **Status pages** (not found, error, no access) share `StatusPage` (`src/components/status-page.tsx`).
+- **Choosing several:** `CheckList`, not a multi-select, on forms people use every day.

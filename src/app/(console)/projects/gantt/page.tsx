@@ -41,9 +41,12 @@ import { DateTime } from "luxon";
 // of the view is a row that opens to its milestones, and each milestone to its tasks (tasks
 // outside a milestone sit under the project). Bars run from start to end on scheduled time,
 // actual time or both, by day, week or month.
-const COLORS = { project: "#65a30d", milestone: "#ea580c", task: "#0284c7" } as const;
+// Phase 392: each is dark enough for the white percentage on it.
+const COLORS = { project: "#4d7c0f", milestone: "#c2410c", task: "#0369a1" } as const;
 type Kind = keyof typeof COLORS;
 const W = { title: 260, start: 120, duration: 84 };
+/** The title column (W.title); on a phone narrower, and the only one that stays while the chart scrolls. */
+const TITLE_WIDTH = "min-w-[260px] max-w-[260px] max-sm:min-w-[150px] max-sm:max-w-[150px]";
 const many = (v: unknown) => (Array.isArray(v) ? v : typeof v === "string" ? [v] : []).filter((x): x is string => typeof x === "string" && x.length > 0 && x.length < 40);
 const fmt = (d: Date | null) => (d ? `${dayLabel(isoDay(d)).replace(/, (\d\d)$/, "")} ${d.getUTCFullYear()}` : "—");
 
@@ -223,7 +226,7 @@ export default async function ProjectGanttPage({ searchParams }: PageProps<"/pro
         }
       : undefined;
 
-  const popover = "absolute left-0 top-full z-30 mt-1 w-72 space-y-2 rounded-md border border-sd-border bg-white p-3 shadow-lg";
+  const popover = "absolute left-0 top-full z-30 mt-1 w-72 max-w-[calc(100vw-2rem)] space-y-2 rounded-md border border-sd-border bg-white p-3 shadow-lg";
   const toolButton = "inline-flex h-[2rem] cursor-pointer list-none items-center gap-1 rounded border border-sd-input bg-white px-2.5 text-[0.8667rem] text-sd-text hover:bg-slate-50";
   return (
     <div className="space-y-3">
@@ -366,13 +369,13 @@ export default async function ProjectGanttPage({ searchParams }: PageProps<"/pro
         <table aria-label="Project Gantt chart" className="border-separate border-spacing-0 text-[0.8667rem]">
           <thead>
             <tr className="h-9 text-left text-xs text-sd-label">
-              <th scope="col" className="sticky left-0 z-20 border-b border-r border-sd-border bg-slate-50 px-3 font-medium" style={{ minWidth: W.title, maxWidth: W.title }}>
+              <th scope="col" className={cx(TITLE_WIDTH, "sticky left-0 z-20 border-b border-r border-sd-border bg-slate-50 px-3 font-medium")}>
                 Title
               </th>
-              <th scope="col" className="sticky z-20 border-b border-r border-sd-border bg-slate-50 px-3 font-medium" style={{ left: W.title, minWidth: W.start }}>
+              <th scope="col" className="sticky z-20 max-sm:static border-b border-r border-sd-border bg-slate-50 px-3 font-medium" style={{ left: W.title, minWidth: W.start }}>
                 Start date
               </th>
-              <th scope="col" className="sticky z-20 border-b border-r border-sd-border bg-slate-50 px-3 text-right font-medium" style={{ left: W.title + W.start, minWidth: W.duration }}>
+              <th scope="col" className="sticky z-20 max-sm:static border-b border-r border-sd-border bg-slate-50 px-3 text-right font-medium" style={{ left: W.title + W.start, minWidth: W.duration }}>
                 Duration
               </th>
               <th scope="col" className="border-b border-sd-border bg-slate-50 p-0 font-medium">
@@ -397,7 +400,7 @@ export default async function ProjectGanttPage({ searchParams }: PageProps<"/pro
             )}
             {rows.map((r) => (
               <tr key={`${r.kind}-${r.id}`} className="group/row h-10 hover:bg-slate-50" data-kind={r.kind}>
-                <th scope="row" className="sticky left-0 z-10 border-b border-r border-slate-200 bg-white px-1 text-left font-normal group-hover/row:bg-slate-50 has-[details[open]]:z-30" style={{ minWidth: W.title, maxWidth: W.title }}>
+                <th scope="row" className={cx(TITLE_WIDTH, "sticky left-0 z-10 border-b border-r border-slate-200 bg-white px-1 text-left font-normal group-hover/row:bg-slate-50 has-[details[open]]:z-30")}>
                   <div className="flex items-center gap-1" style={{ paddingLeft: r.level * 16 }}>
                     <RowMenu row={r} />
                     {r.open === null ? (
@@ -414,10 +417,10 @@ export default async function ProjectGanttPage({ searchParams }: PageProps<"/pro
                     </Link>
                   </div>
                 </th>
-                <td className="sticky z-10 border-b border-r border-slate-200 bg-white px-3 whitespace-nowrap group-hover/row:bg-slate-50" style={{ left: W.title, minWidth: W.start }}>
+                <td className="sticky z-10 max-sm:static border-b border-r border-slate-200 bg-white px-3 whitespace-nowrap group-hover/row:bg-slate-50" style={{ left: W.title, minWidth: W.start }}>
                   {fmt(basis === "actual" ? r.actual.start : (r.scheduled.start ?? (basis === "both" ? r.actual.start : null)))}
                 </td>
-                <td className="sticky z-10 border-b border-r border-slate-200 bg-white px-3 text-right tabular-nums group-hover/row:bg-slate-50" style={{ left: W.title + W.start, minWidth: W.duration }}>
+                <td className="sticky z-10 max-sm:static border-b border-r border-slate-200 bg-white px-3 text-right tabular-nums group-hover/row:bg-slate-50" style={{ left: W.title + W.start, minWidth: W.duration }}>
                   {durationDays(...spansOf(r).map((x) => x.span))}
                 </td>
                 <td className="border-b border-slate-200 p-0">

@@ -4,6 +4,7 @@
 import { ChevronLeft, Flame } from "lucide-react";
 import Link from "next/link";
 import type { ComponentProps, CSSProperties, ReactNode } from "react";
+import { blankCell, cardTable } from "./card-table";
 
 export function cx(...classes: (string | false | null | undefined)[]) {
   return classes.filter(Boolean).join(" ");
@@ -83,11 +84,11 @@ export function Card({ className, ...props }: ComponentProps<"div">) {
   return <div {...props} className={cx("rounded-lg bg-white shadow-card", className)} />;
 }
 
-/** A status pill's colours from its configured colour: a light tint and darker text. */
+/** A status pill's colours from its configured colour: a light tint and darker text (Phase 392: 4.5:1 or better for any usual colour, light and dark). */
 export function pillStyle(color: string): CSSProperties {
   return {
     backgroundColor: `color-mix(in oklab, ${color} 15%, transparent)`,
-    color: `color-mix(in oklab, ${color} 70%, var(--color-sd-title))`,
+    color: `color-mix(in oklab, ${color} 55%, var(--color-sd-title))`,
   };
 }
 
@@ -129,7 +130,7 @@ export function Table({
   head: ReactNode[];
   children: ReactNode;
   empty?: string;
-  /** No card around it: the rows fill a page panel. */
+  /** No card around it: the rows fill a page panel. Phase 393: on a phone each row is then a card. */
   flush?: boolean;
   /** Compact rows (the person's Display density). */
   compact?: boolean;
@@ -141,7 +142,7 @@ export function Table({
   const Wrap = flush ? "div" : Card;
   return (
     <Wrap className="overflow-x-auto">
-      <table data-density={compact ? "compact" : undefined} className={cx("min-w-full text-[0.8125rem]", compact && compactRows)}>
+      <table data-density={compact ? "compact" : undefined} {...(flush ? cardTable(head) : {})} className={cx("min-w-full text-[0.8125rem]", flush && "sd-cards", compact && compactRows)}>
         <thead className={cx("border-b border-sd-border text-left text-xs font-semibold text-sd-muted", flush && "border-t")}>
           <tr>
             {head.map((h, i) => (
@@ -168,7 +169,7 @@ export function Table({
 }
 
 export function Td({ className, ...props }: ComponentProps<"td">) {
-  return <td {...props} className={cx("px-4 py-3 align-top", className)} />;
+  return <td data-blank={blankCell(props.children) ? "" : undefined} {...props} className={cx("px-4 py-3 align-top", className)} />;
 }
 
 const inputClass =
@@ -203,7 +204,7 @@ export function Field({
         {children}
         {hint ? <p className="mt-1 text-xs text-sd-muted">{hint}</p> : null}
         {error?.map((e) => (
-          <p key={e} className="mt-1 text-xs text-red-600">
+          <p key={e} data-field-error={name} className="mt-1 text-xs text-red-600">
             {e}
           </p>
         ))}

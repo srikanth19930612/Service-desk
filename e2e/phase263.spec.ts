@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL, E2E_EDITOR_EMAIL, E2E_TECH_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { signIn, tick } from "./helpers";
 
 // Phase 263: a change manager delegates an approval within their module. The admin manages a change
 // whose approval waits on the E2E technician, delegates it from the Stages tab to the E2E editor, who
@@ -34,7 +34,7 @@ test("a change manager delegates the technician's approval from the Stages tab, 
     const approvals = page.getByRole("region", { name: "Submission approvals" });
     await approvals.locator("summary").filter({ hasText: "Add approval level" }).click();
     await approvals.getByLabel("Approval level name").fill("Facilities");
-    await approvals.getByLabel("Approvers").selectOption([{ label: `E2E Tech (${E2E_TECH_EMAIL})` }]);
+    await tick(approvals, "Approvers", `E2E Tech (${E2E_TECH_EMAIL})`);
     await approvals.getByRole("button", { name: "Save and send" }).click();
     await expect(page.getByText("Approval level saved.")).toBeVisible();
 

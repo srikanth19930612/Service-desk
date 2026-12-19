@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Checkbox, Field, Input, PageHeader, Table, Td, Textarea } from "@/components/ui";
+import { dayText } from "@/lib/history-values";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { addHoliday, deleteHoliday, deleteHolidayGroup, saveHolidayGroup } from "../actions";
@@ -41,7 +42,7 @@ export default async function HolidayGroupEdit({ params }: PageProps<"/admin/hol
           <Table head={["Date", "Name", "Repeats yearly", ""]} empty="No holidays in this group yet.">
             {group.holidays.map((h) => (
               <tr key={h.id}>
-                <Td>{h.date.toISOString().slice(0, 10)}</Td>
+                <Td>{dayText(h.date)}</Td>
                 <Td>{h.name}</Td>
                 <Td>{h.recurring ? "Yes" : "No"}</Td>
                 <Td className="text-right">

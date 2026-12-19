@@ -1,13 +1,13 @@
 // Phase 164: two-factor sign-in. After the right password, a person who uses it (or must) is
 // not signed in yet: a sealed cookie holds the half-finished sign-in for 10 minutes while they
 // type the code from their authenticator app, or one of their recovery codes.
-import { createHash } from "node:crypto";
+import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { qrMatrix } from "@/lib/labels/qr";
 import { openSecret, sealSecret } from "@/lib/secret-box";
 import { getSetting } from "@/lib/settings";
-import { CODE_LIMITS, clearCodeFailures, isCodeThrottled, recordCodeFailure } from "./throttle";
+import { clearCodeFailures, codeHoldMinutes, recordCodeFailure, waitText } from "./throttle";
 import { hashRecoveryCode, looksLikeRecoveryCode, matchTotp, newRecoveryCodes, OTPAUTH_QR_MAX, otpauthUri } from "./totp";
 import { twoFactorRequired, twoFactorStage, type TwoFactorStage } from "./two-factor-rule";
 import { hasSetupRights } from "./setup-rights";
@@ -41,9 +41,63 @@ export type PendingSignIn = {
   /** Where to go once signed in (already checked to be a path of this site). */
   next: string | null;
   fp: string;
-  /** The secret offered for setting the app up, when the account must use two-factor and has not. */
+  /**
+   * The secret offered for setting the app up, when the account must use two-factor and has not.
+   * SEC-31: made only once `mailed` is proved, never at the password step.
+   */
   cand?: string;
+  /** SEC-31: the hash of the code mailed to the account's address, still to be typed. */
+  mc?: string;
+  /** SEC-31: the code from the mail was typed: whoever is signing in also reads the owner's mail. */
+  mailed?: true;
 };
+
+/** How the half-finished sign-in's cookie is set, at the password step and after the mailed code. */
+export const pendingCookieOptions = () => ({
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax" as const,
+  path: PENDING_PATH,
+  maxAge: PENDING_MINUTES * 60,
+});
+
+/**
+ * SEC-31: setting the app up at sign-in needs more than the password, or whoever has the password
+ * first binds their own phone to the account. The owner is mailed a code, typed on the sign-in
+ * page in the same browser; only then is the app's secret made and shown.
+ */
+export const SETUP_MAIL_SUBJECT = "Your code to set up two-factor sign-in";
+/** Setup mails per account in 15 minutes: someone with the password cannot flood the owner. */
+export const SETUP_MAIL_LIMIT = { max: 3, minutes: 15 } as const;
+const SETUP_MAIL_KIND = "setup-mail";
+
+const mailCodeHash = (userId: string, code: string) => createHash("sha256").update(`setup-mail|${userId}|${code}`).digest("hex");
+
+/** True when the typed code is the one mailed for this half-finished sign-in. */
+export function mailCodeMatches(pending: Pick<PendingSignIn, "u" | "mc">, typed: string) {
+  const digits = typed.replace(/[\s-]/g, "");
+  if (!pending.mc || !/^\d{8}$/.test(digits)) return false;
+  const a = Buffer.from(mailCodeHash(pending.u, digits), "hex");
+  const b = Buffer.from(pending.mc, "hex");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/**
+ * Mails the owner an eight-digit code for setting the app up, and returns its hash for the
+ * half-finished sign-in; null when three were mailed in the last 15 minutes.
+ */
+export async function mailSetupCode(userId: string): Promise<string | null> {
+  const since = new Date(Date.now() - SETUP_MAIL_LIMIT.minutes * 60_000);
+  if ((await db.authAttempt.count({ where: { kind: SETUP_MAIL_KIND, ip: userId, createdAt: { gt: since } } })) >= SETUP_MAIL_LIMIT.max) return null;
+  await db.authAttempt.create({ data: { kind: SETUP_MAIL_KIND, ip: userId } });
+  const code = String(randomInt(0, 100_000_000)).padStart(8, "0");
+  await mailOwner(userId, SETUP_MAIL_SUBJECT, [
+    "Someone signed in to your Service Desk account with your password. Your organisation asks you to use two-factor sign-in, which is not set up for your account yet.",
+    `To set it up, enter this code on the sign-in page, in the browser where you signed in: ${code.slice(0, 4)} ${code.slice(4)}. It works for ${PENDING_MINUTES} minutes.`,
+    "If this was not you, do not give the code to anyone: whoever signed in knows your password. Choose a new password at once with \"Forgot password\" on the sign-in page, and tell your administrator.",
+  ]);
+  return mailCodeHash(userId, code);
+}
 
 export function sealPending(p: PendingSignIn): string {
   return sealSecret(JSON.stringify(p));
@@ -112,18 +166,50 @@ export async function qrDataUrl(secret: string, account: string, issuer: string)
 export type CodeCheck = { ok: true; method: "app" | "recovery"; left: number } | { ok: false; error: string };
 
 export const CODE_TEXT = {
-  throttled: `Too many wrong codes. Wait ${CODE_LIMITS.minutes} minutes, then try again.`,
   wrong: "That code is not right. Check that the time on your phone is set automatically, or use one of your recovery codes.",
   unreadable: "Codes from your app cannot be checked at the moment. Use one of your recovery codes, or ask an administrator to reset two-factor sign-in for you.",
 } as const;
+
+/** SEC-30: the answer while codes are held back, with the real wait (holds grow within a day). */
+export const heldText = (minutes: number) => `Too many wrong codes. Wait ${waitText(minutes)}, then try again.`;
+
+/**
+ * Where a wrong code (or password) was typed: at sign-in, after the right password, or in
+ * My account, from a signed-in session. The owner's mail says which, and what to do.
+ */
+export type CodeWhere = "sign-in" | "account";
+
+/**
+ * SEC-30: counts a wrong code, or a wrong password the code limit guards. The time it starts a
+ * hold, it is audited and the owner is mailed, once per hold rather than once per guess: at
+ * sign-in the right password was typed first, so the mail says the password is known, and a new
+ * one (by "Forgot password") both shuts that person out and lifts the hold.
+ */
+export async function countWrongCode(userId: string, ip: string | null, where: CodeWhere) {
+  const result = await recordCodeFailure(userId);
+  if (!result.held) return;
+  const wait = waitText(result.minutes);
+  await audit({ actorId: userId, action: "two_factor.held_back", entityType: "User", entityId: userId, ipAddress: ip, changes: { where, minutes: result.minutes, holdsToday: result.holds } });
+  await mailOwner(userId, HELD_SUBJECT, [
+    where === "sign-in"
+      ? `Several wrong two-factor codes were typed while signing in to your Service Desk account. That step comes after the password, so whoever typed them knows your password. Codes are held back for ${wait}.`
+      : `Several wrong two-factor codes or passwords were typed in My account, in a session signed in to your Service Desk account. Codes and password changes there are held back for ${wait}.`,
+    where === "sign-in"
+      ? "If this was not you, choose a new password at once with \"Forgot password\" on the sign-in page: that shuts them out and lifts the hold. Then tell your administrator."
+      : "If this was not you, someone may be using a session left signed in. Choose a new password with \"Forgot password\" on the sign-in page, which signs out every session and lifts the hold, and tell your administrator.",
+  ]);
+}
+
+export const HELD_SUBJECT = "Wrong codes on your Service Desk account";
 
 /**
  * Checks a code typed by the account's owner: one from the app (each 30-second code works once)
  * or a recovery code (each works once, then is gone). Wrong codes count towards the account's
  * limit wherever they were typed.
  */
-export async function checkCode(userId: string, typed: string, ip: string | null): Promise<CodeCheck> {
-  if (await isCodeThrottled(userId)) return { ok: false, error: CODE_TEXT.throttled };
+export async function checkCode(userId: string, typed: string, ip: string | null, where: CodeWhere): Promise<CodeCheck> {
+  const held = await codeHoldMinutes(userId);
+  if (held) return { ok: false, error: heldText(held) };
   const user = await db.user.findUniqueOrThrow({ where: { id: userId }, select: { totpSecret: true, recoveryCodes: true } });
   if (!user.totpSecret) return { ok: false, error: CODE_TEXT.wrong };
 
@@ -156,18 +242,19 @@ export async function checkCode(userId: string, typed: string, ip: string | null
       }
     }
   }
-  await recordCodeFailure(userId);
   await audit({ actorId: userId, action: "two_factor.code_failed", entityType: "User", entityId: userId, ipAddress: ip });
+  await countWrongCode(userId, ip, where);
   return { ok: false, error: CODE_TEXT.wrong };
 }
 
 /** Checks the first code from an app being set up, against the secret it was just given. */
-export async function checkSetupCode(userId: string, secret: string, typed: string, ip: string | null): Promise<{ ok: true; step: number } | { ok: false; error: string }> {
-  if (await isCodeThrottled(userId)) return { ok: false, error: CODE_TEXT.throttled };
+export async function checkSetupCode(userId: string, secret: string, typed: string, ip: string | null, where: CodeWhere): Promise<{ ok: true; step: number } | { ok: false; error: string }> {
+  const held = await codeHoldMinutes(userId);
+  if (held) return { ok: false, error: heldText(held) };
   const step = matchTotp(secret, typed);
   if (step !== null) return { ok: true, step };
-  await recordCodeFailure(userId);
   await audit({ actorId: userId, action: "two_factor.code_failed", entityType: "User", entityId: userId, ipAddress: ip });
+  await countWrongCode(userId, ip, where);
   return { ok: false, error: "That code is not right. Scan the QR code again (or type the key), then enter the code the app shows now." };
 }
 
@@ -212,7 +299,7 @@ export async function turnOff(userId: string, by: { actorId: string; ip: string 
   await audit({ actorId: by.actorId, action: reset ? "two_factor.reset" : "two_factor.disabled", entityType: "User", entityId: userId, ipAddress: by.ip });
   await mailOwner(userId, reset ? "Two-factor sign-in was reset" : "Two-factor sign-in is off", [
     reset
-      ? "An administrator reset two-factor sign-in for your Service Desk account, and you were signed out. Sign in again; if your organisation requires it, you will be asked to set up your authenticator app again."
+      ? "An administrator reset two-factor sign-in for your Service Desk account, and you were signed out. Sign in again; if your organisation requires it, you will be mailed a code to set up your authenticator app again."
       : "Two-factor sign-in was turned off for your Service Desk account. Signing in now needs only your password.",
     "If you did not ask for this, tell your administrator at once.",
   ]);

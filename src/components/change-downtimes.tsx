@@ -3,6 +3,7 @@
 // Add downtime. It lists the change's downtime window from its own form (edited there), the
 // change's own downtimes (added, edited and deleted here, with their CIs and services affected), and
 // the downtimes of releases that name this change (kept on the release).
+import { CheckList } from "@/components/check-list";
 import Link from "next/link";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Field, Input, Select, Table, Td } from "@/components/ui";
@@ -13,8 +14,6 @@ import { toLocalInput } from "@/lib/local-time";
 import { releaseWhereFor } from "@/lib/releases/scope";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { formatDateTime } from "@/lib/time";
-
-const multi = "mt-1 block w-full rounded border border-sd-input bg-white px-2 py-1 text-[0.8667rem] leading-5 text-sd-text focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-200";
 
 export async function ChangeDowntimes({ changeId, canEdit, user, releasePrefix }: { changeId: string; canEdit: boolean; user: ScopedUser; releasePrefix: string }) {
   const rScope = releaseWhereFor(user, "view");
@@ -65,14 +64,8 @@ export async function ChangeDowntimes({ changeId, canEdit, user, releasePrefix }
         <FieldError name="scheduledEnd" />
       </Field>
       <div className="sm:col-span-2">
-        <Field label="CIs involved" name="ciIds" id={`${idp}cis`} hint={choices.length ? "Among the change's CIs. Hold Ctrl (Cmd on a Mac) to pick several." : "The change has no CIs yet (CIs and impact)."}>
-          <select id={`${idp}cis`} name="ciIds" multiple defaultValue={d ? d.cis.map((l) => l.ci.id) : []} size={Math.min(5, Math.max(2, choices.length))} className={multi}>
-            {choices.map((c) => (
-              <option key={c.id} value={c.id}>
-                {ciChoiceLabel(c)}
-              </option>
-            ))}
-          </select>
+        <Field label="CIs involved" name="ciIds" id={`${idp}cis`} hint={choices.length ? "Among the change's CIs." : "The change has no CIs yet (CIs and impact)."}>
+          <CheckList id={`${idp}cis`} name="ciIds" label="CIs involved" options={choices.map((c) => ({ value: c.id, label: ciChoiceLabel(c) }))} defaultValue={d ? d.cis.map((l) => l.ci.id) : []} empty="No CIs to choose from." />
           <FieldError name="ciIds" />
         </Field>
       </div>

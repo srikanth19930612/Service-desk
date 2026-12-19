@@ -1,5 +1,6 @@
 "use client";
 
+import { CheckList } from "@/components/check-list";
 import { Fragment, useState } from "react";
 import { customFieldsInBlock, DATE_ITEMS, DEFAULT_FORM_LAYOUT, isTextBlockKey, textBlockId, type FormItemKey, type RequesterItemKey, type TextBlockKey, type TextBlocks } from "@/lib/requests/form-layout";
 import { isCustomProperty, type CustomPropertyKey } from "@/lib/custom-property";
@@ -240,20 +241,8 @@ export function RequestFields({
           <>
             {fromAsset ? fromAssetNote : null}
             {assets ? (
-              <Field label="Assets" name="assetIds" hint="Hold Ctrl (Cmd on a Mac) to pick several.">
-                <select
-                  id="assetIds"
-                  name="assetIds"
-                  multiple
-                  size={Math.min(4, Math.max(3, assets.length))}
-                  className="mt-1 block w-full rounded border border-sd-input bg-white px-2 py-1 text-[0.8667rem] leading-5 text-sd-text focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-200"
-                >
-                  {assets.map((a) => (
-                    <option key={a.value} value={a.value}>
-                      {a.label}
-                    </option>
-                  ))}
-                </select>
+              <Field label="Assets" name="assetIds">
+                <CheckList name="assetIds" label="Assets" options={assets} />
                 <FieldError name="assetIds" />
               </Field>
             ) : null}

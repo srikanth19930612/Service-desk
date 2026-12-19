@@ -48,7 +48,7 @@ export function RuleActionsEditor({ name, initial, options }: { name: string; in
             </>
           ) : a.type === "custom" ? (
             <label className="grid w-full max-w-2xl gap-1">
-              <span className="text-slate-600">Run custom actions (after the change is saved; hold Ctrl or Cmd to pick several)</span>
+              <span className="text-slate-600">Run custom actions (after the change is saved; click each one you want)</span>
               <select
                 multiple
                 value={a.actionIds}

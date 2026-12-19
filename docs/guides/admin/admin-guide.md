@@ -235,7 +235,7 @@ An SLA sets how quickly a request must be answered and resolved. **Setup > Autom
 
 An SLA has three parts:
 
-- **Applies to requests matching**: the conditions, such as **Priority is Critical**. Hold Ctrl (or Cmd) to pick several values.
+- **Applies to requests matching**: the conditions, such as **Priority is Critical**. Click each value you want; click again to take it off.
 - **Targets**: **Respond within** and **Resolve within**, in days, hours and minutes. The clock counts only operational hours unless you tick **Resolve irrespective of operational hours**.
 - **Escalations**: who hears, and who takes over, when a target is near or missed.
 
@@ -430,7 +430,7 @@ To back up on a schedule:
 
 ### Audit log
 
-**Setup > Data > Audit log** records who changed what in Setup and on records, and every sign-in. Filter by text, record type and time.
+**Setup > Data > Audit log** records who changed what in Setup and on records, and every sign-in. Filter by text, record type and time. Each entry is in plain words ("Contract created"); point at it to see its code, which the CSV export uses.
 
 ![The audit log, filtered to one person](images/audit-log.png)
 

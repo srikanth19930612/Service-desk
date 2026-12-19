@@ -3,6 +3,7 @@
 // in the app's time zone); newest or oldest first. The page and its CSV export share them.
 import { DateTime } from "luxon";
 import type { Prisma } from "@/generated/prisma/client";
+import { codesFor } from "@/lib/audit-labels";
 import { RANGES, rangeSpan, type RangeKey } from "@/lib/requests/queries";
 
 export const AUDIT_PAGE_SIZE = 100;
@@ -31,8 +32,13 @@ export function auditWhere(p: AuditParams, now = new Date()): Prisma.AuditLogWhe
   if (span) and.push({ createdAt: span });
   if (p.q) {
     const has = { contains: p.q, mode: "insensitive" as const };
+    // Phase 394: the page shows words for the codes, so the words find them too.
+    const { operations, records, parts } = codesFor(p.q);
+    const coded: Prisma.AuditLogWhereInput[] = parts.flatMap((c) => [{ action: { contains: c, mode: "insensitive" as const } }, { entityType: { contains: c, mode: "insensitive" as const } }]);
+    if (operations.length) coded.push({ action: { in: operations } });
+    if (records.length) coded.push({ entityType: { in: records } });
     and.push({
-      OR: [{ action: has }, { entityType: has }, { entityId: p.q }, { actor: { OR: [{ name: has }, { email: has }] } }, ...(/^system$/i.test(p.q) ? [{ actorType: "system" }] : [])],
+      OR: [{ action: has }, { entityType: has }, { entityId: p.q }, { actor: { OR: [{ name: has }, { email: has }] } }, ...coded, ...(/^system$/i.test(p.q) ? [{ actorType: "system" }] : [])],
     });
   }
   return and.length ? { AND: and } : {};

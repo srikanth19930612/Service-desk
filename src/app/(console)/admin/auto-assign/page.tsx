@@ -46,7 +46,7 @@ export default async function AutoAssignPage() {
           <Checkbox name="onUpdate" label="When a request moves to a new group" defaultChecked={s.onUpdate} />
         </div>
         <Checkbox name="considerAvailability" label="Skip technicians who are on leave (see Technician leave)" defaultChecked={s.considerAvailability} />
-        <Field label="Never auto-assign to" name="excludeTechnicianIds" hint="Hold Ctrl (or Cmd) to pick several.">
+        <Field label="Never auto-assign to" name="excludeTechnicianIds" hint="Click each one you want; click again to take it off.">
           <select id="excludeTechnicianIds" name="excludeTechnicianIds" multiple defaultValue={s.excludeTechnicianIds} className="mt-1 block h-32 w-full rounded-md border border-slate-300 px-2 py-1 text-sm">
             {options.technician.map((t) => (
               <option key={t.value} value={t.value}>

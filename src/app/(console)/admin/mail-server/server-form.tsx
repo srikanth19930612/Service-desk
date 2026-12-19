@@ -5,6 +5,7 @@
 import { startTransition, useActionState, useState } from "react";
 import { Button, Field, Input, Select } from "@/components/ui";
 import type { FormState } from "@/lib/form";
+import { useFieldErrorFocus } from "@/components/form-errors";
 
 type Defaults = {
   kind: "server" | "graph";
@@ -45,6 +46,7 @@ export function MailServerForm({
 }) {
   const [state, formAction, pending] = useActionState(async (prev: FormState, data: FormData) => action(prev, data), undefined);
   const [kind, setKind] = useState(defaults.kind);
+  const form = useFieldErrorFocus(state);
   const id = (f: string) => `${side}-${f}`;
   const errors = (f: string) => state?.fieldErrors?.[f];
   const incoming = side === "incoming";
@@ -58,6 +60,7 @@ export function MailServerForm({
         : "Never shown again once saved.";
   return (
     <form
+      ref={form}
       action={formAction}
       // Submitted by hand so React does not reset the fields: Test connection keeps what was typed.
       onSubmit={(e) => {

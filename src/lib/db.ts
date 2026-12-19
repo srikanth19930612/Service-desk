@@ -1,5 +1,7 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
+// Every server path loads the database client, so every form's messages are the plain ones.
+import "@/lib/form-messages";
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 

@@ -4,6 +4,7 @@ import { AlarmClock, ChevronDown, Eye, Mail, Pause, Pencil, Search, Shield, Stic
 import Link from "next/link";
 import { useActionState, useState, type MouseEvent, type ReactNode } from "react";
 import { ListToolbar, ModuleIcon, SortHead } from "@/components/screens";
+import { blankCell, cardTable } from "@/components/card-table";
 import { Badge, Button, compactRows, cx, listToolButton, pillStyle, rowIconLink } from "@/components/ui";
 import type { ColumnKey } from "@/lib/requests/list-columns";
 import type { RequestFieldSortKey, RequestSortKey } from "@/lib/requests/sort";
@@ -76,6 +77,9 @@ const th = "h-10 whitespace-nowrap px-3 font-medium";
 const td = "px-3 py-2.5 align-middle";
 const NEED_ONE = "Select at least one request.";
 const NEED_TWO = "Select at least two requests.";
+
+/** Phase 393: marks a cell with nothing in it, which a card on a phone leaves out. */
+const blank = (v: ReactNode) => (blankCell(v) ? "" : undefined);
 
 /** The arrow of a sortable head: down for descending, up for ascending, none when another column sorts. */
 const arrowFor = (sort: { current: RequestSortKey | RequestFieldSortKey | null; dir: "asc" | "desc" }, key: RequestSortKey) => (sort.current === key ? (sort.dir === "desc" ? "down" : "up") : null);
@@ -350,7 +354,8 @@ export function RequestTable({
             {columnSearch.hidden}
           </form>
         ) : null}
-        <table data-density={compact ? "compact" : undefined} className={cx("min-w-full text-[0.8667rem] text-sd-text", compact && compactRows)}>
+        {/* Phase 393: on a phone each row is a card (.sd-cards). */}
+        <table data-density={compact ? "compact" : undefined} {...cardTable(["", "", "ID", "Subject", ...columns.map((c) => c.label)])} className={cx("sd-cards min-w-full text-[0.8667rem] text-sd-text", compact && compactRows)}>
           <thead className="border-y border-sd-border text-left text-xs font-medium text-sd-muted">
             <tr>
               <th className={cx(th, "w-9")}>
@@ -444,7 +449,7 @@ export function RequestTable({
                       )}
                     </div>
                   </td>
-                  <td className={cx(td, "whitespace-nowrap font-mono text-[0.75rem] text-sd-ref")} style={paint(r, "ref")}>{r.ref}</td>
+                  <td className={cx(td, "whitespace-nowrap font-mono text-[0.75rem] text-sd-ref max-sm:ml-auto")} style={paint(r, "ref")}>{r.ref}</td>
                   <td className={cx(td, "min-w-[16rem] max-w-md")} style={paint(r, "title")}>
                     <div className="flex items-start gap-2">
                       {/* Outside the link, so the link's name stays the subject. */}
@@ -482,7 +487,7 @@ export function RequestTable({
                       )}
                     </td>
                   ) : null}
-                  {show.has("group") ? <td className={cx(td, "whitespace-nowrap")} style={paint(r, "group")}>{r.group ?? "—"}</td> : null}
+                  {show.has("group") ? <td data-blank={blank(r.group)} className={cx(td, "whitespace-nowrap")} style={paint(r, "group")}>{r.group ?? "—"}</td> : null}
                   {show.has("status") ? (
                     <td className={cx(td, "whitespace-nowrap")} style={paint(r, "status")}>
                       <span className="inline-flex items-center gap-1.5">
@@ -504,7 +509,7 @@ export function RequestTable({
                     </td>
                   ) : null}
                   {show.has("priority") ? (
-                    <td className={cx(td, "whitespace-nowrap")} style={paint(r, "priority")}>
+                    <td data-blank={r.priority ? undefined : ""} className={cx(td, "whitespace-nowrap")} style={paint(r, "priority")}>
                       {r.priority ? (
                         <Badge color={r.priority.color} shape="square">
                           {r.priority.name}
@@ -514,22 +519,22 @@ export function RequestTable({
                       )}
                     </td>
                   ) : null}
-                  {show.has("dueBy") ? <td className={cx(td, "whitespace-nowrap")} style={paint(r, "dueBy")}>{r.dueBy ?? "—"}</td> : null}
+                  {show.has("dueBy") ? <td data-blank={blank(r.dueBy)} className={cx(td, "whitespace-nowrap")} style={paint(r, "dueBy")}>{r.dueBy ?? "—"}</td> : null}
                   {show.has("created") ? <td className={cx(td, "whitespace-nowrap")} style={paint(r, "created")}>{r.created}</td> : null}
-                  {show.has("category") ? <td className={td} style={paint(r, "category")}>{r.category ?? "—"}</td> : null}
-                  {show.has("site") ? <td className={td} style={paint(r, "site")}>{r.site ?? "—"}</td> : null}
+                  {show.has("category") ? <td data-blank={blank(r.category)} className={td} style={paint(r, "category")}>{r.category ?? "—"}</td> : null}
+                  {show.has("site") ? <td data-blank={blank(r.site)} className={td} style={paint(r, "site")}>{r.site ?? "—"}</td> : null}
                   {show.has("lastActivity") ? <td className={cx(td, "whitespace-nowrap")} style={paint(r, "lastActivity")}>{r.lastActivity}</td> : null}
                   {/* Phase 229: the reference's other columns, as text, after the first ten as in the heads. */}
                   {columns
                     .filter((c) => !c.key.startsWith("cf.") && !DRAWN.has(c.key))
                     .map((c) => (
-                      <td key={c.key} className={cx(td, NO_WRAP.has(c.key) && "whitespace-nowrap")} style={paint(r, c.key)}>
+                      <td key={c.key} data-blank={blank(r.cells?.[c.key])} className={cx(td, NO_WRAP.has(c.key) && "whitespace-nowrap")} style={paint(r, c.key)}>
                         {r.cells?.[c.key] ?? "—"}
                       </td>
                     ))}
                   {/* Phase 230: the tasks done, as a bar, and who is working on it. */}
                   {show.has("tasks") ? (
-                    <td className={cx(td, "whitespace-nowrap")} style={paint(r, "tasks")}>
+                    <td data-blank={r.progress ? undefined : ""} className={cx(td, "whitespace-nowrap")} style={paint(r, "tasks")}>
                       {r.progress ? (
                         <span className="inline-flex items-center gap-2 tabular-nums" title={`${r.progress.done} of ${r.progress.total} tasks completed`}>
                           <span className="w-9 text-right">{r.progress.percent}%</span>
@@ -546,7 +551,7 @@ export function RequestTable({
                     </td>
                   ) : null}
                   {show.has("worklogTimer") ? (
-                    <td className={cx(td, "whitespace-nowrap")} style={paint(r, "worklogTimer")}>
+                    <td data-blank={r.working ? undefined : ""} className={cx(td, "whitespace-nowrap")} style={paint(r, "worklogTimer")}>
                       {r.working ? (
                         <span role="img" aria-label={r.working.text} title={r.working.text} className="inline-flex items-center gap-1 text-green-700">
                           <Timer className="h-4 w-4" aria-hidden />
@@ -561,7 +566,7 @@ export function RequestTable({
                   {columns
                     .filter((c) => c.key.startsWith("cf."))
                     .map((c) => (
-                      <td key={c.key} className={td} style={paint(r, c.key)}>
+                      <td key={c.key} data-blank={blank(r.fields?.[c.key])} className={td} style={paint(r, c.key)}>
                         {r.fields?.[c.key] || "—"}
                       </td>
                     ))}

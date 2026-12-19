@@ -272,7 +272,7 @@ export function ListToolbar({ children, paging, tools }: { children?: ReactNode;
     <div className="flex flex-wrap items-center gap-2 px-4 pb-3 md:px-6">
       {children}
       {paging || tools ? (
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {paging}
           {tools}
         </div>
@@ -317,15 +317,15 @@ export function ListScreen({
   below?: ReactNode;
 }) {
   return (
-    <div className={cx("flex flex-col bg-white", embedded ? "min-w-0" : "min-h-[calc(100dvh-7rem)] rounded-xl shadow-card")}>
+    <div className={cx("flex flex-col bg-white", embedded ? "min-w-0 rounded-[inherit]" : "min-h-[calc(100dvh-7rem)] rounded-xl shadow-card")}>
       {above}
       <div className="flex flex-wrap items-center gap-3 px-4 pb-3 pt-5 md:px-6">
         {/* The filter lines up with the title line, also when a breadcrumb sits above the title. */}
-        <div className="flex min-w-0 items-end gap-3">
+        <div className="flex min-w-0 items-end gap-3 max-sm:flex-wrap">
           {selector}
           {filter ? (
-            <div className="flex items-center gap-2">
-              <span className="h-5 w-px bg-sd-border" aria-hidden />
+            <div className="flex min-w-0 items-center gap-2 max-sm:flex-wrap">
+              <span className="h-5 w-px bg-sd-border max-sm:hidden" aria-hidden />
               {filter}
             </div>
           ) : null}
@@ -467,7 +467,7 @@ export function RecordCell({
         {extra}
       </div>
       {meta?.length ? (
-        <div className="mt-0.5 truncate text-[0.8125rem]">
+        <div className="mt-0.5 truncate text-[0.8125rem] max-sm:whitespace-normal">
           {meta.map((m, i) => (
             <Fragment key={`${i}-${m.label}`}>
               {i > 0 ? (
@@ -495,7 +495,7 @@ export function RecordCell({
 export function TaskRing({ done, total, percent }: { done: number; total: number; percent?: number }) {
   if (total <= 0) {
     return (
-      <span className="text-[0.8125rem] text-sd-muted" title="No tasks">
+      <span data-blank="" className="text-[0.8125rem] text-sd-muted" title="No tasks">
         -
       </span>
     );
@@ -1105,9 +1105,10 @@ export function RecordScreen({
           </div>
         ) : null}
       </div>
-      <div className={cx("grid items-start gap-4", aside ? "lg:grid-cols-[minmax(0,1fr)_22rem]" : null)}>
+      {/* One column may be no wider than the page: the side panel would widen a phone's (Phase 392). */}
+      <div className={cx("grid grid-cols-1 items-start gap-4", aside ? "lg:grid-cols-[minmax(0,1fr)_22rem]" : null)}>
         {/* A plain div, not Card: tests find a stage note's own card by div.rounded-lg. */}
-        <div className={cx("min-w-0 rounded-xl bg-white shadow-card", nav ? "grid lg:grid-cols-[13rem_minmax(0,1fr)]" : null)}>
+        <div className={cx("min-w-0 rounded-xl bg-white shadow-card", nav ? "grid grid-cols-1 lg:grid-cols-[13rem_minmax(0,1fr)]" : null)}>
           {nav ? <div className="min-w-0 border-b border-sd-border lg:border-b-0 lg:border-r">{nav}</div> : null}
           <div className="min-w-0">
             <div className="flex items-start gap-4 px-5 pt-6 md:px-7">
@@ -1191,7 +1192,7 @@ export function FormScreen({
           {subtitle ? <p className="text-[0.8125rem] text-sd-muted">{subtitle}</p> : null}
         </div>
         {picker || right ? (
-          <div className="ml-auto flex flex-wrap items-center gap-2">
+          <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
             {picker ? <FormTemplatePicker options={picker.options} current={picker.current} keep={picker.keep} noneLabel={picker.noneLabel} /> : null}
             {right}
           </div>

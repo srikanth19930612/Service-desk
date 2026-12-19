@@ -100,7 +100,7 @@ export default async function SolutionsPage({ searchParams }: PageProps<"/soluti
             <form className="flex flex-wrap items-center gap-2">
               <input type="hidden" name="view" value={view} />
               {q ? <input type="hidden" name="q" value={q} /> : null}
-              <AutoSubmitSelect name="topic" defaultValue={topic} aria-label="Topic" className="h-[2rem] rounded border border-sd-input bg-white px-2 text-[0.8667rem] text-sd-text">
+              <AutoSubmitSelect name="topic" defaultValue={topic} aria-label="Topic" className="h-[2rem] max-w-full rounded border border-sd-input bg-white px-2 text-[0.8667rem] text-sd-text">
                 <option value="">All topics</option>
                 {tree.map((t) => (
                   <option key={t.id} value={t.id}>

@@ -1,6 +1,7 @@
 // A change or release stage's Approvals: its levels in order, each with its rule and approvers,
 // the decision form for the viewer's own (or delegated) waiting approvals, and "Add approval
 // level" for the people who may add them. The record's own server actions are passed in.
+import { CheckList } from "@/components/check-list";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Badge, Field, Input, Select, Textarea } from "@/components/ui";
 import { RULE_LABEL, type Decision, type LevelRule } from "@/lib/approval-rule";
@@ -144,14 +145,8 @@ export function StageApprovals({
               <Field label="Rule" name="rule" id={`rlevel-rule-${stage}`} hint="Anyone: one approval approves, one rejection rejects. Everyone: all must approve. First response: the first decision decides.">
                 <Select id={`rlevel-rule-${stage}`} name="rule" options={Object.entries(RULE_LABEL).map(([value, text]) => ({ value, label: text }))} defaultValue="ANYONE" />
               </Field>
-              <Field label="Approvers" name="approvers" id={`rlevel-approvers-${stage}`} hint="Hold Ctrl (or Cmd) to pick several.">
-                <select id={`rlevel-approvers-${stage}`} name="approvers" multiple className="mt-1 block h-32 w-full rounded border border-sd-input px-2 py-1 text-[0.8667rem]">
-                  {technicians.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name} ({t.email})
-                    </option>
-                  ))}
-                </select>
+              <Field label="Approvers" name="approvers" id={`rlevel-approvers-${stage}`}>
+                <CheckList id={`rlevel-approvers-${stage}`} name="approvers" label="Approvers" options={technicians.map((t) => ({ value: t.id, label: `${t.name} (${t.email})` }))} />
                 <FieldError name="approvers" />
               </Field>
             </ActionForm>

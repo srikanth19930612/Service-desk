@@ -8,6 +8,29 @@ const MENU = "details[data-menu]";
 /** The drop-down menus that are open now. */
 const openMenus = () => Array.from(document.querySelectorAll<HTMLDetailsElement>(`${MENU}[open]`));
 
+/** Phase 392: how close to the window's edge a panel may come. */
+const EDGE = 8;
+
+/**
+ * Phase 392: keeps the panel of an open drop-down inside the window, moving it sideways as far as
+ * needed (a panel opens from its button's left or right edge, which on a phone is often too near
+ * the other side). Panels that are not laid over the page are left alone.
+ */
+function keepInWindow(details: HTMLDetailsElement) {
+  for (const panel of details.children) {
+    if (!(panel instanceof HTMLElement) || panel.tagName === "SUMMARY") continue;
+    const style = getComputedStyle(panel);
+    if (style.position !== "absolute") continue;
+    panel.style.removeProperty("translate");
+    panel.style.removeProperty("max-width");
+    const width = document.documentElement.clientWidth;
+    if (panel.getBoundingClientRect().width > width - 2 * EDGE) panel.style.maxWidth = `${width - 2 * EDGE}px`;
+    const { left, right } = panel.getBoundingClientRect();
+    const shift = Math.max(EDGE - left, Math.min(0, width - EDGE - right));
+    if (Math.abs(shift) >= 1) panel.style.translate = `${Math.round(shift)}px 0`;
+  }
+}
+
 /** The menu's button: the <summary> of its <details>. */
 const buttonOf = (menu: HTMLDetailsElement) => menu.querySelector<HTMLElement>(":scope > summary");
 
@@ -20,6 +43,7 @@ const buttonOf = (menu: HTMLDetailsElement) => menu.querySelector<HTMLElement>("
  * - a navigation closes them all. A navigation that only changes the search parameters keeps
  *   the page's DOM, so the `open` the browser set would otherwise survive it.
  * Buttons and forms inside a menu leave it open, so their result messages stay readable.
+ * Phase 392: the panel of any <details>, menu or not, opens inside the window.
  * Renders nothing; mounted once by the console layout.
  */
 export function MenuCloser() {
@@ -50,14 +74,25 @@ export function MenuCloser() {
     // "toggle" does not bubble, so it is caught on the way down.
     const onToggle = (e: Event) => {
       const opened = e.target;
-      if (!(opened instanceof HTMLDetailsElement) || !opened.open || !opened.matches(MENU)) return;
+      if (!(opened instanceof HTMLDetailsElement) || !opened.open) return;
+      keepInWindow(opened);
+      // Some menus draw their panel only once they are open (the export menu): place it when it comes.
+      late.observe(opened, { childList: true });
+      if (!opened.matches(MENU)) return;
       for (const menu of openMenus()) if (menu !== opened && !menu.contains(opened) && !opened.contains(menu)) menu.open = false;
     };
+    const late = new MutationObserver((changes) => {
+      for (const c of changes) if (c.target instanceof HTMLDetailsElement && c.target.open) keepInWindow(c.target);
+    });
+    const onResize = () => document.querySelectorAll<HTMLDetailsElement>("details[open]").forEach(keepInWindow);
+    window.addEventListener("resize", onResize);
     document.addEventListener("click", onClick, true);
     document.addEventListener("pointerdown", onPointerDown, true);
     document.addEventListener("toggle", onToggle, true);
     window.addEventListener("keydown", onKeyDown);
     return () => {
+      late.disconnect();
+      window.removeEventListener("resize", onResize);
       document.removeEventListener("click", onClick, true);
       document.removeEventListener("pointerdown", onPointerDown, true);
       document.removeEventListener("toggle", onToggle, true);

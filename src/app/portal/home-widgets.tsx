@@ -10,8 +10,8 @@ import { SUMMARY_FILTERS, type SummaryFilter } from "@/lib/portal";
 import { PORTAL_WIDGETS } from "@/lib/portal-pages";
 import { formatDate, formatDateTime } from "@/lib/time";
 
-/** A white card with a title row; the body scrolls inside a fixed height. */
-export function HomeWidget({ id, title, href, children }: { id: string; title: string; href?: string; children: ReactNode }) {
+/** A white card with a title row; the body scrolls inside a fixed height, or grows to show everything (`grow`). */
+export function HomeWidget({ id, title, href, grow = false, children }: { id: string; title: string; href?: string; grow?: boolean; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col overflow-hidden rounded-xl bg-white shadow-card">
       <h2 id={id} className="flex min-h-14 items-center px-5 pt-1 text-[1.0625rem] font-extrabold text-sd-title">
@@ -23,7 +23,7 @@ export function HomeWidget({ id, title, href, children }: { id: string; title: s
           title
         )}
       </h2>
-      <div className="h-[18rem] overflow-y-auto">{children}</div>
+      <div className={grow ? "min-h-[18rem]" : "h-[18rem] overflow-y-auto"}>{children}</div>
     </section>
   );
 }
@@ -55,7 +55,7 @@ function SummaryCount({ k, counts }: { k: SummaryFilter; counts: Record<SummaryF
  */
 export function SummaryWidget({ counts, waiting }: { counts: Record<SummaryFilter, number>; waiting: number | null }) {
   return (
-    <HomeWidget id="home-summary" title="My summary">
+    <HomeWidget id="home-summary" title="My summary" grow>
       <Band>Requests</Band>
       <div className="grid grid-cols-3 px-2">
         <SummaryCount k="pending" counts={counts} />

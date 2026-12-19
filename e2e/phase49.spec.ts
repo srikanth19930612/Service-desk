@@ -44,14 +44,14 @@ test("a milestone has its own page with details, comments and history, and can b
   await page.getByRole("button", { name: "Add milestone" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "E2E P49 Core switches" })).toBeVisible();
   await expect(page.getByText("Swap the core switches at the head office.")).toBeVisible();
-  await expect(page.getByRole("definition").filter({ hasText: "2026-11-06" })).toBeVisible();
+  await expect(page.getByRole("definition").filter({ hasText: "6 Nov 2026" })).toBeVisible();
 
   // Rescheduling shows in the milestone's own history.
   await page.getByRole("link", { name: "Edit", exact: true }).click();
   await page.getByLabel("Schedule end").fill("2026-11-09");
   await page.getByLabel("Projected end").fill("2026-11-10");
   await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByRole("definition").filter({ hasText: "2026-11-09" })).toBeVisible();
+  await expect(page.getByRole("definition").filter({ hasText: "9 Nov 2026" })).toBeVisible();
   const milestoneUrl = new URL(page.url()).pathname;
   await page.goto(`${milestoneUrl}?tab=history`);
   await expect(page.getByText("Schedule end").first()).toBeVisible();

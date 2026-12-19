@@ -1,7 +1,7 @@
 // Phase 71: one downtime entered once for several CIs, and the Downtimes tab's views.
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { signIn, tick } from "./helpers";
 
 async function newCi(page: Page, name: string) {
   await page.goto("/cmdb/new");
@@ -22,7 +22,7 @@ test("a downtime for two CIs is entered once and shows on both", async ({ page }
   await page.getByLabel("Description").fill("E2E P71 Switch swap");
   await page.getByLabel("Scheduled start").fill("2031-04-01T22:00");
   await page.getByLabel("Scheduled end").fill("2031-04-02T01:30");
-  await page.getByLabel("CIs involved").selectOption([{ label: "E2E P71 App server" }, { label: "E2E P71 Web server" }]);
+  await tick(page, "CIs involved", "E2E P71 App server", "E2E P71 Web server");
   await page.getByRole("button", { name: "Add downtime" }).click();
   await expect(page.getByText("Downtime added.")).toBeVisible();
   // Planned years ahead: outside the tab's default period (last 30 days), so look at all of them.

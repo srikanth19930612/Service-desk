@@ -12,6 +12,7 @@ import { BulkForm, ToolbarSearch } from "@/components/screens-client";
 import { SelectAll } from "@/components/select-all";
 import { TableSettings } from "@/components/table-settings";
 import { Badge, cx, Input, Table, Td } from "@/components/ui";
+import { dayText } from "@/lib/history-values";
 import { can, requireUser } from "@/lib/auth/session";
 import { customViewState } from "@/lib/custom-view-page";
 import { db } from "@/lib/db";
@@ -38,7 +39,7 @@ import { bulkProjectAction } from "./actions";
 /** The bulk form the toolbar buttons and row checkboxes belong to. */
 const FORM = "project-bulk";
 
-const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
+const day = dayText;
 const layoutLink = (on: boolean) => cx("flex w-[2rem] items-center justify-center", on ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-50");
 
 /** What each List view column needs loaded (Created by is looked up separately: it has no relation). */

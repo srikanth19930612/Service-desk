@@ -23,7 +23,7 @@ test("an admin adds a mail filter rule, special hours and imports sites", async 
   await page.getByLabel("Closes").fill("13:00");
   await page.getByLabel("Note").fill("E2E half day");
   await page.getByRole("button", { name: "Save special hours" }).click();
-  const row = page.getByRole("row", { name: /2031-12-31/ });
+  const row = page.getByRole("row", { name: /31 Dec 2031/ });
   await expect(row).toContainText("09:00–13:00");
   await row.getByRole("button", { name: "Remove" }).click();
   await expect(row).toHaveCount(0);

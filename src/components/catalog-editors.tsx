@@ -107,7 +107,7 @@ export function ApprovalsEditor({ initial, people, roles = [] }: { initial: Appr
           + Add approval stage
         </button>
       ) : null}
-      <p className="text-xs text-slate-500">Hold Ctrl (or Cmd) to pick several approvers. A stage with nobody to ask (for example, no manager on record) is skipped.</p>
+      <p className="text-xs text-slate-500">Click each approver you want. A stage with nobody to ask (for example, no manager on record) is skipped.</p>
     </div>
   );
 }

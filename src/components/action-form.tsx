@@ -1,17 +1,22 @@
 "use client";
 
-import { createContext, Fragment, startTransition, use, useActionState, type ReactNode, type SubmitEventHandler } from "react";
+import { createContext, Fragment, startTransition, use, useActionState, useEffect, useRef, useState, type ReactNode, type SubmitEventHandler } from "react";
 import { useFormStatus } from "react-dom";
 import type { FormState } from "@/lib/form";
+import { showFieldErrors } from "./form-errors";
 import { Button, cx, FormError, groupItem, listToolButton, menuItem } from "./ui";
 
 const FormStateContext = createContext<FormState>(undefined);
 const PendingContext = createContext(false);
 type GenState = (NonNullable<FormState> & { gen?: number }) | undefined;
 
+/** Field problems whose field shows no message of its own, so they are told with the form's message instead. */
+const UnplacedContext = createContext<string[]>([]);
+
 /**
  * Wraps a server action with useActionState. Children may be server-rendered fields;
- * <FieldError name> reads the action's field errors from context.
+ * <FieldError name> reads the action's field errors from context. Phase 392: a refused save goes
+ * to the first field with a problem.
  */
 export function ActionForm({
   action,
@@ -37,10 +42,21 @@ export function ActionForm({
     const ok = !result?.error && !result?.fieldErrors;
     return { ...result, gen: (prev?.gen ?? 0) + (ok ? 1 : 0) };
   }, undefined);
+  const form = useRef<HTMLFormElement>(null);
+  // The problems no field on the page shows, with the answer they came with.
+  const [unplaced, setUnplaced] = useState<{ of: GenState; lines: string[] } | null>(null);
+  useEffect(() => {
+    if (!form.current || !state?.fieldErrors) return;
+    const placed = showFieldErrors(form.current);
+    const lines = Object.entries(state.fieldErrors).flatMap(([name, found]) => (placed.has(name) ? [] : (found ?? [])));
+    if (lines.length) startTransition(() => setUnplaced({ of: state, lines }));
+  }, [state]);
   return (
     <FormStateContext value={state}>
       <PendingContext value={pending}>
+      <UnplacedContext value={unplaced && unplaced.of === state ? unplaced.lines : []}>
       <form
+        ref={form}
         action={formAction}
         onSubmit={(e) => {
           e.preventDefault();
@@ -55,6 +71,7 @@ export function ActionForm({
         {hideMessages ? null : <FormMessages />}
         {hideSubmit ? null : <SubmitButton label={submitLabel} />}
       </form>
+      </UnplacedContext>
       </PendingContext>
     </FormStateContext>
   );
@@ -63,9 +80,12 @@ export function ActionForm({
 /** The form's error or success message (placed by ActionForm unless hideMessages is set). */
 export function FormMessages() {
   const state = use(FormStateContext);
+  const unplaced = use(UnplacedContext);
+  // "Check the highlighted fields." alone would leave the person looking for a field that shows nothing.
+  const message = [state?.error, ...new Set(unplaced.filter((line) => !state?.error?.includes(line)))].filter(Boolean).join(" ");
   return (
     <>
-      <FormError message={state?.error} />
+      <FormError message={message || undefined} />
       {state?.ok ? (
         <p role="status" className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
           {state.message ?? "Saved."}
@@ -95,7 +115,7 @@ export function OverwriteBox({ href }: { href: string }) {
   const lines = state?.fieldErrors?.overwrite;
   if (!lines?.length) return null;
   return (
-    <section aria-label="Changed since you opened this page" data-overwrite className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+    <section aria-label="Changed since you opened this page" data-overwrite data-field-error="overwrite" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
       <p className="font-medium">Changed since you opened this page:</p>
       <ul className="mt-1 list-disc space-y-0.5 pl-5">
         {lines.map((line) => (
@@ -125,7 +145,7 @@ export function ConfirmLinesBox({ field, title, name, label }: { field: string; 
   const lines = state?.fieldErrors?.[field];
   if (!lines?.length) return null;
   return (
-    <section aria-label={title} className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+    <section aria-label={title} data-field-error={field} className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
       <p className="font-medium">{title}</p>
       <ul className="mt-1 list-disc space-y-0.5 pl-5">
         {lines.map((line) => (
@@ -146,7 +166,7 @@ export function FieldError({ name }: { name: string }) {
   return errors?.length ? (
     <>
       {errors.map((e) => (
-        <p key={e} className="mt-1 text-xs text-red-600">
+        <p key={e} data-field-error={name} className="mt-1 text-xs text-red-600">
           {e}
         </p>
       ))}

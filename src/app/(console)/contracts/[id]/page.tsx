@@ -1,3 +1,4 @@
+import { dayText } from "@/lib/history-values";
 import { moneyFormatter } from "@/lib/money";
 import { RecordFieldValues } from "@/components/record-field-inputs";
 import Link from "next/link";
@@ -32,7 +33,7 @@ import { requestWhereFor } from "@/lib/requests/scope";
 import { formatRef } from "@/lib/requests/ref";
 import { purchaseWhereFor, PURCHASE_STATUS_LABEL } from "@/lib/purchases/service";
 
-const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
+const day = dayText;
 const HISTORY = {
   "contract.created": "Contract added",
   "contract.updated": "Updated",

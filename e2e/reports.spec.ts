@@ -63,6 +63,9 @@ test("a report owner schedules a weekly email", async ({ page }) => {
 test("every library report runs for an admin", async ({ page }) => {
   test.setTimeout(180_000); // twenty-odd report pages, each compiled on first visit in dev
   await asAdmin(page);
+  // Each page also fetches what it links to ahead of time. Nobody opens every report within a minute;
+  // this test can, and would then meet the limit on requests (SEC-37).
+  await page.route("**/*", (route) => (route.request().headers()["next-router-prefetch"] ? route.abort() : route.continue()));
   await page.goto("/reports");
   const links = await page.locator('a[href^="/reports/lib/"]').evaluateAll((els) => els.map((e) => e.getAttribute("href")!));
   expect(links.length).toBeGreaterThan(10);

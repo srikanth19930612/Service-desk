@@ -50,5 +50,8 @@ export function historyDateText(value: string | null | undefined, dayField: bool
   return dayField && isUtcMidnight(at) ? formatDate(at, "UTC") : formatDateTime(at, timeZone);
 }
 
-/** Phase 332: a day kept as midnight UTC (from a date box) as that day, in the desk's date format. */
-export const dayText = (d: Date | null | undefined) => (d ? formatDate(d, "UTC") : "—");
+/**
+ * Phase 332: a day kept as midnight UTC (from a date box) as that day, in the desk's date format.
+ * Phase 394: a moment in the same field (an end stamped by a close) is the day it was for the viewer.
+ */
+export const dayText = (d: Date | null | undefined) => (d ? (isUtcMidnight(d) ? formatDate(d, "UTC") : formatDate(d)) : "—");

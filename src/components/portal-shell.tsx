@@ -6,6 +6,7 @@ import { BrandMark } from "@/components/brand-mark";
 import type { RailItem } from "@/components/app-rail";
 import { HeaderTools, NotificationBell } from "@/components/header-tools";
 import { MenuCloser } from "@/components/menu-closer";
+import { MultiSelectClicks } from "@/components/multi-select-clicks";
 import { PortalNav } from "@/components/portal-nav";
 import { UserMenu } from "@/components/user-menu";
 import type { CurrentUser } from "@/lib/auth/session";
@@ -110,6 +111,7 @@ export async function PortalShell({ user, children }: { user: CurrentUser; child
       {/* Closes the <details data-menu> drop-downs on a choice, Escape, a click outside or a navigation. */}
       <Suspense fallback={null}>
         <MenuCloser />
+        <MultiSelectClicks />
       </Suspense>
     </div>
   );

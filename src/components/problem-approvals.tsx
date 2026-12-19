@@ -1,5 +1,6 @@
 // A problem's Approvals tab: its levels in order, each with its rule and approvers, the
 // decision form for the viewer's own (or delegated) waiting approvals, and "Add approval level".
+import { CheckList } from "@/components/check-list";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Badge, Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { addApprovalLevelAction, decideProblemApprovalAction, deleteApprovalLevelAction } from "@/app/(console)/problems/approval-actions";
@@ -101,14 +102,8 @@ export async function ProblemApprovalsTab({ problem, userId, canEdit }: { proble
                 <Field label="Rule" name="rule" id="approval-level-rule" hint="Anyone: one approval approves, one rejection rejects. Everyone: all must approve. First response: the first decision decides.">
                   <Select id="approval-level-rule" name="rule" options={Object.entries(RULE_LABEL).map(([value, label]) => ({ value, label }))} defaultValue="ANYONE" />
                 </Field>
-                <Field label="Approvers" name="approvers" id="approval-level-approvers" hint="Hold Ctrl (or Cmd) to pick several.">
-                  <select id="approval-level-approvers" name="approvers" multiple className="mt-1 block h-36 w-full rounded border border-sd-input px-2 py-1 text-[0.8667rem]">
-                    {technicians.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name} ({t.email})
-                      </option>
-                    ))}
-                  </select>
+                <Field label="Approvers" name="approvers" id="approval-level-approvers">
+                  <CheckList id="approval-level-approvers" name="approvers" label="Approvers" options={technicians.map((t) => ({ value: t.id, label: `${t.name} (${t.email})` }))} />
                   <FieldError name="approvers" />
                 </Field>
               </ActionForm>

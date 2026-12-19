@@ -193,7 +193,7 @@ export function CustomActionEditor({ kind, initial, options }: { kind: ActionKin
       {kind === "APPROVAL" ? (
         <>
           <label className="block max-w-md text-sm">
-            <span className="text-slate-600">Approvers (hold Ctrl to pick several)</span>
+            <span className="text-slate-600">Approvers (click each one you want)</span>
             <select multiple value={list("approverIds")} onChange={(e) => set({ approverIds: [...e.target.selectedOptions].map((o) => o.value) })} className={`${input} h-40`}>
               {options.users.map((o) => (
                 <option key={o.value} value={o.value}>

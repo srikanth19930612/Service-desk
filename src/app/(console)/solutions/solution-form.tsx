@@ -24,7 +24,7 @@ type Values = {
 
 const day = (d?: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
 // Two columns of side-labelled fields, as on the reference forms.
-const grid = "grid gap-x-8 gap-y-3 lg:grid-cols-2";
+const grid = "grid grid-cols-1 gap-x-8 gap-y-3 lg:grid-cols-2";
 
 export function SolutionForm({
   action,

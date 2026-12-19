@@ -5,6 +5,7 @@ import { AnnouncementBanner } from "@/components/announcement-banner";
 import { AppRail } from "@/components/app-rail";
 import { HeaderTools, NotificationBell, SetupGear } from "@/components/header-tools";
 import { MenuCloser } from "@/components/menu-closer";
+import { MultiSelectClicks } from "@/components/multi-select-clicks";
 import { RecentMenu } from "@/components/recent-menu";
 import { UserMenu } from "@/components/user-menu";
 import { avatarSrc } from "@/lib/avatar";
@@ -118,6 +119,7 @@ export async function ConsoleShell({ user, children }: { user: CurrentUser; chil
       {/* Closes the <details data-menu> drop-downs on a choice, Escape, a click outside or a navigation. */}
       <Suspense fallback={null}>
         <MenuCloser />
+        <MultiSelectClicks />
       </Suspense>
     </div>
   );

@@ -14,7 +14,7 @@ import type { customRoleHolders } from "@/lib/stage-roles";
 
 const local = (d?: Date | null) => toLocalInput(d);
 // Two columns of side-labelled fields under section headings, as on the reference's forms.
-const grid = "grid gap-x-8 gap-y-3 lg:grid-cols-2";
+const grid = "grid grid-cols-1 gap-x-8 gap-y-3 lg:grid-cols-2";
 const heading = "mb-3 border-b border-sd-border pb-1 text-[0.8667rem] font-semibold text-sd-title";
 
 export function ReleaseForm({

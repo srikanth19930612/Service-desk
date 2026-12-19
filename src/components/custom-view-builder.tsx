@@ -347,7 +347,7 @@ function ValueControl({ field, operator, values, n, onChange }: { field: Builder
         multiple
         value={values}
         aria-label={`Values ${n}`}
-        title="Hold Ctrl (or Cmd) to pick several; any of them matches"
+        title="Click each one you want; any of them matches"
         onChange={(e) => onChange([...e.target.selectedOptions].map((o) => o.value))}
         // Its own height: the single-line controls' fixed height would squash the list.
         className="h-24 min-w-[14rem] rounded border border-sd-input bg-white px-2 py-1 text-[0.8667rem] text-sd-text"

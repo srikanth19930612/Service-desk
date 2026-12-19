@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useFieldErrorFocus } from "@/components/form-errors";
 import { resetPassword } from "./actions";
 
 /**
@@ -11,6 +12,7 @@ import { resetPassword } from "./actions";
  */
 export function ResetForm({ legacyToken }: { legacyToken: string | null }) {
   const [state, action, pending] = useActionState(resetPassword, undefined);
+  const form = useFieldErrorFocus(state);
   const router = useRouter();
   // undefined: not read yet (on the server, and before the browser has run this).
   const [token, setToken] = useState<string | null | undefined>(undefined);
@@ -32,7 +34,7 @@ export function ResetForm({ legacyToken }: { legacyToken: string | null }) {
   if (token === undefined || params.has("token")) return <p className="mt-4 text-sm text-slate-500">Opening the link…</p>;
   if (token === null) return <p className="mt-4 text-sm text-red-600">This link is missing its token.</p>;
   return (
-    <form action={action} className="mt-6 space-y-4">
+    <form ref={form} action={action} className="mt-6 space-y-4">
       <input type="hidden" name="token" value={token} />
       <div>
         <label htmlFor="password" className="block text-sm font-medium text-slate-700">
@@ -47,7 +49,7 @@ export function ResetForm({ legacyToken }: { legacyToken: string | null }) {
           className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
         />
         {state?.fieldErrors?.password?.map((e) => (
-          <p key={e} className="mt-1 text-xs text-red-600">
+          <p key={e} data-field-error="password" className="mt-1 text-xs text-red-600">
             {e}
           </p>
         ))}
@@ -65,7 +67,7 @@ export function ResetForm({ legacyToken }: { legacyToken: string | null }) {
           className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
         />
         {state?.fieldErrors?.confirm ? (
-          <p className="mt-1 text-xs text-red-600">{state.fieldErrors.confirm[0]}</p>
+          <p data-field-error="confirm" className="mt-1 text-xs text-red-600">{state.fieldErrors.confirm[0]}</p>
         ) : null}
       </div>
       {state?.error ? (

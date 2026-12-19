@@ -23,7 +23,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
           defaultValue={q}
           placeholder="Words, or a reference such as INC-42"
           maxLength={200}
-          className="flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
+          className="min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
         />
         <button className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">Search</button>
       </form>
@@ -32,13 +32,13 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {groups.map((g) => (
-            <Card key={g.key} className="p-4">
+            <Card key={g.key} className="min-w-0 p-4">
               <h2 className="mb-2 font-semibold">{g.label}</h2>
               <ul className="space-y-1.5 text-sm">
                 {g.hits.map((h) => (
-                  <li key={h.href} className="flex min-w-0 items-baseline gap-2">
+                  <li key={h.href} className="flex min-w-0 items-baseline gap-2 max-sm:flex-wrap max-sm:gap-y-0 max-sm:py-1">
                     <span className="shrink-0 text-xs text-slate-500">{h.ref}</span>
-                    <Link href={h.href} className="min-w-0 truncate text-indigo-700 hover:underline">
+                    <Link href={h.href} className="min-w-0 truncate text-indigo-700 hover:underline max-sm:whitespace-normal">
                       {h.title}
                     </Link>
                     {h.meta ? <span className="shrink-0 text-xs text-slate-500">{h.meta}</span> : null}

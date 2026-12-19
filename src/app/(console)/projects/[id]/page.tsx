@@ -1,3 +1,4 @@
+import { dayText } from "@/lib/history-values";
 import { mayDeleteAnyNote } from "@/lib/work/access";
 import { releaseWhereFor } from "@/lib/releases/scope";
 import { linkProjectAction, unlinkProjectAction } from "../actions";
@@ -82,7 +83,7 @@ const TABS = [
   ["settings", "Settings"],
   ["history", "History"],
 ] as const;
-const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
+const day = dayText;
 const HISTORY = PROJECT_HISTORY_LABELS;
 
 export default async function ProjectPage({ params, searchParams }: PageProps<"/projects/[id]">) {

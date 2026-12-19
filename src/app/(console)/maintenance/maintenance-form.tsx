@@ -1,3 +1,4 @@
+import { CheckList } from "@/components/check-list";
 import { DateTime } from "luxon";
 import { ActionForm, FieldError } from "@/components/action-form";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui";
@@ -103,21 +104,8 @@ export function MaintenanceForm({
               <Textarea name="impactDetails" rows={2} defaultValue={v("impactDetails")} />
               <FieldError name="impactDetails" />
             </Field>
-            <Field label="Assets" name="assetIds" hint="Linked to each request raised. Hold Ctrl (Cmd on a Mac) to pick several.">
-              <select
-                id="assetIds"
-                name="assetIds"
-                multiple
-                defaultValue={assetIds}
-                size={Math.min(5, Math.max(3, options.assets?.length ?? 0))}
-                className="mt-1 block w-full rounded border border-sd-input bg-white px-2 py-1 text-[0.8667rem] leading-5 text-sd-text focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-200"
-              >
-                {(options.assets ?? []).map((a) => (
-                  <option key={a.value} value={a.value}>
-                    {a.label}
-                  </option>
-                ))}
-              </select>
+            <Field label="Assets" name="assetIds" hint="Linked to each request raised.">
+              <CheckList name="assetIds" label="Assets" options={options.assets ?? []} defaultValue={assetIds} />
               <FieldError name="assetIds" />
             </Field>
           </div>

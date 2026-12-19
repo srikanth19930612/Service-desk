@@ -6,7 +6,7 @@ import { UserPicker } from "@/components/user-picker";
 
 const day = (d?: unknown) => (d instanceof Date ? d.toISOString().slice(0, 10) : "");
 // Two columns of side-labelled fields, as on the reference's forms.
-const grid = "grid gap-x-8 gap-y-3 lg:grid-cols-2";
+const grid = "grid grid-cols-1 gap-x-8 gap-y-3 lg:grid-cols-2";
 
 export function ProjectForm({
   action,

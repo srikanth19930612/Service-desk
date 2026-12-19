@@ -11,12 +11,13 @@ import { signIn } from "./helpers";
 const email = `e2e-p278${E2E_DOMAIN}`;
 const password = `E2e-${randomBytes(12).toString("base64url")}1a`;
 
-/** The options a multi-select offers and the ones chosen, by their text. */
+/** The choices a tick list offers and the ones ticked, by their text. */
 async function picked(page: Page, label: string) {
-  const select = page.getByLabel(label, { exact: true });
+  const list = page.getByRole("group", { name: label, exact: true });
+  await expect(list).toBeVisible();
   return {
-    offered: (await select.locator("option").allTextContents()).filter((t) => t.includes("E2E P278")),
-    chosen: (await select.locator("option:checked").allTextContents()).filter((t) => t.includes("E2E P278")),
+    offered: (await list.locator("label").allTextContents()).filter((t) => t.includes("E2E P278")),
+    chosen: (await list.locator("label:has(:checked)").allTextContents()).filter((t) => t.includes("E2E P278")),
   };
 }
 
@@ -58,7 +59,7 @@ test("a problem keeps the assets and CIs its editor cannot see", async ({ page, 
 
   // Unticking their own asset unlinks it, and only it.
   await page.goto(`/problems/${number}/edit`);
-  await page.getByLabel("Assets involved", { exact: true }).selectOption([]);
+  await page.getByRole("group", { name: "Assets involved", exact: true }).getByRole("checkbox", { name: /E2E P278 mine/ }).uncheck();
   await page.getByRole("button", { name: "Save changes" }).click();
   await page.waitForURL(new RegExp(`/problems/${number}(\\?|$)`), { timeout: 30_000 });
   const ctx2 = await browser.newContext();

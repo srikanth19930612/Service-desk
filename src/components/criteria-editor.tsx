@@ -207,7 +207,7 @@ export function CriteriaEditor({
       >
         + Add condition
       </button>
-      {conditions.some((c) => !isText(c.field)) ? <p className="text-xs text-slate-500">Hold Ctrl (or Cmd) to pick several values; any of them matches.</p> : null}
+      {conditions.some((c) => !isText(c.field)) ? <p className="text-xs text-slate-500">Click each value you want; any of them matches.</p> : null}
     </div>
   );
 }

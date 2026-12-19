@@ -13,6 +13,7 @@ import { BulkForm } from "@/components/screens-client";
 import { SelectAll } from "@/components/select-all";
 import { TableSettings } from "@/components/table-settings";
 import { Badge, cx, Input, listToolButton, Table, Td } from "@/components/ui";
+import { dayText } from "@/lib/history-values";
 import { TASK_STATUS_LABEL } from "@/lib/activities";
 import { db } from "@/lib/db";
 import type { ListColumn } from "@/lib/list-columns";
@@ -29,7 +30,7 @@ import { taskAction } from "../actions";
 import { bulkTaskAction } from "../task-actions";
 
 const FORM = "task-bulk";
-const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
+const day = dayText;
 const pill = (on: boolean) => cx("rounded-full px-3 py-1 text-[0.8125rem]", on ? "bg-indigo-50 font-medium text-indigo-700" : "text-sd-text hover:bg-slate-100");
 const layoutLink = (on: boolean) => cx("flex items-center gap-1 px-2", on ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-50");
 const menuSelect = "mt-1 block h-[1.7333rem] w-full rounded border border-sd-input bg-white px-2 text-[0.8rem] text-sd-text focus:border-indigo-500 focus:outline-none";

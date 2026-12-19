@@ -53,7 +53,9 @@ test("contracts show when they end, and technicians can read but not change them
   await admin.getByRole("button", { name: "Renew" }).click();
   await expect(admin.getByText(/Renewal of/).first()).toBeVisible();
   // The renewal keeps exactly the end date entered.
-  await expect(admin.getByText(new RegExp(`to ${inDays(400)}`))).toBeVisible();
+  // Phase 394: a day reads as the desk writes it.
+  const end = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(inDays(400)));
+  await expect(admin.getByText(`to ${end}`)).toBeVisible();
   await ctx.close();
 
   await asTech(page);

@@ -47,3 +47,9 @@ export async function pickPerson(page: Page, label: string, query: string) {
   await box.fill(query);
   await page.getByRole("option").filter({ hasText: query }).first().getByRole("button").click();
 }
+
+/** Phase 394: ticks choices of a tick list (CheckList), found by its field's name. */
+export async function tick(within: Page | Locator, list: string, ...choices: string[]) {
+  const group = within.getByRole("group", { name: list, exact: true });
+  for (const c of choices) await group.getByRole("checkbox", { name: c }).check();
+}

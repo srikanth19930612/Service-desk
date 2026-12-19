@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ActionForm, FieldError } from "@/components/action-form";
 import { Card, Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
 import { UserPicker } from "@/components/user-picker";
+import { dayText } from "@/lib/history-values";
 import { loadAssetOptions } from "@/lib/assets/options";
 import { requireUser } from "@/lib/auth/session";
 import { allocated, consumableWhereFor, listBatches } from "@/lib/consumables";
@@ -18,7 +19,7 @@ const KIND: Record<string, string> = { RECEIVE: "Received", ISSUE: "Issued", ADJ
 /** The lots in stock, earliest expiry first (a recount leaves them alone). */
 async function Batches({ id, unit }: { id: string; unit: string }) {
   const batches = await listBatches(id);
-  const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
+  const day = dayText;
   return (
     <div>
       <h2 className="mb-2 font-semibold">Batches</h2>

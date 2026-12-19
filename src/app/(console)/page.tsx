@@ -28,9 +28,11 @@ import { dashboardScopes, widgetNodes } from "./dashboard-nodes";
 import { DashboardArranger } from "./dashboard-arranger";
 import { customiseHref, editDashboardHref, type FrameTarget } from "./dashboard-charts";
 
-/** Where each dashboard's New button goes, and the module whose create right it needs. */
-const NEW_RECORD: Record<DashboardKey, { href: string; module: string; label: string }> = {
-  helpdesk: { href: "/requests/new", module: "requests", label: "New" },
+/**
+ * Where each dashboard's New button goes, and the module whose create right it needs. Phase 394: none
+ * on the helpdesk's, whose request the menu's Raise a request and the top bar's New already start.
+ */
+const NEW_RECORD: Partial<Record<DashboardKey, { href: string; module: string; label: string }>> = {
   problems: { href: "/problems/new", module: "problems", label: "New problem" },
   changes: { href: "/changes/new", module: "changes", label: "New change" },
   assets: { href: "/assets/new", module: "assets", label: "New asset" },
@@ -213,7 +215,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   // One segment of the joined Site / Group filter: an icon inside a borderless select, with a
   // caret drawn after it. The outline gives way to an indigo border for keyboard focus.
   const filterSelect =
-    "h-full cursor-pointer appearance-none rounded-[0.75rem] border border-transparent bg-transparent pl-8 pr-8 text-[0.8125rem] font-semibold text-sd-text focus:outline-none focus-visible:border-indigo-500";
+    "h-full min-w-0 cursor-pointer appearance-none truncate rounded-[0.75rem] border border-transparent bg-transparent pl-8 pr-8 text-[0.8125rem] font-semibold text-sd-text max-sm:w-full focus:outline-none focus-visible:border-indigo-500";
   const caret = <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-slate-500" aria-hidden />;
   // A greeting for the time of day in the desk's time zone, above the title.
   const now = DateTime.now().setZone(appTimeZone());
@@ -293,11 +295,12 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
           </div>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Form action="/" prefetch={false} className="flex items-center gap-2" aria-label="Dashboard filter">
+          <Form action="/" prefetch={false} className="flex items-center gap-2 max-sm:w-full" aria-label="Dashboard filter">
             {current !== "helpdesk" ? <input type="hidden" name="dashboard" value={current} /> : null}
-            <div className="inline-flex h-10 divide-x divide-sd-border rounded-[0.75rem] bg-white shadow-card">
+            {/* One bar of choices; on a phone, two beside each other. */}
+            <div className="inline-flex h-10 divide-x divide-sd-border rounded-[0.75rem] bg-white shadow-card max-sm:grid max-sm:h-auto max-sm:w-full max-sm:grid-cols-2 max-sm:divide-x-0">
               {custom || def.site ? (
-                <span className="relative flex items-center">
+                <span className="relative flex min-w-0 items-center max-sm:h-10">
                   <MapPin className="pointer-events-none absolute left-2.5 h-4 w-4 text-indigo-500" aria-hidden />
                   <AutoSubmitSelect name="site" aria-label="Site" defaultValue={siteId} className={filterSelect}>
                     <option value="">All sites</option>
@@ -311,7 +314,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
                 </span>
               ) : null}
               {custom || def.group ? (
-                <span className="relative flex items-center">
+                <span className="relative flex min-w-0 items-center max-sm:h-10">
                   <Users className="pointer-events-none absolute left-2.5 h-4 w-4 text-indigo-500" aria-hidden />
                   <AutoSubmitSelect name="group" aria-label="Group" defaultValue={groupId} className={filterSelect}>
                     <option value="">All groups</option>
@@ -327,7 +330,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
               ) : null}
               {hasKeyNumbers ? (
                 <>
-                  <span className="relative flex items-center">
+                  <span className="relative flex min-w-0 items-center max-sm:h-10">
                     <CalendarDays className="pointer-events-none absolute left-2.5 h-4 w-4 text-indigo-500" aria-hidden />
                     <AutoSubmitSelect name="period" aria-label="Period" defaultValue={range.range === "custom" ? "custom" : range.range} className={filterSelect}>
                       {(Object.keys(RANGES) as (keyof typeof RANGES)[])
@@ -340,7 +343,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
                     </AutoSubmitSelect>
                     {caret}
                   </span>
-                  <span className="relative flex items-center">
+                  <span className="relative flex min-w-0 items-center max-sm:h-10">
                     <GitCompare className="pointer-events-none absolute left-2.5 h-4 w-4 text-indigo-500" aria-hidden />
                     <AutoSubmitSelect name="compare" aria-label="Compare with" defaultValue={range.compare} className={filterSelect}>
                       {(Object.keys(COMPARES) as (keyof typeof COMPARES)[]).map((k) => (
@@ -443,7 +446,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
               <Settings className="h-4 w-4" aria-hidden />
             </Link>
           )}
-          {custom ? null : dashboard === "helpdesk" || can(user, newRecord.module, "create") ? (
+          {custom || !newRecord ? null : can(user, newRecord.module, "create") ? (
             <ButtonLink href={newRecord.href}>
               <Plus className="h-4 w-4" aria-hidden />
               {newRecord.label}

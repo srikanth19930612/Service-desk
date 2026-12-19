@@ -176,20 +176,21 @@ const TONE = {
 /**
  * An entry's box per shape. In the phone drawer every shape is a full-width row; from the md
  * breakpoint the sidebar shows icon and label in a row, the compact one only the icon (the
- * label is its name and tooltip) and the top navigation an underlined tab.
+ * label is its name and tooltip) and the top navigation an underlined tab. The label needs a line
+ * of its own height: it clips what is too long, and would clip the tails of g, p and q as well.
  */
 const SHAPE = {
   sidebar: {
     link: "h-11 gap-3 rounded-[0.875rem] px-2 text-[0.875rem] font-medium",
-    label: "truncate",
+    label: "truncate leading-5",
   },
   lite: {
     link: "h-11 gap-3 rounded-[0.875rem] px-2 text-[0.875rem] font-medium md:h-11 md:w-11 md:justify-center md:px-0",
-    label: "truncate md:sr-only",
+    label: "truncate leading-5 md:sr-only",
   },
   topbar: {
     link: "h-11 gap-3 rounded-[0.875rem] px-2 text-[0.875rem] font-medium md:h-9 md:gap-2 md:rounded-[0.75rem] md:pl-1 md:pr-3",
-    label: "truncate",
+    label: "truncate leading-5",
   },
 } as const;
 

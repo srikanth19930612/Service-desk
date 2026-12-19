@@ -10,8 +10,8 @@ test("a problem records the assets involved, from the form and on its Assets tab
   await expect(assets).toBeVisible();
   await expect(page.getByLabel("CIs involved")).toBeVisible();
   // The choices are whatever assets exist; link the first one when there is one.
-  const choices = await assets.locator("option").count();
-  if (choices) await assets.selectOption({ index: 0 });
+  const choices = await assets.getByRole("checkbox").count();
+  if (choices) await assets.getByRole("checkbox").first().check();
   await page.getByRole("button", { name: "Create problem" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "E2E p32 printer fleet" })).toBeVisible();
   await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Assets" }).click();

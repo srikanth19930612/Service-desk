@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Card, Checkbox, Field, Input, PageHeader, Table, Td, Textarea } from "@/components/ui";
+import { dayText } from "@/lib/history-values";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { WEEKDAYS, formatMinutes } from "@/lib/time";
@@ -65,7 +66,7 @@ export default async function HoursEdit({ params }: PageProps<"/admin/operationa
           <Table head={["Date", "Hours", "Note", ""]} empty="No special dates.">
             {row.exceptions.map((e) => (
               <tr key={e.id}>
-                <Td>{e.date.toISOString().slice(0, 10)}</Td>
+                <Td>{dayText(e.date)}</Td>
                 <Td>{e.isWorkingDay ? `${formatMinutes(e.startMinute)}–${formatMinutes(e.endMinute)}` : "Closed"}</Td>
                 <Td>{e.note ?? ""}</Td>
                 <Td className="text-right">

@@ -73,12 +73,15 @@ All server settings are in `/opt/servicedesk/.env.deploy`. The file `.env.deploy
 | `DATABASE_URL` | How the desk reaches the database, with the password of its own database role. Use a different random value. | `postgresql://servicedesk_app:<password>@db:5432/servicedesk?schema=public` |
 | `APP_TIME_ZONE` and `TZ` | The desk's working time zone. Keep the two the same. | `<area/city>` |
 | `TRUSTED_PROXY_COUNT` | How many proxies stand in front of the desk (Caddy counts as one) | `1` |
+| `SETUP_ALLOWED_ADDRESSES` | The addresses and ranges Setup opens from, separated by commas. Empty: from anywhere. | `203.0.113.7, 198.51.100.0/24` |
+| `RATE_LIMIT_PER_MINUTE` | Requests a minute from one address before more are refused. Empty: 600. `0`: no limit. | `600` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | The outgoing mail server | `<smtp-host>`, `587` |
 | `IMAP_HOST`, `IMAP_PORT`, `IMAP_SECURE`, `IMAP_USER`, `IMAP_PASSWORD`, `IMAP_MAILBOX` | The mailbox that new requests come in to | `<imap-host>`, `993` |
 | `SETTINGS_SECRET_KEY` | Required. Seals the mail passwords, Microsoft secrets and two-factor secrets kept in the database. | 32 random bytes as base64 |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | The first administrator, used once by the seed | `<admin-email>` |
 | `WEBHOOK_ALLOWED_HOSTS` | Internal hosts that webhooks may call, and that a mail server set in Setup may be | `<host-list>` |
 | `BACKUP_FOLDERS` | Extra folders that backups may go into, separated by `:` | `<backup-folder>` |
+| `BACKUP_MIN_KEEP_DAYS` | The fewest days an administrator may keep backups. Empty: 7. | `7` |
 
 Create `SETTINGS_SECRET_KEY` on the server with `openssl rand -base64 32`, and the two database passwords with `openssl rand -hex 32`.
 
@@ -164,7 +167,7 @@ The schedule form sets when backups run, how long they are kept and where they g
 
 - **Back up on a schedule** turns scheduled backups on.
 - **Every day** or **On these days** sets the days; **At** sets the time, in the desk's time zone.
-- **Keep backups for (days)** can be 1 to 3650.
+- **Keep backups for (days)** can be 7 to 3650. The server's owner can change the 7 (`BACKUP_MIN_KEEP_DAYS`).
 - **Folder on the server** is empty for the installation's own `backups` folder.
 
 ![The backup schedule](images/backups-schedule-form.png)

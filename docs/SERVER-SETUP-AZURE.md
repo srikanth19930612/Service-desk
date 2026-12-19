@@ -101,9 +101,13 @@ nearest your users (Central India for Asia/Kolkata):
 - Standard, geo-redundant (GRS), so a copy also sits in the paired region. No public access.
 - A private container, `servicedesk-backups`.
 - Blob soft delete on, 30 days.
-- A lifecycle rule that deletes backups after 90 days.
-- Optional but recommended: a time-based retention policy on the container (for example
-  30 days). Then even someone who breaks into the server cannot delete recent backups.
+- A lifecycle rule that deletes backups after 90 days. It must be longer than the retention below.
+- **Required:** a time-based retention policy on the container (30 days), **locked**. Then nobody,
+  not even someone who breaks into the server, can delete or change a backup younger than that.
+  In the portal: the container > Access policy > Immutable blob storage > Add policy > Time-based
+  retention, 30 days. Check that a backup still copies (step 8), then choose **Lock policy**. A
+  locked policy cannot be removed or shortened, only lengthened, so lock it once you are sure of the
+  number of days. Unlocked, an administrator of the subscription can still take it away.
 - Under Access control (IAM), on the container: role **Storage Blob Data Contributor** for the
   VM's managed identity. Nothing wider.
 
@@ -290,7 +294,9 @@ Staff who sign in with Microsoft follow your Entra multi-factor rules instead.
    - It uploads the backup files the container does not have yet. It never overwrites one, so
      it works under the retention policy and is safe to run again.
    - It checks that the newest backup arrived whole (the same size as on the server).
-   - It writes the outcome to Setup > System log: an ERROR line when it failed, with the reason.
+   - It writes the outcome to Setup > System log: an ERROR line when it failed, with the reason, and
+     one when the container has no retention policy (section 1). It cannot see whether the policy
+     is locked: check that in the portal.
 2. Run both by hand once:
    ```bash
    cd /opt/servicedesk && scripts/backup.sh && BACKUP_STORAGE_ACCOUNT=<storage-account> scripts/backup-offsite.sh

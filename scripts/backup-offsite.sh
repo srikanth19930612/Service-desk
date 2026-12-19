@@ -65,6 +65,15 @@ for file in "$newest" "$files"; do check_checksum "$COMPOSE" "$file" || fail "$C
 az login --identity --allow-no-subscriptions --only-show-errors > /dev/null 2>&1 \
   || fail "the VM's managed identity could not sign in to Azure (is it turned on for the VM?)"
 
+# SEC-37: without a retention policy on the container, whoever breaks into this server can delete the
+# copies too. The copy is still made, and the System log says what is missing.
+immutable="$(az storage container show --account-name "$ACCOUNT" --name "$CONTAINER" --auth-mode login \
+  --query "properties.hasImmutabilityPolicy" --output tsv --only-show-errors 2> /dev/null | tr -d '\r' || true)"
+if [ "$immutable" = "false" ]; then
+  echo "[offsite] warning: the container $CONTAINER has no retention policy: the copies in it can be deleted from this server (docs/SERVER-SETUP-AZURE.md, section 1)" >&2
+  record ERROR "Off-site backup copy: the container $ACCOUNT/$CONTAINER has no retention policy, so the copies in it can be deleted from this server (docs/SERVER-SETUP-AZURE.md, section 1)."
+fi
+
 # What the container already has: one "name<TAB>bytes" line per file.
 listing() {
   az storage blob list --account-name "$ACCOUNT" --container-name "$CONTAINER" --auth-mode login \

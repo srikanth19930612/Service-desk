@@ -8,7 +8,9 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { setPersonalDateTimeFormat, setPersonalTimeZone } from "@/lib/date-format";
 import { scopeFor, type Scope } from "@/lib/permissions";
+import { sessionSeen } from "@/lib/net/rate-limit";
 import { AREA_HEADER } from "./area";
+import { setupAllowedFrom, setupLimited, withoutSetup } from "./setup-address";
 import { toCurrentUser, USER_CONTEXT_INCLUDE, type CurrentUser } from "./user-context";
 
 export const SESSION_COOKIE = "sd_session";
@@ -69,6 +71,9 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const { user } = session;
   if (!user.isActive || !user.loginEnabled) return null;
 
+  // SEC-37: from now on the proxy counts this session's requests on their own.
+  sessionSeen(session.tokenHash);
+
   // Slide the idle timeout, writing at most every few minutes.
   if (Date.now() - session.lastSeenAt.getTime() > TOUCH_INTERVAL_MS) {
     await db.session.update({
@@ -80,7 +85,12 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   // Dates on this person's pages follow their own format and zone (My account), if they chose them.
   setPersonalDateTimeFormat(user.dateTimeFormat);
   setPersonalTimeZone(user.timeZone);
-  return toCurrentUser(user);
+  const current = toCurrentUser(user);
+  // SEC-37: Setup only from the addresses the server's owner lists. Here, so it holds for every page,
+  // action and download. Two-factor and Microsoft sign-in rules read the person's full rights
+  // (loadUserContext), so being away does not loosen them.
+  if (setupLimited() && !setupAllowedFrom(clientIp((await headers()).get("x-forwarded-for")))) return withoutSetup(current);
+  return current;
 });
 
 export async function requireUser() {

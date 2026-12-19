@@ -15,6 +15,8 @@ export type CurrentUser = {
   /** Phase 360: the token of the person's profile picture (in its address), or null without one. */
   avatarVersion?: string | null;
   grants: Grant[];
+  /** SEC-37: they hold Setup rights that do not count from where they are now (SETUP_ALLOWED_ADDRESSES). */
+  setupAway?: boolean;
   groupIds: string[];
   /** Sites the user works in: their own site plus any site-restricted role assignments. */
   siteIds: string[];

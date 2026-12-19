@@ -65,6 +65,13 @@ if [ "${1:-}" = "--queue" ]; then
     exit 1
   fi
 
+  # Never fewer days than the server's owner allows, whatever the database says (SEC-37).
+  fewest="$(min_keep_days)"
+  if [ "$keep" -lt "$fewest" ]; then
+    echo "[backup] asked to keep $keep day(s); keeping $fewest, the fewest days this server allows (BACKUP_MIN_KEEP_DAYS)"
+    keep="$fewest"
+  fi
+
   dir="./backups"
   if [ -n "$folder" ]; then
     # The folder was checked when it was chosen; it is checked again here, where it is used.

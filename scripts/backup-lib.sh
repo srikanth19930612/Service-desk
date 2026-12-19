@@ -2,6 +2,22 @@
 # more rights than the app, so what they take from the database, from a backup folder others may
 # write to, or from a backup's files is checked here, in one place. Needs scripts/db-user.sh first.
 
+# owner_setting <name>: a setting of the server's owner, from the environment or .env.deploy.
+owner_setting() {
+  local value="${!1-}"
+  if [ -z "$value" ] && [ -f .env.deploy ]; then
+    value="$(sed -n "s/^$1=//p" .env.deploy | tail -n 1 | tr -d "\"' \r")"
+  fi
+  printf '%s' "$value"
+}
+
+# min_keep_days: the fewest days a backup asked for in the database is kept (SEC-37). Setup rights, or
+# the app's access to the database, must not be enough to have older backups deleted.
+min_keep_days() {
+  local days; days="$(owner_setting BACKUP_MIN_KEEP_DAYS)"
+  if [[ "$days" =~ ^[0-9]{1,4}$ ]] && [ "$days" -ge 1 ]; then echo "$((10#$days))"; else echo 7; fi
+}
+
 # check_backup_folder <full path> [create]
 # Whether a folder named in the database may hold backups: the installation's own ./backups, or one
 # inside BACKUP_FOLDERS (environment or .env.deploy), links resolved. Sets FOLDER_REAL; when the
@@ -18,10 +34,7 @@ check_backup_folder() {
     /tmp|/tmp/*|/var/tmp|/var/tmp/*|/dev|/dev/*|/proc|/proc/*|/sys|/sys/*|/run|/run/*|/etc|/etc/*|/boot|/boot/*|/bin|/bin/*|/sbin|/sbin/*|/usr|/usr/*|/lib|/lib/*|/lib64|/lib64/*)
       FOLDER_PROBLEM="The folder $folder is a temporary or system folder."; return 1 ;;
   esac
-  roots="${BACKUP_FOLDERS-}"
-  if [ -z "$roots" ] && [ -f .env.deploy ]; then
-    roots="$(sed -n 's/^BACKUP_FOLDERS=//p' .env.deploy | tail -n 1 | tr -d "\"' \r")"
-  fi
+  roots="$(owner_setting BACKUP_FOLDERS)"
   IFS=':' read -r -a list <<< "$roots"
   for root in "${list[@]}"; do
     root="${root%/}"

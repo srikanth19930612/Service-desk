@@ -150,6 +150,11 @@ them in `.env.deploy`, separated by `:`, and restart the stack (`up -d`):
 ```bash
 BACKUP_FOLDERS=/mnt/backups:/srv/servicedesk-backups
 ```
+The server's owner also sets the fewest days backups may be kept, so that Setup rights are not
+enough to have older ones deleted: `BACKUP_MIN_KEEP_DAYS` in `.env.deploy`, 7 when it is empty. The
+timer applies it where it deletes, whatever the database says. `KEEP_DAYS` given to `scripts/backup.sh`
+by hand or in cron is the owner's own choice and is not limited.
+
 An administrator can then choose any folder inside one of these. Temporary and system folders
 (`/tmp`, `/etc`, `/usr` and the like) are never allowed, and the timer checks the folder again,
 links resolved, before it writes. Mount a second disk or a network share there to keep backups
@@ -236,7 +241,8 @@ already run nginx or a load balancer instead:
   rejected (the browser's origin no longer matches the host the app sees).
 - Forward `X-Forwarded-Proto` and set `X-Forwarded-For` to the client address.
 - Set `TRUSTED_PROXY_COUNT` to the number of proxies in front of the app (1 for one nginx
-  or Caddy). Sign-in throttling uses it to find the real client address.
+  or Caddy). Sign-in throttling, the request limit and `SETUP_ALLOWED_ADDRESSES` (section 7) use it
+  to find the real client address. Too high a number lets a visitor choose their own address.
 - Allow request bodies of at least 30 MB (attachments are up to 25 MB per request).
 
 [`deploy/nginx.conf.example`](../deploy/nginx.conf.example) shows a working nginx server
@@ -257,6 +263,24 @@ block. Remove the `caddy` service from the compose file and publish `web` on
   technicians or everyone (docs/TWO-FACTOR-SIGN-IN.md).
 - Every server action and file download checks the user's permissions and record scope;
   sign-in redirects only go to pages on this site.
+- **Setup from the office only (optional).** `SETUP_ALLOWED_ADDRESSES` in `.env.deploy` lists the
+  addresses and ranges Setup rights count from, such as `"203.0.113.7, 198.51.100.0/24"`. From
+  anywhere else an administrator can still use the desk, but not Setup, nor what Setup rights allow
+  outside it (licence keys, removing announcement comments, the exports). Empty: from anywhere.
+  - Use the public address of the office or its VPN. An administrator who is refused sees the
+    address the server saw on the page that refuses them.
+  - Include both the IPv4 and the IPv6 address if the office has both.
+  - A wrong list shuts everyone out of Setup, never out of the server: correct it in `.env.deploy`
+    and run `up -d` again. The app does not start with an entry it cannot read.
+  - Two-factor sign-in is still required of administrators who are elsewhere.
+- **A limit on requests.** One address may make 600 requests a minute, and each signed-in person 3000
+  of their own, so a whole office behind one address is not held back. More are answered with
+  "Too many requests" (429) until the minute is over, and the web log names the address once a
+  minute. `RATE_LIMIT_PER_MINUTE` changes the 600, and the other with it; 0 turns both off. This
+  stops a script, not a large attack from many addresses: for that, put Azure Front Door or a
+  similar service in front.
+- The containers run without root rights to gain (`no-new-privileges`), without the kernel's
+  privileges they do not need (`cap_drop`), and with a read-only file system, except the database's.
 - The database has no published port, and receives none of the app's secrets; attachments
   live in a Docker volume and are only served through permission checks, always as
   downloads.

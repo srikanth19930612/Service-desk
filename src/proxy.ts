@@ -1,5 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { AREA_HEADER, areaOf } from "@/lib/auth/area";
+import { clientIp, throttleKey } from "@/lib/auth/client-ip";
+import { hashToken } from "@/lib/auth/session-token";
+import { overLimit } from "@/lib/net/rate-limit";
 
 // Optimistic check only: real session validation happens in getCurrentUser().
 // The app manifest, its icons and the service worker (Phase 346) are fetched by the browser itself,
@@ -50,6 +53,15 @@ export function proxy(request: NextRequest) {
     if (https) response.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
     return response;
   };
+
+  // SEC-37: a flood from one address stops here, before any page or database work.
+  const ip = clientIp(request.headers.get("x-forwarded-for"));
+  const token = request.cookies.get("sd_session")?.value;
+  const over = overLimit({ address: ip && throttleKey(ip), session: token ? hashToken(token) : null });
+  if (over) {
+    if (over.first) console.warn(`[web] too many requests: ${token ? "a visitor with a session" : "a visitor"} at ${ip ?? "an unknown address"} is refused for ${over.wait} s`);
+    return secure(new NextResponse("Too many requests. Wait a minute and try again.", { status: 429, headers: { "Retry-After": String(over.wait), "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } }));
+  }
 
   const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   if (!isPublic && !request.cookies.has("sd_session")) {

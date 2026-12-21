@@ -81,12 +81,76 @@ zone). Look at `docker compose --env-file .env.deploy -f docker-compose.prod.yml
 restarting.
 
 ## 3. Upgrading
-Back up first (section 5), then:
+[`scripts/upgrade.sh`](../scripts/upgrade.sh) does the whole upgrade and checks the desk
+afterwards. Run it in the installation's folder, as the user who owns it:
+```bash
+scripts/upgrade.sh /tmp/servicedesk-<date>.bundle   # from a release bundle
+scripts/upgrade.sh                                  # from the repository the folder was cloned from
+```
+What it does, in order. A step that fails ends the upgrade, and what was done so far is undone:
+
+1. Reads the new version, and checks that the desk is well now. Nothing changes yet.
+2. Backs up with `scripts/backup.sh` (section 5). Without a backup it does not go on.
+3. Keeps what going back needs in `backups/upgrade`: the version, `.env.deploy` and the image
+   (`servicedesk:before-upgrade`).
+4. Moves the code to the new version and builds its image. The desk stays up.
+5. Tries the new image on a copy of that backup (`scripts/restore-drill.sh`), so its migrations
+   run there first and not on the live data.
+6. Starts the new version. The desk is away for some seconds.
+7. Checks the desk: every service runs and none keeps restarting, `db-role` and `migrate` ended
+   well, `web` reports the new version, and the sign-in page and the health check answer at
+   `APP_URL`, the way people reach them, with the certificate checked.
+
+When a check in step 7 fails, the script starts the version from before again and checks that one
+the same way. It ends with one of these lines, and with this exit code:
+
+| Last line | Exit code | The desk |
+| --- | --- | --- |
+| `UPGRADED from ... to ...` | 0 | Runs the new version. |
+| `NOT UPGRADED` | 1 | Was never restarted. The build or the copy of the backup failed. |
+| `WENT BACK` | 1 | Runs the version from before again, and answers. |
+| `THE DESK DOES NOT ANSWER`, or `GOING BACK DID NOT FINISH` | 2 | Needs you now. |
+
+Everything is written to `backups/upgrade/upgrade-<time>.log`, also what the build and the
+services said. A dropped SSH session does not stop the upgrade.
+
+**Going back does not change the database.** Migrations the new version applied stay, and the
+version from before then runs on them. That brings the desk back, but that version was not made
+for them. The script says how many there are. Upgrade again once the fault is fixed. If the old
+version misbehaves meanwhile, restore the backup from step 2 (section 5); the script names it. A
+restore loses what was entered since, so the script leaves it to you.
+
+Two more commands:
+```bash
+scripts/upgrade.sh --check   # only the checks of step 7; changes nothing
+scripts/upgrade.sh --back    # back to the version before the last upgrade, by hand
+```
+Use `--check` after any change on the server. Use `--back` when the upgrade passed its checks
+but people find a fault later; the same holds for the database as above.
+
+Settings, as environment variables: `UPGRADE_WAIT` (seconds the checks may take, default 300),
+`UPGRADE_DRILL=0` (leave out step 5), `UPGRADE_MIN_FREE_GB` (free disk needed, default 5).
+`scripts/upgrade.sh --force <bundle>` goes on although the desk does not pass its checks now,
+or builds and starts the version that is already here.
+
+When a release asks for a change in `.env.deploy`, keep a copy of the file, make the change, then
+run the script. Going back puts the file back as it was when the script started.
+
+An installation from before 21 December 2026 does not have the script yet. Copy it to the server
+beside the bundle and run it from there that once, in the installation's folder:
+`bash /tmp/upgrade.sh /tmp/servicedesk-<date>.bundle`. It does not matter where the script is.
+
+**By hand, without the script.** Back up first (section 5), then:
 ```bash
 git pull
 scripts/check-lockfile.sh
 APP_VERSION=$(git describe --always --dirty) docker compose --env-file .env.deploy -f docker-compose.prod.yml up -d --build
+scripts/upgrade.sh --check
 ```
+Do not set a stricter `umask` for these commands: the proxy has no extra rights and must be able
+to read `deploy/Caddyfile` as anybody would. Caddy reads that file only when it starts, so after a
+release that changes it, run `... restart caddy` as well. The script does both.
+
 `APP_VERSION` is the version Setup > System status shows; without it, it shows the version in
 `package.json`. `scripts/check-lockfile.sh` runs `npm ci --dry-run` in the Linux node image with only
 `package.json` and `package-lock.json`. It fails when the lock file lacks packages Linux needs
@@ -337,6 +401,8 @@ freeze windows and maintenance schedules carry their own zones on top of this.
 | `web` or `worker` restarts at once | A configuration error, for example an `http://` `APP_URL` or no `SETTINGS_SECRET_KEY`; the first log lines say which setting. |
 | Compose says to run with `--env-file .env.deploy` | The settings file was not passed; add `--env-file .env.deploy` to the command. |
 | The image build fails at `npm ci` | The lock file lacks packages Linux needs; run `scripts/check-lockfile.sh` and follow its repair line. |
+| After an upgrade nobody reaches the desk, and `caddy` restarts with "permission denied" for its Caddyfile | The file was written for its owner only (a strict `umask` during `git pull`). `chmod 644 deploy/Caddyfile`, then `... restart caddy`. `scripts/upgrade.sh` prevents it (section 3). |
+| A change in `deploy/Caddyfile` has no effect | Caddy reads the file only when it starts: `... restart caddy`. |
 | System status says the worker is late | The `worker` container stopped or is stuck: `docker compose --env-file .env.deploy -f docker-compose.prod.yml logs worker`, then `restart worker`. |
 | System status says no backup is recorded | `scripts/backup.sh` is not in cron, or it cannot reach the database to record the backup (its log says so). |
 | Emails stay queued | No outgoing server is set: set `SMTP_HOST` or Setup > Mail server settings; run `npm run mail:check` (section 4). |

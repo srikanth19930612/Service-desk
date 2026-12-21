@@ -8950,6 +8950,37 @@ Asked for on 2026-12-18 ("Build all seven"), after a review of 100 screens on a 
   - **Older tests changed** for the date style: browser `operations`, `phase20` and `phase49`.
   - `reports` opens all 108 library reports within a minute. It now skips what pages fetch ahead of time, or it meets the limit on requests (SEC-37). The heaviest page measured sends 93 requests, against 3,000 a minute for a signed-in session.
 
+## Phase 395 — An upgrade that checks the desk and goes back by itself
+
+- **Why:** the release of 19 December 2026 left the desk unreachable for a minute and a half. The commands that made it were not in the repository, they wrote the proxy's settings file for its owner only, and nothing looked at the desk the way people reach it.
+- **`scripts/upgrade.sh <bundle>`** does the whole upgrade on the server, in this order:
+  1. reads the new version and checks that the desk is well now;
+  2. backs up, and does not go on without a backup;
+  3. keeps the version, `.env.deploy` and the image the desk runs, in `backups/upgrade`;
+  4. moves the code and builds the new image, with the desk still up;
+  5. tries the new image on a copy of the backup (the restore drill), so migrations run there first;
+  6. starts the new version;
+  7. checks the desk.
+- **The checks:** every service runs and none keeps restarting, `db-role` and `migrate` ended well, `web` reports the new version, and the sign-in page and the health check answer at `APP_URL` with the certificate checked. A server that cannot reach its own public address asks its own proxy under the public name instead.
+- **Going back:** a failure before the start puts the code and the image back and never restarts the desk. A failed check after the start brings the old version up again and checks that one the same way.
+  - The database is never touched. The script counts the migrations the new version brings and says when the old version now runs on them. It names the backup from step 2 and leaves a restore to a person.
+  - It ends with 0 (upgraded), 1 (the old version runs and answers) or 2 (the desk needs a person).
+- **Also:** `--check` runs the checks alone and changes nothing; `--back` goes back by hand after an upgrade that passed.
+- **What it guards against:**
+  - It never sets a mask that hides files from the proxy, and makes `deploy/Caddyfile` readable again when it is not.
+  - It starts the proxy again when a release changes `deploy/Caddyfile`, in both directions. Caddy reads that file only when it starts.
+  - It is read to its end before it runs, because an upgrade replaces the file itself. Going back to a version without the script works too.
+  - A dropped SSH session does not stop it, and everything is written to `backups/upgrade/upgrade-<time>.log`.
+- **Not covered:** it cannot sign in as a person. A fault that only shows after signing in is for the checks in the operations guide.
+- **Schema:** none.
+- **Docs:** `docs/DEPLOYMENT.md` section 3 and its troubleshooting table, the operations guide's chapter 4, and "Later: upgrades" in `docs/SERVER-SETUP-AZURE.md`.
+- **Tests:**
+  - **Integration tests** (`src/lib/upgrade-script.int.test.ts`, 4): the script runs in a throwaway Linux container against stand-ins for git, docker and the web (`scripts/test/upgrade.sh`, 39 cases). They cover a good upgrade, each reason not to start, each failure with its way back, a desk that stays down, the proxy file, and the checks alone.
+  - **Tried on the local production copy** (21 December 2026) with real git, docker and Caddy, from a separate clone of the installation:
+    - a good upgrade: backup, build, restore drill, start, the proxy started again for its changed settings, every check passed, exit 0;
+    - `--back` by hand: the old image and code again, exit 0. The old version has no `scripts/upgrade.sh`, so the file left the disk while it ran;
+    - an upgrade whose `deploy/Caddyfile` cannot be read: the check found "caddy is restarting", the script went back, the desk answered again on the old image, exit 1.
+  - Found by those trials and corrected: a desk whose `APP_URL` is `http://` on its own computer is sent on to `https://` by the proxy, so the checks follow that; and a page is read without a temporary file.
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

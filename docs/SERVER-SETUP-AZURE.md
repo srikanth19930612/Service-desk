@@ -376,11 +376,9 @@ products and the sample standard change template), and delete what you will not 
 ## Later: upgrades
 
 1. **On this PC:** move `master` up, then `scripts/release-bundle.sh` for a new bundle.
-2. **On the server:**
-   - copy the bundle, then `git pull /tmp/servicedesk-<date>.bundle release`;
-   - `scripts/backup.sh`;
-   - build the new image, then try it on that backup with `DRILL_IMAGE=<tag> scripts/restore-drill.sh`;
-   - start it as in DEPLOYMENT.md, section 3;
-   - `docker image prune` afterwards, to free the disk.
+2. **On the server:** copy the bundle, then `scripts/upgrade.sh /tmp/servicedesk-<date>.bundle`
+   (DEPLOYMENT.md, section 3). It backs up, builds the new image, tries it on that backup, starts
+   it, checks the sign-in page at the public address, and starts the old version again when a
+   check fails. Run `docker image prune` afterwards, to free the disk.
 
 Keep a calendar entry for each Microsoft client secret's expiry. The certificate renews itself.

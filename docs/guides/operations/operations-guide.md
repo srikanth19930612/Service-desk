@@ -101,41 +101,56 @@ New versions arrive as a release bundle: one file, `servicedesk-<date>.bundle`, 
 
 **Before an upgrade**
 
-1. Check that **Setup > Data > System status** shows no problems, so that you can tell afterwards whether the upgrade caused one.
-2. Check that the bundle is complete, with the first command below.
-3. Make a backup, and wait for it to finish (chapter 5). Either press **Back up now** in **Setup > Data > Backups** and wait until its status is **Done**, or run `scripts/backup.sh` on the server.
-
-```bash
-cd /opt/servicedesk
-git bundle verify <bundle-folder>/servicedesk-<date>.bundle
-```
+Check that **Setup > Data > System status** shows no problems, so that you can tell afterwards whether the upgrade caused one.
 
 **The upgrade**
 
 ```bash
 cd /opt/servicedesk
-git pull <bundle-folder>/servicedesk-<date>.bundle release
-scripts/check-lockfile.sh
-APP_VERSION=$(git describe --always --dirty) docker compose --env-file .env.deploy -f docker-compose.prod.yml up -d --build
+scripts/upgrade.sh <bundle-folder>/servicedesk-<date>.bundle
 ```
 
-The first upgrade to a version from 18 December 2026 or later needs one change in `.env.deploy` before the last command: see section 3 of `docs/DEPLOYMENT.md`.
+The script does the rest, in this order:
 
-The `db-role` service prepares the desk's own database role and exits. The `migrate` service applies any new migrations before `web` and `worker` start again. `APP_VERSION` is the version that System status shows.
+1. It checks that the bundle is complete and that the desk is well now.
+2. It makes a backup. Without a backup it does not go on.
+3. It keeps the version, the settings file and the image that the desk runs now, so that it can go back.
+4. It builds the new version. The desk stays up while it builds, which takes some minutes.
+5. It tries the new version on a copy of the backup (the restore drill of chapter 5), so that its migrations run there first.
+6. It starts the new version. The desk is away for some seconds.
+7. It checks the desk: every service is up, `db-role` and `migrate` ended well, the new version runs, and the sign-in page and the health address answer at the desk's public address.
+
+The script's last line says how it ended:
+
+| Last line | What happened | What to do |
+|---|---|---|
+| `UPGRADED from ... to ...` | The desk runs the new version and passed every check. | Do the checks under **After the upgrade**. |
+| `NOT UPGRADED` | The build or the copy of the backup failed. The desk was never restarted. | Read the log the script names. |
+| `WENT BACK` | The new version did not pass a check. The script started the old version again, and it answers. | Read the log, and read **If the script went back** below. |
+| `THE DESK DOES NOT ANSWER` or `GOING BACK DID NOT FINISH` | The desk is down. | Act now: chapter 10, then chapter 11. |
+
+The script writes everything to `backups/upgrade/upgrade-<time>.log`. A dropped SSH session does not stop it.
+
+The first upgrade to a version from 18 December 2026 or later needs one change in `.env.deploy` before you run the script: see section 3 of `docs/DEPLOYMENT.md`.
 
 **After the upgrade**
 
-1. Check that all services are up and that `db-role` and `migrate` exited with code 0, with `docker compose --env-file .env.deploy -f docker-compose.prod.yml ps -a`.
-2. Check the health address: `curl -s https://<domain>/api/health?worker=required` should answer `{"status":"ok","worker":"ok"}`. The worker can take a few minutes to show `ok`, because it must first run a scheduled job.
-3. Open **Setup > Data > System status**. The **Version and database** card should show the new version, and **Pending migrations** should be **None**.
-4. Sign in as a technician and as a requester, and open a request.
-5. Run a restore drill against the backup you made before the upgrade (chapter 5). This proves the backup still restores into the new version.
+1. Open **Setup > Data > System status**. The **Version and database** card should show the new version, and **Pending migrations** should be **None**.
+2. Sign in as a technician and as a requester, and open a request. The script cannot sign in as a person.
+3. Run `docker image prune` to free the disk.
+
+To repeat the script's checks at any time, run `scripts/upgrade.sh --check`. It changes nothing.
 
 The **Version and database** card after an upgrade:
 
 ![The Version and database card](images/status-version.png)
 
-**If the upgrade fails:** the backup from before the upgrade is your way back. Check out the previous version (`git checkout <previous-commit>`), rebuild it, and restore that backup (chapter 11). Migrations only move forward, so a database that a newer version has migrated must not be used with an older one.
+**If the script went back.** The old version runs again, but the database keeps the migrations that the new version applied. The script says how many there are.
+
+- If it says the new version brought no migrations, nothing more is needed. Upgrade again once the fault is fixed.
+- If it names a number of migrations, the old version now runs on a database that it was not made for. It answers, but treat this as a stopgap. Fix the fault and upgrade again soon. If the old version misbehaves meanwhile, restore the backup that the script made before the upgrade (chapter 11). The script names that backup. A restore loses everything entered since.
+
+**If people find a fault later.** `scripts/upgrade.sh --back` starts the version from before the last upgrade again. The same holds for the database.
 
 ## 5. Backups
 
@@ -444,11 +459,11 @@ docker compose --env-file .env.deploy -f docker-compose.prod.yml run --rm \
 
 **Before an upgrade**
 
-- System status clean, a backup made and **Done**, bundle verified (chapter 4).
+- System status clean. The script checks the bundle and makes the backup (chapter 4).
 
 **After an upgrade**
 
-- All services up, `db-role` and `migrate` exited 0, health `ok`, new version shown, **Pending migrations** **None**, a restore drill passed.
+- The script ended with `UPGRADED`. New version shown, **Pending migrations** **None**, a technician and a requester signed in.
 
 ## 10. Troubleshooting
 
@@ -457,6 +472,7 @@ docker compose --env-file .env.deploy -f docker-compose.prod.yml run --rm \
 | The desk does not open at all | `docker compose ... ps` and `logs caddy web` | Start the stack with `up -d`. If `web` keeps restarting, read its log for a settings error. |
 | Certificate error in the browser | DNS for `<domain>` points at this server; ports 80 and 443 are open | Fix DNS or the firewall, then `docker compose ... restart caddy`. |
 | `web` and `worker` do not start after an upgrade | `docker compose ... logs migrate` | A migration failed. Fix the cause the log names, or restore the backup made before the upgrade. |
+| Nobody reaches the desk after an upgrade made by hand | `docker compose ... logs caddy` says "permission denied" | `chmod 644 deploy/Caddyfile`, then `docker compose ... restart caddy`. The upgrade script prevents this. |
 | **Background worker** problem | `docker compose ... logs --tail 200 worker` | `docker compose ... restart worker`. If it stops again, read the first error in its log. |
 | Mail is not going out | **Outgoing mail** check; System log type **Error** | Correct the SMTP settings, then run `mail:check`. Mail that waited goes out once it works. |
 | New mail does not become requests | **Incoming mailbox** check; System log | Correct the IMAP settings or the mailbox password. |

@@ -18,7 +18,7 @@ import { runLoad } from "./runner";
 
 const ENV_FILE = process.env.LOAD_ENV_FILE || ".env.load";
 const COMPOSE = ["compose", "--env-file", ENV_FILE, "-f", "docker-compose.load.yml"];
-const IMAGE = "servicedesk:latest";
+const IMAGE = process.env.LOAD_IMAGE || "servicedesk:latest";
 const log = (line: string) => console.log(line);
 
 class DockerError extends Error {}

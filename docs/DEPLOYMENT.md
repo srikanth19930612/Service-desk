@@ -81,12 +81,76 @@ zone). Look at `docker compose --env-file .env.deploy -f docker-compose.prod.yml
 restarting.
 
 ## 3. Upgrading
-Back up first (section 5), then:
+[`scripts/upgrade.sh`](../scripts/upgrade.sh) does the whole upgrade and checks the desk
+afterwards. Run it in the installation's folder, as the user who owns it:
+```bash
+scripts/upgrade.sh /tmp/servicedesk-<date>.bundle   # from a release bundle
+scripts/upgrade.sh                                  # from the repository the folder was cloned from
+```
+What it does, in order. A step that fails ends the upgrade, and what was done so far is undone:
+
+1. Reads the new version, and checks that the desk is well now. Nothing changes yet.
+2. Backs up with `scripts/backup.sh` (section 5). Without a backup it does not go on.
+3. Keeps what going back needs in `backups/upgrade`: the version, `.env.deploy` and the image
+   (`servicedesk:before-upgrade`).
+4. Moves the code to the new version and builds its image. The desk stays up.
+5. Tries the new image on a copy of that backup (`scripts/restore-drill.sh`), so its migrations
+   run there first and not on the live data.
+6. Starts the new version. The desk is away for some seconds.
+7. Checks the desk: every service runs and none keeps restarting, `db-role` and `migrate` ended
+   well, `web` reports the new version, and the sign-in page and the health check answer at
+   `APP_URL`, the way people reach them, with the certificate checked.
+
+When a check in step 7 fails, the script starts the version from before again and checks that one
+the same way. It ends with one of these lines, and with this exit code:
+
+| Last line | Exit code | The desk |
+| --- | --- | --- |
+| `UPGRADED from ... to ...` | 0 | Runs the new version. |
+| `NOT UPGRADED` | 1 | Was never restarted. The build or the copy of the backup failed. |
+| `WENT BACK` | 1 | Runs the version from before again, and answers. |
+| `THE DESK DOES NOT ANSWER`, or `GOING BACK DID NOT FINISH` | 2 | Needs you now. |
+
+Everything is written to `backups/upgrade/upgrade-<time>.log`, also what the build and the
+services said. A dropped SSH session does not stop the upgrade.
+
+**Going back does not change the database.** Migrations the new version applied stay, and the
+version from before then runs on them. That brings the desk back, but that version was not made
+for them. The script says how many there are. Upgrade again once the fault is fixed. If the old
+version misbehaves meanwhile, restore the backup from step 2 (section 5); the script names it. A
+restore loses what was entered since, so the script leaves it to you.
+
+Two more commands:
+```bash
+scripts/upgrade.sh --check   # only the checks of step 7; changes nothing
+scripts/upgrade.sh --back    # back to the version before the last upgrade, by hand
+```
+Use `--check` after any change on the server. Use `--back` when the upgrade passed its checks
+but people find a fault later; the same holds for the database as above.
+
+Settings, as environment variables: `UPGRADE_WAIT` (seconds the checks may take, default 300),
+`UPGRADE_DRILL=0` (leave out step 5), `UPGRADE_MIN_FREE_GB` (free disk needed, default 5).
+`scripts/upgrade.sh --force <bundle>` goes on although the desk does not pass its checks now,
+or builds and starts the version that is already here.
+
+When a release asks for a change in `.env.deploy`, keep a copy of the file, make the change, then
+run the script. Going back puts the file back as it was when the script started.
+
+An installation from before 21 December 2026 does not have the script yet. Copy it to the server
+beside the bundle and run it from there that once, in the installation's folder:
+`bash /tmp/upgrade.sh /tmp/servicedesk-<date>.bundle`. It does not matter where the script is.
+
+**By hand, without the script.** Back up first (section 5), then:
 ```bash
 git pull
 scripts/check-lockfile.sh
 APP_VERSION=$(git describe --always --dirty) docker compose --env-file .env.deploy -f docker-compose.prod.yml up -d --build
+scripts/upgrade.sh --check
 ```
+Do not set a stricter `umask` for these commands: the proxy has no extra rights and must be able
+to read `deploy/Caddyfile` as anybody would. Caddy reads that file only when it starts, so after a
+release that changes it, run `... restart caddy` as well. The script does both.
+
 `APP_VERSION` is the version Setup > System status shows; without it, it shows the version in
 `package.json`. `scripts/check-lockfile.sh` runs `npm ci --dry-run` in the Linux node image with only
 `package.json` and `package-lock.json`. It fails when the lock file lacks packages Linux needs
@@ -184,6 +248,43 @@ scripts/backup.sh
 Copy `backups/` to another machine or to object storage as well. A backup on the same disk
 does not survive the loss of that disk. On Azure, `scripts/backup-offsite.sh` uploads them to a
 storage container with the VM's own identity (docs/SERVER-SETUP-AZURE.md, step 8).
+
+**A copy on a shared folder or NAS (Phase 396).** Mount the share on the server with an account of
+its own that can write only there, and name the folder in `.env.deploy`:
+```bash
+BACKUP_COPY_DIR="/mnt/backups/servicedesk"
+BACKUP_COPY_KEEP_DAYS="90"      # empty: 90; 0: for ever
+```
+For a Windows share, install `cifs-utils`, keep the account's name and password in a file only root can
+read (`/root/.servicedesk-share`, lines `username=` and `password=`, mode 600), and add this line to
+`/etc/fstab` (one line; put the server, the share and the user that runs cron in place of the names):
+```
+//nas/backups  /mnt/backups  cifs  credentials=/root/.servicedesk-share,uid=sdadmin,gid=sdadmin,file_mode=0600,dir_mode=0700,seal,_netdev,nofail  0  0
+```
+Then `sudo mkdir -p /mnt/backups && sudo mount /mnt/backups && mkdir -p /mnt/backups/servicedesk`, and try it:
+`scripts/backup-copy.sh`. No restart is needed.
+- The backup timer copies after each backup it makes, and Setup > Backups shows each copy's outcome.
+- Each file is read back and compared before it gets its name, and nothing there is overwritten.
+- A folder on the server's own disk is refused: that is what a share that is not mounted looks like.
+- The backups hold every request and password hash. Give nobody else rights to the folder. Keep
+  `SETTINGS_SECRET_KEY` somewhere else: with it, the saved mail and Microsoft passwords can be opened.
+
+**Recovery to the minute (Phase 396, off until you turn it on).** A nightly backup loses up to a day.
+With `DB_ARCHIVE="on"` in `.env.deploy` the database also keeps its log of changes, in pieces of at most
+five minutes, and any minute of the last 7 days (`DB_ARCHIVE_DAYS`) can be brought back. Turning it
+on restarts the database at the next `up -d`, so do it at a quiet hour. It needs the backup timer, which makes a
+full copy a day and copies everything to `BACKUP_COPY_DIR/wal` when that is set.
+```bash
+scripts/recover-to.sh "2026-12-21 14:30"     # in the desk's time zone; or "latest"
+scripts/recover-to.sh latest --from /mnt/backups/servicedesk/wal     # the server itself was lost
+```
+The live desk is not touched: the database is rebuilt beside it and written as an ordinary backup in
+`backups/recovered`. The last lines give the `scripts/restore.sh` command that puts it in place.
+- Everything entered after the chosen minute is lost when it is put in place. For a few deleted
+  records, look them up in the recovered copy instead.
+- The archive is on the server's disk until it is copied. System status warns when the database can no
+  longer write to it: the log then piles up and would fill the disk in the end.
+- From a lost server at most the last ten minutes are missing: five until the log is written out and five until it is copied.
 
 To restore (this replaces the current data, so it needs `--yes`):
 ```bash
@@ -305,11 +406,31 @@ Keep `.env.deploy` readable by root only, keep the server patched, and allow onl
   - backups (the newest older than 2 days, or with a schedule in Setup > Backups older than the longest gap
     between two scheduled backups plus a day; none recorded 2 days after this check started; in
     production, the backup timer not checked in for 15 minutes while a schedule is on);
-  - the attachment storage disk (85% full or more).
+  - the attachment storage disk (85% full or more);
+  - scheduled jobs that keep failing, and unexpected errors in the desk (Phase 396);
+  - the copy of the backups off the server, and the log for recovery to the minute;
+  - the site certificate, and the dates written down under "Dates to watch".
 - **Alerts.** A problem seen on two checks in a row is announced once to everyone whose role
   may manage Setup > Data: in the bell and by mail. Outgoing mail problems go to the bell
   only, since that mail would wait in the same queue. One more notice says when it is
   resolved. The System log keeps both.
+- **Alerts in Teams (Phase 396).** In the Teams channel, open Workflows, choose "Send webhook alerts to
+  a channel" and copy the address it gives. Paste it in Setup > Data > System status, "Alert channel",
+  switch it on and press "Send a test". The address is kept sealed and is never shown again: whoever has
+  it can post to the channel. A post says what the notice in the bell says. Mail for the
+  same alert goes out as before, so one of them failing does not silence the other.
+- **The server's own watch (Phase 396).** The alerts above come from the desk itself, so they stop when
+  the desk stops. `scripts/watchdog.sh` runs beside it, from cron, and posts to a Teams webhook when the
+  desk does not answer or the server's disk is 90% full, and once more when it is well again:
+  ```bash
+  */5 * * * *  cd /opt/servicedesk && scripts/watchdog.sh >> backups/watchdog.log 2>&1
+  ```
+  Put the webhook address in `WATCHDOG_URL` in `.env.deploy` and try it with `scripts/watchdog.sh --test`.
+- **Dates to watch (Phase 396).** Write down there what ends on a day the desk cannot see, first of all the
+  client secrets made in Microsoft Entra ID: when one ends, sign-in or mail stops. The desk warns 21 days before.
+- **Errors in the desk (Phase 396).** Setup > Data > System status lists the unexpected errors of the web
+  server and the worker: where, what, how often, and the reference the error page showed the person. They are kept in
+  the desk's own database, without what people typed, searched or looked at, and with mail addresses taken out.
 - **From outside.** Nothing on the server can warn anyone when the whole server is down. Point
   an outside uptime monitor at `https://<DOMAIN>/api/health?worker=required`: it answers 200
   while the database answers and the worker ran a job in the last 10 minutes, and 503
@@ -337,6 +458,8 @@ freeze windows and maintenance schedules carry their own zones on top of this.
 | `web` or `worker` restarts at once | A configuration error, for example an `http://` `APP_URL` or no `SETTINGS_SECRET_KEY`; the first log lines say which setting. |
 | Compose says to run with `--env-file .env.deploy` | The settings file was not passed; add `--env-file .env.deploy` to the command. |
 | The image build fails at `npm ci` | The lock file lacks packages Linux needs; run `scripts/check-lockfile.sh` and follow its repair line. |
+| After an upgrade nobody reaches the desk, and `caddy` restarts with "permission denied" for its Caddyfile | The file was written for its owner only (a strict `umask` during `git pull`). `chmod 644 deploy/Caddyfile`, then `... restart caddy`. `scripts/upgrade.sh` prevents it (section 3). |
+| A change in `deploy/Caddyfile` has no effect | Caddy reads the file only when it starts: `... restart caddy`. |
 | System status says the worker is late | The `worker` container stopped or is stuck: `docker compose --env-file .env.deploy -f docker-compose.prod.yml logs worker`, then `restart worker`. |
 | System status says no backup is recorded | `scripts/backup.sh` is not in cron, or it cannot reach the database to record the backup (its log says so). |
 | Emails stay queued | No outgoing server is set: set `SMTP_HOST` or Setup > Mail server settings; run `npm run mail:check` (section 4). |

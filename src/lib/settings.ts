@@ -638,6 +638,17 @@ export const SETTINGS = {
     /** Setup > System log entries. */
     systemLogDays: z.number().int().min(1).max(3650).default(90),
   }),
+  /** Phase 396: Setup > System status. Where problems are announced besides the bell and mail. */
+  alertChannel: z.object({
+    enabled: z.boolean().default(false),
+    format: z.enum(["teams", "json"]).default("teams"),
+    /** The address to post to, sealed with SETTINGS_SECRET_KEY: whoever knows it can post there. */
+    url: z.string().max(4000).default(""),
+  }),
+  /** Phase 396: dates an administrator wants warned about, such as a Microsoft secret's end. */
+  watchDates: z.object({
+    items: z.array(z.object({ name: z.string().min(1).max(100), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })).max(20).default([]),
+  }),
   /** Phase 387: Setup > Dashboards > Alert levels. A level per Helpdesk number, absent for none. */
   dashboardAlerts: alertLevelsSchema,
 } as const;

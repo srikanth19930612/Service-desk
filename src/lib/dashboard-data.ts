@@ -3,6 +3,7 @@
 import { DateTime } from "luxon";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { countByDay } from "@/lib/dashboards/days";
 import { approachingWhere, completedInWhere, missedWhere, SLA_BANDS } from "@/lib/requests/sla-bands";
 
 export { SLA_BANDS };
@@ -58,15 +59,7 @@ export async function requestTrend(scope: Prisma.RequestWhereInput, days: DateTi
       take: 50_000,
     }),
   ]);
-  const zone = days[0].zoneName!;
-  const perDay = (dates: Date[]) => {
-    const counts = new Map<string, number>();
-    for (const d of dates) {
-      const k = DateTime.fromJSDate(d, { zone }).toISODate()!;
-      counts.set(k, (counts.get(k) ?? 0) + 1);
-    }
-    return days.map((d) => counts.get(d.toISODate()!) ?? 0);
-  };
+  const perDay = (dates: Date[]) => countByDay(dates, days);
   return [
     { key: "inbound", label: "Inbound", values: perDay(created.map((r) => r.createdAt)) },
     { key: "overdue", label: "Overdue", values: perDay(due.map((r) => r.resolutionDueAt!)) },

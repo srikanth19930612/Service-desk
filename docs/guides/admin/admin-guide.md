@@ -424,7 +424,11 @@ To back up on a schedule:
 
 ### System status
 
-**Setup > Data > System status** checks the desk's health. The **Checks** table watches the background worker, outgoing mail, the incoming mailbox, the user sync from Microsoft Entra ID, backups and the attachment storage disk. Each check is **Working**, **Problem** or **Not watched**, with a detail line saying what is wrong and since when. Further down the page are the scheduled jobs, the version and the recent backups. Problems are also announced to the administrators in the bell and by mail.
+**Setup > Data > System status** checks the desk's health. The **Checks** table watches the background worker, outgoing mail, the incoming mailbox, the user sync from Microsoft Entra ID, backups and their copy off the server, the attachment storage disk, unexpected errors, the site certificate and the dates you write down. Each check is **Working**, **Problem** or **Not watched**, with a detail line saying what is wrong and since when. Further down the page are the scheduled jobs, the version and the recent backups. Problems are also announced to the administrators in the bell and by mail.
+
+- **Alert channel** posts the same problems to a Teams channel. In Teams, open the channel's **Workflows**, choose **Send webhook alerts to a channel**, and paste the address here. **Send a test** shows whether it arrives.
+- **Dates to watch** warns 21 days before something ends that the desk cannot see, such as a client secret made in Microsoft Entra ID. Write one a line: `2027-06-30 Microsoft sign-in secret`.
+- **Errors in the desk** lists what nobody expected to go wrong, with the reference the error page showed.
 
 ![System status checks](images/system-status-checks.png)
 

@@ -62,4 +62,4 @@ git bundle create -q "$bundle" release || { echo "[release] the bundle could not
 git bundle verify -q "$bundle" > /dev/null || { echo "[release] the bundle does not verify" >&2; exit 1; }
 echo "[release] bundle: $bundle ($(git rev-list --count release) release commits)"
 echo "[release] sha256: $(sha256sum "$bundle" | cut -d' ' -f1)"
-echo "[release] on the server: git clone -b release <bundle> /opt/servicedesk, or git pull <bundle> release"
+echo "[release] on the server: git clone -b release <bundle> /opt/servicedesk, or scripts/upgrade.sh <bundle>"

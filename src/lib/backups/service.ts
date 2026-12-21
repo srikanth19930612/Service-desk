@@ -138,6 +138,10 @@ export async function queueScheduledBackup(now = new Date()) {
     where: { offsiteStatus: "RUNNING", offsiteStartedAt: { lt: new Date(now.getTime() - RUNNING_EXPIRES_MS) } },
     data: { offsiteStatus: "FAILED", offsiteFinishedAt: now, offsiteError: "The off-site copy did not finish within 12 hours. See backups/backup.log on the server." },
   });
+  await db.backupJob.updateMany({
+    where: { copyStatus: "RUNNING", finishedAt: { lt: new Date(now.getTime() - RUNNING_EXPIRES_MS) } },
+    data: { copyStatus: "FAILED", copyFinishedAt: now, copyError: "The copy to the shared folder did not finish within 12 hours. See backups/backup.log on the server." },
+  });
   const s = await getSetting("backups");
   const slot = latestSlot(s, now, appTimeZone());
   let queued = false;

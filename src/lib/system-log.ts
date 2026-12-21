@@ -5,6 +5,7 @@
 import type { Prisma, SystemLogType } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { daysBefore, retentionSettings } from "@/lib/retention";
+import { purgeAppErrors } from "@/lib/monitoring/errors";
 import { recordJobRun } from "@/lib/monitoring/heartbeat";
 import { RANGES, rangeSpan, type RangeKey } from "@/lib/requests/queries";
 
@@ -50,6 +51,7 @@ export const JOB_LABELS: Record<string, { module: string; subModule: string; lab
   "requests.status-schedules": { module: "Requests", subModule: "Status", label: "Scheduled status changes" },
   "users.entra-sync": { module: "Admin", subModule: "Users", label: "User sync from Microsoft Entra ID" },
   "system.watch": { module: "Admin", subModule: "System status", label: "System checks" },
+  "system.alert-posts": { module: "Admin", subModule: "System status", label: "Alerts to the alert channel" },
   "backups.queue": { module: "Admin", subModule: "Backups", label: "Scheduled backups queued for the server" },
   "requests.archive": { module: "Admin", subModule: "Data archiving", label: "Scheduled data archiving" },
   "reports.scheduled": { module: "Reports", subModule: "Schedules", label: "Scheduled reports" },
@@ -117,9 +119,11 @@ export async function runLoggedJob<T>(name: string, run: () => Promise<T>, faile
   }
 }
 
-/** Removes entries older than the keeping period (Phase 381: from Setup > Data retention). */
+/** Removes entries older than the keeping period (Phase 381: from Setup > Data retention). Phase 396: kept errors and alert posts go with them. */
 export async function purgeSystemLog(now = new Date(), days?: number) {
   const keep = days ?? (await retentionSettings()).systemLogDays;
+  await purgeAppErrors(daysBefore(now, keep));
+  await db.alertPost.deleteMany({ where: { createdAt: { lt: daysBefore(now, keep) } } });
   return (await db.systemLog.deleteMany({ where: { createdAt: { lt: daysBefore(now, keep) } } })).count;
 }
 

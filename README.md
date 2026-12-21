@@ -38,6 +38,9 @@ their own zone.
 | `npm run worker` | Background worker: email outbox, inbound mail, SLA checks, auto-close, scheduled reports, contract reminders, preventive maintenance |
 | `npm test` | Unit tests (no database) |
 | `npm run test:int` | Integration tests against the dev database |
+| `npm run test:int:split` | The same tests in parts side by side, each on a fresh database of its own (Phase 396) |
+| `npm run test:e2e:split` | The browser tests in parts side by side, each on a copy of the dev database (Phase 396) |
+| `npm run audit:deps` | Known holes in the packages the desk runs on (Phase 396) |
 | `npm run test:e2e` | Browser tests against a production build on port 3200 (Playwright; creates and removes throwaway users). `E2E_DEV=1` targets `next dev` instead |
 | `CRAWL=1 npx playwright test e2e/zz-crawl.spec.ts` | UI deep check: signs in as admin, technician and requester and opens every linked page, recording error pages, console errors and sideways scrolling on a phone screen (results in `test-results/crawl-<role>.json`; `CRAWL_MAX` caps pages per role) |
 

@@ -82,6 +82,9 @@ All server settings are in `/opt/servicedesk/.env.deploy`. The file `.env.deploy
 | `WEBHOOK_ALLOWED_HOSTS` | Internal hosts that webhooks may call, and that a mail server set in Setup may be | `<host-list>` |
 | `BACKUP_FOLDERS` | Extra folders that backups may go into, separated by `:` | `<backup-folder>` |
 | `BACKUP_MIN_KEEP_DAYS` | The fewest days an administrator may keep backups. Empty: 7. | `7` |
+| `BACKUP_COPY_DIR`, `BACKUP_COPY_KEEP_DAYS` | A shared folder every backup is copied to, and for how many days (empty: 90) | `/mnt/backups/servicedesk` |
+| `DB_ARCHIVE`, `DB_ARCHIVE_DAYS` | `on`: recovery to the minute, for this many days (empty: 7) | `on` |
+| `WATCHDOG_URL` | The Teams webhook address the server's own watch posts to (chapter 6) | `<webhook-address>` |
 
 Create `SETTINGS_SECRET_KEY` on the server with `openssl rand -base64 32`, and the two database passwords with `openssl rand -hex 32`.
 
@@ -101,41 +104,56 @@ New versions arrive as a release bundle: one file, `servicedesk-<date>.bundle`, 
 
 **Before an upgrade**
 
-1. Check that **Setup > Data > System status** shows no problems, so that you can tell afterwards whether the upgrade caused one.
-2. Check that the bundle is complete, with the first command below.
-3. Make a backup, and wait for it to finish (chapter 5). Either press **Back up now** in **Setup > Data > Backups** and wait until its status is **Done**, or run `scripts/backup.sh` on the server.
-
-```bash
-cd /opt/servicedesk
-git bundle verify <bundle-folder>/servicedesk-<date>.bundle
-```
+Check that **Setup > Data > System status** shows no problems, so that you can tell afterwards whether the upgrade caused one.
 
 **The upgrade**
 
 ```bash
 cd /opt/servicedesk
-git pull <bundle-folder>/servicedesk-<date>.bundle release
-scripts/check-lockfile.sh
-APP_VERSION=$(git describe --always --dirty) docker compose --env-file .env.deploy -f docker-compose.prod.yml up -d --build
+scripts/upgrade.sh <bundle-folder>/servicedesk-<date>.bundle
 ```
 
-The first upgrade to a version from 18 December 2026 or later needs one change in `.env.deploy` before the last command: see section 3 of `docs/DEPLOYMENT.md`.
+The script does the rest, in this order:
 
-The `db-role` service prepares the desk's own database role and exits. The `migrate` service applies any new migrations before `web` and `worker` start again. `APP_VERSION` is the version that System status shows.
+1. It checks that the bundle is complete and that the desk is well now.
+2. It makes a backup. Without a backup it does not go on.
+3. It keeps the version, the settings file and the image that the desk runs now, so that it can go back.
+4. It builds the new version. The desk stays up while it builds, which takes some minutes.
+5. It tries the new version on a copy of the backup (the restore drill of chapter 5), so that its migrations run there first.
+6. It starts the new version. The desk is away for some seconds.
+7. It checks the desk: every service is up, `db-role` and `migrate` ended well, the new version runs, and the sign-in page and the health address answer at the desk's public address.
+
+The script's last line says how it ended:
+
+| Last line | What happened | What to do |
+|---|---|---|
+| `UPGRADED from ... to ...` | The desk runs the new version and passed every check. | Do the checks under **After the upgrade**. |
+| `NOT UPGRADED` | The build or the copy of the backup failed. The desk was never restarted. | Read the log the script names. |
+| `WENT BACK` | The new version did not pass a check. The script started the old version again, and it answers. | Read the log, and read **If the script went back** below. |
+| `THE DESK DOES NOT ANSWER` or `GOING BACK DID NOT FINISH` | The desk is down. | Act now: chapter 10, then chapter 11. |
+
+The script writes everything to `backups/upgrade/upgrade-<time>.log`. A dropped SSH session does not stop it.
+
+The first upgrade to a version from 18 December 2026 or later needs one change in `.env.deploy` before you run the script: see section 3 of `docs/DEPLOYMENT.md`.
 
 **After the upgrade**
 
-1. Check that all services are up and that `db-role` and `migrate` exited with code 0, with `docker compose --env-file .env.deploy -f docker-compose.prod.yml ps -a`.
-2. Check the health address: `curl -s https://<domain>/api/health?worker=required` should answer `{"status":"ok","worker":"ok"}`. The worker can take a few minutes to show `ok`, because it must first run a scheduled job.
-3. Open **Setup > Data > System status**. The **Version and database** card should show the new version, and **Pending migrations** should be **None**.
-4. Sign in as a technician and as a requester, and open a request.
-5. Run a restore drill against the backup you made before the upgrade (chapter 5). This proves the backup still restores into the new version.
+1. Open **Setup > Data > System status**. The **Version and database** card should show the new version, and **Pending migrations** should be **None**.
+2. Sign in as a technician and as a requester, and open a request. The script cannot sign in as a person.
+3. Run `docker image prune` to free the disk.
+
+To repeat the script's checks at any time, run `scripts/upgrade.sh --check`. It changes nothing.
 
 The **Version and database** card after an upgrade:
 
 ![The Version and database card](images/status-version.png)
 
-**If the upgrade fails:** the backup from before the upgrade is your way back. Check out the previous version (`git checkout <previous-commit>`), rebuild it, and restore that backup (chapter 11). Migrations only move forward, so a database that a newer version has migrated must not be used with an older one.
+**If the script went back.** The old version runs again, but the database keeps the migrations that the new version applied. The script says how many there are.
+
+- If it says the new version brought no migrations, nothing more is needed. Upgrade again once the fault is fixed.
+- If it names a number of migrations, the old version now runs on a database that it was not made for. It answers, but treat this as a stopgap. Fix the fault and upgrade again soon. If the old version misbehaves meanwhile, restore the backup that the script made before the upgrade (chapter 11). The script names that backup. A restore loses everything entered since.
+
+**If people find a fault later.** `scripts/upgrade.sh --back` starts the version from before the last upgrade again. The same holds for the database.
 
 ## 5. Backups
 
@@ -228,7 +246,9 @@ A backup on the same disk does not survive the loss of that disk. On Azure, `scr
 30 3 * * *  cd /opt/servicedesk && BACKUP_STORAGE_ACCOUNT=<storage-account> scripts/backup-offsite.sh >> backups/backup.log 2>&1
 ```
 
-`BACKUP_CONTAINER` sets the container name; it defaults to `servicedesk-backups`. Each run writes one line to the System log (module **Admin**, sub module **System status**, action **Backup**): **Info** when the copy worked, **Error** with the reason when it did not. Off Azure, copy the backup folder to another machine or to object storage with your own tool.
+`BACKUP_CONTAINER` sets the container name; it defaults to `servicedesk-backups`. Each run writes one line to the System log (module **Admin**, sub module **System status**, action **Backup**): **Info** when the copy worked, **Error** with the reason when it did not.
+
+**To a shared folder or NAS**, mount the share on the server and name the folder in `BACKUP_COPY_DIR`. The backup timer then copies each backup after it is made, reads it back to compare, and shows the outcome in the **Copy off the server** column. A share that is not mounted is refused, not filled. `docs/DEPLOYMENT.md`, section 5, has the mount line for a Windows share. `scripts/backup-copy.sh` by hand copies whatever is still missing there.
 
 ### Recent backups and restore drills
 
@@ -289,6 +309,12 @@ Each check is in one of four states:
 | **User sync from Microsoft Entra ID** | The nightly sync has not succeeded for 48 hours. | Check the client secret has not expired, in **Setup > Users & permissions > Sign in with Microsoft**. |
 | **Backups** | The newest backup is too old, or, with a schedule, the timer has never checked in or has not checked in for 15 minutes. | Check the crontab line, `backups/backup.log`, and **Setup > Data > Backups**. |
 | **Attachment storage disk** | The disk that holds attachments is more than 85% full. | Free space or grow the disk. Old backups in `backups/` are a common cause. |
+| **Scheduled jobs** | A background job failed three times in a row, or has not succeeded for a day. | Read its last error in the **Scheduled jobs** table. |
+| **Errors in the desk** | An unexpected error happened that was not seen before, or ten in an hour. | Read it under **Errors in the desk**. Send the details to whoever maintains the desk, then **Clear the list**. |
+| **Backup copy off the server** | No copy is set up, or the last one failed. | Check that the share is mounted (`mountpoint /mnt/backups`), then run `scripts/backup-copy.sh`. |
+| **Recovery to the minute** | The database cannot write its log to the archive, or the daily full copy is missing. | Look at once: the log piles up and fills the disk. Check `df -h` and `docker compose ... logs db`. |
+| **Site certificate** | The certificate ends soon and was not renewed. | Check that ports 80 and 443 are open from outside, and `docker compose ... logs caddy`. |
+| **Dates to watch** | Something you wrote down ends within 21 days. | Renew it, then change its date in the list. |
 
 With a backup schedule, a backup counts as too old when it is older than the longest gap between two scheduled times, plus one day. Without a schedule, the limit is two days. Until the first backup is recorded on a test machine, the check shows **Not watched**.
 
@@ -307,6 +333,18 @@ Here the page is read from top to bottom:
 ![Clip: reading System status](videos/read-system-status.png)
 
 ▶ [Watch the clip: reading System status (26 seconds)](videos/read-system-status.webm)
+
+### Alerts in Teams
+
+In the Teams channel, open **Workflows**, choose **Send webhook alerts to a channel** and copy the address. On System status, paste it under **Alert channel**, switch the channel on, save, and press **Send a test**. The address is never shown again.
+
+Those alerts come from the desk, so they stop when the desk stops. The server's own watch covers that. Put a webhook address in `WATCHDOG_URL` in `.env.deploy`, try it with `scripts/watchdog.sh --test`, and add this line to the crontab:
+
+```bash
+*/5 * * * *  cd /opt/servicedesk && scripts/watchdog.sh >> backups/watchdog.log 2>&1
+```
+
+It posts when the desk does not answer twice in a row or the disk is 90% full, and once more when it is over.
 
 ### Watching from outside
 
@@ -444,11 +482,11 @@ docker compose --env-file .env.deploy -f docker-compose.prod.yml run --rm \
 
 **Before an upgrade**
 
-- System status clean, a backup made and **Done**, bundle verified (chapter 4).
+- System status clean. The script checks the bundle and makes the backup (chapter 4).
 
 **After an upgrade**
 
-- All services up, `db-role` and `migrate` exited 0, health `ok`, new version shown, **Pending migrations** **None**, a restore drill passed.
+- The script ended with `UPGRADED`. New version shown, **Pending migrations** **None**, a technician and a requester signed in.
 
 ## 10. Troubleshooting
 
@@ -457,6 +495,7 @@ docker compose --env-file .env.deploy -f docker-compose.prod.yml run --rm \
 | The desk does not open at all | `docker compose ... ps` and `logs caddy web` | Start the stack with `up -d`. If `web` keeps restarting, read its log for a settings error. |
 | Certificate error in the browser | DNS for `<domain>` points at this server; ports 80 and 443 are open | Fix DNS or the firewall, then `docker compose ... restart caddy`. |
 | `web` and `worker` do not start after an upgrade | `docker compose ... logs migrate` | A migration failed. Fix the cause the log names, or restore the backup made before the upgrade. |
+| Nobody reaches the desk after an upgrade made by hand | `docker compose ... logs caddy` says "permission denied" | `chmod 644 deploy/Caddyfile`, then `docker compose ... restart caddy`. The upgrade script prevents this. |
 | **Background worker** problem | `docker compose ... logs --tail 200 worker` | `docker compose ... restart worker`. If it stops again, read the first error in its log. |
 | Mail is not going out | **Outgoing mail** check; System log type **Error** | Correct the SMTP settings, then run `mail:check`. Mail that waited goes out once it works. |
 | New mail does not become requests | **Incoming mailbox** check; System log | Correct the IMAP settings or the mailbox password. |
@@ -496,5 +535,7 @@ The script works in this order:
 - It replaces the attachments with the backup's.
 - It starts the stack. Migrations run first, so a backup from an older version is brought up to date.
 > **Note:** The job queue is not part of a backup. The worker creates its schedules again when it starts, so nothing needs doing.
+
+**To a chosen minute.** With `DB_ARCHIVE="on"` set beforehand, `scripts/recover-to.sh "2026-12-21 14:30"` rebuilds the database as it was at that minute, beside the live desk, and prints the `scripts/restore.sh` command that puts it in place. When the server is lost, use the copy on the shared folder: `scripts/recover-to.sh latest --from <folder>/wal`.
 
 > **Tip:** Practise this on the restore drill (chapter 5) before you need it. The drill runs the same restore into a throwaway copy and times it, so you know how long the real one takes.

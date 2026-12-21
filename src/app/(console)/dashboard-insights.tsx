@@ -12,12 +12,12 @@ import { DateTime } from "luxon";
 import { cx } from "@/components/ui";
 import { db } from "@/lib/db";
 import { alertLevels } from "@/lib/dashboards/alerts";
-import { dailyCounts, FORECAST_WEEKS, workloadRows } from "@/lib/dashboards/analytics";
+import { dailyCounts, FORECAST_WEEKS, workloadOf } from "@/lib/dashboards/analytics";
 import { crossedAlerts, insightsOf, type AlertMetric, type InsightTone } from "@/lib/dashboards/insights";
 import { kpis, lastDays, type Kpi } from "@/lib/dashboards/kpis";
 import { appTimeZone } from "@/lib/time";
 import { AllClear, Frame } from "./dashboard-charts";
-import { kpiRows, spanOf } from "./dashboard-kpis";
+import { kpiRows, kpiRowsOf, openLoads, spanOf } from "./dashboard-kpis";
 import { advOf, listHref, type WidgetCtx } from "./dashboard-widgets";
 
 const TONE: Record<InsightTone, { icon: typeof Info; className: string; word: string }> = {
@@ -35,17 +35,16 @@ export async function Insights({ ctx }: { ctx: WidgetCtx }) {
   const running = period.to.toMillis() >= ctx.now.getTime() - 60_000;
   const historyFrom = today.minus({ weeks: FORECAST_WEEKS });
   const unassignedOpen = { AND: [ctx.open, { technicianId: null }] };
-  const [rows, open, late, unassigned, history, waiting, levels] = await Promise.all([
-    kpiRows(ctx.scope, period),
-    db.request.findMany({ where: ctx.open, select: { id: true, technicianId: true, technician: { select: { name: true } }, createdAt: true } }),
-    db.request.findMany({ where: { AND: [ctx.open, ctx.overdue] }, select: { id: true } }),
-    db.request.count({ where: unassignedOpen }),
+  const [rows, loads, history, waiting, levels] = await Promise.all([
+    kpiRowsOf(ctx),
+    openLoads(ctx),
     db.request.findMany({ where: { AND: [ctx.scope, { createdAt: { gte: historyFrom.toJSDate(), lt: ctx.now } }] }, select: { createdAt: true } }),
     db.request.count({ where: { AND: [unassignedOpen, { createdAt: { lt: today.toJSDate() } }] } }),
     alertLevels(),
   ]);
-  const backlog = open.length;
-  const overdue = late.length;
+  const backlog = loads.reduce((a, l) => a + l.open, 0);
+  const overdue = loads.reduce((a, l) => a + l.overdue, 0);
+  const unassigned = loads.find((l) => l.technicianId === null)?.open ?? 0;
   const list = kpis(rows, period, ctx.now, running ? { backlog, overdue } : undefined);
   const span = spanOf(period);
 
@@ -61,11 +60,7 @@ export async function Insights({ ctx }: { ctx: WidgetCtx }) {
   // Categories raised in the period against the period before (only with a comparison).
   const categories = compareName ? await categoryChange(ctx, period.from.toJSDate(), period.to.toJSDate(), period.previousFrom.toJSDate(), period.previousTo.toJSDate(), span) : [];
 
-  const lateIds = new Set(late.map((r) => r.id));
-  const { rows: load, average } = workloadRows(
-    open.map((r) => ({ technicianId: r.technicianId, name: r.technician?.name ?? null, createdAt: r.createdAt, overdue: lateIds.has(r.id) })),
-    ctx.now,
-  );
+  const { rows: load, average } = workloadOf(loads, ctx.now);
 
   const hrefs: Partial<Record<Kpi["key"], string>> = {
     received: listHref(ctx, { view: "all", created: span }),

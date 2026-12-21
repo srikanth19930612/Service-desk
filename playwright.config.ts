@@ -23,7 +23,8 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: {
+  // Phase 396: E2E_RUNNING=1: the server is already up (scripts/test-e2e-split.mjs starts its own).
+  webServer: process.env.E2E_RUNNING === "1" ? undefined : {
     command: DEV ? `npm run dev -- --port ${PORT}` : `npm run build && npx next start --port ${PORT}`,
     url: `http://localhost:${PORT}/api/health`,
     reuseExistingServer: DEV,

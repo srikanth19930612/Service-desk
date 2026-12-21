@@ -97,6 +97,12 @@ export default async function BackupsPage() {
               </datalist>
               <FieldError name="folder" />
             </Field>
+            {/* Phase 396: the shared folder is the server owner's to name, not an administrator's. */}
+            <p data-testid="copy-folder" className="text-[0.8125rem] text-slate-600">
+              {process.env.BACKUP_COPY_DIR?.trim()
+                ? `Each backup is also copied to the shared folder ${process.env.BACKUP_COPY_DIR.trim()}, set on the server.`
+                : "Each backup can also be copied to a shared folder on another machine: the server's owner names it in BACKUP_COPY_DIR (docs/DEPLOYMENT.md, section 5)."}
+            </p>
             {/* Phase 382: a copy of each backup off the server, made by the timer right after the backup. */}
             <fieldset className="space-y-3 rounded-md border border-slate-200 p-3">
               <legend className="px-1 text-sm font-medium text-slate-700">Off-site copy</legend>
@@ -142,7 +148,7 @@ export default async function BackupsPage() {
         <h2 id="history-title" className="text-base font-semibold text-sd-title">
           Backups asked for
         </h2>
-        <Table head={["Asked for", "By", "Folder", "Status", "Finished", "Off-site copy"]} empty="No backup has been asked for here yet.">
+        <Table head={["Asked for", "By", "Folder", "Status", "Finished", "Copy off the server"]} empty="No backup has been asked for here yet.">
           {jobs.map((j) => (
             <tr key={j.id} data-status={j.status}>
               <Td>{formatDateTime(j.requestedAt)}</Td>
@@ -155,9 +161,12 @@ export default async function BackupsPage() {
               </Td>
               <Td>{j.finishedAt ? formatDateTime(j.finishedAt) : "—"}</Td>
               <Td data-offsite={j.offsiteStatus ?? ""}>
-                {j.offsiteStatus ? (OFFSITE_STATUS_LABEL[j.offsiteStatus] ?? j.offsiteStatus) : j.offsiteAccount ? (j.status === "DONE" || j.status === "FAILED" || j.status === "EXPIRED" ? "Not made" : "After the backup") : "—"}
+                {j.offsiteStatus ? (OFFSITE_STATUS_LABEL[j.offsiteStatus] ?? j.offsiteStatus) : j.offsiteAccount ? (j.status === "DONE" || j.status === "FAILED" || j.status === "EXPIRED" ? "Not made" : "After the backup") : j.copyStatus ? null : "—"}
                 {j.offsiteAccount ? <p className="mt-1 font-mono text-xs text-slate-500">{`${j.offsiteAccount}/${j.offsiteContainer}`}</p> : null}
                 {j.offsiteError ? <p className="mt-1 text-xs text-red-700">{j.offsiteError.charAt(0).toUpperCase() + j.offsiteError.slice(1)}</p> : null}
+                {/* Phase 396: the copy to the shared folder. */}
+                {j.copyStatus ? <p data-copy={j.copyStatus}>Shared folder: {(OFFSITE_STATUS_LABEL[j.copyStatus] ?? j.copyStatus).toLowerCase()}</p> : null}
+                {j.copyError ? <p className="mt-1 text-xs text-red-700">{j.copyError}</p> : null}
               </Td>
             </tr>
           ))}

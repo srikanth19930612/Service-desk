@@ -231,7 +231,8 @@ export async function seedHelpdesk(db: PrismaClient) {
     await db.notificationTemplate.upsert({
       where: { event: n.event },
       update: {},
-      create: { event: n.event, subject: n.subject, body: n.body },
+      // Phase 396: the noisy ones start switched off, as they are where no row was made.
+      create: { event: n.event, subject: n.subject, body: n.body, enabled: n.defaultEnabled !== false },
     });
   }
 

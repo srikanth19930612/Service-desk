@@ -5,6 +5,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { ReminderList } from "@/components/reminders";
 import { cx, menuItem } from "@/components/ui";
 import type { HeatMode } from "@/lib/dashboards/analytics";
+import { countByDay } from "@/lib/dashboards/days";
 import { dashboardRange, type DashboardRange } from "@/lib/dashboards/range";
 import type { ChartKind } from "@/lib/dashboards/look";
 import { AllClear, Chart, Columns, Frame, type FrameTarget, SeriesChart, Share, Tile } from "./dashboard-charts";
@@ -268,7 +269,10 @@ async function Received({ ctx }: { ctx: WidgetCtx }) {
   const from = today.minus({ days: 19 });
   const rows = await db.request.findMany({ where: { AND: [ctx.scope, { createdAt: { gte: from.toJSDate() } }] }, select: { createdAt: true }, take: 20_000 });
   const days = Array.from({ length: 20 }, (_, i) => from.plus({ days: i }));
-  const values = days.map((d) => rows.filter((r) => DateTime.fromJSDate(r.createdAt, { zone }).hasSame(d, "day")).length);
+  const values = countByDay(
+    rows.map((r) => r.createdAt),
+    days,
+  );
   return (
     <Frame dashboard={ctx.dashboard} title={`Requests received in the last 20 days (${rows.length})`}>
       {/* Phase 388: columns unless a custom dashboard chose a line, an area or a table. */}
@@ -328,7 +332,7 @@ async function Completed({ ctx }: { ctx: WidgetCtx }) {
   });
   const days = Array.from({ length: 20 }, (_, i) => from.plus({ days: i }));
   const doneAt = (r: { resolvedAt: Date | null; closedAt: Date | null }) => r.resolvedAt ?? r.closedAt!;
-  const values = days.map((d) => rows.filter((r) => DateTime.fromJSDate(doneAt(r), { zone }).hasSame(d, "day")).length);
+  const values = countByDay(rows.map(doneAt), days);
   return (
     <Frame dashboard={ctx.dashboard} title={`Requests completed in the last 20 days (${rows.length})`}>
       {/* Phase 388: bars unless a custom dashboard chose columns, a line, an area or a table. */}

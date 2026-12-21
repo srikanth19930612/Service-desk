@@ -6,6 +6,8 @@ How the desk is tested with many people at once before launch (Phase 167). The k
 
 - The repository with `npm ci` done, and Docker. Playwright's Chromium (`npx playwright install chromium`) is needed for the writing browsers.
 - Production's image built on this machine: `docker compose --env-file .env.deploy -f docker-compose.prod.yml build`. The copy uses that image as it is; it never builds or re-tags it.
+  - `LOAD_IMAGE=servicedesk:<tag>` in front of the commands tests another image, such as a version about to be released.
+  - `LOAD_CPUS=0-3` keeps the whole copy to those processors, to stand in for a server with four.
 - Free ports 3300 (the copy's web server) and 55433 (its database). Both listen on 127.0.0.1 only.
 
 ## Steps
@@ -98,6 +100,24 @@ The copy, the test and the development server all ran on one Windows workstation
 - Mail: 81 test mails at 10 a minute all became requests, 95 in 100 within 58 s.
 
 The server's own figure needs the run on a machine like it, with the expected number of people.
+
+## At real size (2026-12-21, Phase 396)
+
+50,000 requests, 20 technicians and 200 requesters, with the whole copy held to four processors like the server's (`LOAD_CPUS=0-3`). Each step lasted 60 seconds, with 2 writing browsers and 10 mails a minute. The test itself ran on the same workstation's other processors.
+
+| People at once | 95 in 100 pages within, before | After | Failed |
+|---|---|---|---|
+| 25 | 3.4 s | 0.19 s | 0 |
+| 50 | 3.0 s | 0.14 s | 0 |
+| 100 | 7.2 s | 0.26 s | 0 |
+| 200 | 21 s | 2.9 s | 0 |
+
+- **Before:** the run missed its targets from the first step. One technician opening the home page kept the web server busy for about 3 seconds, and everyone else waited. Its charts worked out the calendar day of every request, some of them 20 times.
+- **After:** the page counts days another way (docs/SPEC.md, Phase 396). Alone it takes 0.33 s instead of 4.2 s, and the targets hold up to 100 people at once.
+- **Writing:** 95 in 100 notes within 1.9 s and requests raised within 3.0 s, over the whole run.
+- **Mail:** all 41 test mails became requests, 95 in 100 within 56 s.
+- **Heavier than a real desk:** the kit leaves 3 in 10 requests open, so 15,000 were open here.
+- The server has other processors and a slower disk than this workstation, so its own figure can differ.
 
 ## Reading the numbers
 

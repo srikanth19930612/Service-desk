@@ -30,6 +30,7 @@ import { purgeSystemLog } from "@/lib/system-log";
 import { runDueStatusSchedules } from "@/lib/requests/status-schedule";
 import { dailyEntraSync } from "@/lib/auth/entra-sync";
 import { watchSystem } from "@/lib/monitoring/alerts";
+import { deliverAlertPosts } from "@/lib/monitoring/channel";
 
 export type ScheduledJob = {
   name: string;
@@ -71,6 +72,12 @@ export const JOBS: ScheduledJob[] = [
     cron: "* * * * *",
     run: async () => ({ poll: await pollMailbox(), process: await processInboundEmails() }),
     failedOf: mailboxFailure,
+  },
+  {
+    // Phase 396: problems announced to the alert channel (a Teams channel).
+    name: "system.alert-posts",
+    cron: "* * * * *",
+    run: () => deliverAlertPosts(),
   },
   {
     name: "sla.check",

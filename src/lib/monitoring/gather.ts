@@ -6,11 +6,22 @@ import { incomingConfig, outgoingConfig } from "@/lib/mail/config";
 import { logOnlyRefused, NO_SERVER } from "@/lib/mail/deliver";
 import { getSetting } from "@/lib/settings";
 import { storageRoot } from "@/lib/storage";
+import { JOB_LABELS } from "@/lib/system-log";
+import { certificateFacts } from "./certificate";
+import { channelFacts } from "./channel";
+import { errorFacts } from "./errors";
 import {
+  archiveCheck,
   backupCheck,
+  backupCopyCheck,
+  certificateCheck,
+  channelCheck,
+  datesCheck,
   diskCheck,
   entraSyncCheck,
+  errorsCheck,
   incomingMailCheck,
+  jobsCheck,
   LIMITS,
   outgoingMailCheck,
   usedPercent,
@@ -89,9 +100,38 @@ async function backupsWatchedSince(): Promise<Date | null> {
   }
 }
 
+/** Jobs whose failures the mailbox and sync checks already tell. */
+const OWN_CHECK = [MAILBOX_JOB, "users.entra-sync"];
+
+async function jobFacts() {
+  const failing = await db.jobStatus.findMany({ where: { failures: { gt: 0 }, name: { notIn: OWN_CHECK } }, orderBy: { failures: "desc" } });
+  return failing.map((j) => ({ label: JOB_LABELS[j.name]?.label ?? j.name, failures: j.failures, lastOkAt: j.lastOkAt, lastError: j.lastError }));
+}
+
+/** Phase 396: the newest backup the timer finished, and whether it left the server. */
+async function copyFacts(offsite: boolean, env: Record<string, string | undefined>) {
+  const configured = offsite || Boolean(env.BACKUP_COPY_DIR?.trim());
+  const job = configured
+    ? await db.backupJob.findFirst({ where: { status: "DONE" }, orderBy: { id: "desc" }, select: { offsiteStatus: true, offsiteError: true, copyStatus: true, copyError: true } })
+    : null;
+  const why = (error: string | null) => error || "See backups/backup.log on the server.";
+  const failed = job?.offsiteStatus === "FAILED" ? why(job.offsiteError) : job?.copyStatus === "FAILED" ? why(job.copyError) : null;
+  return { production: env.NODE_ENV === "production", configured, newest: job ? { failed, done: job.offsiteStatus === "DONE" || job.copyStatus === "DONE" } : null };
+}
+
+/** Phase 396: the database's own count of what it archived and could not. */
+async function archiveFacts() {
+  const [row] = await db.$queryRaw<{ mode: string; failing: boolean; last: number | null }[]>`
+    SELECT current_setting('archive_mode') AS mode,
+      coalesce(last_failed_time > coalesce(last_archived_time, '-infinity'), false) AS failing,
+      extract(epoch FROM last_archived_time)::float8 AS last
+    FROM pg_stat_archiver`;
+  return { on: row?.mode !== undefined && row.mode !== "off", failing: row?.failing ?? false, lastAt: row?.last ? new Date(row.last * 1000) : null };
+}
+
 /** Every check, in the order the status page lists them. */
 export async function gatherChecks(now = new Date(), env: Record<string, string | undefined> = process.env): Promise<CheckResult[]> {
-  const [beat, outgoing, incoming, entraSettings, entraState, newest, watchedSince, disk, backupSettings, timerSeen] = await Promise.all([
+  const [beat, outgoing, incoming, entraSettings, entraState, newest, watchedSince, disk, backupSettings, timerSeen, jobs, errors, certificate, dates, channel] = await Promise.all([
     lastWorkerBeat(),
     outgoingFacts(now),
     incomingFacts(),
@@ -102,14 +142,27 @@ export async function gatherChecks(now = new Date(), env: Record<string, string 
     diskFacts(),
     getSetting("backups"),
     backupTimerSeen(),
+    jobFacts(),
+    errorFacts(now),
+    certificateFacts(env.APP_URL, now),
+    getSetting("watchDates"),
+    channelFacts(now),
   ]);
+  const [copy, archive] = await Promise.all([copyFacts(backupSettings.offsite, env), archiveFacts()]);
   return [
     workerCheck(beat, now),
+    jobsCheck(jobs, now),
+    errorsCheck(errors),
     outgoingMailCheck(outgoing, now),
     incomingMailCheck(incoming),
     entraSyncCheck({ daily: entraSettings.daily, at: entraState.at ? new Date(entraState.at) : null, ok: entraState.ok, error: entraState.error }, now),
     backupCheck({ newest: newest?.at ?? null, production: env.NODE_ENV === "production", watchedSince, schedule: backupSchedule(backupSettings, timerSeen) }, now),
+    backupCopyCheck(copy),
+    archiveCheck(archive, now),
     diskCheck(disk),
+    certificateCheck(certificate, now),
+    datesCheck(dates.items, now),
+    channelCheck(channel),
   ];
 }
 

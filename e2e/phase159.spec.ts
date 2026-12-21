@@ -32,6 +32,8 @@ async function fill(form: ReturnType<typeof out>, values: Record<string, string>
 }
 
 test("a refused server is reported and nothing is saved", async ({ page }) => {
+  // The test mail server is on this computer, which a production build refuses.
+  test.skip(process.env.E2E_DEV !== "1", "Run it against the dev server: E2E_DEV=1");
   test.setTimeout(120_000);
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
   await useServerConfiguration(page);
@@ -46,6 +48,8 @@ test("a refused server is reported and nothing is saved", async ({ page }) => {
 });
 
 test("an admin sets both servers on the page, and the saved password stays with its server", async ({ page }) => {
+  // The test mail server is on this computer, which a production build refuses.
+  test.skip(process.env.E2E_DEV !== "1", "Run it against the dev server: E2E_DEV=1");
   test.setTimeout(180_000);
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
   await useServerConfiguration(page);

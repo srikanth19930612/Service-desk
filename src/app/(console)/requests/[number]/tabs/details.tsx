@@ -2,6 +2,7 @@ import { Shield } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ActionForm, ConfirmButton, FieldError, OverwriteBox } from "@/components/action-form";
+import { AsDrawn } from "@/components/as-drawn";
 import { SEEN_FIELD } from "@/lib/edit-collisions";
 import { DetailRow, DetailSection } from "@/components/screens";
 import { TemplatePicker } from "@/components/template-picker";
@@ -47,7 +48,7 @@ export async function DetailsTab({
   solutionViewer,
   seen,
 }: {
-  /** The request's newest history entry when the page was drawn (Phase 328: the resources form sends it). */
+  /** The request's newest history entry when the page was drawn (Phase 328: the resources form sends it; Phase 397: the Resolution form too). */
   seen?: Date;
   /** Who is looking: solutions shared with other groups are left out. */
   solutionViewer?: SolutionViewer;
@@ -187,6 +188,8 @@ export async function DetailsTab({
         <h2 className="mb-3 font-semibold">Resolution</h2>
         {canEdit && !completed ? (
           <ActionForm action={resolveRequest.bind(null, request.id)} submitLabel="Apply" className="space-y-3">
+            {/* Phase 397: what the page has seen, so a save does not replace what someone wrote since. */}
+            <AsDrawn name={SEEN_FIELD} mark={seen?.toISOString() ?? ""}>
             <TemplatePicker target="resolution" templates={resolutionTemplates} label="Insert resolution template" />
             <Field label="Resolution" name="resolution">
               <RichTextEditor name="resolution" rows={5} initialHtml={editorHtml(request.resolution, request.resolutionHtml)} />
@@ -216,6 +219,8 @@ export async function DetailsTab({
             <FieldError name="closureComments" />
             {/* Phase 248: the reference's attachments, worklog and "Save and Add To Solutions". */}
             <ResolutionExtras worklogTypes={options.worklogType} canWriteSolution={canWriteSolution} />
+            <OverwriteBox href={`/requests/${request.number}?tab=details`} />
+            </AsDrawn>
           </ActionForm>
         ) : (
           request.resolution ? <RichText html={request.resolutionHtml} text={request.resolution} className="text-sm" /> : <p className="text-sm">No resolution yet.</p>

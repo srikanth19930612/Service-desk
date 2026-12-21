@@ -4,7 +4,7 @@ import Mention from "@tiptap/extension-mention";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { htmlFieldName, RICH_TEXT_INSERT, textToHtml } from "@/lib/rich-text/text";
+import { htmlFieldName, RICH_TEXT_EDITED, RICH_TEXT_INSERT, textToHtml } from "@/lib/rich-text/text";
 
 type Person = { id: string; name: string };
 type Suggest = { items: Person[]; active: number; pick: (p: Person) => void };
@@ -202,6 +202,11 @@ export function RichTextEditor({
       editor.chain().setMeta(FROM_PAGE, true).setContent(initialHtml, { emitUpdate: true }).run();
     }
   }, [editor, initialHtml, edited]);
+
+  // Phase 397: tells the form the person is writing (see components/as-drawn.tsx).
+  useEffect(() => {
+    if (edited) wrapper.current?.dispatchEvent(new CustomEvent(RICH_TEXT_EDITED, { bubbles: true }));
+  }, [edited]);
 
   useEffect(() => {
     // No update event: switching editability is not an edit.

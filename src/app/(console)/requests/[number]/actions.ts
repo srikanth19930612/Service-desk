@@ -22,7 +22,7 @@ import { redirect } from "next/navigation";
 import * as z from "zod";
 import { can, requireTechnician, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { seenOptions } from "@/lib/edit-collisions";
+import { seenMark, seenOptions } from "@/lib/edit-collisions";
 import { formToObject, type FormState } from "@/lib/form";
 import { restoreArchived } from "@/lib/requests/archive";
 import { patchPermissionError } from "@/lib/requests/patch-permissions";
@@ -274,7 +274,9 @@ export async function resolveRequest(id: string, _: FormState, formData: FormDat
 /**
  * Phase 249: the reference's "Request Status" on the Resolution form. The current status saves the
  * resolution alone; another moves the request with it; a completed one resolves or closes it (which
- * needs the close permission). The life cycle's rules hold, as for any status change.
+ * needs the close permission). The life cycle's rules hold, as for any status change. Phase 397: each
+ * of the three is refused when it would replace a resolution, status, closure code or comments someone
+ * changed since the page was drawn, until the person ticks Save anyway.
  */
 async function applyResolution(id: string, formData: FormData): Promise<FormState> {
   const current = await db.request.findUnique({ where: { id }, select: { statusId: true } });
@@ -293,6 +295,7 @@ async function moveWithResolution(id: string, formData: FormData, status: { id: 
   try {
     await updateRequest(id, { statusId: status.id, resolution: String(formData.get("resolution") ?? "").trim() || null }, actorOf(user), {
       ...(resolutionHtml !== undefined ? { html: { resolution: resolutionHtml } } : {}),
+      ...seenOptions(formData, user),
     });
   } catch (err) {
     return fail(err);
@@ -317,7 +320,7 @@ async function closeWithResolution(id: string, formData: FormData, status: { id:
         closureComments: String(raw.closureComments ?? "").trim() || null,
       },
       actorOf(user),
-      { acknowledged: formData.get("acknowledged") === "on", ...(resolutionHtml !== undefined ? { html: { resolution: resolutionHtml } } : {}) },
+      { acknowledged: formData.get("acknowledged") === "on", ...(resolutionHtml !== undefined ? { html: { resolution: resolutionHtml } } : {}), ...seenOptions(formData, user) },
     );
   } catch (err) {
     return fail(err);
@@ -333,6 +336,7 @@ export async function saveResolution(id: string, _: FormState, formData: FormDat
   try {
     await updateRequest(id, { resolution: String(formData.get("resolution") ?? "").trim() || null }, actorOf(user), {
       ...(resolutionHtml !== undefined ? { html: { resolution: resolutionHtml } } : {}),
+      ...seenOptions(formData, user),
     });
   } catch (err) {
     return fail(err);
@@ -436,14 +440,17 @@ export async function applySolution(id: string, solutionId: string): Promise<For
     refresh(request.number);
     return { ok: true, message: "Internal solution linked. Its text was not copied, because requesters see the resolution." };
   }
+  // Phase 397: marked before it is read, so a resolution someone saves in between is not replaced.
+  const seen = await seenMark("Request", id);
   const current = await db.request.findUniqueOrThrow({ where: { id }, select: { resolution: true, resolutionHtml: true } });
   // Both keep their formatting: the resolution so far, then the solution's title, text and reference.
   const added = `<p><strong>${escapeHtml(solution.title)}</strong></p>${solution.contentHtml || textToHtml(solution.content)}${textToHtml(`(From ${solutionRef(solution.number, (await getSetting("solutions")).prefix)})`)}`;
   const combined = richFromHtml(`${current.resolutionHtml || textToHtml(current.resolution)}${added}`);
   try {
-    await updateRequest(id, { resolution: combined.text || null }, actorOf(user), { html: { resolution: combined.html } });
+    await updateRequest(id, { resolution: combined.text || null }, actorOf(user), { html: { resolution: combined.html }, unseenSince: seen });
     await linkSolutionToRequest(id, solutionId);
   } catch (err) {
+    if (err instanceof RequestError && err.fieldErrors?.overwrite) return { error: "The resolution was changed at the same moment. Try again." };
     return fail(err);
   }
   refresh(request.number);

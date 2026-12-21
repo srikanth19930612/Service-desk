@@ -1,5 +1,8 @@
 # Go-live plan
 
+> The desk has been live since December 2026, and this plan is kept as it was written. What was still open at
+> the end, and what Phase 396 closed, is in docs/SPEC.md under "Phase 396" and "Go-live".
+
 What remains between the built desk (Phases 1 to 168) and a production launch: what to change in the code, what to set up on the server, and what to check before people use it.
 
 It draws on the security review of 2026-11-08 (docs/security/2026-11-08-review.md), the deployment guide, and the go-live check after Phase 161.

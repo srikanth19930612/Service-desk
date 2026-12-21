@@ -20,13 +20,15 @@ async function checkNow(page: Page) {
 test.afterAll(() => db("backups-clear"));
 
 test("the status page shows each check, and a stale backup is announced once and resolved", async ({ page }) => {
+  // A production build calls a desk with no backup a problem; only a development server leaves it unwatched.
+  test.skip(process.env.E2E_DEV !== "1", "Run it against the dev server: E2E_DEV=1");
   test.setTimeout(180_000);
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
   await page.goto("/admin/system-status");
   await expect(page.getByRole("heading", { name: "System status", level: 1 })).toBeVisible();
   const checks = page.getByRole("region", { name: /^Checks/ }).getByRole("row");
   for (const label of ["Background worker", "Outgoing mail", "Incoming mailbox", "User sync from Microsoft Entra ID", "Backups", "Attachment storage disk"]) {
-    await expect(checks.filter({ hasText: label })).toHaveCount(1);
+    await expect(checks.filter({ has: page.getByRole("cell", { name: label, exact: true }) })).toHaveCount(1);
   }
   await expect(page.getByTestId("health-url")).toHaveText(/\/api\/health\?worker=required$/);
   await expect(page.getByTestId("app-version")).not.toBeEmpty();

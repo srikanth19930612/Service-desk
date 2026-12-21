@@ -24,5 +24,5 @@ test("switching on the off-site copy is refused while the server allows no stora
   await expect(offsite.getByLabel("Storage account")).toHaveValue("sdbackups");
   await page.reload();
   await expect(schedule.getByRole("group", { name: "Off-site copy" }).getByLabel("Copy each backup to Azure storage")).not.toBeChecked();
-  await expect(page.getByRole("region", { name: "Backups asked for" }).getByRole("columnheader", { name: "Off-site copy" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Backups asked for" }).getByRole("columnheader", { name: "Copy off the server" })).toBeVisible();
 });

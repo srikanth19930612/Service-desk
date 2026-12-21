@@ -3346,10 +3346,46 @@ async function p365(what: string | undefined, a: string | undefined, b: string |
   console.log(`P365 ${JSON.stringify({ member: people[0], onlooker: people[1], manager: admin.name, status: status.name, project: { id: project.id, number: project.number, code: project.code }, ...names })}`);
 }
 
+/**
+ * Phase 396: "watch-save" keeps the alert channel, the watched dates and the kept errors aside and
+ * starts with none; "watch-restore" puts them back.
+ */
+async function watchKept(step: string) {
+  const SAVED = "e2e.p396.kept";
+  const KEYS = ["alertChannel", "watchDates"];
+  const saved = await db.setting.findUnique({ where: { key: SAVED } });
+  // A run that broke off left the real ones aside: they stay the ones to put back.
+  if (step === "watch-save" && !saved) {
+    const settings = await db.setting.findMany({ where: { key: { in: KEYS } }, select: { key: true, value: true } });
+    const errors = await db.appError.findMany();
+    await db.setting.create({ data: { key: SAVED, value: JSON.parse(JSON.stringify({ settings, errors })) as never } });
+  }
+  if (step === "watch-restore" && !saved) return;
+  await db.setting.deleteMany({ where: { key: { in: KEYS } } });
+  await db.appError.deleteMany({});
+  if (step !== "watch-restore" || !saved) return;
+  const kept = saved.value as unknown as { settings: { key: string; value: unknown }[]; errors: Prisma.AppErrorCreateManyInput[] };
+  for (const s of kept.settings) await db.setting.create({ data: { key: s.key, value: s.value as never } });
+  if (kept.errors.length) await db.appError.createMany({ data: kept.errors });
+  await db.setting.delete({ where: { key: SAVED } });
+}
+
+/** Phase 396: one kept error with this text. */
+async function appError(message: string | undefined) {
+  const now = new Date();
+  await db.appError.create({
+    data: { fingerprint: `e2e-${randomBytes(8).toString("hex")}`, source: "web", kind: "render", place: "/e2e/place", name: "Error", message: message ?? "E2E error", hourStart: now, firstAt: now, lastAt: now },
+  });
+}
+
 const task = process.argv[2];(task === "setup"
   ? setup()
   : task === "user"
     ? throwawayUser(process.argv[3])
+  : task === "watch-save" || task === "watch-restore"
+    ? watchKept(task)
+  : task === "app-error"
+    ? appError(process.argv[3])
   : task === "sec27"
     ? sec27(process.argv[3])
     : task === "backup"

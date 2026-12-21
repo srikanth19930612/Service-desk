@@ -1,14 +1,17 @@
-import { ActionForm } from "@/components/action-form";
-import { Badge, Card, PageHeader, Table, Td } from "@/components/ui";
+import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { Badge, Card, Checkbox, Field, Input, PageHeader, Select, Table, Td, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { appUrl } from "@/lib/mail/outbox";
 import { watchRecipients } from "@/lib/monitoring/alerts";
+import { channelView } from "@/lib/monitoring/channel";
 import { byteSize, LIMITS, type CheckState } from "@/lib/monitoring/checks";
+import { watchDatesText } from "@/lib/monitoring/dates";
 import { appVersion, gatherChecks, migrationFacts } from "@/lib/monitoring/gather";
+import { getSetting } from "@/lib/settings";
 import { JOB_LABELS } from "@/lib/system-log";
 import { formatDateTime } from "@/lib/time";
-import { checkNowAction } from "./actions";
+import { checkNowAction, clearErrorsAction, saveChannelAction, saveDatesAction, testChannelAction } from "./actions";
 
 const STATE: Record<CheckState, { label: string; color: string | null }> = {
   ok: { label: "Working", color: "#16a34a" },
@@ -21,7 +24,7 @@ const STATE: Record<CheckState, { label: string; color: string | null }> = {
 export default async function SystemStatusPage() {
   await requireAdmin("admin.data");
   const now = new Date();
-  const [checks, states, jobs, backups, drills, migrations, version, recipients] = await Promise.all([
+  const [checks, states, jobs, backups, drills, migrations, version, recipients, channel, dates, errors] = await Promise.all([
     gatherChecks(now),
     db.monitorState.findMany(),
     db.jobStatus.findMany({ orderBy: { name: "asc" } }),
@@ -30,6 +33,9 @@ export default async function SystemStatusPage() {
     migrationFacts(),
     appVersion(),
     watchRecipients(),
+    channelView(),
+    getSetting("watchDates"),
+    db.appError.findMany({ orderBy: { lastAt: "desc" }, take: 25 }),
   ]);
   const jobLabel = (name: string) => JOB_LABELS[name]?.label ?? name;
   jobs.sort((a, b) => jobLabel(a.name).localeCompare(jobLabel(b.name)));
@@ -75,7 +81,100 @@ export default async function SystemStatusPage() {
           {recipients.length
             ? `Problems are announced to ${recipients.slice(0, 5).map((r) => r.name).join(", ")}${recipients.length > 5 ? ` and ${recipients.length - 5} more` : ""}: in the bell, and by mail except for outgoing mail itself.`
             : "Nobody can open this page from a role with Setup > Data, so problems are announced to no one."}
+          {channel.enabled ? " They are posted to the alert channel too." : ""}
         </p>
+      </section>
+
+      {/* Phase 396: a place outside the desk that hears of problems, and dates to be warned about. */}
+      <div className="grid gap-6 md:grid-cols-2">
+        <section aria-labelledby="channel-title">
+          <Card className="h-full space-y-3 p-4 text-sm">
+            <h2 id="channel-title" className="text-base font-semibold text-sd-title">
+              Alert channel
+            </h2>
+            <p>Problems can be posted to a Teams channel as well. In Teams, open the channel&apos;s Workflows, choose &quot;Send webhook alerts to a channel&quot;, and paste the address it gives you here.</p>
+            <ActionForm action={saveChannelAction} className="space-y-3">
+              <Checkbox name="channelEnabled" label="Post problems to this channel" defaultChecked={channel.enabled} />
+              <Field label="Kind" name="channelFormat">
+                <Select
+                  name="channelFormat"
+                  defaultValue={channel.format}
+                  options={[
+                    { value: "teams", label: "Microsoft Teams (Workflows)" },
+                    { value: "json", label: "Another service (plain JSON)" },
+                  ]}
+                />
+              </Field>
+              <Field
+                label="Address"
+                name="channelUrl"
+                hint={
+                  channel.host
+                    ? `An address at ${channel.host} is saved. Leave this empty to keep it.`
+                    : channel.unreadable
+                      ? "The saved address cannot be read (the server's settings key changed). Paste it again."
+                      : "Whoever has this address can post to the channel, so it is kept sealed and never shown again."
+                }
+              >
+                <Input name="channelUrl" type="password" autoComplete="off" maxLength={2000} placeholder={channel.host ? "Saved" : "https://"} />
+                <FieldError name="channelUrl" />
+              </Field>
+            </ActionForm>
+            {channel.host ? (
+              <div className="flex">
+                <ConfirmButton action={testChannelAction} label="Send a test" />
+              </div>
+            ) : null}
+          </Card>
+        </section>
+
+        <section aria-labelledby="dates-title">
+          <Card className="h-full space-y-3 p-4 text-sm">
+            <h2 id="dates-title" className="text-base font-semibold text-sd-title">
+              Dates to watch
+            </h2>
+            <p>Things that end on a day this page cannot see by itself, such as the client secrets made in Microsoft Entra ID. You are warned {LIMITS.watchDays} days before.</p>
+            <ActionForm action={saveDatesAction} className="space-y-3">
+              <Field label="Dates" name="dates" hint="One a line: the date, then what ends that day. For example: 2027-06-30 Microsoft sign-in secret">
+                <Textarea name="dates" rows={5} defaultValue={watchDatesText(dates.items)} className="font-mono" />
+                <FieldError name="dates" />
+              </Field>
+            </ActionForm>
+          </Card>
+        </section>
+      </div>
+
+      <section aria-labelledby="errors-title" className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="errors-title" className="text-base font-semibold text-sd-title">
+            Errors in the desk
+          </h2>
+          {errors.length ? <ConfirmButton action={clearErrorsAction} label="Clear the list" variant="ghost" confirm="Clear the list of errors? An error that happens again is listed as new." /> : null}
+        </div>
+        <Table head={["Last seen", "Where", "Error", "Times", "First seen"]} empty="No unexpected error is kept.">
+          {errors.map((e) => (
+            <tr key={e.id} data-app-error={e.source}>
+              <Td className="whitespace-nowrap">{formatDateTime(e.lastAt)}</Td>
+              <Td className="min-w-[10rem] font-mono text-xs [overflow-wrap:anywhere]">
+                {e.place}
+                <span className="block font-sans text-sd-muted">{e.source === "worker" ? "Background worker" : e.kind === "action" ? "Saving a form" : e.kind === "route" ? "Data request" : "Page"}</span>
+              </Td>
+              <Td className="min-w-[14rem] max-w-md text-xs [overflow-wrap:anywhere]">
+                {e.message}
+                {e.digest ? <span className="block text-sd-muted">Reference {e.digest}</span> : null}
+                {e.stack ? (
+                  <details className="mt-1">
+                    <summary className="cursor-pointer text-sd-muted">Details for support</summary>
+                    <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-slate-50 p-2 font-mono text-[0.6875rem]">{`${e.name}${e.version ? ` · version ${e.version}` : ""}\n${e.stack}`}</pre>
+                  </details>
+                ) : null}
+              </Td>
+              <Td>{e.count}</Td>
+              <Td className="whitespace-nowrap">{formatDateTime(e.firstAt)}</Td>
+            </tr>
+          ))}
+        </Table>
+        <p className="text-xs text-sd-muted">What nobody expected to go wrong, on the web server and in the background. What people typed or looked at is not kept. The reference is the one the error page shows.</p>
       </section>
 
       <section aria-labelledby="jobs-title" className="space-y-2">

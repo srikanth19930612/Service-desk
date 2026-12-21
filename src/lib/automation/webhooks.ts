@@ -145,7 +145,7 @@ export async function queueWebhook(action: { id: string }, config: Config, reque
  * made, so a name pointing inside is refused. Redirects are not followed; the answer's body is
  * not kept.
  */
-function call(url: string, method: string, headers: Record<string, string>, body: string | null): Promise<number> {
+export function guardedCall(url: string, method: string, headers: Record<string, string>, body: string | null): Promise<number> {
   return new Promise((resolve, reject) => {
     const u = new URL(url);
     // The whole call is capped, not only idle time, so an endpoint that answers slowly or never
@@ -171,7 +171,7 @@ async function send(c: { url: string; method: string; headers: unknown; body: st
   const bad = webhookUrlError(c.url);
   if (bad) return { statusCode: null, error: bad, durationMs: 0 };
   try {
-    const status = await call(c.url, c.method, openHeaders(c.headers), c.body);
+    const status = await guardedCall(c.url, c.method, openHeaders(c.headers), c.body);
     return { statusCode: status, error: status >= 200 && status < 300 ? null : `HTTP ${status}`, durationMs: Date.now() - started };
   } catch (err) {
     const e = err as Error;

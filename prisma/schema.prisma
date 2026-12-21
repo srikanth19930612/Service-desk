@@ -5383,6 +5383,11 @@ model BackupJob {
   offsiteStartedAt  DateTime?
   offsiteFinishedAt DateTime?
   offsiteError      String?
+  /// Phase 396: the copy to the shared folder the server's owner names (BACKUP_COPY_DIR): "RUNNING",
+  /// "DONE" or "FAILED"; null: no copy.
+  copyStatus     String?
+  copyFinishedAt DateTime?
+  copyError      String?
 
   @@index([status, requestedAt])
 }
@@ -5406,6 +5411,51 @@ model RestoreDrill {
 }
 
 /// Phase 166: what the system watch last saw for one check, so each problem is announced once.
+/// Phase 396: an announcement for the alert channel (a Teams channel), posted by the worker.
+model AlertPost {
+  id        Int       @id @default(autoincrement())
+  /// "problem" or "resolved".
+  kind      String
+  title     String
+  body      String
+  createdAt DateTime  @default(now())
+  nextTryAt DateTime  @default(now())
+  attempts  Int       @default(0)
+  sentAt    DateTime?
+  /// Set after the last try failed.
+  gaveUpAt  DateTime?
+  lastError String?
+
+  @@index([sentAt, gaveUpAt, nextTryAt])
+  @@index([createdAt])
+}
+
+/// Phase 396: an unexpected error of the web server or the worker. One row per error, counted.
+model AppError {
+  id          String   @id @default(cuid())
+  fingerprint String   @unique
+  /// "web" or "worker".
+  source      String
+  /// For the web: "render", "route", "action" or "proxy".
+  kind        String?
+  /// The route's file path, without anyone's ids or searches; for the worker, what it was doing.
+  place       String
+  name        String
+  message     String
+  /// The reference the error page showed.
+  digest      String?
+  stack       String?
+  version     String?
+  count       Int      @default(1)
+  /// The hour being counted, from its first error on.
+  hourStart   DateTime
+  hourCount   Int      @default(1)
+  firstAt     DateTime
+  lastAt      DateTime
+
+  @@index([lastAt])
+}
+
 model MonitorState {
   check     String    @id
   failing   Boolean   @default(false)

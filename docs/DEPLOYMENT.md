@@ -249,6 +249,43 @@ Copy `backups/` to another machine or to object storage as well. A backup on the
 does not survive the loss of that disk. On Azure, `scripts/backup-offsite.sh` uploads them to a
 storage container with the VM's own identity (docs/SERVER-SETUP-AZURE.md, step 8).
 
+**A copy on a shared folder or NAS (Phase 396).** Mount the share on the server with an account of
+its own that can write only there, and name the folder in `.env.deploy`:
+```bash
+BACKUP_COPY_DIR="/mnt/backups/servicedesk"
+BACKUP_COPY_KEEP_DAYS="90"      # empty: 90; 0: for ever
+```
+For a Windows share, install `cifs-utils`, keep the account's name and password in a file only root can
+read (`/root/.servicedesk-share`, lines `username=` and `password=`, mode 600), and add this line to
+`/etc/fstab` (one line; put the server, the share and the user that runs cron in place of the names):
+```
+//nas/backups  /mnt/backups  cifs  credentials=/root/.servicedesk-share,uid=sdadmin,gid=sdadmin,file_mode=0600,dir_mode=0700,seal,_netdev,nofail  0  0
+```
+Then `sudo mkdir -p /mnt/backups && sudo mount /mnt/backups && mkdir -p /mnt/backups/servicedesk`, and try it:
+`scripts/backup-copy.sh`. No restart is needed.
+- The backup timer copies after each backup it makes, and Setup > Backups shows each copy's outcome.
+- Each file is read back and compared before it gets its name, and nothing there is overwritten.
+- A folder on the server's own disk is refused: that is what a share that is not mounted looks like.
+- The backups hold every request and password hash. Give nobody else rights to the folder. Keep
+  `SETTINGS_SECRET_KEY` somewhere else: with it, the saved mail and Microsoft passwords can be opened.
+
+**Recovery to the minute (Phase 396, off until you turn it on).** A nightly backup loses up to a day.
+With `DB_ARCHIVE="on"` in `.env.deploy` the database also keeps its log of changes, in pieces of at most
+five minutes, and any minute of the last 7 days (`DB_ARCHIVE_DAYS`) can be brought back. Turning it
+on restarts the database at the next `up -d`, so do it at a quiet hour. It needs the backup timer, which makes a
+full copy a day and copies everything to `BACKUP_COPY_DIR/wal` when that is set.
+```bash
+scripts/recover-to.sh "2026-12-21 14:30"     # in the desk's time zone; or "latest"
+scripts/recover-to.sh latest --from /mnt/backups/servicedesk/wal     # the server itself was lost
+```
+The live desk is not touched: the database is rebuilt beside it and written as an ordinary backup in
+`backups/recovered`. The last lines give the `scripts/restore.sh` command that puts it in place.
+- Everything entered after the chosen minute is lost when it is put in place. For a few deleted
+  records, look them up in the recovered copy instead.
+- The archive is on the server's disk until it is copied. System status warns when the database can no
+  longer write to it: the log then piles up and would fill the disk in the end.
+- From a lost server at most the last ten minutes are missing: five until the log is written out and five until it is copied.
+
 To restore (this replaces the current data, so it needs `--yes`):
 ```bash
 scripts/restore.sh backups/db-<time>.dump backups/storage-<time>.tar.gz --yes
@@ -369,11 +406,31 @@ Keep `.env.deploy` readable by root only, keep the server patched, and allow onl
   - backups (the newest older than 2 days, or with a schedule in Setup > Backups older than the longest gap
     between two scheduled backups plus a day; none recorded 2 days after this check started; in
     production, the backup timer not checked in for 15 minutes while a schedule is on);
-  - the attachment storage disk (85% full or more).
+  - the attachment storage disk (85% full or more);
+  - scheduled jobs that keep failing, and unexpected errors in the desk (Phase 396);
+  - the copy of the backups off the server, and the log for recovery to the minute;
+  - the site certificate, and the dates written down under "Dates to watch".
 - **Alerts.** A problem seen on two checks in a row is announced once to everyone whose role
   may manage Setup > Data: in the bell and by mail. Outgoing mail problems go to the bell
   only, since that mail would wait in the same queue. One more notice says when it is
   resolved. The System log keeps both.
+- **Alerts in Teams (Phase 396).** In the Teams channel, open Workflows, choose "Send webhook alerts to
+  a channel" and copy the address it gives. Paste it in Setup > Data > System status, "Alert channel",
+  switch it on and press "Send a test". The address is kept sealed and is never shown again: whoever has
+  it can post to the channel. A post says what the notice in the bell says. Mail for the
+  same alert goes out as before, so one of them failing does not silence the other.
+- **The server's own watch (Phase 396).** The alerts above come from the desk itself, so they stop when
+  the desk stops. `scripts/watchdog.sh` runs beside it, from cron, and posts to a Teams webhook when the
+  desk does not answer or the server's disk is 90% full, and once more when it is well again:
+  ```bash
+  */5 * * * *  cd /opt/servicedesk && scripts/watchdog.sh >> backups/watchdog.log 2>&1
+  ```
+  Put the webhook address in `WATCHDOG_URL` in `.env.deploy` and try it with `scripts/watchdog.sh --test`.
+- **Dates to watch (Phase 396).** Write down there what ends on a day the desk cannot see, first of all the
+  client secrets made in Microsoft Entra ID: when one ends, sign-in or mail stops. The desk warns 21 days before.
+- **Errors in the desk (Phase 396).** Setup > Data > System status lists the unexpected errors of the web
+  server and the worker: where, what, how often, and the reference the error page showed the person. They are kept in
+  the desk's own database, without what people typed, searched or looked at, and with mail addresses taken out.
 - **From outside.** Nothing on the server can warn anyone when the whole server is down. Point
   an outside uptime monitor at `https://<DOMAIN>/api/health?worker=required`: it answers 200
   while the database answers and the worker ran a job in the last 10 minutes, and 503

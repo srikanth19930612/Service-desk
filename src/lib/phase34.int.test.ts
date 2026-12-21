@@ -355,9 +355,17 @@ describe("settings, approvals and notifications", () => {
     const n0 = await mails();
     await updateRequest(r.id, { technicianId: other.id }, tech);
     expect(await mails()).toBe(n0);
-    await db.notificationTemplate.create({ data: { event: "request.assigned.requester", enabled: true, subject: `${P}assigned to {{technician.name}}`, body: "x" } });
-    await updateRequest(r.id, { technicianId: tech.id }, other);
-    expect(await mails()).toBe(n0 + 1);
+    // A fresh desk has a row for every event, the noisy ones switched off; an older one has none.
+    const event = "request.assigned.requester";
+    const row = await db.notificationTemplate.findUnique({ where: { event } });
+    const on = { enabled: true, subject: `${P}assigned to {{technician.name}}`, body: "x" };
+    await db.notificationTemplate.upsert({ where: { event }, create: { event, ...on }, update: on });
+    try {
+      await updateRequest(r.id, { technicianId: tech.id }, other);
+      expect(await mails()).toBe(n0 + 1);
+    } finally {
+      if (row) await db.notificationTemplate.update({ where: { event }, data: { enabled: row.enabled, subject: row.subject, body: row.body } });
+    }
 
     const notes = await getSetting("notifications");
     await saveSetting("notifications", { junkCriteria: { match: "all", conditions: [{ field: "subject", operator: "contains", value: "quiet" }] } });

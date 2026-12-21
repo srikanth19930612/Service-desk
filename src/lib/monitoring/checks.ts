@@ -1,6 +1,9 @@
 // Phase 166: the checks behind Setup > System status and the alerts to administrators. Pure rules
 // over facts gathered elsewhere (gather.ts), so each threshold can be tested on its own.
 
+/** Where the checks are shown. */
+export const STATUS_PATH = "/admin/system-status";
+
 export type CheckState = "ok" | "problem" | "off" | "unknown";
 
 /** How administrators hear about a problem: the bell and a mail, the bell alone, or not at all. */
@@ -31,6 +34,16 @@ export const LIMITS = {
   backupTimerLateMinutes: 15,
   /** Storage disk use, in percent, from which it is a problem. */
   diskPercent: 85,
+  /** Phase 396: unexpected errors in an hour from which it is a problem; one never seen before always is. */
+  errorsPerHour: 10,
+  /** Phase 396: a scheduled job that failed this often in a row. */
+  jobFailures: 3,
+  /** Phase 396: ... or, however rarely it runs, failed last and has not succeeded for this long. */
+  jobFailedHours: 24,
+  /** Phase 396: the proxy renews the certificate about 30 days before its end. */
+  certificateDays: 14,
+  /** Phase 396: how long before a watched date people hear. */
+  watchDays: 21,
 } as const;
 
 const MINUTE = 60_000;
@@ -168,6 +181,95 @@ export function backupCheck(f: BackupFacts, now: Date): CheckResult {
   }
   if (now.getTime() - f.newest.getTime() > limit) return { ...base, state: "problem", detail: `The newest backup is ${ago(f.newest, now)} old. ${how}` };
   return { ...base, state: "ok", detail: `The newest backup is ${ago(f.newest, now)} old.` };
+}
+
+// Phase 396 -----------------------------------------------------------------------------------
+
+export type JobFacts = { label: string; failures: number; lastOkAt: Date | null; lastError: string | null };
+
+/** The scheduled jobs that have no check of their own. */
+export function jobsCheck(jobs: JobFacts[], now: Date): CheckResult {
+  const base = { key: "jobs", label: "Scheduled jobs", alert: "bell+mail" as const };
+  const long = (j: JobFacts) => !j.lastOkAt || now.getTime() - j.lastOkAt.getTime() > LIMITS.jobFailedHours * HOUR;
+  const failing = jobs.filter((j) => j.failures >= LIMITS.jobFailures || (j.failures > 0 && long(j)));
+  if (!failing.length) return { ...base, state: "ok", detail: "No job keeps failing." };
+  const [first] = failing;
+  const more = failing.length > 1 ? ` ${failing.length - 1} more ${failing.length === 2 ? "job is" : "jobs are"} failing.` : "";
+  return { ...base, state: "problem", detail: `${first.label} failed ${first.failures} ${first.failures === 1 ? "time" : "times in a row"}.${first.lastError ? ` ${first.lastError.slice(0, 300)}` : ""}${more}` };
+}
+
+export type ErrorFacts = { fresh: number; total: number; newest: string | null };
+
+/** Unexpected errors: one never seen before, or many in an hour. */
+export function errorsCheck(f: ErrorFacts): CheckResult {
+  const base = { key: "errors", label: "Errors in the desk", alert: "bell+mail" as const };
+  if (!f.total) return { ...base, state: "ok", detail: "No unexpected error in the last hour." };
+  const count = `${f.total} unexpected ${f.total === 1 ? "error" : "errors"} in the last hour`;
+  if (!f.fresh && f.total < LIMITS.errorsPerHour) return { ...base, state: "ok", detail: `${count}, none of them new.` };
+  return { ...base, state: "problem", detail: `${count}${f.fresh ? `, ${f.fresh} not seen before` : ""}. Newest: ${f.newest ?? "unknown"}` };
+}
+
+export function certificateCheck(f: { state: "none" } | { state: "read"; endsAt: Date } | { state: "failed"; error: string }, now: Date): CheckResult {
+  const base = { key: "certificate", label: "Site certificate", alert: "bell+mail" as const };
+  if (f.state === "none") return { ...base, state: "off", detail: "The desk is not served over https here." };
+  if (f.state === "failed") return { ...base, state: "unknown", detail: `The certificate could not be read: ${f.error}` };
+  const left = Math.floor((f.endsAt.getTime() - now.getTime()) / DAY);
+  if (left < 0) return { ...base, state: "problem", detail: "The certificate has ended: browsers refuse the site." };
+  if (left < LIMITS.certificateDays) return { ...base, state: "problem", detail: `The certificate ends in ${left} ${left === 1 ? "day" : "days"} and was not renewed. The proxy's log says why (docs/DEPLOYMENT.md, section 8).` };
+  return { ...base, state: "ok", detail: `The certificate is good for ${left} more days.` };
+}
+
+/** Dates an administrator wants warned about ("YYYY-MM-DD"). */
+export function datesCheck(items: { name: string; date: string }[], now: Date): CheckResult {
+  const base = { key: "dates", label: "Dates to watch", alert: "bell+mail" as const };
+  if (!items.length) return { ...base, state: "off", detail: "No date is set." };
+  const left = items.map((i) => ({ name: i.name, days: Math.ceil((Date.parse(`${i.date}T00:00:00Z`) - now.getTime()) / DAY) })).sort((a, b) => a.days - b.days);
+  const near = left.filter((i) => i.days <= LIMITS.watchDays);
+  const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
+  const say = (i: { name: string; days: number }) => (i.days < 0 ? `${i.name} ended ${days(-i.days)} ago` : i.days === 0 ? `${i.name} ends today` : `${i.name} ends in ${days(i.days)}`);
+  if (near.length) return { ...base, state: "problem", detail: `${near.map(say).join("; ")}.` };
+  return { ...base, state: "ok", detail: `${say(left[0])}.` };
+}
+
+export type CopyFacts = {
+  production: boolean;
+  /** A copy is set up: to Azure storage (Setup > Backups) or to a shared folder (BACKUP_COPY_DIR). */
+  configured: boolean;
+  /** The newest finished backup's copies; null: the timer has made no backup yet. */
+  newest: { failed: string | null; done: boolean } | null;
+};
+
+/** Whether the backups leave the server. No copy at all shows here but alarms nobody: it is a decision to make, not an event. */
+export function backupCopyCheck(f: CopyFacts): CheckResult {
+  const base = { key: "backupCopy", label: "Backup copy off the server", alert: "bell+mail" as const };
+  if (!f.configured) {
+    if (!f.production) return { ...base, state: "off", detail: "No copy is set up." };
+    return { ...base, alert: "none", state: "problem", detail: "Backups are only on this server: losing its disk loses them too. Set up a copy (docs/DEPLOYMENT.md, section 5)." };
+  }
+  if (f.newest?.failed) return { ...base, state: "problem", detail: `The newest backup was not copied. ${f.newest.failed}` };
+  if (!f.newest?.done) return { ...base, state: "ok", detail: "The next scheduled backup will be copied." };
+  return { ...base, state: "ok", detail: "The newest scheduled backup was copied." };
+}
+
+export type ArchiveFacts = { on: boolean; failing: boolean; lastAt: Date | null };
+
+/**
+ * The database's archive for recovery to the minute. While it cannot be written the database keeps
+ * every piece of its log, until the disk is full and it stops: so this is told early.
+ */
+export function archiveCheck(f: ArchiveFacts, now: Date): CheckResult {
+  const base = { key: "archive", label: "Recovery to the minute", alert: "bell+mail" as const };
+  if (!f.on) return { ...base, state: "off", detail: "Not switched on: a restore goes back to the newest backup (docs/DEPLOYMENT.md, section 5)." };
+  if (f.failing) return { ...base, state: "problem", detail: `The database cannot write its archive${f.lastAt ? ` (last written ${ago(f.lastAt, now)} ago)` : ""}. Until it can, its log fills the disk: see the database's log on the server.` };
+  return { ...base, state: "ok", detail: f.lastAt ? `Changes are archived; the last piece ${ago(f.lastAt, now)} ago.` : "Changes are archived; nothing has changed yet." };
+}
+
+/** The alert channel itself. Announced by the bell and mail, never to the channel. */
+export function channelCheck(f: { on: boolean; stuck: number; lastError: string | null }): CheckResult {
+  const base = { key: "alertChannel", label: "Alert channel", alert: "bell+mail" as const };
+  if (!f.on) return { ...base, state: "off", detail: "No alert channel is switched on." };
+  if (f.stuck) return { ...base, state: "problem", detail: `${f.stuck} ${f.stuck === 1 ? "alert" : "alerts"} could not be posted to the channel.${f.lastError ? ` ${f.lastError}` : ""}` };
+  return { ...base, state: "ok", detail: "Alerts are posted to the channel." };
 }
 
 export type DiskFacts = { usedPercent: number | null; error?: string | null };

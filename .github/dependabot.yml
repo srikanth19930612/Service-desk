@@ -1,0 +1,24 @@
+# Phase 396: GitHub proposes package updates as pull requests, once a week; the checks run on each.
+# It reads this from the default branch only.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      small:
+        update-types: [minor, patch]
+    ignore:
+      # Moves that need work of their own.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

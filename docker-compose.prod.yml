@@ -58,9 +58,22 @@ services:
       POSTGRES_USER: servicedesk
       POSTGRES_DB: servicedesk
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run docker compose with --env-file .env.deploy}
+    # Phase 396: recovery to the minute (DB_ARCHIVE=on). The log of changes is archived as each piece
+    # fills, or after five minutes, compressed and under another name first. The image prepares only
+    # its data folder, so the archive's folder is given to it here.
+    entrypoint: ["sh", "-c", "mkdir -p /wal && chown postgres:postgres /wal && chmod 700 /wal && exec docker-entrypoint.sh \"$$@\"", "--"]
+    command:
+      - postgres
+      - -c
+      - archive_mode=${DB_ARCHIVE:-off}
+      - -c
+      - archive_timeout=300
+      - -c
+      - archive_command=gzip -c %p > /wal/.%f.part && mv /wal/.%f.part /wal/%f.gz
     # No published port: only the app containers reach the database.
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - walarchive:/wal
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U servicedesk -d servicedesk"]
       interval: 5s
@@ -130,6 +143,7 @@ services:
 
 volumes:
   pgdata:
+  walarchive:
   storage:
   caddy_data:
   caddy_config:

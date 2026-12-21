@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { Prisma } from "@/generated/prisma/client";
 import { cx } from "@/components/ui";
 import { db } from "@/lib/db";
+import type { OpenLoad } from "@/lib/dashboards/analytics";
 import { deltaOf, formatNumber, kpis, type Kpi, type KpiPeriod, type KpiRow } from "@/lib/dashboards/kpis";
 import { listHref, type WidgetCtx } from "./dashboard-widgets";
 
@@ -26,6 +27,37 @@ export async function kpiRows(scope: Prisma.RequestWhereInput, period: KpiPeriod
   return rows.map((r) => ({ createdAt: r.createdAt, doneAt: r.resolvedAt ?? r.closedAt, dueAt: r.resolutionDueAt }));
 }
 
+const keptRows = new WeakMap<WidgetCtx, Promise<KpiRow[]>>();
+/** The same rows for the widgets of one dashboard: the key numbers and "What stands out" both need them. */
+export function kpiRowsOf(ctx: WidgetCtx): Promise<KpiRow[]> {
+  const kept = keptRows.get(ctx);
+  if (kept) return kept;
+  const rows = kpiRows(ctx.scope, ctx.range.period);
+  keptRows.set(ctx, rows);
+  return rows;
+}
+
+const keptLoads = new WeakMap<WidgetCtx, Promise<OpenLoad[]>>();
+/**
+ * Open and overdue requests per technician, counted by the database (Phase 396), once for the widgets of one
+ * dashboard. Overdue as every other number on it counts it (ctx.overdue), so they agree.
+ */
+export function openLoads(ctx: WidgetCtx): Promise<OpenLoad[]> {
+  const kept = keptLoads.get(ctx);
+  if (kept) return kept;
+  const loads = (async () => {
+    const [open, late] = await Promise.all([
+      db.request.groupBy({ by: ["technicianId"], where: ctx.open, _count: { _all: true }, _min: { createdAt: true } }),
+      db.request.groupBy({ by: ["technicianId"], where: { AND: [ctx.open, ctx.overdue] }, _count: { _all: true } }),
+    ]);
+    const names = new Map((await db.user.findMany({ where: { id: { in: open.flatMap((r) => r.technicianId ?? []) } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+    const overdue = new Map(late.map((r) => [r.technicianId, r._count._all]));
+    return open.map((r) => ({ technicianId: r.technicianId, name: r.technicianId ? (names.get(r.technicianId) ?? null) : null, open: r._count._all, overdue: overdue.get(r.technicianId) ?? 0, oldest: r._min.createdAt ?? ctx.now }));
+  })();
+  keptLoads.set(ctx, loads);
+  return loads;
+}
+
 /** yyyy-mm-dd..yyyy-mm-dd for the request list: the period's first and last day. */
 export const spanOf = (p: KpiPeriod) => `${p.from.toISODate()}..${p.to.minus({ milliseconds: 1 }).toISODate()}`;
 
@@ -36,7 +68,7 @@ export async function KeyNumbers({ ctx }: { ctx: WidgetCtx }) {
   // one already over reads them at its end, which no list shows, so those two open nothing.
   const running = period.to.toMillis() >= ctx.now.getTime() - 60_000;
   const [rows, backlog, overdue] = await Promise.all([
-    kpiRows(ctx.scope, period),
+    kpiRowsOf(ctx),
     running ? db.request.count({ where: ctx.open }) : null,
     running ? db.request.count({ where: { AND: [ctx.open, ctx.overdue] } }) : null,
   ]);

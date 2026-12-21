@@ -17,7 +17,8 @@
 # Without the schedule, run it nightly from cron instead:
 #   15 2 * * *  cd /opt/servicedesk && scripts/backup.sh >> backups/backup.log 2>&1
 # Copy the backup folder off the server too: a backup on the same disk is not a backup. With the
-# timer, Setup > Backups can do it after each backup (Phase 382, scripts/backup-offsite.sh).
+# timer, Setup > Backups can do it after each backup (Phase 382, scripts/backup-offsite.sh), or
+# BACKUP_COPY_DIR in .env.deploy names a shared folder to copy to (Phase 396, scripts/backup-copy.sh).
 set -euo pipefail
 # Backups hold every request and password hash: readable by their owner only.
 umask 077
@@ -42,6 +43,11 @@ if [ "${1:-}" = "--queue" ]; then
     # The folder itself is the lock: a lock file could be a link to something else (SEC-35).
     exec 9< ./backups
     flock -n 9 || exit 0
+  fi
+
+  # Phase 396: recovery to the minute. A problem here never stops a backup; System status tells of it.
+  if [ "$(owner_setting DB_ARCHIVE)" = on ]; then
+    bash "$(dirname "$0")/wal.sh" || true
   fi
 
   # Take the oldest backup asked for, if any. Two timers never take the same one.
@@ -131,13 +137,36 @@ if [ "${1:-}" = "--queue" ]; then
     fi
   }
 
+  # Phase 396: copies the backups to the shared folder the server's owner names in BACKUP_COPY_DIR,
+  # with scripts/backup-copy.sh, and keeps the outcome on the backup.
+  copy_share() {
+    [ -n "$(owner_setting BACKUP_COPY_DIR)" ] || return 0
+    local cerr reason
+    echo "UPDATE \"BackupJob\" SET \"copyStatus\" = 'RUNNING' WHERE \"id\" = :'job';" | sql -v job="$id" > /dev/null
+    cerr="$(mktemp)"
+    if BACKUP_DIR="$dir" COMPOSE="$COMPOSE" bash "$(dirname "$0")/backup-copy.sh" 2> "$cerr"; then
+      cat "$cerr" >&2; rm -f "$cerr"
+      echo "UPDATE \"BackupJob\" SET \"copyStatus\" = 'DONE', \"copyFinishedAt\" = (now() AT TIME ZONE 'UTC') WHERE \"id\" = :'job';" | sql -v job="$id" > /dev/null
+    else
+      cat "$cerr" >&2
+      reason="$(grep -v '^\s*$' "$cerr" | sed 's/^\[copy\] FAILED: //' | tail -n 3 | tr '\n' ' ' | sed 's/ *$//' | cut -c1-500)"
+      rm -f "$cerr"
+      echo "UPDATE \"BackupJob\" SET \"copyStatus\" = 'FAILED', \"copyFinishedAt\" = (now() AT TIME ZONE 'UTC'), \"copyError\" = :'detail' WHERE \"id\" = :'job';" | sql -v job="$id" -v detail="${reason:-The copy stopped with an error.}" > /dev/null
+      return 1
+    fi
+  }
+
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
   errors="$(mktemp)"
   # A separate run of this script, so a failed step stops it (set -e does not hold inside an if).
   if BACKUP_DIR="$dir" KEEP_DAYS="$keep" BACKUP_STAMP="$stamp" bash "$0" 2> "$errors"; then
     finish DONE "$stamp"
     rm -f "$errors"
-    copy_offsite || exit 1
+    # Both are tried, whatever the other did.
+    missed=0
+    copy_share || missed=1
+    copy_offsite || missed=1
+    [ "$missed" = 0 ] || exit 1
   else
     cat "$errors" >&2
     reason="$(grep -v '^\s*$' "$errors" | tail -n 3 | tr '\n' ' ' | cut -c1-500)"

@@ -2,6 +2,7 @@
 // requests, the heatmap of when requests miss their target, the backlog by age and the workload
 // per technician. Pure: the widgets load the rows within the viewer's scope and pass them here.
 import { DateTime } from "luxon";
+import { countByDay } from "./days";
 
 // ---------------------------------------------------------------- Forecast
 
@@ -31,13 +32,11 @@ export function forecastWeekdays(history: number[], firstDay: DateTime, days = 7
 
 /** Counts per day for `days` days starting at `from` (in its zone), from the dates given. */
 export function dailyCounts(dates: Date[], from: DateTime, days: number): number[] {
-  const out = new Array<number>(days).fill(0);
   const start = from.startOf("day");
-  for (const d of dates) {
-    const i = Math.floor(DateTime.fromJSDate(d, { zone: from.zone }).startOf("day").diff(start, "days").days + 1e-9);
-    if (i >= 0 && i < days) out[i] += 1;
-  }
-  return out;
+  return countByDay(
+    dates,
+    Array.from({ length: days }, (_, i) => start.plus({ days: i })),
+  );
 }
 
 // ---------------------------------------------------------------- Heatmap
@@ -95,9 +94,11 @@ export type AgeBucketKey = (typeof AGE_BUCKETS)[number]["key"];
 export function ageBuckets(created: Date[], today: DateTime): { key: AgeBucketKey; label: string; value: number; from: string | null; to: string }[] {
   const start = today.startOf("day");
   const counts = new Map<string, number>();
+  // Each group from the start of its oldest day (Phase 396: worked out once, not for every request).
+  const since = AGE_BUCKETS.map((b) => ({ key: b.key, ms: b.toDays === null ? -Infinity : start.minus({ days: b.toDays }).startOf("day").toMillis() }));
   for (const d of created) {
-    const days = Math.max(0, Math.round(start.diff(DateTime.fromJSDate(d, { zone: today.zone }).startOf("day"), "days").days));
-    const b = AGE_BUCKETS.find((x) => days >= x.fromDays && (x.toDays === null || days <= x.toDays))!;
+    const t = d.getTime();
+    const b = since.find((x) => t >= x.ms)!;
     counts.set(b.key, (counts.get(b.key) ?? 0) + 1);
   }
   return AGE_BUCKETS.map((b) => ({
@@ -114,26 +115,37 @@ export function ageBuckets(created: Date[], today: DateTime): { key: AgeBucketKe
 
 export type WorkloadRow = { id: string | null; name: string; open: number; overdue: number; oldestDays: number; ratio: number };
 
+/** One technician's open requests (null: nobody's), as the database counts them. */
+export type OpenLoad = { technicianId: string | null; name: string | null; open: number; overdue: number; oldest: Date };
+
+/** The same from single requests. */
+export function workloadRows(rows: { technicianId: string | null; name: string | null; createdAt: Date; overdue: boolean }[], now: Date): { rows: WorkloadRow[]; average: number } {
+  const by = new Map<string, OpenLoad>();
+  for (const r of rows) {
+    const key = r.technicianId ?? "";
+    const row = by.get(key) ?? { technicianId: r.technicianId, name: r.name, open: 0, overdue: 0, oldest: r.createdAt };
+    row.open += 1;
+    if (r.overdue) row.overdue += 1;
+    if (r.createdAt < row.oldest) row.oldest = r.createdAt;
+    by.set(key, row);
+  }
+  return workloadOf([...by.values()], now);
+}
+
 /**
  * Open and overdue requests per technician (unassigned left out of the average), each against the
  * team's average open load: `ratio` is 1 for an average load, 2 for twice it. Busiest first.
  */
-export function workloadRows(rows: { technicianId: string | null; name: string | null; createdAt: Date; overdue: boolean }[], now: Date): { rows: WorkloadRow[]; average: number } {
-  const by = new Map<string, WorkloadRow & { oldest: number }>();
-  for (const r of rows) {
-    const key = r.technicianId ?? "";
-    const row = by.get(key) ?? { id: r.technicianId, name: r.name ?? "Unassigned", open: 0, overdue: 0, oldestDays: 0, ratio: 0, oldest: now.getTime() };
-    row.open += 1;
-    if (r.overdue) row.overdue += 1;
-    row.oldest = Math.min(row.oldest, r.createdAt.getTime());
-    by.set(key, row);
-  }
-  const people = [...by.values()].filter((r) => r.id !== null);
+export function workloadOf(loads: OpenLoad[], now: Date): { rows: WorkloadRow[]; average: number } {
+  const people = loads.filter((r) => r.technicianId !== null);
   const average = people.length ? people.reduce((a, r) => a + r.open, 0) / people.length : 0;
-  const out = [...by.values()].map(({ oldest, ...r }) => ({
-    ...r,
-    oldestDays: Math.floor((now.getTime() - oldest) / 86_400_000),
-    ratio: r.id !== null && average ? Math.round((r.open / average) * 10) / 10 : 0,
+  const out = loads.map((r) => ({
+    id: r.technicianId,
+    name: r.name ?? "Unassigned",
+    open: r.open,
+    overdue: r.overdue,
+    oldestDays: Math.max(0, Math.floor((now.getTime() - r.oldest.getTime()) / 86_400_000)),
+    ratio: r.technicianId !== null && average ? Math.round((r.open / average) * 10) / 10 : 0,
   }));
   out.sort((a, b) => b.open - a.open || a.name.localeCompare(b.name));
   return { rows: out, average: Math.round(average * 10) / 10 };

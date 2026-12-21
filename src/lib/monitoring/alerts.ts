@@ -6,14 +6,14 @@ import { db } from "@/lib/db";
 import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
 import { noticeFor } from "@/lib/notifications";
 import { logSystem } from "@/lib/system-log";
-import type { CheckResult } from "./checks";
+import { queueAlertPost } from "./channel";
+import { STATUS_PATH, type CheckResult } from "./checks";
 import { gatherChecks } from "./gather";
 
 type Tx = Prisma.TransactionClient;
 
 /** Runs in a row a problem must be seen before anyone hears: one timeout is not a problem. */
 export const RUNS_BEFORE_ALERT = 2;
-export const STATUS_PATH = "/admin/system-status";
 /** Who hears: the people who can open the status page (Setup > Data), and can sign in to do so. */
 export const WATCH_GRANT = { module: "admin.data", action: "manage" } as const;
 
@@ -33,6 +33,8 @@ async function announce(tx: Tx, check: CheckResult, kind: "problem" | "resolved"
       ? [check.detail, "You hear once about this problem, and once more when it is resolved.", `Setup > System status shows every check: ${url}`]
       : [`${check.label} is back to normal. ${check.detail}`, `Setup > System status shows every check: ${url}`];
   let told = 0;
+  // Phase 396: the channel outside the desk too, except about itself.
+  if (check.key !== "alertChannel") await queueAlertPost(tx, { kind, title: subject, body: kind === "problem" ? check.detail : lines[0] });
   for (const person of await watchRecipients(tx)) {
     if (check.alert === "bell+mail") {
       // The mail leaves the same notice in the bell (enqueueEmail), whose text is the mail's

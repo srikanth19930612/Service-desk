@@ -8981,6 +8981,32 @@ Asked for on 2026-12-18 ("Build all seven"), after a review of 100 screens on a 
     - `--back` by hand: the old image and code again, exit 0. The old version has no `scripts/upgrade.sh`, so the file left the disk while it ran;
     - an upgrade whose `deploy/Caddyfile` cannot be read: the check found "caddy is restarting", the script went back, the desk answered again on the old image, exit 1.
   - Found by those trials and corrected: a desk whose `APP_URL` is `http://` on its own computer is sent on to `https://` by the proxy, so the checks follow that; and a page is read without a temporary file.
+## Phase 396 — Safety: alerts, errors, copies, recovery to the minute, checks
+
+- **Why:** a comparison with other service desks (21 December 2026) put safety first. The desk could fail without anyone hearing of it, backups were on the server's own disk, a restore went back up to a day, and the tests ran only when someone ran them.
+- **Alerts in Teams:** Setup > System status has an alert channel. Each problem the checks announce is queued as a post in the same transaction and sent by the worker, with retries for a day. It is a Teams Workflows webhook (an Adaptive Card); plain JSON serves another service. The address is sealed with `SETTINGS_SECRET_KEY`, https only, checked by the address guard the webhooks use, and never shown.
+- **The server's own watch:** `scripts/watchdog.sh`, from cron, posts when the desk does not answer or the disk is 90% full. The desk's own alerts stop when the desk stops.
+- **Errors in the desk:** unexpected errors of the web server and the worker are kept in the desk's own database (`AppError`), counted per kind and place. No hosted service gets them. The path's search, headers and what people typed are not kept, and mail addresses are taken out of the message.
+- **More checks:** jobs that keep failing, new or frequent errors, the site certificate's end, dates written down by an administrator (such as the end of a Microsoft client secret), the copy off the server, the archive.
+- **Copy to a shared folder:** `scripts/backup-copy.sh` copies each backup to `BACKUP_COPY_DIR`, reads it back, and never overwrites. A folder on the server's own disk is refused, since that is what an unmounted share looks like.
+- **Recovery to the minute:** off by default. With `DB_ARCHIVE=on` the database archives its log of changes at least every five minutes, `scripts/wal.sh` makes a full copy a day, and `scripts/recover-to.sh` rebuilds any minute of the last 7 days beside the live desk, as an ordinary backup.
+- **Checks on every change:** `.github/workflows/checks.yml` runs types, lint, unit tests, the integration tests in four parts, the package audit and an image build. Dependabot proposes updates weekly. It holds no secret and reaches no server.
+  - `npm run test:int:split` runs the integration tests the same way here: each part on a fresh database, about 4 minutes in six parts.
+  - `npm run audit:deps` fails on a high or critical hole. One is accepted until 31 March 2027, with its reason in the script: a slow pattern inside the Prisma command line, which no visitor's text reaches.
+- **Found by the fresh databases, and corrected:** the seed switched on all 212 notifications, also the 102 that are meant to start off. A desk seeded before this keeps its rows as they are: whoever runs it decides in Setup > Notification templates.
+- **Found by the load test, and corrected:** with 50,000 requests the technicians' home page took 4.2 s and held up everyone else meanwhile, because it asked the time-zone library for each request's own day, up to 20 times. It now works out each day's start once, and the database counts per technician. It takes 0.33 s. The numbers are the same, checked against the old way, also where the clocks change. docs/LOAD-TEST.md has the runs.
+- **Packages:** cross-spawn, vite, rolldown and others moved to versions without known holes.
+- **Schema:** `AlertPost`, `AppError`; `BackupJob` gets `copyStatus`, `copyFinishedAt`, `copyError`.
+- **Not covered:**
+  - Nothing on the server can tell when the whole server is down: that needs an outside monitor.
+  - The image is not scanned for holes in its system packages.
+  - Recovery to the minute covers the database. Attachments are as they are at the time of recovery.
+- **Docs:** `docs/DEPLOYMENT.md` sections 5 and 8, the operations guide's chapters 3, 5, 6 and 11, the admin guide's chapter 10, `docs/LOAD-TEST.md`.
+- **Tests:**
+  - **Unit** (`src/lib/monitoring/phase396.test.ts`, `src/lib/dashboards/days.test.ts`).
+  - **Integration** (`src/lib/phase396.int.test.ts`): the queue and its retries, errors, checks, the scripts in a Linux container (19 cases), and the recovery on a real database (12 cases).
+  - **Browser** (`e2e/phase396.spec.ts`).
+  - **Tried on a throwaway copy of the production setup:** the version live today with data in it, upgraded to this one with the archive on; a backup asked for in Setup and copied to another disk; the same with no share mounted, refused with its reason; a record deleted, brought back from the minute before, and put in place with `scripts/restore.sh` (all but its last step: the proxy could not start there, since another stack on that computer holds port 80).
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for
@@ -8999,8 +9025,9 @@ Asked for on 2026-12-18 ("Build all seven"), after a review of 100 screens on a 
 - Operations: backup and restore scripts (database dump plus attachments, verified,
   retention; restore into a fresh database then swap, keeping the previous one; tried on
   the local stack, including a table created after the backup), `npm run mail:check`.
-- Not done: off-site copy of backups (site-specific), monitoring beyond the health endpoint,
-  a smaller image (the image carries full runtime dependencies so one image fits all three
+- Done since: the watch over the running desk and its alerts (Phases 166 and 396), and copies of the
+  backups off the server (Phase 382 to Azure, Phase 396 to a shared folder).
+- Not done: a smaller image (the image carries full runtime dependencies so one image fits all three
   roles).
 
 ## Out of scope unless requested

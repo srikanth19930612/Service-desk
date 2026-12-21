@@ -82,6 +82,9 @@ All server settings are in `/opt/servicedesk/.env.deploy`. The file `.env.deploy
 | `WEBHOOK_ALLOWED_HOSTS` | Internal hosts that webhooks may call, and that a mail server set in Setup may be | `<host-list>` |
 | `BACKUP_FOLDERS` | Extra folders that backups may go into, separated by `:` | `<backup-folder>` |
 | `BACKUP_MIN_KEEP_DAYS` | The fewest days an administrator may keep backups. Empty: 7. | `7` |
+| `BACKUP_COPY_DIR`, `BACKUP_COPY_KEEP_DAYS` | A shared folder every backup is copied to, and for how many days (empty: 90) | `/mnt/backups/servicedesk` |
+| `DB_ARCHIVE`, `DB_ARCHIVE_DAYS` | `on`: recovery to the minute, for this many days (empty: 7) | `on` |
+| `WATCHDOG_URL` | The Teams webhook address the server's own watch posts to (chapter 6) | `<webhook-address>` |
 
 Create `SETTINGS_SECRET_KEY` on the server with `openssl rand -base64 32`, and the two database passwords with `openssl rand -hex 32`.
 
@@ -243,7 +246,9 @@ A backup on the same disk does not survive the loss of that disk. On Azure, `scr
 30 3 * * *  cd /opt/servicedesk && BACKUP_STORAGE_ACCOUNT=<storage-account> scripts/backup-offsite.sh >> backups/backup.log 2>&1
 ```
 
-`BACKUP_CONTAINER` sets the container name; it defaults to `servicedesk-backups`. Each run writes one line to the System log (module **Admin**, sub module **System status**, action **Backup**): **Info** when the copy worked, **Error** with the reason when it did not. Off Azure, copy the backup folder to another machine or to object storage with your own tool.
+`BACKUP_CONTAINER` sets the container name; it defaults to `servicedesk-backups`. Each run writes one line to the System log (module **Admin**, sub module **System status**, action **Backup**): **Info** when the copy worked, **Error** with the reason when it did not.
+
+**To a shared folder or NAS**, mount the share on the server and name the folder in `BACKUP_COPY_DIR`. The backup timer then copies each backup after it is made, reads it back to compare, and shows the outcome in the **Copy off the server** column. A share that is not mounted is refused, not filled. `docs/DEPLOYMENT.md`, section 5, has the mount line for a Windows share. `scripts/backup-copy.sh` by hand copies whatever is still missing there.
 
 ### Recent backups and restore drills
 
@@ -304,6 +309,12 @@ Each check is in one of four states:
 | **User sync from Microsoft Entra ID** | The nightly sync has not succeeded for 48 hours. | Check the client secret has not expired, in **Setup > Users & permissions > Sign in with Microsoft**. |
 | **Backups** | The newest backup is too old, or, with a schedule, the timer has never checked in or has not checked in for 15 minutes. | Check the crontab line, `backups/backup.log`, and **Setup > Data > Backups**. |
 | **Attachment storage disk** | The disk that holds attachments is more than 85% full. | Free space or grow the disk. Old backups in `backups/` are a common cause. |
+| **Scheduled jobs** | A background job failed three times in a row, or has not succeeded for a day. | Read its last error in the **Scheduled jobs** table. |
+| **Errors in the desk** | An unexpected error happened that was not seen before, or ten in an hour. | Read it under **Errors in the desk**. Send the details to whoever maintains the desk, then **Clear the list**. |
+| **Backup copy off the server** | No copy is set up, or the last one failed. | Check that the share is mounted (`mountpoint /mnt/backups`), then run `scripts/backup-copy.sh`. |
+| **Recovery to the minute** | The database cannot write its log to the archive, or the daily full copy is missing. | Look at once: the log piles up and fills the disk. Check `df -h` and `docker compose ... logs db`. |
+| **Site certificate** | The certificate ends soon and was not renewed. | Check that ports 80 and 443 are open from outside, and `docker compose ... logs caddy`. |
+| **Dates to watch** | Something you wrote down ends within 21 days. | Renew it, then change its date in the list. |
 
 With a backup schedule, a backup counts as too old when it is older than the longest gap between two scheduled times, plus one day. Without a schedule, the limit is two days. Until the first backup is recorded on a test machine, the check shows **Not watched**.
 
@@ -322,6 +333,18 @@ Here the page is read from top to bottom:
 ![Clip: reading System status](videos/read-system-status.png)
 
 ▶ [Watch the clip: reading System status (26 seconds)](videos/read-system-status.webm)
+
+### Alerts in Teams
+
+In the Teams channel, open **Workflows**, choose **Send webhook alerts to a channel** and copy the address. On System status, paste it under **Alert channel**, switch the channel on, save, and press **Send a test**. The address is never shown again.
+
+Those alerts come from the desk, so they stop when the desk stops. The server's own watch covers that. Put a webhook address in `WATCHDOG_URL` in `.env.deploy`, try it with `scripts/watchdog.sh --test`, and add this line to the crontab:
+
+```bash
+*/5 * * * *  cd /opt/servicedesk && scripts/watchdog.sh >> backups/watchdog.log 2>&1
+```
+
+It posts when the desk does not answer twice in a row or the disk is 90% full, and once more when it is over.
 
 ### Watching from outside
 
@@ -512,5 +535,7 @@ The script works in this order:
 - It replaces the attachments with the backup's.
 - It starts the stack. Migrations run first, so a backup from an older version is brought up to date.
 > **Note:** The job queue is not part of a backup. The worker creates its schedules again when it starts, so nothing needs doing.
+
+**To a chosen minute.** With `DB_ARCHIVE="on"` set beforehand, `scripts/recover-to.sh "2026-12-21 14:30"` rebuilds the database as it was at that minute, beside the live desk, and prints the `scripts/restore.sh` command that puts it in place. When the server is lost, use the copy on the shared folder: `scripts/recover-to.sh latest --from <folder>/wal`.
 
 > **Tip:** Practise this on the restore drill (chapter 5) before you need it. The drill runs the same restore into a throwaway copy and times it, so you know how long the real one takes.

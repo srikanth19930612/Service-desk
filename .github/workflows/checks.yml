@@ -1,0 +1,106 @@
+# Phase 396: the checks run by hand before, on every push and pull request. Nothing here reaches a
+# server or holds a secret: the databases are made for the run and gone after it.
+name: Checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  # New holes in old packages: once a week. GitHub runs this only from the default branch.
+  schedule:
+    - cron: "30 2 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TZ: Asia/Kolkata
+  APP_TIME_ZONE: Asia/Kolkata
+  APP_URL: http://localhost:3000
+  # The type check needs more memory than Node takes by itself.
+  NODE_OPTIONS: --max-old-space-size=6144
+
+jobs:
+  code:
+    name: Types, lint and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # By their commit: a tag can be moved to other code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # The routes' own types come from Next.
+      - run: npx next typegen
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+
+  integration:
+    name: Integration tests (${{ matrix.part }} of 4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    services:
+      db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: servicedesk
+          POSTGRES_PASSWORD: servicedesk_ci
+          POSTGRES_DB: servicedesk
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U servicedesk -d servicedesk"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      DATABASE_URL: postgresql://servicedesk:servicedesk_ci@localhost:5433/servicedesk?schema=public
+      SEED_ADMIN_EMAIL: admin@example.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Made for this run and masked; both last as long as the job.
+      - name: Make the settings key and the first administrator's password
+        run: |
+          for name in SETTINGS_SECRET_KEY SEED_ADMIN_PASSWORD; do
+            value="$(openssl rand -base64 32)"
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+      - run: npx prisma migrate deploy
+      - run: npx prisma db seed
+      - run: npx vitest run --config vitest.int.config.ts --shard=${{ matrix.part }}/4
+
+  packages:
+    name: Known holes in packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # The lock file must install as it is, and no package may have an open high or critical hole.
+      - run: npm ci --dry-run --ignore-scripts --no-audit --no-fund
+      - run: node scripts/audit-deps.mjs
+
+  image:
+    name: Production image builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build --build-arg APP_VERSION=${{ github.sha }} -t servicedesk:check .

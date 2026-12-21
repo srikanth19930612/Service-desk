@@ -6,9 +6,10 @@ import Link from "next/link";
 import { DateTime } from "luxon";
 import { cx, menuItem } from "@/components/ui";
 import { db } from "@/lib/db";
-import { ageBuckets, dailyCounts, FORECAST_WEEKS, forecastWeekdays, heatmapCells, missedShare, stepOf, WEEKDAYS, workloadRows } from "@/lib/dashboards/analytics";
+import { ageBuckets, dailyCounts, FORECAST_WEEKS, forecastWeekdays, heatmapCells, missedShare, stepOf, WEEKDAYS, workloadOf } from "@/lib/dashboards/analytics";
 import { appTimeZone } from "@/lib/time";
 import { AllClear, Frame } from "./dashboard-charts";
+import { openLoads } from "./dashboard-kpis";
 import { dashboardHref, listHref, type WidgetCtx } from "./dashboard-widgets";
 
 /**
@@ -278,17 +279,7 @@ export async function Ageing({ ctx }: { ctx: WidgetCtx }) {
 
 export async function Workload({ ctx }: { ctx: WidgetCtx }) {
   const title = "Technician workload";
-  // Overdue as every other number on the dashboard counts it (ctx.overdue), so a technician's
-  // red part and the Overdue card agree.
-  const [rows, overdueIds] = await Promise.all([
-    db.request.findMany({ where: ctx.open, select: { id: true, technicianId: true, technician: { select: { name: true } }, createdAt: true } }),
-    db.request.findMany({ where: { AND: [ctx.open, ctx.overdue] }, select: { id: true } }),
-  ]);
-  const late = new Set(overdueIds.map((r) => r.id));
-  const { rows: load, average } = workloadRows(
-    rows.map((r) => ({ technicianId: r.technicianId, name: r.technician?.name ?? null, createdAt: r.createdAt, overdue: late.has(r.id) })),
-    ctx.now,
-  );
+  const { rows: load, average } = workloadOf(await openLoads(ctx), ctx.now);
   const shown = load.slice(0, 8);
   const max = Math.max(1, ...shown.map((r) => r.open));
   return (

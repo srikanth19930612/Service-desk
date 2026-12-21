@@ -8,7 +8,10 @@
 name: servicedesk-load
 
 x-app: &app
-  image: servicedesk:latest
+  # LOAD_IMAGE: another image than production's, such as a version about to be released.
+  image: ${LOAD_IMAGE:-servicedesk:latest}
+  # LOAD_CPUS (such as "0-3"): the processors the whole copy shares, to stand in for a smaller server.
+  cpuset: "${LOAD_CPUS:-}"
   # Use the image built for production on this machine; never fetch one of that name from a registry.
   pull_policy: never
   env_file: .env.load
@@ -22,6 +25,7 @@ x-app: &app
 services:
   db:
     image: postgres:17-alpine
+    cpuset: "${LOAD_CPUS:-}"
     restart: "no"
     environment:
       POSTGRES_USER: servicedesk
@@ -39,7 +43,7 @@ services:
       retries: 20
 
   migrate:
-    image: servicedesk:latest
+    image: ${LOAD_IMAGE:-servicedesk:latest}
     pull_policy: never
     env_file: .env.load
     command: ["node_modules/.bin/prisma", "migrate", "deploy"]

@@ -85,7 +85,7 @@ export async function prepareLoad(o: { technicians: number; requesters: number; 
   if (!people.requesters.length || !people.technicians.length) throw new Error("Make at least one technician and one requester.");
   const existing = await db.request.count({ where: { subject: { startsWith: VOLUME_PREFIX }, requesterId: { in: people.requesters.map((r) => r.id) } } });
   const made: string[] = [];
-  for (let k = existing; k < o.requests; k++) {
+  const makeOne = async (k: number) => {
     const requester = people.requesters[k % people.requesters.length];
     const tech = people.technicians[k % people.technicians.length];
     const word = LOAD_WORDS[k % LOAD_WORDS.length];
@@ -104,7 +104,14 @@ export async function prepareLoad(o: { technicians: number; requesters: number; 
     );
     made.push(req.id);
     if (made.length % 100 === 0) o.onProgress?.(made.length, o.requests - existing);
-  }
+  };
+  // Phase 396: a few at a time, so that a year of a busy desk is made in minutes.
+  let next = existing;
+  await Promise.all(
+    Array.from({ length: 8 }, async () => {
+      while (next < o.requests) await makeOne(next++);
+    }),
+  );
   if (made.length) {
     // A year of history: spread over the past 365 days, and seven in ten closed a day or two later.
     await db.$executeRaw`UPDATE "Request" SET "createdAt" = now() - random() * interval '365 days' WHERE id = ANY(${made})`;

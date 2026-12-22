@@ -9028,11 +9028,24 @@ Asked for on 2026-12-18 ("Build all seven"), after a review of 100 screens on a 
   - A reply decides whether to reopen the request from the status it read before the lock.
   - The board's status dialog fills in a resolution only when the request has none, which it reads before the save: one written in between is replaced.
   - The mark is the newest history entry. Files, time and tasks are recorded without the lock, so one of them recorded while a slower save is under way can put a page's mark past that save, which the page then does not flag.
-  - Problems, changes and releases do not lock on an ordinary save. They write only the fields they were sent, so this concerns their Edit pages, which send every field: two saved at the same moment can still replace each other's.
+  - Problems, changes and releases do not lock on an ordinary save. They write only the fields they were sent, so this concerns their Edit pages, which send every field: two saved at the same moment can still replace each other's. (Done in Phase 398.)
 - **Tests:**
   - **Integration** (`src/lib/phase397.int.test.ts`, 11): one save is held open while another is made, so the overlap happens every time. Tried: without the lock, with the stronger lock, and with the check taken out of each of the four actions, each fail a test.
   - **Browser** (`e2e/phase397.spec.ts`, 2): the refusal after the side panel has redrawn the page, Save anyway, a second save from the same form; an untouched form that takes the new resolution. Tried: with a plain hidden mark the first fails.
 
+## Phase 398 — The same for problems, changes and releases
+
+- **Why:** Phase 397 left the Edit pages of problems, changes and releases. They send every field, so a save made while a colleague's change was still being saved read the record before it, then wrote the old values back. The check for changes since the page was drawn (Phase 274) did not see it either.
+- **Every edit locks the record before reading it** (`lockRecord` in `src/lib/pick-up.ts`): the Edit page, the side panel and Pick up, which locked only for itself before, all through `updateProblem`, `updateChange` and `updateRelease`. Trash, restore and the change advisory board's outcome write the record without it. The second save waits, then is refused, naming who changed what and when, or goes through when it touches other fields.
+  - The lock is `FOR NO KEY UPDATE`, as for requests: a note or task being added to the record does not hold a save up.
+  - The Edit pages already noted what they had seen before reading the record (Phase 274).
+- **Stage notes** of changes and releases are kept together and rewritten whole. Two people saving notes for different stages at once lost one; their saves now take the same lock.
+- **Schema:** none.
+- **Not covered:**
+  - Status changes, stage moves, approvals, votes, sending back, cancelling and stage schedules were not reviewed for this.
+  - Nor were the places that write these records from outside their own code: problem approvals, copying, links, and making a user a requester.
+- **Tests:**
+  - **Integration** (`src/lib/phase398.int.test.ts`, 8): for each kind, a save while another is held open is refused and leaves it; a save is not held up by a task being added; stage notes saved at once keep both. Tried: without the lock the refusals fail, with `FOR UPDATE` the saves are held up, and without the note locks a note is lost.
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

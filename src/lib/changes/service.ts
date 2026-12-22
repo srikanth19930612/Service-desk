@@ -4,7 +4,7 @@ import { actingFor, delegatesOf } from "@/lib/delegation";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { lockForPickUp, pickUpRefusal } from "@/lib/pick-up";
+import { lockRecord, pickUpRefusal } from "@/lib/pick-up";
 import { collidingLines, collisionMessage } from "@/lib/edit-collisions";
 import { applyRecordFields } from "@/lib/record-fields";
 import { syncAssets } from "@/lib/assets/links";
@@ -466,7 +466,8 @@ export async function updateChange(
   // Phase 274: a workflow the change type brings below is the change's doing, not the page's.
   const sentWorkflow = "workflowId" in data;
   return db.$transaction(async (tx) => {
-    if (options.pickUp) await lockForPickUp(tx, "Change", id);
+    // Phase 398: locked before it is read, for every save (Pick up's check included).
+    await lockRecord(tx, "Change", id);
     const current = await tx.change.findUnique({ where: { id } });
     if (!current || current.isDeleted) throw new ChangeError("That change no longer exists.");
     if (current.completedAt) throw new ChangeError("This change is closed and can no longer be edited.");
@@ -566,6 +567,8 @@ export async function updateChange(
 
 export async function saveStageNote(id: string, stage: string, text: string, actor: ChangeActor) {
   await db.$transaction(async (tx) => {
+    // Phase 398: the notes are rewritten whole, so another stage's note saved at once must be read first.
+    await lockRecord(tx, "Change", id);
     const current = await tx.change.findUnique({ where: { id }, include: { workflow: true } });
     if (!current || current.isDeleted) throw new ChangeError("That change no longer exists.");
     if (!current.workflow.stages.includes(stage)) throw new ChangeError("That stage is not part of this change's workflow.");

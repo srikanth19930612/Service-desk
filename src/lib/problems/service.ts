@@ -3,7 +3,7 @@ import { notifyProblemClosed, notifyProblemGroup, notifyProblemRequestLink } fro
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { lockForPickUp, pickUpRefusal } from "@/lib/pick-up";
+import { lockRecord, pickUpRefusal } from "@/lib/pick-up";
 import { collidingLines, collisionMessage } from "@/lib/edit-collisions";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
@@ -201,7 +201,8 @@ export async function updateProblem(
   const { assetIds, ciIds, ...data } = parse(ProblemSchema.partial().extend({ title: ProblemSchema.shape.title.optional() }), patch) as Partial<z.infer<typeof ProblemSchema>>;
   const settings = await getSetting("itsm");
   return db.$transaction(async (tx) => {
-    if (options.pickUp) await lockForPickUp(tx, "Problem", id);
+    // Phase 398: locked before it is read, for every save (Pick up's check included).
+    await lockRecord(tx, "Problem", id);
     const current = await tx.problem.findUnique({ where: { id } });
     if (!current || current.isDeleted) throw new ProblemError("That problem no longer exists.");
     const held = options.pickUp ? await pickUpRefusal(tx, current.technicianId, actor.id) : null;

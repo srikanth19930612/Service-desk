@@ -734,17 +734,22 @@ export async function updateRequest(
     zone?: string;
     /**
      * Phase 305: Pick up. The request is taken only while it has no technician (or already has the
-     * person): one someone else holds is refused, naming them. The row is locked first, so of two
-     * people picking it up at once the second finds it taken.
+     * person): one someone else holds is refused, naming them. The row is locked first (as for every
+     * save), so of two people picking it up at once the second finds it taken.
      */
     pickUp?: boolean;
   } = {},
 ) {
   let ruleActions: RuleOutcome["custom"] = [];
   const run = async (tx: Tx) => {
+    // Phase 397: a save writes every field from what it reads here, so of two saves at the same moment
+    // the second waits for the first and reads what it left; without this it would put the first's
+    // changes back. NO KEY UPDATE is the lock the update below takes anyway: a plain FOR UPDATE would
+    // also wait for any transaction adding a row to the request (a comment, a file, time), and two of
+    // those could then wait for each other.
+    await tx.$queryRaw`SELECT id FROM "Request" WHERE id = ${id} FOR NO KEY UPDATE`;
     const now = new Date();
     if (options.pickUp) {
-      await tx.$queryRaw`SELECT id FROM "Request" WHERE id = ${id} FOR UPDATE`;
       const held = await tx.request.findUnique({ where: { id }, select: { technician: { select: { id: true, name: true } } } });
       if (held?.technician && held.technician.id !== actor.id) throw new RequestError(pickedUpMessage(held.technician.name));
     }

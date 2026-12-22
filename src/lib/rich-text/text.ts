@@ -29,3 +29,6 @@ export const htmlFieldName = (name: string) => `${name}Html`;
 
 /** The event a rich-text editor takes text from (a template picked beside it): detail `{ text }`. */
 export const RICH_TEXT_INSERT = "rich-text-insert";
+
+/** The event a rich-text editor sends up once the person first changes its text (also by a toolbar button, which sends no input event). */
+export const RICH_TEXT_EDITED = "rich-text-edited";

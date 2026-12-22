@@ -75,7 +75,14 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   const show = (Array.isArray(sp.show) ? sp.show : sp.show ? [sp.show] : []).filter((s) => s === "auto");
   const scope = requestWhereFor(user, "view");
   if (!scope || !Number.isInteger(number)) notFound();
-  const request = await db.request.findFirst({ where: { AND: [scope, { number }] }, include: REQUEST_DETAIL_INCLUDE });
+  const found = await db.request.findFirst({ where: { AND: [scope, { number }] }, select: { id: true } });
+  if (!found) notFound();
+  // Phase 303/304: the panel, Close, Cancel and Assign post when the page was drawn, so a change they
+  // would make to a field someone else changed since is refused until the person saves anyway; Phase
+  // 397: the Resolution form too. Read before the request (as on the edit pages): a change saved while
+  // the page is being drawn then counts as not seen, whether or not it is in what the page shows.
+  const seen = await seenMark("Request", found.id);
+  const request = await db.request.findFirst({ where: { AND: [scope, { id: found.id }] }, include: REQUEST_DETAIL_INCLUDE });
   if (!request) notFound();
   await trackView(user.id, "Request", request.id);
   // The assigned technician has now seen it (the list stops showing it in bold).
@@ -156,9 +163,6 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   const closedId = allOptions.status.find((s) => s.systemKey === "closed")?.value ?? "";
   const canceledId = allOptions.status.find((s) => s.systemKey === "canceled")?.value ?? "";
   const completable = request.status.statusType !== "COMPLETED" && Boolean(closedId) && Boolean(canceledId);
-  // Phase 303/304: the panel, Close, Cancel and Assign post when the page was drawn, so a change they
-  // would make to a field someone else changed since is refused until the person saves anyway.
-  const seen = await seenMark("Request", request.id);
   const seenField = <input type="hidden" name={SEEN_FIELD} value={seen.toISOString()} />;
   const overwriteBox = <OverwriteBox href={`/requests/${request.number}`} />;
   // Waiting for the request editor: technicians may hand the update to someone else.

@@ -9007,6 +9007,45 @@ Asked for on 2026-12-18 ("Build all seven"), after a review of 100 screens on a 
   - **Integration** (`src/lib/phase396.int.test.ts`): the queue and its retries, errors, checks, the scripts in a Linux container (19 cases), and the recovery on a real database (12 cases).
   - **Browser** (`e2e/phase396.spec.ts`).
   - **Tried on a throwaway copy of the production setup:** the version live today with data in it, upgraded to this one with the archive on; a backup asked for in Setup and copied to another disk; the same with no share mounted, refused with its reason; a record deleted, brought back from the minute before, and put in place with `scripts/restore.sh` (all but its last step: the proxy could not start there, since another stack on that computer holds port 80).
+
+## Phase 397 — Saves that could undo someone's work
+
+- **Why:** a review of the saving paths (21 December 2026) found two ways a colleague's change could be lost without a word.
+- **Two saves of a request at the same moment.** A save reads the request, then writes every field. When two overlapped, the second wrote back what it had read before the first was saved, and the first's change was gone although its history said otherwise.
+  - Every save now locks the request before reading it: the second waits, then reads what the first left. It holds for forms, the side panel, bulk edit, the portal, mail, automation and the worker's jobs, as all go through `updateRequest`.
+  - The check for changes made since the page was drawn (Phase 273) now sees one that was still being saved.
+  - The lock is `FOR NO KEY UPDATE`, the one the update takes anyway. A plain `FOR UPDATE` also waits for a comment, file or worklog being added; tried, a requester's reply and a technician's note at once blocked each other and one was refused.
+- **The Resolution form** had no check. A page opened before a colleague wrote a resolution replaced it. "As now" put back a status changed since.
+  - Saving, moving, resolving and closing with it are now refused when they would replace a resolution, status, closure code or closure comments changed since, naming who, what and when. "Save anyway" goes ahead. What was typed stays.
+  - Another action on the page (the side panel's Update) draws it again with a newer mark, while the text being written stays. `AsDrawn` (`src/components/as-drawn.tsx`) keeps the mark the fields were drawn with from the person's first change. A form nobody touched takes the new values instead.
+  - "Use this" on a solution adds to the resolution as it is. If someone saves it in the same moment, it says so and nothing is replaced.
+- **The request page notes what it has seen before it reads the request.** It noted it last, so a change saved while the page was being drawn counted as seen.
+- **Schema:** none.
+- **Not covered:**
+  - A resolution changed in its formatting only has no history entry, so it is not seen as a change.
+  - A person's own change elsewhere on the page after they began writing counts too: Start timer, then Apply with another status, asks first.
+  - Edit resources keeps a mark that a redraw makes newer, as the Resolution form would have without `AsDrawn`.
+  - A reply decides whether to reopen the request from the status it read before the lock.
+  - The board's status dialog fills in a resolution only when the request has none, which it reads before the save: one written in between is replaced.
+  - The mark is the newest history entry. Files, time and tasks are recorded without the lock, so one of them recorded while a slower save is under way can put a page's mark past that save, which the page then does not flag.
+  - Problems, changes and releases do not lock on an ordinary save. They write only the fields they were sent, so this concerns their Edit pages, which send every field: two saved at the same moment can still replace each other's. (Done in Phase 398.)
+- **Tests:**
+  - **Integration** (`src/lib/phase397.int.test.ts`, 11): one save is held open while another is made, so the overlap happens every time. Tried: without the lock, with the stronger lock, and with the check taken out of each of the four actions, each fail a test.
+  - **Browser** (`e2e/phase397.spec.ts`, 2): the refusal after the side panel has redrawn the page, Save anyway, a second save from the same form; an untouched form that takes the new resolution. Tried: with a plain hidden mark the first fails.
+
+## Phase 398 — The same for problems, changes and releases
+
+- **Why:** Phase 397 left the Edit pages of problems, changes and releases. They send every field, so a save made while a colleague's change was still being saved read the record before it, then wrote the old values back. The check for changes since the page was drawn (Phase 274) did not see it either.
+- **Every edit locks the record before reading it** (`lockRecord` in `src/lib/pick-up.ts`): the Edit page, the side panel and Pick up, which locked only for itself before, all through `updateProblem`, `updateChange` and `updateRelease`. Trash, restore and the change advisory board's outcome write the record without it. The second save waits, then is refused, naming who changed what and when, or goes through when it touches other fields.
+  - The lock is `FOR NO KEY UPDATE`, as for requests: a note or task being added to the record does not hold a save up.
+  - The Edit pages already noted what they had seen before reading the record (Phase 274).
+- **Stage notes** of changes and releases are kept together and rewritten whole. Two people saving notes for different stages at once lost one; their saves now take the same lock.
+- **Schema:** none.
+- **Not covered:**
+  - Status changes, stage moves, approvals, votes, sending back, cancelling and stage schedules were not reviewed for this.
+  - Nor were the places that write these records from outside their own code: problem approvals, copying, links, and making a user a requester.
+- **Tests:**
+  - **Integration** (`src/lib/phase398.int.test.ts`, 8): for each kind, a save while another is held open is refused and leaves it; a save is not held up by a task being added; stage notes saved at once keep both. Tried: without the lock the refusals fail, with `FOR UPDATE` the saves are held up, and without the note locks a note is lost.
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

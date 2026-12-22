@@ -3,7 +3,7 @@
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { lockForPickUp, pickUpRefusal } from "@/lib/pick-up";
+import { lockRecord, pickUpRefusal } from "@/lib/pick-up";
 import { collidingLines, collisionMessage } from "@/lib/edit-collisions";
 import { applyRecordFields } from "@/lib/record-fields";
 import { syncAssets } from "@/lib/assets/links";
@@ -331,7 +331,8 @@ export async function updateRelease(
 ) {
   const { assetIds, ciIds, ...data } = parse(ReleaseSchema.partial(), patch) as Partial<ReleaseData>;
   return db.$transaction(async (tx) => {
-    if (options.pickUp) await lockForPickUp(tx, "Release", id);
+    // Phase 398: locked before it is read, for every save (Pick up's check included).
+    await lockRecord(tx, "Release", id);
     const current = await tx.release.findUnique({ where: { id } });
     if (!current || current.isDeleted) throw new ReleaseError("That release no longer exists.");
     if (current.completedAt) throw new ReleaseError("This release is closed and can no longer be edited.");
@@ -380,6 +381,8 @@ export async function updateRelease(
 export async function saveReleaseStageNote(id: string, stage: string, text: string, actor: ReleaseActor) {
   if (!RELEASE_STAGE_KEYS.includes(stage)) throw new ReleaseError("Unknown stage.");
   await db.$transaction(async (tx) => {
+    // Phase 398: the notes are rewritten whole, so another stage's note saved at once must be read first.
+    await lockRecord(tx, "Release", id);
     const current = await tx.release.findUnique({ where: { id } });
     if (!current || current.isDeleted) throw new ReleaseError("That release no longer exists.");
     const notes = { ...((current.stageNotes as Record<string, string> | null) ?? {}), [stage]: text.slice(0, 20_000) };

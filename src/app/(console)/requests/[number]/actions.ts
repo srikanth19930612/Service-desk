@@ -7,6 +7,7 @@ import { changeEditor } from "@/lib/requests/editors";
 import { askForInfo } from "@/lib/requests/need-info";
 import { delegateApproval, takeBackApproval } from "@/lib/requests/approval-delegation";
 import { acceptCancelFlag, rejectCancelFlag } from "@/lib/requests/cancel-flags";
+import { closeEscalation, describeRecipients, isEscalationRecipient, raiseTechnicianEscalation } from "@/lib/requests/escalations";
 import { getSetting } from "@/lib/settings";
 
 import { fromLocalInput } from "@/lib/local-time";
@@ -820,6 +821,45 @@ export async function rejectCancelFlagAction(id: string, _: FormState, formData:
   }
   refresh(request.number);
   return { ok: true, message: "The request stays open." };
+}
+
+/**
+ * Phase 399: marks a requester's escalation handled. Whoever may edit the request may, and so may
+ * the people it went to (a manager may have no edit right on it), while they can still open it.
+ */
+export async function handleEscalationAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  let number = request?.number;
+  if (!request) {
+    const viewed = await guard(id, "view");
+    const r = viewed.request ? await db.request.findUnique({ where: { id }, select: { number: true, escalationToIds: true, escalationToGroupId: true, archivedAt: true } }) : null;
+    if (!r || r.archivedAt || !(await isEscalationRecipient(db, r, user.id))) return { error: "You cannot edit this request." };
+    number = r.number;
+  }
+  try {
+    await closeEscalation(id, String(formData.get("note") ?? ""), actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh(number!);
+  return { ok: true, message: "Escalation marked handled." };
+}
+
+/** Phase 400: a technician who may edit the request escalates it (internal: the requester is not told). */
+export async function escalateAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const picks = {
+    userIds: formData.getAll("userIds").map(String).filter(Boolean).slice(0, 50),
+    groupId: String(formData.get("groupId") ?? ""),
+  };
+  try {
+    const to = await raiseTechnicianEscalation(id, String(formData.get("reason") ?? ""), picks, { ...actorOf(user), id: user.id });
+    refresh(request.number);
+    return { ok: true, message: `Escalated to ${describeRecipients(to)}.` };
+  } catch (err) {
+    return fail(err);
+  }
 }
 
 /** Hand the editor's update to someone else while the request waits for it. */

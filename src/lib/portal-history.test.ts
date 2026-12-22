@@ -37,6 +37,18 @@ describe("a request's history for its requester", () => {
     expect(out).toEqual([]);
   });
 
+  it("shows the requester's own escalations and how they ended (Phase 399), but never SLA escalations", () => {
+    const out = requesterHistory([entry("request.escalated", { reason: "Slow" }, { actorId: "me" }), entry("request.escalation_handled", { note: "Done" }), entry("sla.escalated")], ctx);
+    expect(out.map((e) => [e.who, e.what])).toEqual([
+      ["You", "Escalated"],
+      ["Tess Tech", "Escalation handled"],
+    ]);
+  });
+
+  it("leaves out a technician's escalation and its end (Phase 400): it is internal", () => {
+    expect(requesterHistory([entry("request.escalated_by_technician", { reason: "Stuck" }), entry("request.technician_escalation_handled", { note: "Done" })], ctx)).toEqual([]);
+  });
+
   it("shows approval events only where the requester sees approvals", () => {
     expect(requesterHistory([entry("approval.approved")], { ...ctx, showApprovals: true }).map((e) => e.what)).toEqual(["Approved"]);
   });

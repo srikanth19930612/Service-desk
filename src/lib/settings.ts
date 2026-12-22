@@ -195,6 +195,19 @@ export const SETTINGS = {
     onBehalfScope: z.enum(PEOPLE_SCOPE_KEYS).default("department"),
     /** "direct": the requester cancels; "request": the requester asks the technician to. */
     cancelMode: z.enum(["direct", "request"]).default("direct"),
+    /**
+     * Phase 399: requesters may escalate their own open requests (the portal's Escalate, with a
+     * reason). It goes to the assigned technician's manager (their Reporting to) when
+     * escalateToManager is on, and to the escalation contacts below: technicians and a technician
+     * group. With nobody there, to the request's technician, else its group (lib/requests/escalations.ts).
+     */
+    allowEscalate: z.boolean().default(true),
+    escalateToManager: z.boolean().default(true),
+    escalationUserIds: z.preprocess(
+      (v) => (v === undefined ? undefined : (Array.isArray(v) ? v : [v]).filter((x) => x !== "")),
+      z.array(z.string().min(1).max(64)).max(50).default([]),
+    ),
+    escalationGroupId: z.string().max(64).default(""),
     /** Requesters editing the subject and description of their own open requests. */
     editOwn: z.enum(["none", "incident", "service", "both"]).default("none"),
     /** Hide the default template from the portal catalog. */

@@ -13,6 +13,10 @@ const ACTION_LABELS: Record<string, string> = {
   "maintenance.raised": "Raised by a maintenance schedule",
   "request.updated": "Updated",
   "request.cancel_flag_raised": "Requester asked to cancel",
+  "request.escalated": "Escalated by the requester",
+  "request.escalation_handled": "Escalation handled",
+  "request.escalated_by_technician": "Escalated by a technician",
+  "request.technician_escalation_handled": "Escalation handled",
   "approval.info_requested": "More information asked of the requester",
   "approval.info_answered": "Requester answered",
   "request.editor_waiting": "Waiting for the editor",
@@ -200,7 +204,7 @@ export async function HistoryTab({ requestId, number, timeZone, filter }: { requ
           </h3>
           <ol aria-labelledby={`history-day-${d.key}`} className="mt-3 space-y-3">
             {d.items.map(({ entry: e, changes }) => {
-              const data = (e.changes ?? {}) as { files?: string[]; reason?: string; rulesApplied?: string[]; source?: string; sla?: string; level?: number; kind?: string; title?: string; name?: string; item?: string; value?: string; from?: string; to?: string; onBehalfOf?: string };
+              const data = (e.changes ?? {}) as { files?: string[]; reason?: string; rulesApplied?: string[]; source?: string; sla?: string; level?: number; kind?: string; title?: string; name?: string; item?: string; value?: string; from?: string; to?: string; onBehalfOf?: string; note?: string };
               return (
                 <li key={e.id} data-history-entry={e.action} className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm">
                   <time dateTime={e.createdAt.toISOString()} className="pt-px text-xs tabular-nums text-slate-500">
@@ -225,6 +229,10 @@ export async function HistoryTab({ requestId, number, timeZone, filter }: { requ
                         {data.kind === "RESPONSE" ? "Response" : "Resolution"} level {data.level}
                       </div>
                     ) : null}
+                    {e.action === "request.escalated" || e.action === "request.escalated_by_technician" ? (
+                      <div className="mt-1 text-xs text-slate-500">{data.to ? `Sent to ${data.to}` : "Sent to nobody: no escalation contacts, manager, technician or group to tell"}</div>
+                    ) : null}
+                    {(e.action === "request.escalation_handled" || e.action === "request.technician_escalation_handled") && data.note ? <div className="mt-1 text-xs text-slate-500">{data.note}</div> : null}
                     {data.title ? <div className="mt-1 text-xs text-slate-500">{data.title}</div> : null}
                     {Array.isArray(data.files) && data.files.length ? <div className="mt-1 text-xs text-slate-500">{data.files.join(", ")}</div> : null}
                     {e.action.startsWith("checklist.") && data.name ? (

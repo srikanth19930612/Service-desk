@@ -333,6 +333,7 @@ model User {
   taskComments               TaskComment[]
   contractNotes              ContractNote[]
   cancelFlags                Request[]                  @relation("RequestCancelFlag")
+  escalationsRaised          Request[]                  @relation("RequestEscalation")
   approvalInfoAsks           Approval[]                 @relation("ApprovalInfoAsker")
   editingRequests            Request[]                  @relation("RequestEditor")
   taskTimers                 TaskTimer[]                @relation("TaskTimerUser")
@@ -1144,6 +1145,17 @@ model Request {
   cancelRequestedById String?
   cancelRequestedBy   User?     @relation("RequestCancelFlag", fields: [cancelRequestedById], references: [id], onDelete: SetNull)
   cancelRequestReason String?
+  /// Phase 399: a requester's escalation from the portal ("Escalate"), open until a technician
+  /// marks it handled or the request is completed (one open escalation at a time). Who it went
+  /// to is kept as it was then: the people mailed and the Setup escalation group.
+  escalationRaisedAt   DateTime?
+  escalationRaisedById String?
+  escalationRaisedBy   User?     @relation("RequestEscalation", fields: [escalationRaisedById], references: [id], onDelete: SetNull)
+  escalationReason     String?
+  escalationToIds      String[]  @default([])
+  escalationToGroupId  String?
+  /// Phase 400: raised by a technician on the console (internal), not by the requester on the portal.
+  escalationByTechnician Boolean @default(false)
   /// The request editor: someone (not a technician) the requester named to fill in more
   /// details. While editorWaitingSince is set the request waits On Hold for their update.
   editorId            String?

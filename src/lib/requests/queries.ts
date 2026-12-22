@@ -36,6 +36,7 @@ export const VIEWS = {
   created_today: "Created today",
   awaiting: "Awaiting update",
   cancel_flag: "Cancel flag raised",
+  escalated: "Escalated",
   waiting_editor: "Waiting for the editor",
   following: "Following",
   shared: "Shared with me",
@@ -363,6 +364,8 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
     awaiting: { ...inProgress, awaitingSince: { not: null } },
     // The requester asked to cancel (Phase 59), or the request waits for its editor (Phase 61).
     cancel_flag: { ...inProgress, cancelRequestedAt: { not: null } },
+    // Phase 399: a requester escalated it from the portal and nobody has marked it handled.
+    escalated: { ...inProgress, escalationRaisedAt: { not: null } },
     waiting_editor: { ...inProgress, editorWaitingSince: { not: null } },
     following: { followers: { some: { userId: user.id } } },
     shared: { shares: { some: { userId: user.id } } },

@@ -964,6 +964,10 @@ export async function updateRequest(
       ...(before.editorWaitingSince && newStatus.id !== before.statusId ? { editorWaitingSince: null } : {}),
       // A completed request has nothing left to cancel: any cancel flag goes.
       ...(newStatus.statusType === "COMPLETED" ? { cancelRequestedAt: null, cancelRequestedById: null, cancelRequestReason: null } : {}),
+      // Phase 399/400: and any open escalation ends with it (lib/requests/escalations.ts).
+      ...(newStatus.statusType === "COMPLETED"
+        ? { escalationRaisedAt: null, escalationRaisedById: null, escalationReason: null, escalationToIds: [], escalationToGroupId: null, escalationByTechnician: false }
+        : {}),
       siteId: (next.siteId as string) ?? null,
       departmentId: (next.departmentId as string) ?? null,
       statusId: newStatus.id,
@@ -1059,6 +1063,12 @@ export async function updateRequest(
       ...(rules.applied.length ? { rulesApplied: rules.applied } : {}),
     } as never);
     if (leave) await recordHistory(tx, id, SYSTEM_ACTOR, "request.delegated", movedHistory(leave));
+    // Phase 399: an open escalation ended with the request (cleared above); a technician's (Phase 400)
+    // is recorded apart, as the portal lists the requester's own only (escalationHandledAction).
+    if (before.escalationRaisedAt && newStatus.statusType === "COMPLETED") {
+      const action = before.escalationByTechnician ? "request.technician_escalation_handled" : "request.escalation_handled";
+      await recordHistory(tx, id, actor, action, { note: `The request was ${newStatus.name.toLowerCase()}.` });
+    }
 
     const full = await loadNotifiable(tx, id);
     const extra = { "actor.name": actor.name };

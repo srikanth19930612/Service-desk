@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/session";
 import { raiseCancelFlag } from "@/lib/requests/cancel-flags";
+import { raiseEscalation } from "@/lib/requests/escalations";
 import { answerInfo } from "@/lib/requests/need-info";
 import { editorUpdate } from "@/lib/requests/editors";
 import { linkRequestAsset } from "@/lib/cmdb/links";
@@ -300,4 +301,22 @@ export async function portalEditorUpdate(id: string, _: FormState, formData: For
   }
   revalidatePath(`/portal/requests/${request.number}`);
   return { ok: true, message: "Thanks, the request goes ahead with your details." };
+}
+
+/**
+ * Phase 399: the requester escalates their own open request (the Escalation tab), giving a reason.
+ * Only the person it is for, or whoever raised it, as with cancelling; a colleague who may only read
+ * it is refused, and so is a completed request or one already escalated.
+ */
+export async function portalEscalate(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const request = await ownRequest(user.id, id);
+  if (!request) return { error: "Request not found." };
+  try {
+    await raiseEscalation(id, String(formData.get("reason") ?? ""), { id: user.id, name: user.name, type: "user" });
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath(`/portal/requests/${request.number}`);
+  return { ok: true, message: "Your request has been escalated." };
 }

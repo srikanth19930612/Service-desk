@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { holdStill, signIn } from "./helpers";
 
 // Phase 397: the Resolution form asks before replacing a resolution someone wrote after the page was
 // drawn, also when another action on the page has drawn the rest of it again meanwhile. What was typed
@@ -50,6 +50,7 @@ async function setPriority(page: Page, label: string) {
 
 test("the Resolution form asks before replacing what someone wrote since", async ({ page }) => {
   test.setTimeout(240_000);
+  await holdStill(page); // Phase 402 would draw it again
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
   const url = await newRequest(page, "Dock");
   await page.goto(url);
@@ -85,6 +86,7 @@ test("the Resolution form asks before replacing what someone wrote since", async
 
 test("a Resolution form nobody touched takes the new resolution, and saves on top of it", async ({ page }) => {
   test.setTimeout(240_000);
+  await holdStill(page); // Phase 402 would draw it again
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
   const url = await newRequest(page, "Monitor");
   await page.goto(url);

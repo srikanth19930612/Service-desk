@@ -9106,6 +9106,36 @@ Asked for on 2026-12-18 ("Build all seven"), after a review of 100 screens on a 
   - **Unit:** `portal-history.test.ts` (a technician's escalation and its end are left out of the requester's History).
   - **Browser** (`e2e/phase400.spec.ts`, 1): a technician escalates and picks E2E Tech; the band shows it and Escalate goes; the requester's portal shows no badge, no entry and none of the reason; E2E Tech finds it in the bell, marks it handled with a note and sees both in the history; the requester may escalate again and still reads nothing of it.
 
+## Phase 401 — A reply from a mail program stays on its request
+
+- **Why:** live, about 180 requests in 60 days (22 December 2026) were replies that should have joined a request: someone answered the requester's first email with Reply all, or the requester wrote again in the same thread. The desk found a thread only through the emails it had sent, never through those it had received.
+- **Now** an email whose In-Reply-To or References name an email the desk received joins the request that email made or joined (`findRequestForEmail` in `src/lib/requests/inbound.ts`, after the desk's own emails and the thread id, before the subject tag).
+  - Of several, the first received: a thread split in two before this phase goes on in its first request.
+  - Further down a thread it is found through the replies that joined it, so a mail program that keeps only the last message in those headers is covered.
+  - Who may add to the request by email now also includes whoever was on the request's To or Cc, or on the email replied to. Live, 20 of the 180 came from such people. Anyone else still makes a request of their own, as before (25 of the 180).
+- **Never by subject:** a "RE:" subject alone joins nothing. The 60 replies to threads the desk never saw the start of stay new requests (the owner's choice).
+- **Requests already split:** listed for the owner (outside the repository), with the request each belongs to; nothing was merged.
+- **Schema:** none.
+- **Tests:** `src/lib/phase401.int.test.ts` (7): the requester, a technician, someone on the To, further down a thread, a thread already split, a stranger, a subject alone. Tried: without the new step five fail, without the To/Cc rule one.
+
+## Phase 402 — The request list and an open request update by themselves
+
+- **Why:** a request raised by email, or a reply to one, showed only after the page was loaded again (the list's own "Refresh frequency", Phase 193, is off unless a person sets it, and is minutes at the least).
+- **Now** the request list and an open request ask every ten seconds whether what they show has changed (`GET /api/requests/live`, `src/lib/requests/live.ts`) and redraw in place when it has: scroll, focus and what was typed stay.
+  - The list's mark is the number of requests the person may see and when the newest of them last changed; a request's is when it last changed and its newest history entry. Both only over what the person may see.
+  - The mark is read before the page, so a change while it is drawn redraws it once more.
+  - It waits while someone types, a menu or dialog is open or rows are ticked, and in a tab out of view; it asks at once when the tab comes back.
+  - An open request with a change not saved in a form that asks before replacing someone else's (the side panel, Close, Cancel, Assign, Edit resources, Resolution) is not redrawn: the redraw would bring a newer mark of what the person has seen, so their save would replace the other change without asking (Phases 303, 304, 328, 397), and the side panel would lose the choice. The page says "This request changed after you opened it", with a link to see it in a new tab, and is redrawn once the change here is saved.
+  - It stops an hour after the last key, click or movement and starts again at the next: each question counts as use of the session, so a screen left alone would never have been signed out for being idle (12 hours).
+- **Cost:** one count and one newest time per open list every ten seconds, and one row and one history entry per open request.
+- **Schema:** none.
+- **Not covered:** the portal's pages, and the other lists, which keep their own Refresh frequency.
+- **Tests:** `src/lib/phase402.int.test.ts` (3): the marks change for a new request, a reply, a field and a task, and not otherwise, and never for what the person may not see. `e2e/phase402.spec.ts` (4): a new request appears in an open list, also one that was searched, and a resolution saved elsewhere appears on an open request, all without a reload; a choice not saved holds the page, which says so, and its save still asks. Tests of a page drawn before someone else's change keep it so with `holdStill` (`e2e/helpers.ts`).
+## Phase 403 — The desk's own symbol on the browser tab
+
+- **Why:** the tab still showed the icon the project template came with, the framework's "N" (the owner asked on 22 December 2026).
+- **Now** `src/app/favicon.ico` is the symbol from the company's logo at 16, 32 and 48 pixels, on a white tile so its dark half shows on a dark tab too. The whole logo is too wide to read at that size. The installed app keeps its own icon, made from the logo in Setup (Phase 346).
+- **Schema:** none.
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -33,6 +33,8 @@ import { acceptCancelFlagAction, autoStartTimerAction, cancelStatusScheduleActio
 import { describeRecipients, ESCALATION_REASON_MAX, isEscalationRecipient, technicianEscalationRecipients } from "@/lib/requests/escalations";
 import { CheckList } from "@/components/check-list";
 import { AutoStartTimer } from "./auto-start-timer";
+import { requestMark } from "@/lib/requests/live";
+import { LiveRequests } from "@/components/live-requests";
 import { ApprovalsTab } from "./tabs/approvals";
 import { parseItems } from "@/lib/requests/checklists";
 import { MoreActions } from "./more-actions";
@@ -84,6 +86,8 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   // 397: the Resolution form too. Read before the request (as on the edit pages): a change saved while
   // the page is being drawn then counts as not seen, whether or not it is in what the page shows.
   const seen = await seenMark("Request", found.id);
+  // Phase 402: what the page stands on, read before the request as well; it redraws on a change.
+  const liveMark = await requestMark(user, found.id);
   const request = await db.request.findFirst({ where: { AND: [scope, { id: found.id }] }, include: REQUEST_DETAIL_INCLUDE });
   if (!request) notFound();
   await trackView(user.id, "Request", request.id);
@@ -558,6 +562,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
       current={tab}
       aside={
         <>
+          <LiveRequests mark={liveMark ?? ""} requestId={request.id} href={`/requests/${request.number}`} seenField={SEEN_FIELD} />
           {settings.worklogAutoStart && canEdit && request.technicianId === user.id && request.status.statusType !== "COMPLETED" ? (
             <AutoStartTimer start={autoStartTimerAction.bind(null, request.id)} />
           ) : null}

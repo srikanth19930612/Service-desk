@@ -53,3 +53,11 @@ export async function tick(within: Page | Locator, list: string, ...choices: str
   const group = within.getByRole("group", { name: list, exact: true });
   for (const c of choices) await group.getByRole("checkbox", { name: c }).check();
 }
+
+/**
+ * Phase 402: the request pages redraw themselves after a change made elsewhere. For tests of a page
+ * drawn BEFORE such a change: keeps `page` as it was drawn, however long the test takes.
+ */
+export async function holdStill(page: Page) {
+  await page.route("**/api/requests/live*", (route) => route.abort());
+}

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { holdStill, signIn } from "./helpers";
 
 // Phase 304: Assign, Close and Cancel ask before replacing what someone changed after the page was
 // drawn, as the properties panel does (Phase 303): Assign naming a technician someone else set since,
@@ -14,6 +14,7 @@ const refusal = (p: Page, field: string) =>
 test("Assign and Cancel ask before replacing a change made since the page was drawn", async ({ page }) => {
   test.setTimeout(180_000);
   const subject = `E2E P304 ${Date.now().toString(36).slice(-5)} Scanner`;
+  await holdStill(page); // Phase 402 would draw it again
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
   await page.goto("/requests/new");
   await page.getByRole("combobox", { name: "Requester" }).fill("E2E Requester");

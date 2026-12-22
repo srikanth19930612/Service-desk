@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { holdStill, signIn } from "./helpers";
 
 // Phase 303: the properties panel's Update asks before replacing a property someone changed after the
 // page was drawn (Phase 272 left "the later Update wins" there): it names the change, and "Save anyway"
@@ -12,6 +12,7 @@ const shown = (p: Page, name: string) => box(p, name).locator("option:checked");
 test("the panel asks before replacing a property changed since the page was drawn", async ({ page }) => {
   test.setTimeout(180_000);
   const subject = `E2E P303 ${Date.now().toString(36).slice(-5)} Projector`;
+  await holdStill(page); // Phase 402 would draw it again
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
   await page.goto("/requests/new");
   await page.getByRole("combobox", { name: "Requester" }).fill("E2E Requester");

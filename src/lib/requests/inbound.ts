@@ -22,7 +22,11 @@ import { senderRefusal, type SenderAuth } from "@/lib/mail/sender-auth";
  * Finds the request an email replies to, trying in order:
  * 1. an outbound email of ours whose Message-ID appears in In-Reply-To / References,
  * 2. the request thread root id in those headers,
- * 3. a reference tag such as [INC-42] in the subject.
+ * 3. (Phase 401) an email we received whose Message-ID is there: a reply, from a mail program, to
+ *    the email that made the request or to one that joined it. Of several, the first received, so a
+ *    thread split in two before this phase goes on in its first request;
+ * 4. a reference tag such as [INC-42] in the subject.
+ * `copied` is who the email replied to went to (3 only): they are part of the conversation.
  */
 async function findRequestForEmail(msg: EmailMessage, settings: { incidentPrefix: string; servicePrefix: string }) {
   const include = { status: true, requester: true } as const;
@@ -42,6 +46,17 @@ async function findRequestForEmail(msg: EmailMessage, settings: { incidentPrefix
   if (rootId) {
     const r = await db.request.findUnique({ where: { id: rootId }, include });
     if (r) return r;
+  }
+  if (ids.length) {
+    const received = await db.emailMessage.findFirst({
+      where: { direction: "INBOUND", entityType: "Request", messageId: { in: ids }, id: { not: msg.id }, entityId: { not: null } },
+      orderBy: { createdAt: "asc" },
+      select: { entityId: true, fromAddress: true, toAddresses: true, ccAddresses: true },
+    });
+    if (received?.entityId) {
+      const r = await db.request.findUnique({ where: { id: received.entityId }, include });
+      if (r) return { ...r, copied: [received.fromAddress, ...received.toAddresses, ...received.ccAddresses] };
+    }
   }
   const number = numberFromSubject(msg.subject, settings);
   return number ? db.request.findUnique({ where: { number }, include }) : null;
@@ -184,9 +199,12 @@ async function processOne(msg: EmailMessage): Promise<{ requestId?: string; prob
   const existing = await findRequestForEmail(msg, settings);
 
   if (existing && !existing.isDeleted) {
+    // Phase 401: and whoever the request's first email, or the email this one replies to, went to.
+    const copied = "copied" in existing && Array.isArray(existing.copied) ? existing.copied : [];
     const allowed =
       from === existing.requester.email.toLowerCase() ||
       existing.emailsToNotify.map((e) => e.toLowerCase()).includes(from) ||
+      [...existing.emailTo, ...existing.emailCc, ...copied].map((e) => e.toLowerCase()).includes(from) ||
       sender?.userType === "TECHNICIAN";
     // What the reply does follows the request settings (see ./reopen). A new request is raised
     // only when email may raise one here; otherwise the reply stays on this request, never lost.

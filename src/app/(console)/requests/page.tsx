@@ -30,6 +30,8 @@ import { columnSearchIds, requestFieldDefs, requestFieldSortIds, requestSortIds 
 import { TableSettings } from "@/components/table-settings";
 import { inIdOrder } from "@/lib/list-table";
 import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
+import { listMark } from "@/lib/requests/live";
+import { LiveRequests } from "@/components/live-requests";
 import { CriteriaEditor } from "@/components/criteria-editor";
 import { criteriaCustomFields } from "@/lib/requests/criteria-fields";
 import { listSavedViews, viewHref } from "@/lib/saved-views";
@@ -57,6 +59,8 @@ const iconTool = "inline-flex h-[1.6667rem] w-[1.6667rem] items-center justify-c
 
 export default async function RequestsPage({ searchParams }: PageProps<"/requests">) {
   const user = await requireUser();
+  // Phase 402: what the list stands on, read before it: a change while it is drawn redraws it.
+  const liveMark = await listMark(user);
   const sp = await searchParams;
   const p = parseListParams(sp);
   const cols = parseColumns(sp.col);
@@ -410,6 +414,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   const rowColoursMenu = colourValues ? <RowColoursMenu list="requests" prefs={colours} fields={ROW_COLOUR_LISTS.requests} values={colourValues} columns={colourColumnsOf("requests")} /> : null;
   const tools = (
     <>
+      <LiveRequests mark={liveMark} />
       {rowColoursMenu}
       <TableSettings action="/requests" sorts={{ ...REQUEST_SORTS, ...fieldSorts(fieldDefs) }} sort={p.sort} dir={p.dir} size={p.size} keep={settingsKeep} defaultOrder="Newest first" refresh={{ list: "requests", minutes: refreshEvery }} density={density} />
     </>

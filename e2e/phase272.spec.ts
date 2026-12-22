@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { holdStill, signIn } from "./helpers";
 
 // Phase 272: the properties panel and Assign send only the properties changed on the page. A page
 // drawn before the request changed elsewhere (another tab, another person) keeps those changes when
@@ -14,6 +14,7 @@ const shown = (p: Page, name: string) => box(p, name).locator("option:checked");
 test("a page drawn before another change saves only what was changed on it", async ({ page }) => {
   test.setTimeout(180_000);
   const subject = `E2E P272 ${Date.now().toString(36).slice(-5)} Badge reader`;
+  await holdStill(page); // Phase 402 would draw it again
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
   await page.goto("/requests/new");
   await page.getByRole("combobox", { name: "Requester" }).fill("E2E Requester");

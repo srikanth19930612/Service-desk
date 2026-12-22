@@ -55,7 +55,8 @@ export default async function RequestLayoutAdminPage() {
         <section className="space-y-2">
           <h3 className="font-semibold">Tabs</h3>
           <p className="text-sm text-slate-600">
-            Conversations comes first. Approvals shows where requesters may see approvals and the request has them; the other tabs when ticked, Reminders on the
+            Conversations comes first. Approvals shows where requesters may see approvals and the request has them; Escalation on the requester&apos;s own requests
+            while the portal lets them escalate (Setup &gt; Portal settings), and wherever they escalated before; the other tabs when ticked, Reminders on the
             requester&apos;s own requests when the portal allows reminders. Tabs ticked under More are folded into a More menu.
           </p>
           <SortableTable

@@ -29,7 +29,9 @@ import { assetWhereFor } from "@/lib/assets/scope";
 import { timerActionOf } from "@/lib/requests/request-timer";
 import { conversationOrderFor } from "@/lib/requests/conversation-order-store";
 import { elapsedText, workingOf, workingText } from "@/lib/requests/worklog-timer";
-import { acceptCancelFlagAction, autoStartTimerAction, cancelStatusScheduleAction, changeEditorAction, pickUp, quickUpdate, rejectCancelFlagAction, unarchive } from "./actions";
+import { acceptCancelFlagAction, autoStartTimerAction, cancelStatusScheduleAction, changeEditorAction, escalateAction, handleEscalationAction, pickUp, quickUpdate, rejectCancelFlagAction, unarchive } from "./actions";
+import { describeRecipients, ESCALATION_REASON_MAX, isEscalationRecipient, technicianEscalationRecipients } from "@/lib/requests/escalations";
+import { CheckList } from "@/components/check-list";
 import { AutoStartTimer } from "./auto-start-timer";
 import { ApprovalsTab } from "./tabs/approvals";
 import { parseItems } from "@/lib/requests/checklists";
@@ -171,6 +173,26 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
     editorWaiting && canEdit
       ? await db.user.findMany({ where: { isActive: true, userType: { not: "TECHNICIAN" }, id: { notIn: [request.requesterId, ...(request.editorId ? [request.editorId] : [])] } }, orderBy: { name: "asc" }, select: { id: true, name: true }, take: 500 })
       : [];
+  // Phase 399: a requester escalation still open, with who it went to (names kept as ids on the request).
+  const escalationOpen = Boolean(request.escalationRaisedAt) && request.status.statusType !== "COMPLETED";
+  const [escalatedTo, escalatedGroup] = escalationOpen
+    ? await Promise.all([
+        request.escalationToIds.length ? db.user.findMany({ where: { id: { in: request.escalationToIds } }, select: { id: true, name: true } }) : [],
+        request.escalationToGroupId ? db.technicianGroup.findUnique({ where: { id: request.escalationToGroupId }, select: { name: true } }) : null,
+      ])
+    : [[], null];
+  // In the order it named them (the manager first).
+  const escalationTo = describeRecipients({ people: request.escalationToIds.flatMap((id) => escalatedTo.filter((u) => u.id === id)), group: escalatedGroup });
+  // The people it went to (and its group's members) may mark it handled too, without the right to edit the request.
+  const canHandleEscalation = escalationOpen && (canEdit || (!request.archivedAt && (await isEscalationRecipient(db, request, user.id))));
+  // Phase 400: a technician who may edit an open request escalates it; the Setup list it goes to
+  // before anything is picked (their manager, the escalation contacts and group), in words.
+  const canEscalate = canEdit && !escalationOpen && completable && !request.mergedInto;
+  const portalSettings = canEscalate ? await getSetting("portal") : null;
+  const escalationDefault = portalSettings
+    ? describeRecipients(await technicianEscalationRecipients(db, request, user.id, portalSettings, { userIds: [], groupId: "" }))
+    : "";
+  const setupGroupName = portalSettings?.escalationGroupId ? (options.group.find((g) => g.value === portalSettings.escalationGroupId)?.label ?? null) : null;
   // Admin-defined entries of the Actions menu (Admin > Custom menu).
   const menuItems = canEdit ? await db.customMenuItem.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }], select: { id: true, label: true } }) : [];
   // The side panel's counters, as the reference shows them (done/total).
@@ -299,6 +321,35 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
                 </div>
               </details>
             ) : null}
+            {canEscalate ? (
+              <details className="relative" data-escalate>
+                <summary className={groupItem}>Escalate</summary>
+                <div className={cx(groupPopover, "w-[22rem]")}>
+                  <ActionForm action={escalateAction.bind(null, request.id)} submitLabel="Escalate" className="space-y-2">
+                    <p className="text-xs text-slate-600">
+                      {escalationDefault ? <>It goes to {escalationDefault}, and anyone you pick.</> : <>Nobody is set up to get escalations: pick who it goes to.</>} The requester is not notified.
+                    </p>
+                    <Field label="Why are you escalating it?" name="reason" id="escalate-reason">
+                      <Textarea id="escalate-reason" name="reason" rows={3} maxLength={ESCALATION_REASON_MAX} required />
+                      <FieldError name="reason" />
+                    </Field>
+                    <Field label="Also send to" name="userIds" id="escalate-users">
+                      <CheckList
+                        id="escalate-users"
+                        name="userIds"
+                        label="Also send to"
+                        options={options.technician.filter((t) => t.value !== user.id).map((t) => ({ value: t.value, label: t.label }))}
+                        empty="No technicians."
+                      />
+                      <FieldError name="userIds" />
+                    </Field>
+                    <Field label={setupGroupName ? `Group (in place of ${setupGroupName})` : "Group"} name="groupId" id="escalate-group">
+                      <Select id="escalate-group" name="groupId" options={options.group} placeholder="— None —" />
+                    </Field>
+                  </ActionForm>
+                </div>
+              </details>
+            ) : null}
             <Link href={`/print/requests/${request.number}`} target="_blank" className={groupItem}>
               Print
             </Link>
@@ -390,7 +441,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
         </>
       }
       band={
-        (request.cancelRequestedAt && request.status.statusType !== "COMPLETED") || editorWaiting || request.archivedAt || request.mergedInto || request.statusSchedule ? (
+        (request.cancelRequestedAt && request.status.statusType !== "COMPLETED") || escalationOpen || editorWaiting || request.archivedAt || request.mergedInto || request.statusSchedule ? (
           <div className="space-y-1 rounded-[1rem] bg-amber-50 px-4 py-3 text-[0.8125rem] text-amber-900">
             {request.statusSchedule ? (
               <div className="flex flex-wrap items-center gap-2" data-band="status-schedule">
@@ -444,6 +495,33 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
                         <Field label="Why it stays open" name="reason" id="cancel-flag-reason">
                           <Textarea id="cancel-flag-reason" name="reason" rows={2} />
                           <FieldError name="reason" />
+                        </Field>
+                      </ActionForm>
+                    </div>
+                  </details>
+                ) : null}
+              </div>
+            ) : null}
+            {escalationOpen && request.escalationRaisedAt ? (
+              <div className="flex flex-wrap items-center gap-2" data-band="escalation">
+                <span>
+                  <span className="font-medium">
+                    Escalated by {request.escalationRaisedBy?.name ?? (request.escalationByTechnician ? "a technician" : "the requester")}
+                    {request.escalationByTechnician ? " (technician)" : null}
+                  </span>{" "}
+                  on {formatDateTime(request.escalationRaisedAt, tz)}:{" "}
+                  <span className="whitespace-pre-wrap">{request.escalationReason}</span>
+                  {" "}
+                  ({escalationTo ? `sent to ${escalationTo}` : "nobody was told"}).
+                </span>
+                {canHandleEscalation ? (
+                  <details className="relative">
+                    <summary className={cx(groupItem, "rounded border border-sd-input")}>Mark handled</summary>
+                    <div className={groupPopover}>
+                      <ActionForm action={handleEscalationAction.bind(null, request.id)} submitLabel="Mark handled" className="space-y-2">
+                        <Field label={request.escalationByTechnician ? "Note (optional)" : "Note (optional; the requester sees it on the portal)"} name="note" id="escalation-note">
+                          <Textarea id="escalation-note" name="note" rows={2} maxLength={2000} />
+                          <FieldError name="note" />
                         </Field>
                       </ActionForm>
                     </div>

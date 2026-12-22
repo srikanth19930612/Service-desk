@@ -52,11 +52,13 @@ describe("the portal's request page layout", () => {
     expect(portalRequestPageFromForm((n) => (form as Record<string, string>)[n] ?? null, ["floor"]).properties).toEqual(["cf.floor", "status"]);
   });
 
-  it("keeps today's tabs, Conversations first and Approvals always among them", () => {
-    expect(DEFAULT_PORTAL_REQUEST_PAGE.tabs).toEqual(["conversations", "approvals"]);
+  it("keeps today's tabs, Conversations first and Approvals and Escalation always among them", () => {
+    expect(DEFAULT_PORTAL_REQUEST_PAGE.tabs).toEqual(["conversations", "approvals", "escalation"]);
     // A layout saved before tabs could be chosen has today's.
-    expect(parsePortalRequestPage({ properties: [] })!.tabs).toEqual(["conversations", "approvals"]);
-    expect(parsePortalRequestPage({ tabs: ["resolution", "details", "conversations", "nope"] })!.tabs).toEqual(["conversations", "resolution", "details", "approvals"]);
+    expect(parsePortalRequestPage({ properties: [] })!.tabs).toEqual(["conversations", "approvals", "escalation"]);
+    expect(parsePortalRequestPage({ tabs: ["resolution", "details", "conversations", "nope"] })!.tabs).toEqual(["conversations", "resolution", "details", "approvals", "escalation"]);
+    // Phase 399: a layout saved before the Escalation tab gets it, after the tabs it lists.
+    expect(parsePortalRequestPage({ tabs: ["approvals", "history"] })!.tabs).toEqual(["conversations", "approvals", "history", "escalation"]);
     expect(parsePortalRequestPage({ details: ["additional", "description"] })!.details).toEqual(["additional", "description", "properties", "resources"]);
   });
 
@@ -64,7 +66,7 @@ describe("the portal's request page layout", () => {
     const form: Record<string, string> = { ptab_resolution: "2", ptabshow_resolution: "on", ptab_approvals: "3", ptab_details: "4", pdetail_description: "0" };
     const l = portalRequestPageFromForm((n) => form[n] ?? null);
     // Details is not ticked, so it stays out.
-    expect(l.tabs).toEqual(["conversations", "resolution", "approvals"]);
+    expect(l.tabs).toEqual(["conversations", "resolution", "approvals", "escalation"]);
     expect(l.details[0]).toBe("description");
   });
 
@@ -73,13 +75,13 @@ describe("the portal's request page layout", () => {
     const l = parsePortalRequestPage({ tabs: ["tasks", "history", "approvals"], more: ["conversations", "history", "checklists", "nope"] })!;
     // Only tabs that are shown can be under More.
     expect(l.more).toEqual(["history"]);
-    expect(portalTabsInView(l, () => true)).toEqual({ shown: ["conversations", "tasks", "approvals"], more: ["history"] });
+    expect(portalTabsInView(l, () => true)).toEqual({ shown: ["conversations", "tasks", "approvals", "escalation"], more: ["history"] });
     // A tab that does not apply (here Approvals) is left out of both.
-    expect(portalTabsInView(l, (k) => k !== "approvals").shown).toEqual(["conversations", "tasks"]);
+    expect(portalTabsInView(l, (k) => k !== "approvals").shown).toEqual(["conversations", "tasks", "escalation"]);
 
     const form: Record<string, string> = { ptabshow_tasks: "on", ptab_tasks: "2", ptabshow_history: "on", ptab_history: "3", ptabmore_history: "on", ptabmore_conversations: "on" };
     const read = portalRequestPageFromForm(get(form));
-    expect(read.tabs).toEqual(["conversations", "tasks", "history", "approvals"]);
+    expect(read.tabs).toEqual(["conversations", "tasks", "history", "approvals", "escalation"]);
     expect(read.more).toEqual(["history"]);
   });
 });

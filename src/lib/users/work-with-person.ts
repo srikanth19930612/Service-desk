@@ -87,7 +87,7 @@ export async function workWithPerson(userId: string, options: { technician: bool
     { key: "purchaseApprovals", label: "Purchase orders waiting on their approval", count: waitingOrders.length, items: waitingOrders },
   ].filter((w) => w.count > 0);
 
-  const [escalations, rules, actions, categories, schedules, scheduleTasks, roles, cabs, levels, ops] = await Promise.all([
+  const [escalations, rules, actions, categories, schedules, scheduleTasks, roles, cabs, levels, ops, portal] = await Promise.all([
     db.slaEscalation.findMany({ where: { OR: [{ notifyUserIds: { has: userId } }, { reassignToId: userId }] }, select: { sla: { select: { id: true, name: true } } } }),
     // Small tables: their stored settings are read as the editors read them (Phases 292–293).
     db.businessRule.findMany({ select: { id: true, name: true, actions: true }, orderBy: { name: "asc" } }),
@@ -100,6 +100,7 @@ export async function workWithPerson(userId: string, options: { technician: bool
     db.cabMember.findMany({ where: { userId }, select: { cab: { select: { id: true, name: true } } } }),
     db.purchaseApprovalLevel.findMany({ where: { approverIds: { has: userId } }, select: { id: true, name: true } }),
     getSetting("operations"),
+    getSetting("portal"),
   ]);
   const unique = (items: { name: string; href: string }[]) => [...new Map(items.map((i) => [i.href, i])).values()].sort((a, b) => a.name.localeCompare(b.name));
   const namedIn: NamedIn[] = [
@@ -135,6 +136,8 @@ export async function workWithPerson(userId: string, options: { technician: bool
         ...unique(levels.map((l) => ({ name: l.name, href: `/admin/purchase-approvals/${l.id}` }))),
       ],
     },
+    // Phase 399: a requester escalation contact (Setup > Portal settings).
+    { key: "portalEscalations", label: "Escalations (contact)", items: portal.escalationUserIds.includes(userId) ? [{ name: "Escalation contacts", href: "/admin/portal-settings" }] : [] },
     ...(project ? [project.member] : []),
   ].filter((n) => n.items.length > 0);
   return { open, namedIn };

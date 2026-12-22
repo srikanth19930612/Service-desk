@@ -15,6 +15,9 @@ const ACTIONS: Record<string, string> = {
   "comment.requester_message": "Message added",
   "request.cancel_flag_raised": "Asked to cancel",
   "request.cancel_flag_rejected": "Request to cancel declined",
+  // Phase 399: the requester's own escalation (SLA escalations stay out).
+  "request.escalated": "Escalated",
+  "request.escalation_handled": "Escalation handled",
   "request.editor_waiting": "Waiting for the editor",
   "request.editor_updated": "Updated by the editor",
   "request.editor_changed": "Editor changed",

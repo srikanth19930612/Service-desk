@@ -9046,6 +9046,66 @@ Asked for on 2026-12-18 ("Build all seven"), after a review of 100 screens on a 
   - Nor were the places that write these records from outside their own code: problem approvals, copying, links, and making a user a requester.
 - **Tests:**
   - **Integration** (`src/lib/phase398.int.test.ts`, 8): for each kind, a save while another is held open is refused and leaves it; a save is not held up by a task being added; stage notes saved at once keep both. Tried: without the lock the refusals fail, with `FOR UPDATE` the saves are held up, and without the note locks a note is lost.
+
+## Phase 399 — Requesters escalate their requests
+
+- **Why:** a requester unhappy with how their request is going had no way to raise it above the technician working on it, short of writing a message that the same technician reads.
+- **Portal:** an **Escalation** tab on the request page, and an **Escalate** action that opens it, on the requester's own open requests (the person it is for, or whoever raised it; the same rule as cancelling). The requester gives a reason (required, up to 2,000 characters) and sees who the escalation goes to, by name, before sending.
+  - While it is open, a badge under the title reads "Escalated by you on …" (on the requester's own view only), the tab shows the reason and who it went to, and the requester cannot escalate again.
+  - Once it is handled, the tab shows who handled it, when and their note, and the form is back. Each earlier escalation stays listed.
+  - A colleague who may only read the request (shared, department or site scope) gets no tab and no action, and the server refuses them. Completed, resolved, archived and merged requests cannot be escalated.
+  - The tab is always in the requester layout, as Approvals is: a layout saved before this phase gets it after its own tabs (`parsePortalRequestPage`). It shows on the requester's own requests while escalating is allowed, or when they escalated before. The portal's History tab lists "Escalated" and "Escalation handled" (SLA escalations stay out).
+- **Who it goes to** (`escalationRecipients` in `src/lib/requests/escalations.ts`). The user asked for both of these:
+  - the assigned technician's manager (their Reporting to), when Setup says so, and only if that manager is an active technician, since the mail links to the console page;
+  - the escalation contacts set in Setup: technicians, and a technician group (its email, else its active members). A group with its own email gets one mail there, and each active member still gets a bell notice.
+  - Each person once, inactive people left out, and never the requester. A group with no email and no active member counts as nobody. With nobody in either, it goes to the request's technician, else its group. With neither, it is still recorded, and the history says nobody was told.
+- **Setup > Portal settings > Escalations:** requesters can escalate (on by default), send to the technician's manager (on), escalation contacts (a tick list of technicians) and escalation group. A person who is a contact has it listed on their page in Setup > Users (what is still with them).
+- **Technicians:**
+  - the request page's band reads "Escalated by … on …: reason (sent to …)", with **Mark handled** and an optional note that the requester sees in the portal. Whoever may edit the request may mark it handled, and so may the people it went to and the active members of the group it went to, while the request is not archived (`handleEscalationAction`, `isEscalationRecipient`).
+  - Completing the request by any route ends the escalation too (`updateRequest`), recorded as handled ("The request was resolved.").
+  - History shows "Escalated by the requester" with who it went to, and "Escalation handled" with the note. The audit log has `request.escalated` and `request.escalation_handled`.
+  - A new system view, **Escalated by requesters**, lists open requests with an open escalation.
+- **Notifications:**
+  - **Request escalated by the requester** (`request.escalated`, on by default) mails the people it went to, and puts a notice in their bells. Switched off, it sends neither.
+  - **Escalation handled (to the requester)** (`request.escalation_handled.requester`) is off by default, so the desk stays quiet to requesters until an admin turns it on.
+  - New placeholders: `escalation.reason`, `escalation.to`, `escalation.note`.
+- **Schema:** `Request.escalationRaisedAt`, `escalationRaisedById` (to User, set null), `escalationReason`, `escalationToIds` and `escalationToGroupId`. Migration `20261231170000_phase399_requester_escalation`. Only one escalation is open at a time: raising it is a single update that claims the request only while nothing is open, as the cancel flag does.
+- **Not covered:**
+  - The requester gets no mail when they escalate; the portal shows it. Nobody is reminded of an escalation left open.
+  - A technician cannot escalate on the requester's behalf (Phase 400 adds a technician's own escalation), and escalating does not reassign the request or change its priority.
+  - The manager is the assigned technician's, not the group's: technician groups have no lead.
+  - A manager or contact whose role cannot view the request gets a mail and notice linking to a page they cannot open, as with SLA escalations. They cannot mark it handled either, as Mark handled is on that page.
+- **Tests:**
+  - **Integration** (`src/lib/phase399.int.test.ts`, 10): goes to the manager, the contacts and the group once each, by mail and in the bell, never to the requester or an inactive contact, and is in the history; refused while open, allowed again after Mark handled; ends on completion and may be raised again after reopening; refused on someone else's request (even a shared one), a closed one, a blank or too long reason, and while Setup turns it off; a manager who is not a technician is skipped; with nobody set up, the technician, else the group, else nobody; a group with its own email gets one mail and each active member a bell notice (none with the notice off), and its members count as recipients; a group with nobody to tell is not named and falls back.
+  - **Integration** (`src/lib/phase399-handle.int.test.ts`, 4, signed in for real): Mark handled is refused to a view-only technician it was not sent to, allowed to the named technician and to a group member with view-only roles, and to an editor; refused to the recipients on an archived request, and a requester is sent to the portal.
+  - **Unit:** `escalation-history.test.ts` (2), plus additions to `portal-history.test.ts` and `portal-request-page.test.ts` for the new tab.
+  - **Browser** (`e2e/phase399.spec.ts`, 1): Setup names E2E Tech as a contact; the requester escalates from the Escalate action and sees it open; E2E Tech finds it in the bell and on the request page, marks it handled with a note and sees both in the history; the requester reads the note and may escalate again.
+
+## Phase 400 — Technicians escalate requests
+
+- **Why:** a technician who cannot resolve a request had no way to raise it to someone who can, other than reassigning it or asking around. The user asked for this alongside the requester's Escalate (Phase 399).
+- **Console:** an **Escalate** action on the request page, for a technician who may edit an open request with no escalation open. It asks for a reason (required, up to 2,000 characters) and says who it goes to before anything is picked.
+- **Who it goes to** (`technicianEscalationRecipients`). The user chose "the same list, plus pick":
+  - the escalating technician's own manager (their Reporting to), while Setup > Portal settings sends escalations to managers, and only an active technician;
+  - the escalation contacts set in Setup;
+  - the technicians picked under **Also send to**;
+  - the group picked, in place of the Setup escalation group; with none picked, the Setup group.
+  - Each person once, active technicians only, and never the technician escalating or the requester (also when they are in the group). With nobody at all, it is refused, and the form says to pick someone.
+- **It is internal.** The requester gets no mail and no bell notice, when it is raised or when it is handled, even with "Escalation handled (to the requester)" switched on. Their portal shows no badge and no entry on the Escalation tab or History. While it is open the Escalation tab says "The service desk has already escalated this request." in place of the form, because only one escalation is open at a time.
+- **One open escalation at a time,** shared with requester escalations: either kind is refused while the other is open (the same atomic claim).
+- **Technicians see it** as in Phase 399: the band reads "Escalated by … (technician) on …: reason (sent to …)", with **Mark handled** for whoever may edit the request and for the people and group members it went to. Completing the request ends it. History shows "Escalated by a technician" and "Escalation handled". The system view is now named **Escalated** and lists both kinds.
+- **Notification:** **Request escalated by a technician** (`request.escalated_by_technician`, on by default) mails the people it went to and puts a notice in their bells. A group with its own email gets one mail, and its active members a bell notice.
+- **Setup:** the Escalations box in Portal settings now says that its contacts and group get both kinds. A contact's page in Setup > Users lists "Escalations (contact)".
+- **Schema:** `Request.escalationByTechnician` (default false). Migration `20261231180000_phase400_technician_escalation`. Audit actions `request.escalated_by_technician` and `request.technician_escalation_handled`, kept apart from the requester's so the portal never lists them.
+- **Not covered:**
+  - Escalating does not reassign the request, change its group or priority, or pause its SLA.
+  - A technician with view-only rights cannot escalate. Nobody is reminded of an escalation left open.
+  - As in Phase 399, a recipient whose role cannot view the request gets a link they cannot open.
+- **Tests:**
+  - **Integration** (`src/lib/phase400.int.test.ts`, 7, the console action signed in for real): goes to the manager, the contacts, the picked technicians and the picked group once each, by mail and in the bell, never to the technician or the requester; the Setup group when none is picked; refused with nobody to send it to; shares the open slot with requester escalations, both ways; marked handled under its own history action with no mail to the requester even when that mail is on; ends on completion; the Escalate action works for an editor and is refused to a view-only technician and a requester.
+  - **Unit:** `portal-history.test.ts` (a technician's escalation and its end are left out of the requester's History).
+  - **Browser** (`e2e/phase400.spec.ts`, 1): a technician escalates and picks E2E Tech; the band shows it and Escalate goes; the requester's portal shows no badge, no entry and none of the reason; E2E Tech finds it in the bell, marks it handled with a note and sees both in the history; the requester may escalate again and still reads nothing of it.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

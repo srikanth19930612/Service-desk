@@ -3,7 +3,7 @@
 // requester may see, with no technician actions.
 import Link from "next/link";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { Badge, Field, Input, Select, Table, Td } from "@/components/ui";
+import { Badge, Card, Field, Input, Select, Table, Td, Textarea } from "@/components/ui";
 import { deleteReminderAction } from "@/app/(console)/reminders/actions";
 import { TASK_STATUS_LABEL } from "@/lib/activities";
 import { db } from "@/lib/db";
@@ -13,7 +13,9 @@ import { EMAIL_BEFORE } from "@/lib/reminder-options";
 import { parseItems } from "@/lib/requests/checklists";
 import { formatDateTime } from "@/lib/time";
 import { historyDate } from "@/lib/history-values";
-import { portalReminder } from "../../actions";
+import { escalationRecords } from "@/lib/requests/escalation-history";
+import { ESCALATION_REASON_MAX } from "@/lib/requests/escalations";
+import { portalEscalate, portalReminder } from "../../actions";
 
 const heading = "text-[1.0667rem] font-semibold text-sd-title";
 const muted = "text-[0.8667rem] text-sd-muted";
@@ -185,6 +187,84 @@ export async function PortalHistoryTab({
           </li>
         ))}
       </ol>
+    </section>
+  );
+}
+
+/**
+ * Phase 399: the Escalation tab. The requester escalates their own open request here with a
+ * reason (and sees who it goes to, by name), and reads each escalation and how it ended.
+ */
+export async function PortalEscalationTab({
+  requestId,
+  viewerId,
+  canEscalate,
+  goesTo,
+  blocked,
+}: {
+  requestId: string;
+  viewerId: string;
+  canEscalate: boolean;
+  /** Who an escalation would go to now, in words (only while it can be escalated). */
+  goesTo: string | null;
+  /** Why it cannot be escalated now, when it cannot and nothing is open. */
+  blocked: string | null;
+}) {
+  const entries = await db.auditLog.findMany({
+    where: { entityType: "Request", entityId: requestId, action: { in: ["request.escalated", "request.escalation_handled"] } },
+    orderBy: { createdAt: "asc" },
+    take: 200,
+    select: { action: true, actorType: true, actorId: true, actor: { select: { name: true } }, createdAt: true, changes: true },
+  });
+  const records = escalationRecords(entries, viewerId);
+  return (
+    <section className="max-w-3xl space-y-4" data-escalation-tab>
+      <h2 className={heading}>Escalation</h2>
+      {canEscalate ? (
+        <Card id="escalate" className="space-y-3 p-4">
+          <p className="text-[0.8667rem] text-sd-text">
+            Not happy with how this request is going? Escalate it and tell us why. {goesTo ? <>It goes to {goesTo}.</> : null}
+          </p>
+          <ActionForm action={portalEscalate.bind(null, requestId)} submitLabel="Escalate request" className="space-y-3">
+            <Field label="Why are you escalating it?" name="reason" id="escalate-reason">
+              <Textarea id="escalate-reason" name="reason" rows={4} maxLength={ESCALATION_REASON_MAX} required />
+              <FieldError name="reason" />
+            </Field>
+          </ActionForm>
+        </Card>
+      ) : blocked ? (
+        <p className={muted}>{blocked}</p>
+      ) : null}
+      {records.length ? (
+        <ol className="space-y-3">
+          {records.map((r) => (
+            <li
+              key={r.raisedAt.toISOString()}
+              data-escalation={r.handledAt ? "handled" : "open"}
+              className={r.handledAt ? "rounded border border-sd-border px-4 py-3 text-[0.8667rem]" : "rounded bg-amber-50 px-4 py-3 text-[0.8667rem] text-amber-900"}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge color={r.handledAt ? "#16a34a" : "#d97706"}>{r.handledAt ? "Handled" : "Open"}</Badge>
+                <span className="font-medium">
+                  Escalated by {r.raisedBy} on {formatDateTime(r.raisedAt)}
+                </span>
+              </div>
+              <p className="mt-1 whitespace-pre-wrap">Reason: {r.reason}</p>
+              {r.to ? <p className="mt-1">Sent to {r.to}.</p> : null}
+              {r.handledAt ? (
+                <p className="mt-1 text-sd-muted">
+                  Handled by {r.handledBy} on {formatDateTime(r.handledAt)}
+                  {r.note ? `: ${r.note}` : "."}
+                </p>
+              ) : (
+                <p className="mt-1">The service desk will get back to you. You can escalate it again once this escalation is handled.</p>
+              )}
+            </li>
+          ))}
+        </ol>
+      ) : canEscalate || blocked ? null : (
+        <p className={muted}>This request has not been escalated.</p>
+      )}
     </section>
   );
 }

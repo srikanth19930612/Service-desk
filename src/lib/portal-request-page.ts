@@ -63,11 +63,13 @@ export const PORTAL_TABS = [
   ["resolution", "Resolution"],
   ["reminders", "Reminders"],
   ["approvals", "Approvals"],
+  // Phase 399: the requester escalates their request here, and reads their escalations.
+  ["escalation", "Escalation"],
   ["announcements", "Announcements"],
   ["history", "History"],
 ] as const;
 export type PortalTabKey = (typeof PORTAL_TABS)[number][0];
-/** Tabs a layout may leave out (Conversations never; Approvals follows the portal's settings). */
+/** Tabs a layout may leave out (Conversations never; Approvals and Escalation follow the portal's settings). */
 export const OPTIONAL_PORTAL_TABS: readonly PortalTabKey[] = ["details", "tasks", "checklists", "resolution", "reminders", "announcements", "history"];
 
 /** The Details tab's blocks, as the reference's Details Order. */
@@ -98,12 +100,12 @@ const DETAIL_KEYS = PORTAL_DETAIL_BLOCKS.map(([k]) => k) as PortalDetailBlock[];
 /** Known keys once each, in the stored order. */
 const known = <K extends string>(stored: unknown, all: readonly K[]) => (Array.isArray(stored) ? stored : []).filter((k, i, list): k is K => all.includes(k as K) && list.indexOf(k) === i);
 
-/** Today's page: the panel's nine rows in their order, no Requester details card, Conversations and Approvals. */
+/** Today's page: the panel's nine rows in their order, no Requester details card, Conversations, Approvals and Escalation. */
 export const DEFAULT_PORTAL_REQUEST_PAGE: PortalRequestPage = {
   properties: ["requestId", "status", "kind", "technician", "requester", "createdAt", "lastActivityAt", "approvalStatus", "attachments"],
   cards: ["properties", "requester"],
   requesterCard: false,
-  tabs: ["conversations", "approvals"],
+  tabs: ["conversations", "approvals", "escalation"],
   more: [],
   details: DETAIL_KEYS,
 };
@@ -117,9 +119,11 @@ export function parsePortalRequestPage(json: unknown): PortalRequestPage | null 
     if ((PROPERTY_KEYS.includes(k as PortalPropertyKey) || isCustomProperty(k)) && !properties.includes(k as PortalProperty)) properties.push(k as PortalProperty);
   }
   const cards = known(j.cards, CARD_KEYS);
-  // Conversations first and Approvals always among them; a layout saved before tabs could be chosen has today's.
+  // Conversations first, and Approvals and Escalation always among them (Phase 399: a layout saved
+  // before the Escalation tab gets it last); a layout saved before tabs could be chosen has today's.
   const stored = Array.isArray(j.tabs) ? known(j.tabs, TAB_KEYS).filter((k) => k !== "conversations") : DEFAULT_PORTAL_REQUEST_PAGE.tabs.slice(1);
-  const tabs: PortalTabKey[] = ["conversations", ...stored, ...(stored.includes("approvals") ? [] : (["approvals"] as PortalTabKey[]))];
+  const always = (["approvals", "escalation"] as PortalTabKey[]).filter((k) => !stored.includes(k));
+  const tabs: PortalTabKey[] = ["conversations", ...stored, ...always];
   const details = known(j.details, DETAIL_KEYS);
   const more = known(j.more, TAB_KEYS);
   return {

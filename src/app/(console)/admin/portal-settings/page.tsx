@@ -5,12 +5,20 @@ import { PEOPLE_SCOPES } from "@/lib/portal-scope";
 // Phase 254: the reference's six choices (users include technicians).
 const SCOPES = Object.entries(PEOPLE_SCOPES).map(([value, label]) => ({ value, label }));
 import { requireAdmin } from "@/lib/auth/session";
+import { CheckList } from "@/components/check-list";
+import { db } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
 import { saveSettingsForm } from "../request-settings/actions";
 
 export default async function PortalSettingsPage() {
   await requireAdmin("admin.portal");
-  const [portal, survey] = await Promise.all([getSetting("portal"), getSetting("survey")]);
+  const portal = await getSetting("portal");
+  const [survey, technicians, groups] = await Promise.all([
+    getSetting("survey"),
+    // Phase 399: the escalation contacts to choose from (and any picked before who is now inactive).
+    db.user.findMany({ where: { userType: "TECHNICIAN", OR: [{ isActive: true }, { id: { in: portal.escalationUserIds } }] }, orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true }, take: 1000 }),
+    db.technicianGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } }),
+  ]);
   return (
     <div className="space-y-8">
       <PageHeader title="Portal settings" description="What requesters can do in the self-service portal, the knowledge base, and the satisfaction survey." />
@@ -57,6 +65,38 @@ export default async function PortalSettingsPage() {
               />
             </Field>
           </div>
+          {/* Phase 399: requester escalations (the portal request page's Escalation tab). Phase 400: a
+              technician's own escalation (the console request page) goes to the same people. */}
+          <fieldset className="space-y-2 rounded border border-sd-border p-3" data-escalation-settings>
+            <legend className="px-1 text-sm font-medium text-slate-700">Escalations</legend>
+            <Checkbox name="allowEscalate" label="Requesters can escalate their open requests, giving a reason" defaultChecked={portal.allowEscalate} />
+            <Checkbox name="escalateToManager" label="Send escalations to the technician's manager (Reporting to, on the technician's own page)" defaultChecked={portal.escalateToManager} />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Escalation contacts" name="escalationUserIds" id="escalationUserIds" hint="Technicians who get every escalation, a requester's or a technician's.">
+                <CheckList
+                  id="escalationUserIds"
+                  name="escalationUserIds"
+                  label="Escalation contacts"
+                  options={technicians.map((t) => ({ value: t.id, label: t.isActive ? t.name : `${t.name} (inactive)` }))}
+                  defaultValue={portal.escalationUserIds}
+                  empty="No technicians yet."
+                />
+                <FieldError name="escalationUserIds" />
+              </Field>
+              <Field label="Escalation group" name="escalationGroupId" id="escalationGroupId" hint="A technician group that gets every escalation too: its email, else its active members.">
+                <Select
+                  id="escalationGroupId"
+                  name="escalationGroupId"
+                  defaultValue={portal.escalationGroupId}
+                  options={[{ value: "", label: "None" }, ...groups.map((g) => ({ value: g.id, label: g.isActive ? g.name : `${g.name} (inactive)` }))]}
+                />
+                <FieldError name="escalationGroupId" />
+              </Field>
+            </div>
+            <p className="text-[0.8rem] text-sd-muted">
+              {"A requester's escalation goes to the assigned technician's manager (when ticked) and to these contacts. With none of them set up or active, it goes to the request's technician, else its group. Requesters are never mailed about it; they see it on the request's Escalation tab. A technician's own escalation (Escalate, on the request page) goes to their manager, these contacts and anyone they pick."}
+            </p>
+          </fieldset>
           <Checkbox name="allowRecipients" label="Requesters can add people to keep informed when they reply" defaultChecked={portal.allowRecipients} />
           <Field label="People they can add" name="recipientScope">
             <Select name="recipientScope" defaultValue={portal.recipientScope} options={SCOPES} />

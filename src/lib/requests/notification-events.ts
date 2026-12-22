@@ -31,6 +31,9 @@ export const PLACEHOLDERS: Record<string, string> = {
   "approval.question": "The approver's question (Need more info)",
   "approval.answer": "The requester's answer",
   "editor.name": "The request's editor",
+  "escalation.reason": "Why the requester escalated the request",
+  "escalation.to": "Who a requester's escalation went to",
+  "escalation.note": "The note left when the escalation was marked handled",
 };
 
 export const NOTIFICATION_MODULES = {
@@ -553,6 +556,30 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     pick: "technicians",
     subject: "[{{request.ref}}] Requester asks to cancel: {{request.subject}}",
     body: "{{requester.name}} asks to cancel {{request.ref}} \"{{request.subject}}\".\n\nReason: {{cancel.reason}}\n\nAccept or reject the request to cancel on the request page.\n\n{{request.link}}",
+  },
+  {
+    event: "request.escalated",
+    label: "Request escalated by the requester",
+    audience: "The technician's manager and the escalation contacts (Setup > Portal settings); else the request's technician or group",
+    subject: "[{{request.ref}}] Escalated by {{actor.name}}: {{request.subject}}",
+    body: '{{actor.name}} escalated {{request.ref}} "{{request.subject}}" from the self-service portal.\n\nReason: {{escalation.reason}}\n\nSent to: {{escalation.to}}\nTechnician: {{technician.name}}\nGroup: {{group.name}}\nStatus: {{request.status}}\nPriority: {{request.priority}}\n\nMark the escalation handled on the request page once it is dealt with.\n\n{{request.link}}',
+  },
+  {
+    // Phase 400: internal, technicians only.
+    event: "request.escalated_by_technician",
+    label: "Request escalated by a technician",
+    audience: "The escalating technician's manager, the escalation contacts (Setup > Portal settings) and the technicians and group they picked",
+    subject: "[{{request.ref}}] Escalated by {{actor.name}}: {{request.subject}}",
+    body: '{{actor.name}} escalated {{request.ref}} "{{request.subject}}".\n\nReason: {{escalation.reason}}\n\nSent to: {{escalation.to}}\nRequester: {{requester.name}}\nTechnician: {{technician.name}}\nGroup: {{group.name}}\nStatus: {{request.status}}\nPriority: {{request.priority}}\n\nThe requester is not notified. Mark the escalation handled on the request page once it is dealt with.\n\n{{request.link}}',
+  },
+  {
+    // Phase 399: quiet to requesters until an admin switches it on.
+    event: "request.escalation_handled.requester",
+    label: "Escalation handled (to the requester)",
+    audience: "Requester",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] Your escalation was handled: {{request.subject}}",
+    body: "Hello {{requester.name}},\n\n{{actor.name}} has handled your escalation of {{request.ref}} ({{request.subject}}).\n\nNote: {{escalation.note}}\n\n{{request.portalLink}}",
   },
   {
     event: "request.cancel_rejected.requester",

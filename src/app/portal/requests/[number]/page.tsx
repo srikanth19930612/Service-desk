@@ -45,7 +45,8 @@ import { customProperty, isCustomProperty } from "@/lib/custom-property";
 import type { ReactNode } from "react";
 import { recordNumber } from "@/lib/record-number";
 import { portalAnswerInfo, portalEditorUpdate, portalCloseOrCancel, portalReply } from "../../actions";
-import { PortalAnnouncementsTab, PortalChecklistsTab, PortalHistoryTab, PortalReminders, PortalTasksTab } from "./portal-tabs";
+import { PortalAnnouncementsTab, PortalChecklistsTab, PortalEscalationTab, PortalHistoryTab, PortalReminders, PortalTasksTab } from "./portal-tabs";
+import { describeRecipients, escalationRecipients } from "@/lib/requests/escalations";
 import { FileDrop } from "@/components/file-drop";
 
 /** An approver's decision, in the requester's words. */
@@ -101,6 +102,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
       requester: { select: { name: true, email: true, phone: true, mobile: true, jobTitle: true, reportingToId: true, department: { select: { name: true } } } },
       shares: { select: { userId: true } },
       editor: { select: { name: true } },
+      escalationRaisedBy: { select: { name: true } },
       technician: { select: { name: true } },
       template: { select: { name: true } },
       // Names only, for the properties the requester layout may show.
@@ -168,8 +170,15 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
   const editorWaiting = Boolean(request.editorWaitingSince) && !completed;
   const iAmEditor = editorWaiting && request.editorId === user.id;
   const showReminders = mine && portal.requesterReminders;
-  // The layout's tabs that apply here: Approvals and Reminders only where requesters have them.
-  const tabsInView = portalTabsInView(pageLayout, (k) => (k !== "approvals" || showApprovalsTab) && (k !== "reminders" || showReminders));
+  // Phase 399: the requester escalates their own open request, one open escalation at a time (the
+  // server action checks the same). A resolved request waits for their confirmation instead.
+  const escalationOpen = Boolean(request.escalationRaisedAt) && !completed;
+  const escalatable = !completed && !request.archivedAt && !request.mergedIntoId && request.status.systemKey !== "resolved";
+  const canEscalate = mine && portal.allowEscalate && !escalationOpen && escalatable;
+  const escalatedBefore = mine && (await db.auditLog.count({ where: { entityType: "Request", entityId: request.id, action: "request.escalated" } })) > 0;
+  const showEscalationTab = mine && (portal.allowEscalate || escalatedBefore || escalationOpen);
+  // The layout's tabs that apply here: Approvals, Escalation and Reminders only where requesters have them.
+  const tabsInView = portalTabsInView(pageLayout, (k) => (k !== "approvals" || showApprovalsTab) && (k !== "reminders" || showReminders) && (k !== "escalation" || showEscalationTab));
   const tab = [...tabsInView.shown, ...tabsInView.more].find((k) => k !== "conversations" && k === sp.tab) ?? "conversations";
   const tabLink = (k: PortalTabKey) => ({ key: k, label: TAB_LABEL[k], href: k === "conversations" ? `/portal/requests/${request.number}` : `/portal/requests/${request.number}?tab=${k}` });
   const confirmFix = mine && request.status.systemKey === "resolved" && portal.allowClose;
@@ -257,8 +266,13 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
         <>
           <BackButton href="/portal/requests" label="my requests" />
           {/* Only the requester's own actions; read-only views get no group at all. */}
-          {canEditOwn || canCancel || reopenable ? (
+          {canEditOwn || canCancel || reopenable || canEscalate ? (
             <ActionGroup>
+              {canEscalate ? (
+                <Link href={`/portal/requests/${request.number}?tab=escalation#escalate`} className={groupItem}>
+                  Escalate
+                </Link>
+              ) : null}
               {canEditOwn ? (
                 <Link href={`/portal/requests/${request.number}/edit`} className={groupItem}>
                   Edit
@@ -314,6 +328,17 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
           {request.approvalStatus === "PENDING" && !completed ? <span className="rounded bg-amber-100 px-2 py-0.5 text-[0.8rem] text-amber-800">Waiting for approval</span> : null}
           {request.cancelRequestedAt && !completed ? (
             <span className="rounded bg-red-50 px-2 py-0.5 text-[0.8rem] text-red-800">You asked to cancel it on {formatDateTime(request.cancelRequestedAt)}</span>
+          ) : null}
+          {/* Only on the requester's own view: the Escalation tab it links to is theirs alone. */}
+          {/* A technician's escalation (Phase 400) is internal: no badge. */}
+          {mine && escalationOpen && request.escalationRaisedAt && !request.escalationByTechnician ? (
+            <Link
+              href={`/portal/requests/${request.number}?tab=escalation`}
+              data-escalation-badge
+              className="rounded bg-amber-100 px-2 py-0.5 text-[0.8rem] text-amber-900 hover:underline"
+            >
+              Escalated by {request.escalationRaisedById === user.id ? "you" : (request.escalationRaisedBy?.name ?? "the requester")} on {formatDateTime(request.escalationRaisedAt)}
+            </Link>
           ) : null}
         </>
       }
@@ -485,6 +510,26 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
         </section>
       ) : tab === "announcements" ? (
         <PortalAnnouncementsTab requestId={request.id} reader={user} />
+      ) : tab === "escalation" ? (
+        <PortalEscalationTab
+          requestId={request.id}
+          viewerId={user.id}
+          canEscalate={canEscalate}
+          goesTo={canEscalate ? describeRecipients(await escalationRecipients(db, request, portal)) || "the service desk" : null}
+          blocked={
+            escalationOpen
+              ? request.escalationByTechnician
+                ? "The service desk has already escalated this request."
+                : null
+              : !portal.allowEscalate
+                ? "Escalating requests is turned off."
+                : completed || request.status.systemKey === "resolved"
+                  ? "Only open requests can be escalated."
+                  : !escalatable
+                    ? "This request cannot be escalated."
+                    : null
+          }
+        />
       ) : tab === "history" ? (
         <PortalHistoryTab requestId={request.id} viewerId={user.id} properties={pageLayout.properties} showApprovals={showApprovalsTab} />
       ) : tab === "resolution" ? (

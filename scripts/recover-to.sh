@@ -71,7 +71,11 @@ for _ in $(seq 1 600); do
   if in_work "grep -m 1 'recovery ended before configured recovery target was reached' /tmp/log || true" | grep -q .; then
     fail "The archive ends before that time. The last change in it: $(in_work "grep -o 'last completed transaction was at log time .*' /tmp/log | tail -n 1 | cut -c42- || true"). Use an earlier time, or latest."
   fi
-  in_work "grep -m 1 -E 'FATAL|PANIC' /tmp/log | grep -v 'starting up\|not yet accepting' || true" | grep . >&2 && fail "The database could not be rebuilt."
+  # A fatal error in the server's log ends it. Not the answers it gives this loop's own question while
+  # it is still replaying: "starting up", "not yet accepting connections" and, once it is consistent
+  # (hot_standby is off here), "not accepting connections". Every line is read, not only the first,
+  # so a real error after one of those is still seen.
+  in_work "grep -E 'FATAL|PANIC' /tmp/log | grep -v -E 'starting up|not yet accepting connections|not accepting connections' | head -n 1 || true" | grep . >&2 && fail "The database could not be rebuilt."
   sleep 1
 done
 [ -n "$done" ] || fail "The database was not ready after ten minutes."

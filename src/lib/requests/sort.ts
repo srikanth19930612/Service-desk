@@ -21,6 +21,7 @@ export const REQUEST_SORTS = {
   status: { label: "Status", field: "status.name" },
   category: { label: "Category", field: "category" },
   createdBy: { label: "Created by", field: "createdBy" },
+  customer: { label: "Customer", field: "customer" },
   department: { label: "Department", field: "department" },
   group: { label: "Group", field: "group" },
   impact: { label: "Impact", field: "impact" },
@@ -47,7 +48,7 @@ export const REQUEST_SORTS = {
 export type RequestSortKey = keyof typeof REQUEST_SORTS;
 
 /** Sorted by the name of a record the request points to. */
-export const REQUEST_NAMED_SORTS = ["category", "createdBy", "department", "editor", "group", "item", "level", "mode", "requestType", "requester", "site", "sla", "subCategory", "technician", "template"] as const;
+export const REQUEST_NAMED_SORTS = ["category", "createdBy", "customer", "department", "editor", "group", "item", "level", "mode", "requestType", "requester", "site", "sla", "subCategory", "technician", "template"] as const;
 export type RequestNamedSort = (typeof REQUEST_NAMED_SORTS)[number];
 export const isRequestNamedSort = (v: string): v is RequestNamedSort => (REQUEST_NAMED_SORTS as readonly string[]).includes(v);
 

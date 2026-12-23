@@ -597,6 +597,7 @@ export function SidePanel({
   // they own, and all their requests in a dialog; then the latest few, as before.
   const requester = request.requester;
   const fullDetails: [string, string | null | undefined][] = [
+    ["Customer", request.customer?.name],
     ["Employee ID", requester.employeeId],
     ["Phone", requester.phone],
     ["Mobile", requester.mobile],
@@ -610,6 +611,12 @@ export function SidePanel({
       <Card className="p-4 shadow-none" data-requester-details>
         <h2 className="mb-1 text-sm font-semibold">Requester details</h2>
         <p className="text-[0.8667rem] font-medium text-sd-title">{requester.name}</p>
+        {/* Phase 421: the customer company the request is for, seen without opening anything. */}
+        {request.customer ? (
+          <p className="text-[0.8125rem] text-sd-text">
+            {request.customer.name}
+          </p>
+        ) : null}
         <a href={`mailto:${requester.email}`} className="break-all text-[0.8125rem] text-indigo-700 hover:underline">
           {requester.email}
         </a>

@@ -13,6 +13,7 @@ export const CELL_COLUMNS = [
   "completed",
   "createdBy",
   "department",
+  "customer",
   "requestType",
   "mode",
   "level",
@@ -40,7 +41,7 @@ type DateCell = keyof typeof DATE_CELLS;
 const isDateCell = (k: CellColumn): k is DateCell => Object.hasOwn(DATE_CELLS, k);
 
 /** The name of a record the request points to (the relation has the column's name). */
-const NAMED_CELLS = ["createdBy", "department", "requestType", "mode", "level", "impact", "urgency", "subCategory", "item", "sla", "editor"] as const;
+const NAMED_CELLS = ["createdBy", "department", "customer", "requestType", "mode", "level", "impact", "urgency", "subCategory", "item", "sla", "editor"] as const;
 type NamedCell = (typeof NAMED_CELLS)[number];
 const isNamedCell = (k: CellColumn): k is NamedCell => (NAMED_CELLS as readonly string[]).includes(k);
 

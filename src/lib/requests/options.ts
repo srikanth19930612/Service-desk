@@ -10,7 +10,7 @@ const sorted = { orderBy: [{ sortOrder: "asc" as const }, { name: "asc" as const
 
 /** Everything a request form or rule editor may offer. Inactive values are excluded. */
 export async function loadRequestOptions() {
-  const [statuses, priorities, impacts, urgencies, levels, modes, requestTypes, closureCodes, categories, subCategories, items, groups, technicians, sites, departments, templates, taskTypes, worklogTypes] =
+  const [statuses, priorities, impacts, urgencies, levels, modes, requestTypes, closureCodes, categories, subCategories, items, groups, technicians, sites, departments, templates, taskTypes, worklogTypes, customers] =
     await Promise.all([
       db.status.findMany({ where: { isActive: true }, ...sorted }),
       db.priority.findMany({ where: { isActive: true }, ...sorted }),
@@ -34,6 +34,7 @@ export async function loadRequestOptions() {
       db.requestTemplate.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
       db.taskType.findMany({ where: { isActive: true }, ...sorted }),
       db.worklogType.findMany({ where: { isActive: true }, ...sorted }),
+      db.customer.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     ]);
   return {
     status: statuses.map((s) => ({ value: s.id, label: s.name, statusType: s.statusType, systemKey: s.systemKey })),
@@ -50,6 +51,8 @@ export async function loadRequestOptions() {
     group: named(groups),
     technician: technicians.map((t) => ({ value: t.id, label: t.name, groups: t.technicianGroups.map((g) => g.groupId) })),
     site: named(sites),
+    // Phase 421: for conditions and filters; a request's customer is never picked on its form.
+    customer: named(customers),
     department: named(departments),
     template: templates.map((t) => ({ value: t.id, label: t.name, kind: t.kind })),
     taskType: named(taskTypes),

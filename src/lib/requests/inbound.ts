@@ -17,6 +17,7 @@ import { replyOutcome } from "./reopen";
 import { linkRequestAsset } from "@/lib/cmdb/links";
 import { ownAddresses } from "@/lib/mail/server";
 import { senderRefusal, type SenderAuth } from "@/lib/mail/sender-auth";
+import { customerIdForEmail } from "@/lib/customers/service";
 
 /**
  * Finds the request an email replies to, trying in order:
@@ -260,6 +261,8 @@ async function processOne(msg: EmailMessage): Promise<{ requestId?: string; prob
         userType: "REQUESTER",
         // Created from email: no portal sign-in until an admin enables it.
         loginEnabled: false,
+        // Phase 421: someone who writes from a customer's mail domain belongs to that customer.
+        customerId: await customerIdForEmail(db, from),
         roles: { create: { role: { connect: { name: "Requester" } } } },
       },
     });

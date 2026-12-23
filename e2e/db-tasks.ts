@@ -11,14 +11,19 @@ import { E2E_ADMIN_EMAIL, E2E_DOMAIN, E2E_EDITOR_EMAIL, E2E_OTHER_EMAIL, E2E_REQ
 
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
 
+/** Phase 421: every run's customer mail domain ends with this. */
+const P421_DOMAIN = ".p421.e2e.test";
+
 async function cleanup() {
   // Phase 418: a privacy notice a failed run left on would send every later sign-in to it.
   await db.setting.deleteMany({ where: { key: "privacyNotice" } });
   await db.accessReview.deleteMany({ where: { note: { startsWith: "E2E " } } });
   await db.backupRun.deleteMany({ where: { name: { startsWith: "E2E-" } } });
   await db.restoreDrill.deleteMany({ where: { backupName: { startsWith: "E2E-" } } });
-  const users = await db.user.findMany({ where: { email: { endsWith: E2E_DOMAIN } }, select: { id: true } });
+  // Phase 421: the customers test's people write from their own mail domain.
+  const users = await db.user.findMany({ where: { OR: [{ email: { endsWith: E2E_DOMAIN } }, { email: { endsWith: P421_DOMAIN } }] }, select: { id: true } });
   const ids = users.map((u) => u.id);
+  await db.customer.deleteMany({ where: { name: { startsWith: "E2E " } } });
   const reqs = await db.request.findMany({ where: { OR: [{ requesterId: { in: ids } }, { subject: { startsWith: "E2E " } }] }, select: { id: true } });
   const reqIds = reqs.map((r) => r.id);
   await db.auditLog.deleteMany({ where: { entityType: "Request", entityId: { in: reqIds } } });
@@ -1666,6 +1671,39 @@ async function staleAssignment(what: string | undefined, arg: string | undefined
  * "read <asset id>": its open loan's due moment.
  */
 /** Phase 416: a technician (`email`, password from E2E_TMP_PASSWORD) nobody else signs in as, who may view requests. */
+/**
+ * Phase 421: `make <run>` leaves two sites, two requesters who write from the run's own mail domain
+ * (one with a request), and a requester at the second site who writes from another, none with a customer. `read <run>`
+ * prints who belongs to which customer now.
+ */
+async function p421(what: string | undefined, run: string | undefined) {
+  if (!run || !/^[a-z0-9]{4,12}$/.test(run)) throw new Error("Usage: p421 make|read <run>");
+  const domain = `${run}${P421_DOMAIN}`;
+  if (what === "read") {
+    const people = await db.user.findMany({ where: { AND: [{ email: { endsWith: P421_DOMAIN } }, { email: { contains: run } }] }, orderBy: { email: "asc" }, select: { email: true, customer: { select: { name: true } } } });
+    const requests = await db.request.findMany({ where: { subject: { startsWith: `E2E P421 ${run}` } }, orderBy: { subject: "asc" }, select: { number: true, subject: true, customer: { select: { name: true } } } });
+    const sites = await db.site.findMany({ where: { name: { startsWith: `E2E P421 ${run}` } }, orderBy: { name: "asc" }, select: { name: true, customer: { select: { name: true } } } });
+    console.log(`P421 ${JSON.stringify({ people: people.map((p) => [p.email.split("@")[0], p.customer?.name ?? null]), requests: requests.map((r) => [r.number, r.customer?.name ?? null]), sites: sites.map((s) => [s.name, s.customer?.name ?? null]) })}`);
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p421 make|read <run>");
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const yard = await db.site.create({ data: { name: `E2E P421 ${run} Yard` } });
+  const depot = await db.site.create({ data: { name: `E2E P421 ${run} Depot` } });
+  const role = await db.role.findUniqueOrThrow({ where: { name: "Requester" } });
+  const person = (local: string, at = domain, siteId?: string) =>
+    db.user.create({ data: { email: `${local}@${at}`, name: `E2E P421 ${local}`, userType: "REQUESTER", loginEnabled: false, siteId, roles: { create: { roleId: role.id } } } });
+  const asha = await person("asha");
+  await person("ravi");
+  // At the second site, and writing from a domain that is nobody's.
+  await person("depot", `site-${domain}`, depot.id);
+  // At no site, writing from a third domain: found under "Mail domains without a customer".
+  await person("lena", `loose-${domain}`);
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+  const request = await db.request.create({ data: { number: Number(nextval), subject: `E2E P421 ${run} printer`, requesterId: asha.id, statusId: open.id } });
+  console.log(`P421 ${JSON.stringify({ domain, yard: yard.name, depot: depot.name, number: request.number })}`);
+}
+
 async function p416(email: string | undefined) {
   if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Usage: p416 <address of the run's own domain>");
   await db.user.deleteMany({ where: { email } });
@@ -3644,6 +3682,8 @@ const task = process.argv[2];(task === "setup"
                                                                                       ? p339(process.argv[3], process.argv[4])
                                                                                     : task === "p416"
   ? p416(process.argv[3])
+  : task === "p421"
+  ? p421(process.argv[3], process.argv[4])
   : task === "loan-day"
                                                                                                                       ? loanDay(process.argv[3], process.argv[4])
                                                                                                                       : cleanup())

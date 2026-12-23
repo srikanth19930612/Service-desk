@@ -36,6 +36,7 @@ export const REQUEST_DETAIL_INCLUDE = {
   subCategory: true,
   item: true,
   site: true,
+  customer: { select: { id: true, name: true } },
   department: true,
   sla: true,
   template: { select: { name: true, questions: true, lifeCycle: { select: { name: true } } } },

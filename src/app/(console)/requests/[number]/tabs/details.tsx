@@ -130,6 +130,7 @@ export async function DetailsTab({
           <DetailRow label="Level">{request.level?.name}</DetailRow>
           <DetailRow label="Impact">{request.impact?.name}</DetailRow>
           <DetailRow label="Urgency">{request.urgency?.name}</DetailRow>
+          <DetailRow label="Customer">{request.customer?.name}</DetailRow>
           <DetailRow label="Site">{request.site?.name}</DetailRow>
           <DetailRow label="Department">{request.department?.name}</DetailRow>
           <DetailRow label="Group">{request.group?.name}</DetailRow>

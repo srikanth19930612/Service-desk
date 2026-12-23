@@ -12,6 +12,7 @@ type Named = { id: string; name: string; isActive: boolean };
 /** The lists whose values can be switched off, and how to read the ones a condition names. */
 const READERS: Record<string, (ids: string[]) => Promise<Named[]>> = {
   site: (ids) => db.site.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, isActive: true } }),
+  customer: (ids) => db.customer.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, isActive: true } }),
   group: (ids) => db.technicianGroup.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, isActive: true } }),
   technician: (ids) => db.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, isActive: true } }),
   status: (ids) => db.status.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, isActive: true } }),

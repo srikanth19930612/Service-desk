@@ -12,6 +12,7 @@ import { getSetting } from "@/lib/settings";
 import { EntraError, type EntraClaims } from "./entra";
 import { grantsOf, hasSetupRights, LINKED_MAIL, linksByUserName } from "./entra-link-rule";
 import { mailOwner } from "./owner-mail";
+import { customerIdForEmail } from "@/lib/customers/service";
 
 export type EntraAccountOptions = { createUsers: boolean };
 
@@ -53,6 +54,7 @@ export async function accountForEntra(claims: EntraClaims, options: EntraAccount
       name: claims.name || username,
       userType: "REQUESTER",
       entraOid: claims.oid,
+      customerId: await customerIdForEmail(db, username),
       ...(role ? { roles: { create: { roleId: role.id } } } : {}),
     },
   });

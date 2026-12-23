@@ -434,6 +434,13 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
             <Link href={`/requests?view=all&q=${encodeURIComponent(request.requester.email)}`} className="text-indigo-600 hover:underline">
               {request.requester.name}
             </Link>
+            {/* Phase 421: the customer company the request is for. */}
+            {request.customer ? (
+              <span className="text-sd-text" data-request-customer>
+                {" "}
+                ({request.customer.name})
+              </span>
+            ) : null}
             <span className="text-sd-muted"> on {formatDateTime(request.createdAt, tz)}</span>
           </span>
           {via ? (

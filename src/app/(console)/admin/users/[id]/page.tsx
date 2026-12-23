@@ -44,6 +44,11 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
   // requester's "Change to technician"): the technician form, which on Save turns them into one.
   const promote = user?.userType === "REQUESTER" && sp.as === "technician" && !user.anonymizedAt;
   const userType = promote ? "TECHNICIAN" : (user?.userType ?? (sp.type === "REQUESTER" ? "REQUESTER" : "TECHNICIAN"));
+  // Phase 421: a requester's customer (their own stays listed, marked, once switched off).
+  const customers =
+    userType === "REQUESTER"
+      ? await db.customer.findMany({ where: listedOrChosen({ isActive: true }, user?.customerId ? [user.customerId] : []), orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } })
+      : [];
   const roleIds = new Set(user?.roles.map((r) => r.roleId));
   const groupIds = new Set(user?.technicianGroups.map((g) => g.groupId));
   // Phase 311: memberships of switched-off groups, which the boxes cannot show, each with a Remove box.
@@ -175,6 +180,11 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
           <Field label="Site" name="siteId">
             <Select name="siteId" options={sites.map((s) => ({ value: s.id, label: choiceLabel(s.name, s.isActive) }))} placeholder="— None —" defaultValue={user?.siteId ?? ""} />
           </Field>
+          {userType === "REQUESTER" ? (
+            <Field label="Customer" name="customerId" hint={isNew ? "Left empty, the customer that has this person's mail domain is used." : undefined}>
+              <Select name="customerId" options={customers.map((c) => ({ value: c.id, label: choiceLabel(c.name, c.isActive) }))} placeholder="— None —" defaultValue={user?.customerId ?? ""} />
+            </Field>
+          ) : null}
           <Field label="Department" name="departmentId">
             <Select
               name="departmentId"

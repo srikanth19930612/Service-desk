@@ -7,6 +7,7 @@ import { audit } from "@/lib/audit";
 import { sendPasswordLink } from "@/lib/auth/reset";
 import { csvRecords, CsvError } from "@/lib/assets/csv";
 import { db } from "@/lib/db";
+import { customerIdForEmail } from "@/lib/customers/service";
 
 export const USER_IMPORT_COLUMNS = ["name", "email", "type", "first name", "last name", "phone", "mobile", "job title", "employee id", "department", "site", "roles", "groups"] as const;
 export const MAX_USER_ROWS = 5000;
@@ -136,7 +137,17 @@ export async function applyUserImport(rows: UserImportRow[], actorId: string, op
       for (const r of rows) {
         const user = r.existingId
           ? await tx.user.update({ where: { id: r.existingId }, data: r.data })
-          : await tx.user.create({ data: { ...r.data, name: r.data.name ?? r.email, email: r.email, isActive: true, loginEnabled: true } });
+          : await tx.user.create({
+              data: {
+                ...r.data,
+                name: r.data.name ?? r.email,
+                email: r.email,
+                isActive: true,
+                loginEnabled: true,
+                // Phase 421: a new requester from a customer's mail domain belongs to that customer.
+                ...((r.data as { userType?: string }).userType === "TECHNICIAN" ? {} : { customerId: await customerIdForEmail(tx, r.email) }),
+              },
+            });
         if (r.existingId) updated++;
         else created++;
         if (r.roleIds) {

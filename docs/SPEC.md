@@ -9637,6 +9637,49 @@ incoming mail (they arrive as attachments, as before).
 
 Tests: `src/lib/rich-text/pictures.test.ts`, `src/lib/phase420.int.test.ts`, `e2e/phase420.spec.ts`.
 
+## Phase 421 — Customers: the companies the desk serves
+
+The desk served customer companies but only knew sites: each customer had been entered as a site,
+so a customer with several locations was several unrelated sites, and nothing said which company a
+request was for. A **customer** now stands beside the site.
+
+- **A customer has** a name, an optional short name, a description, an account manager (a
+  technician), its **mail domains**, its **sites**, its people and its requests
+  (`Customer`, `CustomerDomain`; `Site.customerId`, `User.customerId`, `Request.customerId`, all
+  cleared, never cascaded, when a customer goes). Setup > Organization > Customers.
+- **A site belongs to one customer, a mail domain to one customer.** The form refuses a domain or
+  a site another customer has, and says which one. A public mail service (gmail.com and the like)
+  or a name shared by many companies (co.in) cannot be a customer's domain.
+- **People are tied by their mail domain.** A requester created by an incoming mail, by Microsoft
+  sign-in or sync, by an import or in Setup gets the customer whose domain their address is under
+  (the nearest one: `plant.acme.com` before `acme.com`; switched-off customers are skipped). In
+  Setup a requester's customer can also be picked by hand; a technician has none.
+- **A request's customer** is its requester's, else its site's customer. It is worked out when the
+  request is raised and again when its requester or site changes (which can also make a different
+  SLA match), is never picked on the form, and shows on the request under the requester's name, in
+  its details, as a list column ("Customer", sortable) and in the history.
+- **Conditions can test it.** "Customer" is a field in every rule that takes conditions (business
+  rules, SLAs, assignment, notifications, filters), with the customers as its choices.
+- **Existing data is brought over by an administrator, not by the upgrade.** The migration only
+  adds empty tables and columns. Three actions in Setup do the rest, each saying first what it will
+  change, each logged, none deleting anything or changing what already has a customer:
+  - *Link people* on a customer: requesters who write from its domains and have no customer, and
+    the requests of its people and sites that name none.
+  - *Mail domains without a customer*: the domains requesters write from, with how many people and
+    requests each has, and a customer to give each to.
+  - *Make customers from sites*: for each ticked site, a customer of the same name (or the
+    customer that already has that name); the site stays and belongs to it, with the site's
+    requesters and requests.
+  A request marked this way keeps its "last updated" time. Each action lands on a page that says
+  what it did (the counts travel in the address; `src/lib/customers/notice.ts` writes the words).
+- **Deleting** a customer is refused while people or requests belong to it; switch it off instead.
+
+Right: `admin.organization`. Not in this phase: contracts, a customer's own view of its requests
+in the portal, and reports by customer (Stage 4).
+
+Tests: `src/lib/customers/domains.test.ts`, `src/lib/customers/notice.test.ts`,
+`src/lib/phase421.int.test.ts`, `e2e/phase421.spec.ts`.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

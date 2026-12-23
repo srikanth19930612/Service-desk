@@ -16,6 +16,7 @@ export const TRACKED_FIELDS: Record<string, { label: string; ref?: string }> = {
   technicianId: { label: "Technician", ref: "user" },
   groupId: { label: "Group", ref: "technicianGroup" },
   siteId: { label: "Site", ref: "site" },
+  customerId: { label: "Customer", ref: "customer" },
   departmentId: { label: "Department", ref: "department" },
   statusId: { label: "Status", ref: "status" },
   priorityId: { label: "Priority", ref: "priority" },

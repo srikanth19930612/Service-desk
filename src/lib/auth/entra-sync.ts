@@ -13,6 +13,7 @@ import { entraConfig } from "./entra-settings";
 import { LINKED_MAIL, linksByUserName, type PasswordSignIn } from "./entra-link-rule";
 import { mailOwner } from "./owner-mail";
 import { hasSetupRights } from "./setup-rights";
+import { customerIdForEmail } from "@/lib/customers/service";
 
 const TIMEOUT_MS = 30_000;
 /** A sync never turns off more than this share of the linked accounts at once (a wrong group). */
@@ -247,7 +248,7 @@ export async function runEntraSync(by: { actorId: string | null } = { actorId: n
     for (const c of plan.create) {
       // Created between the fetch and now (a sign-in): leave it to the next sync.
       if (await db.user.findFirst({ where: { OR: [{ email: c.email }, { entraOid: c.entra.id.toLowerCase() }] }, select: { id: true } })) continue;
-      await db.user.create({ data: { email: c.email, name: c.profile.name ?? c.email, userType: "REQUESTER", entraOid: c.entra.id.toLowerCase(), jobTitle: c.profile.jobTitle, phone: c.profile.phone, mobile: c.profile.mobile, employeeId: c.profile.employeeId, departmentId: c.profile.departmentId, ...(requester ? { roles: { create: { roleId: requester.id } } } : {}) } });
+      await db.user.create({ data: { email: c.email, name: c.profile.name ?? c.email, userType: "REQUESTER", customerId: await customerIdForEmail(db, c.email), entraOid: c.entra.id.toLowerCase(), jobTitle: c.profile.jobTitle, phone: c.profile.phone, mobile: c.profile.mobile, employeeId: c.profile.employeeId, departmentId: c.profile.departmentId, ...(requester ? { roles: { create: { roleId: requester.id } } } : {}) } });
       created++;
     }
     for (const l of plan.link) {

@@ -53,8 +53,45 @@ model Site {
   slas               Sla[]
   businessRules      BusinessRule[]
   triggers           Trigger[]
+  /// Phase 421: the customer company this site belongs to (a customer has one or more sites).
+  customerId         String?
+  customer           Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
+
+  @@index([customerId])
+}
+
+/// Phase 421: a customer company the desk serves. It has sites, the mail domains its people write
+/// from, people and requests. Service contracts and passwords hang on it in later stages.
+model Customer {
+  id               String           @id @default(cuid())
+  name             String           @unique
+  /// A short name for lists and reports (optional).
+  code             String?          @unique
+  description      String?
+  isActive         Boolean          @default(true)
+  /// The technician who looks after this customer.
+  accountManagerId String?
+  accountManager   User?            @relation("CustomerManager", fields: [accountManagerId], references: [id], onDelete: SetNull)
+  domains          CustomerDomain[]
+  sites            Site[]
+  people           User[]           @relation("CustomerPeople")
+  requests         Request[]
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+}
+
+/// Phase 421: a mail domain of a customer. A person who writes from it belongs to that customer.
+model CustomerDomain {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  /// Lower case, without the @.
+  domain     String   @unique
+  createdAt  DateTime @default(now())
+
+  @@index([customerId])
 }
 
 model Department {
@@ -298,6 +335,10 @@ model User {
   site                       Site?                      @relation(fields: [siteId], references: [id], onDelete: SetNull)
   departmentId               String?
   department                 Department?                @relation("DepartmentMembers", fields: [departmentId], references: [id], onDelete: SetNull)
+  /// Phase 421: the customer company this person belongs to: set by hand, or from their mail domain.
+  customerId                 String?
+  customer                   Customer?                  @relation("CustomerPeople", fields: [customerId], references: [id], onDelete: SetNull)
+  managedCustomers           Customer[]                 @relation("CustomerManager")
   reportingToId              String?
   reportingTo                User?                      @relation("Reporting", fields: [reportingToId], references: [id], onDelete: SetNull)
   directReports              User[]                     @relation("Reporting")
@@ -399,6 +440,7 @@ model User {
   privacyAckAt          DateTime?
 
   @@index([userType, isActive])
+  @@index([customerId])
 }
 
 /// Phase 417: an administrator looked through who has access (Setup > Access review). The summary
@@ -1098,6 +1140,9 @@ model Request {
   group                   TechnicianGroup?     @relation(fields: [groupId], references: [id], onDelete: SetNull)
   siteId                  String?
   site                    Site?                @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  /// Phase 421: the customer the request is for: the requester's when it is made, changeable after.
+  customerId              String?
+  customer                Customer?            @relation(fields: [customerId], references: [id], onDelete: SetNull)
   departmentId            String?
   department              Department?          @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   templateId              String?
@@ -1222,6 +1267,7 @@ model Request {
   @@index([groupId])
   @@index([requesterId])
   @@index([siteId])
+  @@index([customerId])
   @@index([isDeleted, createdAt])
   @@index([resolutionDueAt])
   @@index([problemId])

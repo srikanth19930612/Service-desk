@@ -18,6 +18,7 @@ import { changeRequesterRoleId } from "@/lib/portal-changes";
 import { REQUEST_VIEW_SCOPE_KEYS, viewScopeToStore } from "@/lib/portal-view-scope";
 import { changeToRequester, ToRequesterError, type ToRequesterResult } from "@/lib/users/to-requester";
 import { dbErrorToState, parseForm, zCheckbox, zIdList, zOptionalId, zOptionalText, zText, type FormState } from "@/lib/form";
+import { customerIdForEmail } from "@/lib/customers/service";
 
 const UserSchema = z.object({
   name: zText(),
@@ -46,6 +47,7 @@ const UserSchema = z.object({
   /** Phase 364, requesters: may raise changes in the portal (they hold the "Change requester" role). */
   raisesChanges: zCheckbox,
   siteId: zOptionalId,
+  customerId: zOptionalId,
   departmentId: zOptionalId,
   reportingToId: zOptionalId,
   isActive: zCheckbox,
@@ -99,6 +101,9 @@ export async function saveUser(id: string | null, _: FormState, formData: FormDa
     ...rest,
     poApprovalLimit: rest.userType === "TECHNICIAN" && poApprovalLimitKind === "LIMITED" ? poApprovalLimit : null,
     requestViewScope: viewScopeToStore(rest.userType, rest.requestViewScope),
+    // Phase 421: only requesters belong to a customer. A new one without a pick gets their mail
+    // domain's; a form that does not carry the field leaves the person's customer as it is.
+    customerId: rest.userType !== "REQUESTER" ? null : (rest.customerId ?? (id ? (formData.has("customerId") ? null : undefined) : await customerIdForEmail(db, rest.email))),
   };
   if (id && data.reportingToId === id) return { fieldErrors: { reportingToId: ["A user cannot report to themselves."] } };
   if (id === admin.id && (!data.isActive || !data.loginEnabled)) {

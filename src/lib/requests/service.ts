@@ -36,6 +36,7 @@ import { runTriggers } from "@/lib/automation/triggers";
 import { runCustomActions } from "@/lib/automation/run";
 import { requestCloseErrors } from "@/lib/closure-rules";
 import { htmlFor } from "@/lib/rich-text/sanitize";
+import { requestCustomerId } from "@/lib/customers/service";
 import { madePictures, mailPictures, pictureRows, withPictures, type PostedPicture } from "@/lib/rich-text/picture-files";
 
 type Tx = Prisma.TransactionClient;
@@ -487,6 +488,8 @@ export async function createRequest(
       if (Object.keys(missing).length) throw new RequestError("Fill in the required fields.", missing);
       f.siteId ??= requester.siteId;
       f.departmentId ??= requester.departmentId;
+      // Phase 421: the customer the request is for: the requester's, else their site's. Rules and SLAs can test it.
+      f.customerId = await requestCustomerId(tx, requester.customerId, (f.siteId as string | null) ?? null);
 
       // The request editor (the template's Editor field): someone who is not a technician and
       // not the requester. The request then waits On Hold for their update, and template
@@ -595,6 +598,7 @@ export async function createRequest(
           groupId: (f.groupId as string) ?? null,
           groupSince: f.groupId ? new Date() : null,
           siteId: (f.siteId as string) ?? null,
+          customerId: (f.customerId as string) ?? null,
           departmentId: (f.departmentId as string) ?? null,
           statusId: status.id,
           priorityId: (f.priorityId as string) ?? null,
@@ -823,6 +827,12 @@ export async function updateRequest(
       if (computed && (!settings.allowPriorityOverride || !("priorityId" in changes))) next.priorityId = computed;
     }
 
+    // Phase 421: a new requester or site brings their customer.
+    if ("requesterId" in changes || "siteId" in changes) {
+      const who = await tx.user.findUnique({ where: { id: String(next.requesterId) }, select: { customerId: true } });
+      next.customerId = await requestCustomerId(tx, who?.customerId, (next.siteId as string | null) ?? null);
+    }
+
     // Business rules on edit.
     const rules = await runRules(tx, "update", next.kind as "INCIDENT", (next.siteId as string) ?? null, criteriaSubject(next, before.requester.email, afterCustom), next, now);
     if (rules.abort && actor.type === "user") throw new RequestError(rules.abort.message);
@@ -922,7 +932,9 @@ export async function updateRequest(
     // A service request's picked SLA stays unless the person picks another (Request settings).
     const srMode = next.kind === "SERVICE_REQUEST" ? settings.srSlaMode : "CONDITION";
     const pickChanged = srMode !== "CONDITION" && "slaId" in changes && (changes.slaId ?? null) !== (before.slaChosen ? before.slaId : null);
-    if (pickChanged || customChanged || SLA_FIELDS.some((k) => k in changes || k in rules.set)) {
+    // Phase 421: a new customer (from a new requester or site) can make a different SLA match.
+    const customerChanged = (next.customerId ?? null) !== (before.customerId ?? null);
+    if (pickChanged || customChanged || customerChanged || SLA_FIELDS.some((k) => k in changes || k in rules.set)) {
       const pickId = srMode === "CONDITION" ? null : "slaId" in changes ? ((changes.slaId as string | null) ?? null) : before.slaChosen ? before.slaId : null;
       const picked = await pickableSla(tx, pickId, (next.siteId as string) ?? null);
       if (pickChanged && pickId && !picked) throw new RequestError("Check the highlighted fields.", { slaId: ["Choose an active service request SLA."] });
@@ -970,6 +982,7 @@ export async function updateRequest(
         ? { escalationRaisedAt: null, escalationRaisedById: null, escalationReason: null, escalationToIds: [], escalationToGroupId: null, escalationByTechnician: false }
         : {}),
       siteId: (next.siteId as string) ?? null,
+      customerId: (next.customerId as string) ?? null,
       departmentId: (next.departmentId as string) ?? null,
       statusId: newStatus.id,
       priorityId: (next.priorityId as string) ?? null,

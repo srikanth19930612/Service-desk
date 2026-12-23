@@ -540,6 +540,9 @@ sed -i "s#^VAULT_KEY=.*#VAULT_KEY=\"$key\"#" .env.deploy; grep -q '^VAULT_KEY=' 
 docker compose --env-file .env.deploy -f docker-compose.prod.yml up -d web worker
 ```
 
+- **What the restart does.** On a desk that was installed before the vault existed, the first start
+  with a key adds the role *Password keeper* and gives administrators the vault's rights (the web
+  log says so once). From then on *Passwords* is in the menu of those who hold the right.
 - **It must not be the same as `SETTINGS_SECRET_KEY`.** The app refuses to start if it is, or if the
   key is not 32 bytes.
 - **Keep the key apart from the backups.** A backup holds the sealed passwords; the key opens them.

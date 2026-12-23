@@ -51,7 +51,8 @@ export function UnlockBar({ until }: { until: string | null }) {
 }
 
 /** Dots, with Show and Copy. Each press asks the server, which writes it down. */
-export function SecretButtons({ id, version = null, canReveal, unlocked, name }: { id: string; version?: number | null; canReveal: boolean; unlocked: boolean; name: string }) {
+/** `inRow`: in a list row the dots and the buttons stay on one line. */
+export function SecretButtons({ id, version = null, canReveal, unlocked, name, inRow = false }: { id: string; version?: number | null; canReveal: boolean; unlocked: boolean; name: string; inRow?: boolean }) {
   const router = useRouter();
   const [value, setValue] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -92,7 +93,7 @@ export function SecretButtons({ id, version = null, canReveal, unlocked, name }:
       }
     });
   return (
-    <span className="inline-flex flex-wrap items-center gap-2" data-secret={id}>
+    <span className={`inline-flex items-center gap-2 ${inRow ? "flex-nowrap" : "flex-wrap"}`} data-secret={id}>
       <code data-secret-value className="max-w-[22rem] break-all rounded bg-slate-100 px-2 py-1 font-mono text-[0.8125rem] text-sd-title">
         {value ?? DOTS}
       </code>

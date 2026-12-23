@@ -185,7 +185,7 @@ export default async function CredentialPage({ params, searchParams }: PageProps
               <Td>{s.version}</Td>
               <Td className="whitespace-nowrap">{formatDateTime(s.createdAt)}</Td>
               <Td>{s.createdBy?.name ?? "—"}</Td>
-              <Td>
+              <Td className="whitespace-nowrap">
                 <SecretButtons id={credential.id} version={s.version} canReveal={canReveal} unlocked={unlocked} name={`${credential.systemName}, version ${s.version}`} />
               </Td>
             </tr>

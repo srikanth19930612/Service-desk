@@ -125,8 +125,8 @@ export default async function PasswordsPage({ searchParams }: PageProps<"/passwo
                   </span>
                 ) : null}
               </Td>
-              <Td>
-                <SecretButtons id={c.id} canReveal={canReveal} unlocked={!!until} name={c.systemName} />
+              <Td className="whitespace-nowrap">
+                <SecretButtons id={c.id} canReveal={canReveal} unlocked={!!until} name={c.systemName} inRow />
               </Td>
             </tr>
           ))}

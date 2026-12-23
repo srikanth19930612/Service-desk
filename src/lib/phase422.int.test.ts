@@ -7,6 +7,7 @@ import { base32Decode, newTotpSecret, totpCode, totpStep } from "@/lib/auth/totp
 import { replaceRecoveryCodes, turnOn } from "@/lib/auth/two-factor";
 import { db } from "@/lib/db";
 import { previewOf, validateVaultImport, VAULT_IMPORT_COLUMNS, VAULT_IMPORT_TEMPLATE } from "@/lib/vault/import";
+import { ensureVaultRights } from "@/lib/vault/rights";
 import { changeDue, changePassword, createCredential, createMany, LOCKED, NOT_READY, reveal, REVEAL_LIMIT, scopeWhere, setArchived, setNotes, unlockedUntil, unlockVault, updateCredential, VaultError, type VaultActor } from "@/lib/vault/service";
 
 const MARK = "@p422.int.test";
@@ -373,6 +374,38 @@ describe("logins from a file", () => {
     const edits = await db.credentialEvent.findMany({ where: { credentialId: id, action: "EDITED" } });
     expect(edits.map((e) => e.detail)).toEqual(["Notes", "Notes"]);
     expect(JSON.stringify(edits)).not.toContain("7788");
+  });
+});
+
+describe("a desk that was running before the vault", () => {
+  it("gets the vault's role and rights when it starts with a vault key, and only then", async () => {
+    // Everything is in place here (the seed made it): nothing to add.
+    expect(await ensureVaultRights()).toBe(0);
+    class Undo extends Error {}
+    // Inside a transaction that is undone: the desk as it was before the vault.
+    await db
+      .$transaction(async (tx) => {
+        await tx.role.deleteMany({ where: { name: "Password keeper" } });
+        await tx.rolePermission.deleteMany({ where: { module: "passwords" } });
+        // No key: nothing is written.
+        expect(await ensureVaultRights(tx, false)).toBe(0);
+        expect(await tx.role.count({ where: { name: "Password keeper" } })).toBe(0);
+        // With a key: the role with its three rights, and the same three for Administrator.
+        expect(await ensureVaultRights(tx, true)).toBe(7);
+        const held = await tx.rolePermission.findMany({ where: { module: "passwords" }, select: { action: true, scope: true, role: { select: { name: true, isSystem: true } } } });
+        expect(held.map((h) => `${h.role.name}:${h.action}:${h.scope}`).sort()).toEqual(
+          ["Administrator", "Password keeper"].flatMap((r) => ["edit", "reveal", "view"].map((a) => `${r}:${a}:ALL`)),
+        );
+        expect(held.every((h) => h.role.isSystem)).toBe(true);
+        expect(await tx.auditLog.count({ where: { action: "vault.rights_added" } })).toBeGreaterThan(0);
+        // A second start adds nothing.
+        expect(await ensureVaultRights(tx, true)).toBe(0);
+        throw new Undo();
+      })
+      .catch((err) => {
+        if (!(err instanceof Undo)) throw err;
+      });
+    expect(await db.role.count({ where: { name: "Password keeper" } })).toBe(1);
   });
 });
 

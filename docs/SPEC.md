@@ -9730,6 +9730,10 @@ the menu, for those who hold its right.
   system role, **Password keeper**, holds all three everywhere; Administrator holds them like every
   right; Site Administrator and the other roles do not. A role limited to its sites sees and adds
   logins at those sites only. The access review lists who holds the role.
+- **A desk installed before the vault** never runs the seed again, so it has neither the role nor
+  the right. When its web server starts with a `VAULT_KEY`, the "Password keeper" role and the
+  `passwords` rights of Administrator are added (`src/lib/vault/rights.ts`; only ever adds, logged
+  as `vault.rights_added`). Without a key nothing is written: setting the key is the one switch.
 
 Server setting: `VAULT_KEY` (see docs/DEPLOYMENT.md, section 11). Not in this phase: sharing a
 login with a customer, changing the password on the device itself, a browser extension, and a

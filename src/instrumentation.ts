@@ -13,4 +13,13 @@ export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   const { assertEnvironment } = await import("@/lib/env-check");
   assertEnvironment("web");
+  // Phase 422: with a vault key set, a desk installed before the vault gets the vault's role and
+  // rights (the seed is run only once). A failure here is logged and never stops the desk.
+  try {
+    const { ensureVaultRights } = await import("@/lib/vault/rights");
+    const added = await ensureVaultRights();
+    if (added) console.log(`[vault] added the "Password keeper" role and the vault's rights (${added} rows)`);
+  } catch (err) {
+    console.error("[vault] could not add the vault's rights:", err instanceof Error ? err.message : err);
+  }
 }

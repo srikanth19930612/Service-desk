@@ -7,6 +7,7 @@ import { getSetting } from "@/lib/settings";
 import { daysAgo, appTimeZone } from "@/lib/time";
 import { bucketize } from "./buckets";
 import { PERIODS, type ReportConfig } from "./config";
+import { monthRange } from "./period";
 import { resolveDataset, type Dataset, type GroupDef, type Row, type RunContext } from "./datasets";
 
 export const ROW_CAP = 50_000;
@@ -72,11 +73,14 @@ export async function runReport(config: ReportConfig, user: CurrentUser): Promis
   if (drills.some((d) => !d.g)) return { ok: false, error: missing("grouping", config.drill.find((d) => !ds.groups.some((g) => g.key === d.group))?.group) };
 
   const days = PERIODS[config.period];
-  const since = days === null ? null : daysAgo(days);
+  // Phase 424: a calendar month, in the desk's time zone (the first site's, as the report's dates are shown).
+  const month = typeof days === "string" ? monthRange(days, (await db.site.findFirst({ orderBy: { createdAt: "asc" }, select: { timeZone: true } }))?.timeZone ?? appTimeZone()) : null;
+  const since = month ? month.since : typeof days === "number" ? daysAgo(days) : null;
+  const until = month && month.until.getTime() < Date.now() ? month.until : null;
   const where = {
     AND: [
       scope,
-      since ? { [date.key]: { gte: since } } : {},
+      since ? { [date.key]: { gte: since, ...(until ? { lt: until } : {}) } } : {},
       ...Object.entries(config.filters)
         .filter(([, values]) => values.length)
         .map(([key, values]) => ds.filters.find((f) => f.key === key)!.where(values)),
@@ -89,7 +93,7 @@ export async function runReport(config: ReportConfig, user: CurrentUser): Promis
     db.site.findFirst({ orderBy: { createdAt: "asc" }, select: { timeZone: true } }),
   ]);
   const ctx: RunContext = { requests, itsm, solutionPrefix: solutions.prefix, zone: site?.timeZone ?? appTimeZone() };
-  const periodLabel = `${date.label}: ${days === null ? "any time" : `last ${days} days`}`;
+  const periodLabel = `${date.label}: ${month ? month.label : days === null ? "any time" : `last ${days} days`}`;
   const model = ds.delegate();
   const done = (result: ReportResult): RunOutcome => ({ ok: true, dataset: ds, result, zone: ctx.zone, periodLabel });
 
@@ -125,7 +129,7 @@ export async function runReport(config: ReportConfig, user: CurrentUser): Promis
     const partial = rows.length > ROW_CAP;
     // Rows without this date (not resolved yet, say) are not counted.
     const dates = rows.slice(0, ROW_CAP).map((r) => r[date.key]).filter((d): d is Date => d instanceof Date);
-    return done({ kind: "timeseries", dateLabel: date.label, interval: config.interval, buckets: bucketize(dates, config.interval, ctx.zone, since ?? undefined, since ? new Date() : undefined), partial });
+    return done({ kind: "timeseries", dateLabel: date.label, interval: config.interval, buckets: bucketize(dates, config.interval, ctx.zone, since ?? undefined, since ? (until ? new Date(until.getTime() - 1) : new Date()) : undefined), partial });
   }
 
   // Table of records, optionally listed under a grouping (the reference's grouped list).

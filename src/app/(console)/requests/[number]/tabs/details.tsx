@@ -131,6 +131,14 @@ export async function DetailsTab({
           <DetailRow label="Impact">{request.impact?.name}</DetailRow>
           <DetailRow label="Urgency">{request.urgency?.name}</DetailRow>
           <DetailRow label="Customer">{request.customer?.name}</DetailRow>
+          {/* Phase 423: the service contract in force for the customer and site when the request was made. */}
+          <DetailRow label="Service contract">
+            {request.serviceContract ? (
+              <Link href={`/service-contracts/${request.serviceContract.id}`} className="text-indigo-700 hover:underline" data-request-contract>
+                SC-{request.serviceContract.number} {request.serviceContract.name}
+              </Link>
+            ) : null}
+          </DetailRow>
           <DetailRow label="Site">{request.site?.name}</DetailRow>
           <DetailRow label="Department">{request.department?.name}</DetailRow>
           <DetailRow label="Group">{request.group?.name}</DetailRow>

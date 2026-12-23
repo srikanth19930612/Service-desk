@@ -13,6 +13,8 @@ type Named = { id: string; name: string; isActive: boolean };
 const READERS: Record<string, (ids: string[]) => Promise<Named[]>> = {
   site: (ids) => db.site.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, isActive: true } }),
   customer: (ids) => db.customer.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, isActive: true } }),
+  // A cancelled contract is "switched off": it stays named in a condition, marked as such.
+  serviceContract: async (ids) => (await db.serviceContract.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, canceledAt: true } })).map((c) => ({ id: c.id, name: c.name, isActive: !c.canceledAt })),
   group: (ids) => db.technicianGroup.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, isActive: true } }),
   technician: (ids) => db.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, isActive: true } }),
   status: (ids) => db.status.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, isActive: true } }),

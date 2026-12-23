@@ -87,6 +87,9 @@ export async function saveCustomer(actorId: string, id: string | null, input: Cu
 export async function deleteCustomer(actorId: string, id: string): Promise<{ ok: true } | { error: string }> {
   const [people, requests] = await Promise.all([db.user.count({ where: { customerId: id } }), db.request.count({ where: { customerId: id } })]);
   if (people || requests) return { error: `This customer has ${people} ${people === 1 ? "person" : "people"} and ${requests} ${requests === 1 ? "request" : "requests"}. Switch it off instead.` };
+  // Phase 423: its service contracts are records of what was agreed.
+  const contracts = await db.serviceContract.count({ where: { customerId: id } });
+  if (contracts) return { error: `This customer has ${contracts} service ${contracts === 1 ? "contract" : "contracts"}. Switch it off instead.` };
   const gone = await db.customer.deleteMany({ where: { id } });
   if (gone.count) await audit({ actorId, action: "delete", entityType: "Customer", entityId: id });
   return { ok: true };

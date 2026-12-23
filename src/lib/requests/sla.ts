@@ -84,17 +84,25 @@ export async function pickableSla(tx: Tx, id: string | null | undefined, siteId:
   return tx.sla.findFirst({ where: { id, isActive: true, kind: "SERVICE_REQUEST", OR: [{ siteId: null }, ...(siteId ? [{ siteId }] : [])] } });
 }
 
-/** First active SLA whose criteria match, by sortOrder. */
+/**
+ * First active SLA whose criteria match, by sortOrder. Phase 423: a request under a service
+ * contract looks first among the SLAs its contract names; an SLA named by any service contract is
+ * kept for requests under those contracts, so it never matches anything else.
+ */
 export async function matchSla(
   tx: Tx,
   kind: "INCIDENT" | "SERVICE_REQUEST",
   siteId: string | null,
   subject: CriteriaSubject,
+  serviceContractId?: string | null,
 ): Promise<Sla | null> {
-  const slas = await tx.sla.findMany({
-    where: { isActive: true, kind, OR: [{ siteId: null }, ...(siteId ? [{ siteId }] : [])] },
-    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-  });
+  const applies = { isActive: true, kind, OR: [{ siteId: null }, ...(siteId ? [{ siteId }] : [])] };
+  const orderBy = [{ sortOrder: "asc" as const }, { createdAt: "asc" as const }];
+  if (serviceContractId) {
+    const named = await tx.sla.findMany({ where: { ...applies, serviceContracts: { some: { contractId: serviceContractId } } }, orderBy });
+    for (const sla of named) if (storedCriteriaMatch(sla.criteria, subject)) return sla;
+  }
+  const slas = await tx.sla.findMany({ where: { ...applies, serviceContracts: { none: {} } }, orderBy });
   for (const sla of slas) {
     // Phase 289: an SLA whose conditions cannot be read matches nothing (not every request).
     if (storedCriteriaMatch(sla.criteria, subject)) return sla;

@@ -23,6 +23,8 @@ async function cleanup() {
   // Phase 421: the customers test's people write from their own mail domain.
   const users = await db.user.findMany({ where: { OR: [{ email: { endsWith: E2E_DOMAIN } }, { email: { endsWith: P421_DOMAIN } }] }, select: { id: true } });
   const ids = users.map((u) => u.id);
+  // Phase 423: a customer with service contracts is not deleted, so the test's contracts go first.
+  await db.serviceContract.deleteMany({ where: { customer: { name: { startsWith: "E2E " } } } });
   await db.customer.deleteMany({ where: { name: { startsWith: "E2E " } } });
   // Phase 422: the vault test's logins and their log.
   await db.credentialEvent.deleteMany({ where: { OR: [{ actorId: { in: ids } }, { label: { startsWith: "E2E " } }] } });
@@ -32,6 +34,8 @@ async function cleanup() {
   await db.auditLog.deleteMany({ where: { entityType: "Request", entityId: { in: reqIds } } });
   await db.emailMessage.deleteMany({ where: { entityType: "Request", entityId: { in: reqIds } } });
   await db.request.deleteMany({ where: { id: { in: reqIds } } });
+  // Phase 423: the SLA the service contract test names.
+  await db.sla.deleteMany({ where: { name: { startsWith: "E2E P423 " } } });
   const problems = await db.problem.findMany({ where: { title: { startsWith: "E2E " } }, select: { id: true } });
   const problemIds = problems.map((p) => p.id);
   await db.auditLog.deleteMany({ where: { entityType: "Problem", entityId: { in: problemIds } } });
@@ -1705,6 +1709,38 @@ async function p421(what: string | undefined, run: string | undefined) {
   const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
   const request = await db.request.create({ data: { number: Number(nextval), subject: `E2E P421 ${run} printer`, requesterId: asha.id, statusId: open.id } });
   console.log(`P421 ${JSON.stringify({ domain, yard: yard.name, depot: depot.name, number: request.number })}`);
+}
+
+/**
+ * Phase 423: `make <run>` leaves a customer with two sites, a requester of that customer at the first
+ * site, and an SLA for incidents that comes first in the order. `read <run>` prints the run's requests
+ * with their service contract and SLA, and the customer's contracts with their visits done.
+ */
+async function p423(what: string | undefined, run: string | undefined) {
+  if (!run || !/^[a-z0-9]{4,12}$/.test(run)) throw new Error("Usage: p423 make|read <run>");
+  const tag = `E2E P423 ${run}`;
+  if (what === "read") {
+    const requests = await db.request.findMany({ where: { subject: { startsWith: tag } }, orderBy: { number: "asc" }, select: { subject: true, serviceContract: { select: { name: true } }, sla: { select: { name: true } } } });
+    const contracts = await db.serviceContract.findMany({ where: { customer: { name: { startsWith: tag } } }, orderBy: { number: "asc" }, select: { name: true, renewedFromId: true, visits: { select: { doneOn: true } } } });
+    console.log(
+      `P423 ${JSON.stringify({
+        requests: requests.map((r) => [r.subject, r.serviceContract?.name ?? null, r.sla?.name ?? null]),
+        contracts: contracts.map((c) => [c.name, c.visits.filter((v) => v.doneOn).length, c.visits.length, Boolean(c.renewedFromId)]),
+      })}`,
+    );
+    return;
+  }
+  if (what !== "make") throw new Error("Usage: p423 make|read <run>");
+  const plant = await db.site.create({ data: { name: `${tag} Plant` } });
+  const office = await db.site.create({ data: { name: `${tag} Office` } });
+  const customer = await db.customer.create({ data: { name: `${tag} Works`, sites: { connect: [{ id: plant.id }, { id: office.id }] } } });
+  const role = await db.role.findUniqueOrThrow({ where: { name: "Requester" } });
+  const requester = await db.user.create({
+    data: { email: `p423-${run}${E2E_DOMAIN}`, name: `${tag} Asha`, userType: "REQUESTER", loginEnabled: false, siteId: plant.id, customerId: customer.id, roles: { create: { roleId: role.id } } },
+  });
+  // First in the order. Tied to this run's own site, so that it can never reach another test's request in the moments before the contract names it.
+  const sla = await db.sla.create({ data: { name: `${tag} Gold`, kind: "INCIDENT", siteId: plant.id, responseMinutes: 30, resolutionMinutes: 240, sortOrder: -100_000 } });
+  console.log(`P423 ${JSON.stringify({ customer: customer.name, plant: plant.name, office: office.name, requester: requester.name, sla: sla.name })}`);
 }
 
 /**
@@ -3728,6 +3764,8 @@ const task = process.argv[2];(task === "setup"
   ? p421(process.argv[3], process.argv[4])
   : task === "p422"
   ? p422(process.argv[3], process.argv[4], process.argv[5])
+  : task === "p423"
+  ? p423(process.argv[3], process.argv[4])
   : task === "loan-day"
                                                                                                                       ? loanDay(process.argv[3], process.argv[4])
                                                                                                                       : cleanup())

@@ -37,6 +37,7 @@ import { runCustomActions } from "@/lib/automation/run";
 import { requestCloseErrors } from "@/lib/closure-rules";
 import { htmlFor } from "@/lib/rich-text/sanitize";
 import { requestCustomerId } from "@/lib/customers/service";
+import { contractForRequest } from "@/lib/service-contracts/service";
 import { madePictures, mailPictures, pictureRows, withPictures, type PostedPicture } from "@/lib/rich-text/picture-files";
 
 type Tx = Prisma.TransactionClient;
@@ -490,6 +491,8 @@ export async function createRequest(
       f.departmentId ??= requester.departmentId;
       // Phase 421: the customer the request is for: the requester's, else their site's. Rules and SLAs can test it.
       f.customerId = await requestCustomerId(tx, requester.customerId, (f.siteId as string | null) ?? null);
+      // Phase 423: the service contract in force for that customer and site. Rules and SLAs can test it.
+      f.serviceContractId = await contractForRequest(tx, f.customerId as string | null, (f.siteId as string | null) ?? null, now);
 
       // The request editor (the template's Editor field): someone who is not a technician and
       // not the requester. The request then waits On Hold for their update, and template
@@ -569,7 +572,7 @@ export async function createRequest(
       const srMode = data.kind === "SERVICE_REQUEST" ? settings.srSlaMode : "CONDITION";
       const pickedSla = srMode === "CONDITION" ? null : await pickableSla(tx, data.slaId, (f.siteId as string) ?? null);
       if (data.slaId && srMode !== "CONDITION" && !pickedSla) throw new RequestError("Check the highlighted fields.", { slaId: ["Choose an active service request SLA."] });
-      const matched = srMode === "USER" ? null : await matchSla(tx, data.kind, (f.siteId as string) ?? null, criteriaSubject(f, requester.email, custom.values));
+      const matched = srMode === "USER" ? null : await matchSla(tx, data.kind, (f.siteId as string) ?? null, criteriaSubject(f, requester.email, custom.values), (f.serviceContractId as string | null) ?? null);
       const { sla, chosen: slaChosen } = serviceSla(srMode, settings.srSlaConditionWins, pickedSla, matched);
       const cal = await loadCalendar((f.siteId as string) ?? null, tx);
       let slaState: SlaState | null = sla
@@ -599,6 +602,7 @@ export async function createRequest(
           groupSince: f.groupId ? new Date() : null,
           siteId: (f.siteId as string) ?? null,
           customerId: (f.customerId as string) ?? null,
+          serviceContractId: (f.serviceContractId as string) ?? null,
           departmentId: (f.departmentId as string) ?? null,
           statusId: status.id,
           priorityId: (f.priorityId as string) ?? null,
@@ -831,6 +835,8 @@ export async function updateRequest(
     if ("requesterId" in changes || "siteId" in changes) {
       const who = await tx.user.findUnique({ where: { id: String(next.requesterId) }, select: { customerId: true } });
       next.customerId = await requestCustomerId(tx, who?.customerId, (next.siteId as string | null) ?? null);
+      // Phase 423: and the service contract that was in force for them when the request was made.
+      next.serviceContractId = await contractForRequest(tx, next.customerId as string | null, (next.siteId as string | null) ?? null, before.createdAt);
     }
 
     // Business rules on edit.
@@ -933,12 +939,12 @@ export async function updateRequest(
     const srMode = next.kind === "SERVICE_REQUEST" ? settings.srSlaMode : "CONDITION";
     const pickChanged = srMode !== "CONDITION" && "slaId" in changes && (changes.slaId ?? null) !== (before.slaChosen ? before.slaId : null);
     // Phase 421: a new customer (from a new requester or site) can make a different SLA match.
-    const customerChanged = (next.customerId ?? null) !== (before.customerId ?? null);
+    const customerChanged = (next.customerId ?? null) !== (before.customerId ?? null) || (next.serviceContractId ?? null) !== (before.serviceContractId ?? null);
     if (pickChanged || customChanged || customerChanged || SLA_FIELDS.some((k) => k in changes || k in rules.set)) {
       const pickId = srMode === "CONDITION" ? null : "slaId" in changes ? ((changes.slaId as string | null) ?? null) : before.slaChosen ? before.slaId : null;
       const picked = await pickableSla(tx, pickId, (next.siteId as string) ?? null);
       if (pickChanged && pickId && !picked) throw new RequestError("Check the highlighted fields.", { slaId: ["Choose an active service request SLA."] });
-      const conditioned = srMode === "USER" ? null : await matchSla(tx, next.kind as "INCIDENT", (next.siteId as string) ?? null, criteriaSubject(next, before.requester.email, afterCustom));
+      const conditioned = srMode === "USER" ? null : await matchSla(tx, next.kind as "INCIDENT", (next.siteId as string) ?? null, criteriaSubject(next, before.requester.email, afterCustom), (next.serviceContractId as string | null) ?? null);
       const { sla: matched, chosen } = serviceSla(srMode, settings.srSlaConditionWins, picked, conditioned);
       if (chosen !== before.slaChosen) slaPatch = { slaChosen: chosen };
       if ((matched?.id ?? null) !== before.slaId) {
@@ -983,6 +989,7 @@ export async function updateRequest(
         : {}),
       siteId: (next.siteId as string) ?? null,
       customerId: (next.customerId as string) ?? null,
+      serviceContractId: (next.serviceContractId as string) ?? null,
       departmentId: (next.departmentId as string) ?? null,
       statusId: newStatus.id,
       priorityId: (next.priorityId as string) ?? null,

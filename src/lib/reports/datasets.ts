@@ -5,6 +5,8 @@ import { assetWhereFor } from "@/lib/assets/scope";
 import type { CurrentUser } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { contractWhereFor } from "@/lib/contracts/service";
+import { serviceContractWhereFor } from "@/lib/service-contracts/service";
+import { DAY_MS, KIND_SHORT, SERVICE_CONTRACT_STATE_LABEL, VISIT_STATE_LABEL, serviceContractRef, serviceContractState, visitState } from "@/lib/service-contracts/terms";
 import { CHANGE_STAGE_LABEL } from "@/lib/changes/stages";
 import { totalCost } from "@/lib/costs";
 import { db } from "@/lib/db";
@@ -115,6 +117,9 @@ const requests: Dataset = {
     { key: "group", label: "Group", column: "groupId", labels: names("technicianGroup"), empty: "No group" },
     { key: "category", label: "Category", column: "categoryId", labels: names("category"), empty: "No category" },
     { key: "site", label: "Site", column: "siteId", labels: names("site"), empty: "No site" },
+    // Phase 424: whose request it is, and the service contract it falls under.
+    { key: "customer", label: "Customer", column: "customerId", labels: names("customer"), empty: "No customer" },
+    { key: "serviceContract", label: "Service contract", column: "serviceContractId", labels: names("serviceContract"), empty: "No service contract" },
     { key: "mode", label: "Mode", column: "modeId", labels: names("mode"), empty: "No mode" },
     { key: "requestType", label: "Request type", column: "requestTypeId", labels: names("requestType"), empty: "No type" },
     { key: "kind", label: "Kind", column: "kind", labels: fixed({ INCIDENT: "Incident", SERVICE_REQUEST: "Service request" }) },
@@ -164,6 +169,9 @@ const requests: Dataset = {
     { key: "status", label: "Status", select: { status: { select: { name: true } } }, read: (r) => name(r.status) },
     { key: "priority", label: "Priority", select: { priority: { select: { name: true } } }, read: (r) => name(r.priority) },
     { key: "category", label: "Category", select: { category: { select: { name: true } } }, read: (r) => name(r.category) },
+    { key: "customer", label: "Customer", select: { customer: { select: { name: true } } }, read: (r) => name(r.customer) },
+    { key: "site", label: "Site", select: { site: { select: { name: true } } }, read: (r) => name(r.site) },
+    { key: "serviceContract", label: "Service contract", select: { serviceContract: { select: { name: true } } }, read: (r) => name(r.serviceContract) },
     { key: "createdAt", label: "Created", select: { createdAt: true }, read: (r) => r.createdAt as Date },
     { key: "resolvedAt", label: "Resolved", select: { resolvedAt: true }, read: (r) => r.resolvedAt as Date | null },
     { key: "dueAt", label: "Due by", select: { resolutionDueAt: true }, read: (r) => r.resolutionDueAt as Date | null },
@@ -179,6 +187,9 @@ const requests: Dataset = {
     { key: "status", label: "Status", options: options("status", { isActive: true }), where: inIds("statusId") },
     { key: "priority", label: "Priority", options: options("priority", { isActive: true }), where: inIds("priorityId") },
     { key: "group", label: "Group", options: options("technicianGroup"), where: inIds("groupId") },
+    { key: "customer", label: "Customer", options: options("customer"), where: inIds("customerId") },
+    { key: "site", label: "Site", options: options("site"), where: inIds("siteId") },
+    { key: "serviceContract", label: "Service contract", options: options("serviceContract"), where: inIds("serviceContractId") },
     { key: "kind", label: "Kind", options: [{ value: "INCIDENT", label: "Incident" }, { value: "SERVICE_REQUEST", label: "Service request" }], where: (v) => ({ kind: { in: v } }) },
     { key: "overdue", label: "SLA", options: [{ value: "true", label: "SLA violated" }, { value: "false", label: "Within SLA" }], where: (v) => (v.length === 1 ? { isOverdue: v[0] === "true" } : {}) },
     { key: "state", label: "Open or completed", options: [{ value: "IN_PROGRESS", label: "Open" }, { value: "COMPLETED", label: "Completed" }], where: (v) => ({ status: { statusType: { in: v } } }) },
@@ -519,6 +530,9 @@ const worklogs: Dataset = {
     { key: "type", label: "Worklog type", column: "worklogTypeId", labels: names("worklogType"), empty: "No type" },
     { key: "group", label: "Request group", select: { request: { select: { group: { select: { name: true } } } } }, read: (r) => name(get(r, "request.group")) },
     { key: "category", label: "Request category", select: { request: { select: { category: { select: { name: true } } } } }, read: (r) => name(get(r, "request.category")) },
+    // Phase 424: the time a customer, or a service contract, took.
+    { key: "customer", label: "Customer", select: { request: { select: { customer: { select: { name: true } } } } }, read: (r) => name(get(r, "request.customer")), empty: "No customer" },
+    { key: "serviceContract", label: "Service contract", select: { request: { select: { serviceContract: { select: { name: true } } } } }, read: (r) => name(get(r, "request.serviceContract")), empty: "No service contract" },
   ],
   measures: [
     { key: "hours", label: "Hours logged", select: { minutes: true }, read: (r) => (r.minutes as number) / 60, agg: "sum", format: fmtHours },
@@ -537,9 +551,140 @@ const worklogs: Dataset = {
   filters: [
     { key: "technician", label: "Technician", options: options("user", { userType: "TECHNICIAN" }), where: inIds("technicianId") },
     { key: "type", label: "Worklog type", options: options("worklogType"), where: inIds("worklogTypeId") },
+    { key: "customer", label: "Customer", options: options("customer"), where: (v) => ({ request: { customerId: { in: v } } }) },
   ],
   hrefSelect: { request: { select: { number: true } } },
   href: (r) => `/requests/${get(r, "request.number")}`,
+};
+
+// Service contracts (Phase 424) ---------------------------------------------------------------
+
+const TERM = { startDate: true, endDate: true, canceledAt: true, notifyDaysBefore: true };
+const VISITS = { visits: { select: { plannedFor: true, doneOn: true } } };
+const contractStatus = (r: Row) => SERVICE_CONTRACT_STATE_LABEL[serviceContractState(r as unknown as Parameters<typeof serviceContractState>[0])].label;
+const visitStates = (r: Row) => ((r.visits as { plannedFor: Date; doneOn: Date | null }[] | undefined) ?? []).map((v) => visitState(v));
+const visitStatus = (r: Row) => VISIT_STATE_LABEL[visitState(r as unknown as Parameters<typeof visitState>[0])].label;
+/** A visit not done by the end of its day (with the half day of grace) is missed. */
+const missedBefore = () => new Date(Date.now() - 1.5 * DAY_MS);
+
+const serviceContracts: Dataset = {
+  key: "serviceContracts",
+  label: "Service contracts",
+  description: "Contracts held with customers: term, value, status and visits.",
+  module: "contracts",
+  delegate: () => db.serviceContract as unknown as Delegate,
+  scope: (u) => serviceContractWhereFor(u, "view"),
+  dates: [
+    { key: "endDate", label: "Ends" },
+    { key: "startDate", label: "Starts" },
+    { key: "createdAt", label: "Added" },
+  ],
+  groups: [
+    { key: "customer", label: "Customer", column: "customerId", labels: names("customer") },
+    { key: "kind", label: "Kind", column: "kind", labels: fixed(KIND_SHORT) },
+    { key: "owner", label: "Owner", column: "ownerId", labels: names("user"), empty: "No owner" },
+    { key: "state", label: "Status", select: TERM, read: contractStatus },
+  ],
+  measures: [
+    { key: "value", label: "Total contract value", select: { value: true }, read: (r) => (r.value == null ? null : Number(r.value)), agg: "sum", format: fmtMoney },
+    { key: "visitsDone", label: "Visits done", select: VISITS, read: (r) => visitStates(r).filter((s) => s === "DONE").length, agg: "sum", format: fmtCount },
+    { key: "visitsMissed", label: "Visits missed", select: VISITS, read: (r) => visitStates(r).filter((s) => s === "MISSED").length, agg: "sum", format: fmtCount },
+  ],
+  columns: [
+    { key: "ref", label: "Contract", select: { number: true }, read: (r) => serviceContractRef(r.number as number) },
+    { key: "name", label: "Name", select: { name: true }, read: (r) => r.name as string },
+    { key: "customer", label: "Customer", select: { customer: { select: { name: true } } }, read: (r) => name(r.customer) },
+    { key: "kind", label: "Kind", select: { kind: true }, read: (r) => KIND_SHORT[r.kind as keyof typeof KIND_SHORT] },
+    { key: "startDate", label: "Starts", select: { startDate: true }, read: (r) => r.startDate as Date },
+    { key: "endDate", label: "Ends", select: { endDate: true }, read: (r) => r.endDate as Date },
+    { key: "value", label: "Value", select: { value: true }, read: (r) => (r.value == null ? null : Number(r.value)) },
+    { key: "state", label: "Status", select: TERM, read: contractStatus },
+    {
+      key: "visits",
+      label: "Visits",
+      select: VISITS,
+      read: (r) => {
+        const all = visitStates(r);
+        const missed = all.filter((s) => s === "MISSED").length;
+        return all.length ? `${all.filter((s) => s === "DONE").length} of ${all.length} done${missed ? `, ${missed} missed` : ""}` : null;
+      },
+    },
+    { key: "owner", label: "Owner", select: { owner: { select: { name: true } } }, read: (r) => name(r.owner) },
+  ],
+  defaultColumns: ["ref", "name", "customer", "kind", "endDate", "value", "state", "visits"],
+  filters: [
+    { key: "customer", label: "Customer", options: options("customer"), where: inIds("customerId") },
+    { key: "kind", label: "Kind", options: Object.entries(KIND_SHORT).map(([value, label]) => ({ value, label })), where: (v) => ({ kind: { in: v } }) },
+    {
+      key: "ending",
+      label: "Ending within",
+      options: [30, 60, 90, 180].map((d) => ({ value: String(d), label: `${d} days` })),
+      // Still in force, not renewed, and its last day inside the longest window ticked.
+      where: (v) => {
+        const days = Math.max(0, ...v.map(Number).filter((n) => Number.isFinite(n) && n > 0 && n <= 3660));
+        return days ? { canceledAt: null, renewedBy: null, endDate: { gte: new Date(Date.now() - DAY_MS), lte: new Date(Date.now() + days * DAY_MS) } } : {};
+      },
+    },
+  ],
+  hrefSelect: { id: true },
+  href: (r) => `/service-contracts/${r.id}`,
+};
+
+const serviceVisits: Dataset = {
+  key: "serviceVisits",
+  label: "Service contract visits",
+  description: "Preventive visits planned and done under service contracts.",
+  module: "contracts",
+  delegate: () => db.serviceVisit as unknown as Delegate,
+  scope: (u) => {
+    const w = serviceContractWhereFor(u, "view");
+    return w ? { contract: w } : null;
+  },
+  dates: [
+    { key: "plannedFor", label: "Planned for" },
+    { key: "doneOn", label: "Done on" },
+  ],
+  groups: [
+    { key: "customer", label: "Customer", select: { contract: { select: { customer: { select: { name: true } } } } }, read: (r) => name(get(r, "contract.customer")) },
+    { key: "contract", label: "Service contract", column: "contractId", labels: names("serviceContract") },
+    { key: "site", label: "Site", column: "siteId", labels: names("site"), empty: "No site" },
+    { key: "state", label: "Status", select: { plannedFor: true, doneOn: true }, read: visitStatus },
+    { key: "doneBy", label: "Done by", column: "doneById", labels: names("user"), empty: "Not done" },
+  ],
+  measures: [],
+  columns: [
+    { key: "contract", label: "Contract", select: { contract: { select: { number: true, name: true } } }, read: (r) => `${serviceContractRef(get(r, "contract.number") as number)} ${get(r, "contract.name")}` },
+    { key: "customer", label: "Customer", select: { contract: { select: { customer: { select: { name: true } } } } }, read: (r) => name(get(r, "contract.customer")) },
+    { key: "site", label: "Site", select: { site: { select: { name: true } } }, read: (r) => name(r.site) },
+    { key: "plannedFor", label: "Planned for", select: { plannedFor: true }, read: (r) => r.plannedFor as Date },
+    { key: "state", label: "Status", select: { plannedFor: true, doneOn: true }, read: visitStatus },
+    { key: "doneOn", label: "Done on", select: { doneOn: true }, read: (r) => r.doneOn as Date | null },
+    { key: "doneBy", label: "Done by", select: { doneBy: { select: { name: true } } }, read: (r) => name(r.doneBy) },
+    { key: "note", label: "Note", long: true, select: { note: true }, read: (r) => (r.note as string | null) ?? null },
+  ],
+  defaultColumns: ["contract", "customer", "site", "plannedFor", "state", "doneOn", "doneBy"],
+  filters: [
+    {
+      key: "state",
+      label: "Status",
+      options: [
+        { value: "done", label: "Done" },
+        { value: "missed", label: "Missed" },
+        { value: "todo", label: "Still to do" },
+      ],
+      where: (v) => {
+        const parts = [
+          ...(v.includes("done") ? [{ doneOn: { not: null } }] : []),
+          ...(v.includes("missed") ? [{ doneOn: null, plannedFor: { lt: missedBefore() } }] : []),
+          ...(v.includes("todo") ? [{ doneOn: null, plannedFor: { gte: missedBefore() } }] : []),
+        ];
+        return parts.length ? { OR: parts } : {};
+      },
+    },
+    { key: "customer", label: "Customer", options: options("customer"), where: (v) => ({ contract: { customerId: { in: v } } }) },
+  ],
+  hrefSelect: { contractId: true },
+  href: (r) => `/service-contracts/${r.contractId}`,
 };
 
 // Projects ----------------------------------------------------------------------------------
@@ -646,7 +791,7 @@ const loans: Dataset = {
 };
 
 export const DATASETS: Record<string, Dataset> = Object.fromEntries(
-  [requests, problems, changes, releases, assets, surveys, solutions, contracts, purchases, worklogs, projects, loans].map((d) => [d.key, d]),
+  [requests, problems, changes, releases, assets, surveys, solutions, contracts, serviceContracts, serviceVisits, purchases, worklogs, projects, loans].map((d) => [d.key, d]),
 );
 
 export function availableDatasets(user: CurrentUser) {

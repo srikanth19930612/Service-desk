@@ -21,6 +21,8 @@ export const LIST_COLUMNS = [
   { key: "department", label: "Department", default: false },
   // Phase 421: the customer company the request is for.
   { key: "customer", label: "Customer", default: false },
+  // Phase 423: the service contract the request falls under.
+  { key: "serviceContract", label: "Service contract", default: false },
   { key: "requestType", label: "Request type", default: false },
   { key: "mode", label: "Mode", default: false },
   { key: "level", label: "Level", default: false },

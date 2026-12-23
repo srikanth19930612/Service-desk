@@ -4,7 +4,9 @@ import { Card, PageHeader } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 
 const MODULES = [
-  { href: "/contracts", module: "contracts", title: "Contracts", text: "Vendor contracts, end dates and renewal reminders." },
+  // Phase 423: the contracts held with customers, under the same right as vendor contracts.
+  { href: "/service-contracts", module: "contracts", title: "Service contracts", text: "AMC, CMC and O&M contracts with customers: terms, SLAs, visits and renewals." },
+  { href: "/contracts", module: "contracts", title: "Vendor contracts", text: "What you buy from vendors: end dates and renewal reminders." },
   { href: "/purchases", module: "purchases", title: "Purchase orders", text: "Raise, approve, order and receive goods into assets." },
   { href: "/projects", module: "projects", title: "Projects", text: "Milestones, tasks and a timeline for bigger work." },
   { href: "/maintenance", module: "maintenance", title: "Preventive maintenance", text: "Routine requests and changes raised on a schedule." },
@@ -16,7 +18,7 @@ export default async function OperationsPage() {
   if (!shown.length) redirect("/forbidden");
   return (
     <div>
-      <PageHeader title="Operations" description="Contracts, purchasing, projects and planned maintenance." />
+      <PageHeader title="Operations" description="Service contracts, vendor contracts, purchasing, projects and planned maintenance." />
       <div className="grid gap-4 sm:grid-cols-2">
         {shown.map((m) => (
           <Link key={m.href} href={m.href}>

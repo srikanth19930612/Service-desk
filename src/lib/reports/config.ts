@@ -2,7 +2,8 @@
 // (see datasets.ts); nothing from here is ever used as a raw database path.
 import * as z from "zod";
 
-export const PERIODS = { "7d": 7, "30d": 30, "90d": 90, "365d": 365, all: null } as const;
+// Phase 424: "thisMonth" and "lastMonth" are calendar months in the desk's time zone (see period.ts).
+export const PERIODS = { "7d": 7, "30d": 30, "90d": 90, "365d": 365, thisMonth: "thisMonth", lastMonth: "lastMonth", all: null } as const;
 export type PeriodKey = keyof typeof PERIODS;
 
 export const ReportConfigSchema = z.object({
@@ -24,7 +25,7 @@ export const ReportConfigSchema = z.object({
   filters: z.record(z.string().max(50), z.array(z.string().max(100)).max(100)).default({}),
   /** Date field the period applies to, and the period. */
   dateField: z.string().max(40).optional(),
-  period: z.enum(["7d", "30d", "90d", "365d", "all"]).default("30d"),
+  period: z.enum(["7d", "30d", "90d", "365d", "thisMonth", "lastMonth", "all"]).default("30d"),
   /** Drill-down: show the records behind one summary row or matrix cell (group key -> value). */
   drill: z
     .array(z.object({ group: z.string().max(50), key: z.string().max(200) }))

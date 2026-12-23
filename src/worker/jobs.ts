@@ -7,6 +7,7 @@ import { processInboundEmails } from "@/lib/requests/inbound";
 import { sendAcknowledgementReminders, sendLoanDueNotices, sendDepartmentLoanDueNotices } from "@/lib/assets/follow-ups";
 import { sendExpiryReminders } from "@/lib/assets/reminders";
 import { autoRenewContracts, purgeTrashedContracts, raiseContractRequests, sendContractReminders } from "@/lib/contracts/service";
+import { sendServiceContractReminders } from "@/lib/service-contracts/service";
 import { runDueMaintenance } from "@/lib/maintenance/service";
 import { purgeTrashedMilestones } from "@/lib/projects/milestones";
 import { purgeTrashedProjects } from "@/lib/projects/service";
@@ -115,6 +116,12 @@ export const JOBS: ScheduledJob[] = [
     name: "contracts.reminders",
     cron: "0 3 * * *",
     run: () => sendContractReminders(),
+  },
+  {
+    // Phase 423: service contracts with customers: ending soon, and visits coming up (technicians only).
+    name: "service-contracts.reminders",
+    cron: "5 3 * * *",
+    run: () => sendServiceContractReminders(),
   },
   {
     name: "contracts.requests",

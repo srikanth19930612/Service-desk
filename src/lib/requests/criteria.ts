@@ -12,6 +12,8 @@ export const CRITERIA_FIELDS = {
   siteId: { label: "Site", type: "ref", source: "site" },
   // Phase 421: the customer company the request is for (its requester's, else its site's).
   customerId: { label: "Customer", type: "ref", source: "customer" },
+  // Phase 423: the service contract the request falls under.
+  serviceContractId: { label: "Service contract", type: "ref", source: "serviceContract" },
   departmentId: { label: "Department", type: "ref", source: "department" },
   groupId: { label: "Group", type: "ref", source: "group" },
   technicianId: { label: "Technician", type: "ref", source: "technician" },

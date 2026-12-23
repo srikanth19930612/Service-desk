@@ -1,8 +1,11 @@
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { CheckList } from "@/components/check-list";
-import { Card, Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
-import { requireAdmin } from "@/lib/auth/session";
+import Link from "next/link";
+import { Badge, ButtonLink, Card, Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
+import { can, requireAdmin } from "@/lib/auth/session";
+import { dayText } from "@/lib/history-values";
+import { SERVICE_CONTRACT_STATE_LABEL, serviceContractRef, serviceContractState } from "@/lib/service-contracts/terms";
 import { linkedNotice } from "@/lib/customers/notice";
 import { linkPreview } from "@/lib/customers/service";
 import { db } from "@/lib/db";
@@ -11,7 +14,7 @@ import { deleteCustomerAction, linkPeopleAction, saveCustomerAction } from "../a
 
 /** Phase 421: one customer: its details, mail domains and sites, and the people and requests tied to it. */
 export default async function CustomerEdit({ params, searchParams }: PageProps<"/admin/customers/[id]">) {
-  await requireAdmin("admin.organization");
+  const user = await requireAdmin("admin.organization");
   const { id } = await params;
   const linked = linkedNotice((await searchParams).linked);
   const isNew = id === "new";
@@ -22,6 +25,11 @@ export default async function CustomerEdit({ params, searchParams }: PageProps<"
         include: { domains: { select: { domain: true }, orderBy: { domain: "asc" } }, sites: { select: { id: true } }, _count: { select: { people: true, requests: true } } },
       });
   if (!isNew && !customer) notFound();
+  // Phase 423: the service contracts held with this customer, for those who may see contracts.
+  const contracts =
+    customer && can(user, "contracts", "view")
+      ? await db.serviceContract.findMany({ where: { customerId: customer.id }, orderBy: [{ endDate: "desc" }, { number: "desc" }], take: 20, select: { id: true, number: true, name: true, startDate: true, endDate: true, canceledAt: true, notifyDaysBefore: true } })
+      : null;
   const [technicians, sites, waiting] = await Promise.all([
     db.user.findMany({
       where: { userType: "TECHNICIAN", OR: [{ isActive: true }, ...(customer?.accountManagerId ? [{ id: customer.accountManagerId }] : [])] },
@@ -112,6 +120,45 @@ export default async function CustomerEdit({ params, searchParams }: PageProps<"
           ) : (
             <p className="mt-3 text-sm text-sd-text">Nobody is waiting to be linked: everyone who writes from its mail domains already has a customer.</p>
           )}
+        </Card>
+      ) : null}
+
+      {customer && contracts ? (
+        <Card className="mt-6 p-5" data-customer-contracts>
+          <h2 className="text-base font-semibold text-sd-title">Service contracts</h2>
+          {contracts.length ? (
+            <ul className="mt-2 space-y-1 text-sm text-sd-text">
+              {contracts.map((c) => {
+                const state = SERVICE_CONTRACT_STATE_LABEL[serviceContractState(c)];
+                return (
+                  <li key={c.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <Link href={`/service-contracts/${c.id}`} className="font-medium text-indigo-700 hover:underline">
+                      {serviceContractRef(c.number)} {c.name}
+                    </Link>
+                    <span className="text-sd-muted">
+                      {dayText(c.startDate)} to {dayText(c.endDate)}
+                    </span>
+                    <Badge color={state.color}>{state.label}</Badge>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="mt-1 text-sm text-sd-text">No service contract with this customer yet.</p>
+          )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {can(user, "contracts", "create") ? (
+              <ButtonLink href={`/service-contracts/new?customer=${customer.id}`} variant="secondary">
+                New contract
+              </ButtonLink>
+            ) : null}
+            {/* Phase 424: last month for this customer, laid out for paper. */}
+            {can(user, "reports", "view") ? (
+              <ButtonLink href={`/print/customers/${customer.id}/service-report`} variant="secondary" target="_blank">
+                Monthly service report
+              </ButtonLink>
+            ) : null}
+          </div>
         </Card>
       ) : null}
     </div>

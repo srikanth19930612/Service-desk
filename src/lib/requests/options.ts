@@ -10,7 +10,7 @@ const sorted = { orderBy: [{ sortOrder: "asc" as const }, { name: "asc" as const
 
 /** Everything a request form or rule editor may offer. Inactive values are excluded. */
 export async function loadRequestOptions() {
-  const [statuses, priorities, impacts, urgencies, levels, modes, requestTypes, closureCodes, categories, subCategories, items, groups, technicians, sites, departments, templates, taskTypes, worklogTypes, customers] =
+  const [statuses, priorities, impacts, urgencies, levels, modes, requestTypes, closureCodes, categories, subCategories, items, groups, technicians, sites, departments, templates, taskTypes, worklogTypes, customers, serviceContracts] =
     await Promise.all([
       db.status.findMany({ where: { isActive: true }, ...sorted }),
       db.priority.findMany({ where: { isActive: true }, ...sorted }),
@@ -35,6 +35,8 @@ export async function loadRequestOptions() {
       db.taskType.findMany({ where: { isActive: true }, ...sorted }),
       db.worklogType.findMany({ where: { isActive: true }, ...sorted }),
       db.customer.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+      // Phase 423: for conditions and filters; a request's contract follows its customer and site.
+      db.serviceContract.findMany({ where: { canceledAt: null }, orderBy: { number: "desc" }, take: 2000, select: { id: true, number: true, name: true, customer: { select: { name: true } } } }),
     ]);
   return {
     status: statuses.map((s) => ({ value: s.id, label: s.name, statusType: s.statusType, systemKey: s.systemKey })),
@@ -53,6 +55,7 @@ export async function loadRequestOptions() {
     site: named(sites),
     // Phase 421: for conditions and filters; a request's customer is never picked on its form.
     customer: named(customers),
+    serviceContract: serviceContracts.map((c) => ({ value: c.id, label: `SC-${c.number} ${c.name} (${c.customer.name})` })),
     department: named(departments),
     template: templates.map((t) => ({ value: t.id, label: t.name, kind: t.kind })),
     taskType: named(taskTypes),

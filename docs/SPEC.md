@@ -9741,6 +9741,93 @@ check of the vault key in the restore drill.
 
 Tests: `src/lib/vault/vault.test.ts`, `src/lib/phase422.int.test.ts`, `e2e/phase422.spec.ts`.
 
+## Phase 423 — Service contracts: what is agreed with each customer
+
+The company sells annual maintenance (AMC), comprehensive maintenance (CMC) and operations and
+maintenance (O&M) contracts. The desk had contracts with vendors only. It now keeps the contracts
+held **with customers** too: **Operations > Service contracts**.
+
+- **A service contract** (`ServiceContract`, shown as `SC-<number>`) has a customer, a name, a
+  kind (AMC, CMC, O&M, warranty support, other), the customer's own reference, a first and a last
+  day, a value and how it is billed, the visits promised a year, an owner, and the days before its
+  end from which it shows as **Ending soon**. It covers every site of the customer, or only the
+  sites ticked. Vendor contracts stay as they were (`Contract`, now called Vendor contracts in
+  Operations).
+- **Rights.** The existing `contracts` right governs them (view, create, edit, delete; a grant
+  below "all" means the contracts a person owns or made). No new right and no new role, so a desk
+  that is already running needs nothing set up.
+- **The contract a request falls under** (`Request.serviceContractId`) is worked out when the
+  request is made and again when its requester or site changes: a contract of the request's
+  customer, in force when the request was made, that covers its site. A contract that lists the
+  site comes before one for every site; then the one that started last. A request with no site
+  falls under a contract for every site only. Nobody picks it by hand. It is a list column, a
+  sort, a condition for rules and views, a line in the request's history and a row on the Details
+  tab. Requests that existed before a contract was added are not touched.
+- **SLAs.** A contract ticks the SLAs it promises. A request under the contract gets the first of
+  those whose conditions match (so one SLA per priority works); if none matches, SLAs match as for
+  any other request. An SLA ticked on any service contract is kept for requests under those
+  contracts: it never matches anything else (`matchSla`).
+- **Visits** (`ServiceVisit`). "Visits a year" plans that many preventive visits evenly over the
+  term. A visit is planned, due (within 7 days), done or missed. Marking one done records the day,
+  who, a note and, optionally, the request it was done under (a request of the same customer; one
+  visit per request). Changing the term or the visits a year plans the visits not yet done again;
+  visits done stay and count. A visit can be added, moved or taken off the plan by hand.
+- **Renewal** makes a new contract on the same terms, sites and SLAs that starts the day after the
+  old one ends, with its own visits; a contract is renewed once. **Cancel** stops new requests
+  falling under it from that moment and can be taken back. A contract with requests or visits done
+  under it is not deleted, and a customer with service contracts is not deleted either.
+- **Reminders** (`service-contracts.reminders`, daily): the owner and the customer's account
+  manager hear once when a contract enters its reminder period (again if its end date changes),
+  and once a week before each visit. Technicians only: nothing here writes to a customer. Both
+  mails are notification rules (Contract group) that can be reworded or switched off.
+- **Where it shows.** The list has four counts (current, ending soon, visits due this week, visits
+  missed), tabs by status and a search. A customer's page in Setup lists its contracts.
+- **Dates.** A term's first and last day are kept as UTC midnights; "in force" allows half a day
+  either side, so the desk's own time zone never cuts off the first or the last day.
+
+Not built in this phase: a list of covered assets per contract (cover is by site), picking a
+request's contract by hand, raising a request automatically for each visit, sending anything to
+the customer, and reports by customer and contract (Phase 424).
+
+## Phase 424 — Reports by customer and contract, and a monthly service report
+
+Customers ask each month what was done for them. Until now no report could be grouped or
+filtered by customer.
+
+- **Requests** reports group, filter and list by **Customer** and by **Service contract**; the
+  list also has a Site column and filter. **Request time spent** groups and filters by the
+  customer and the contract of the request the time was logged on.
+- **Two new data sets**, both under the existing `contracts` right (a grant below "all" shows the
+  contracts a person owns or made): **Service contracts** (group by customer, kind, owner or
+  status; total value, visits done and visits missed; a filter for contracts ending within 30, 60,
+  90 or 180 days that are still in force and not renewed) and **Service contract visits** (group by
+  customer, contract, site, status or who did it; filter done, missed or still to do).
+- **Calendar months.** A report's period can be **This month** or **Last month**: whole months in
+  the desk's time zone (the first site's), named in the report's heading line ("Created:
+  March 2027"). Last month ends at the first moment of this month.
+- **Sixteen ready-made reports** in a new folder, **Customers and service contracts**: requests,
+  open requests, status, SLA and resolution time by customer; requests and SLA by service
+  contract; time spent by customer (90 days and last month); all service contracts, those ending
+  within 90 days, value by customer, by kind; visits missed and visits by customer. They export
+  and schedule like any other report (schedules mail technicians only).
+- **Monthly service report** (`/print/customers/<id>/service-report`, from the customer's page in
+  Setup and from each service contract). One customer, one calendar month (last month unless
+  another is chosen; "Earlier month" and "Later month" step through). It shows requests raised,
+  completed and open at the end of the month; first responses and resolutions kept in time, of
+  those that had a time promised; the average hours from raised to resolved; hours logged; the
+  contracts in force; visits done, missed and coming up next month; requests raised by priority and
+  by category; and the lists of requests completed and still open. It is laid out for paper: print
+  it or save it as a PDF from the print dialog. It needs the `reports` right and shows only the
+  requests and contracts the reader's own rights allow.
+- A response or resolution counts as **in time** when it happened by its due time; as missed when
+  it happened later, or has not happened and the time has passed (judged at the end of the month,
+  or now for the month still running). A visit is **missed** when its planned day in the month has
+  gone without it being done.
+
+Not built in this phase: sending the monthly report to the customer (the desk writes nothing to
+customers by itself yet), a PDF made by the server, the customer's own logo on the report, and
+charts on the report.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

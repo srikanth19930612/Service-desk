@@ -61,6 +61,8 @@ export async function Builder({ datasets, dataset, config }: { datasets: Dataset
                   <option value="30d">Last 30 days</option>
                   <option value="90d">Last 90 days</option>
                   <option value="365d">Last 12 months</option>
+                  <option value="thisMonth">This month</option>
+                  <option value="lastMonth">Last month</option>
                   <option value="all">Any time</option>
                 </select>
               </div>

@@ -25,6 +25,9 @@ model Region {
 
 model Site {
   credentials        Credential[]
+  /// Phase 423: the service contracts that list this site, and the visits planned at it.
+  serviceContracts   ServiceContractSite[]
+  serviceVisits      ServiceVisit[]
   licenses           SoftwareLicense[]
   id                 String            @id @default(cuid())
   consumables        Consumable[]
@@ -80,6 +83,7 @@ model Customer {
   people           User[]           @relation("CustomerPeople")
   requests         Request[]
   credentials      Credential[]
+  serviceContracts ServiceContract[]
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
 }
@@ -94,6 +98,117 @@ model CustomerDomain {
   createdAt  DateTime @default(now())
 
   @@index([customerId])
+}
+
+/// Phase 423: the kinds of contract held with a customer.
+enum ServiceContractKind {
+  AMC
+  CMC
+  OM
+  WARRANTY
+  OTHER
+}
+
+/// Phase 423: how a service contract is billed.
+enum ServiceBilling {
+  ONE_TIME
+  MONTHLY
+  QUARTERLY
+  HALF_YEARLY
+  YEARLY
+}
+
+/// Phase 423: a contract held WITH a customer (AMC, CMC, O&M): what is covered, for how long and
+/// on which terms. A vendor contract (what the company buys) is `Contract`.
+model ServiceContract {
+  id               String                @id @default(cuid())
+  /// From service_contract_number_seq; shown as SC-<number>.
+  number           Int                   @unique
+  name             String
+  kind             ServiceContractKind   @default(AMC)
+  /// The customer's own reference: their order or agreement number.
+  customerRef      String?
+  customerId       String
+  customer         Customer              @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  description      String?
+  /// The first and the last day of the term (UTC midnight of each day).
+  startDate        DateTime
+  endDate          DateTime
+  value            Decimal?              @db.Decimal(14, 2)
+  billing          ServiceBilling?
+  /// Preventive visits promised in a year (0: none).
+  visitsPerYear    Int                   @default(0)
+  /// True: every site of the customer is covered. False: only the sites listed.
+  allSites         Boolean               @default(true)
+  sites            ServiceContractSite[]
+  /// The SLAs a request under this contract can get; the first whose conditions match wins.
+  slas             ServiceContractSla[]
+  /// The technician who looks after the contract.
+  ownerId          String?
+  owner            User?                 @relation("ServiceContractOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  /// Remind this many days before the end date.
+  notifyDaysBefore Int                   @default(60)
+  /// The end date the last reminder was sent for; a new end date re-arms the reminder.
+  remindedForEnd   DateTime?
+  renewedFromId    String?               @unique
+  renewedFrom      ServiceContract?      @relation("ServiceContractRenewal", fields: [renewedFromId], references: [id], onDelete: SetNull)
+  renewedBy        ServiceContract?      @relation("ServiceContractRenewal")
+  canceledAt       DateTime?
+  cancelReason     String?
+  createdById      String?
+  requests         Request[]
+  visits           ServiceVisit[]
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+
+  @@index([customerId, endDate])
+  @@index([endDate])
+}
+
+model ServiceContractSite {
+  contractId String
+  contract   ServiceContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  siteId     String
+  site       Site            @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@id([contractId, siteId])
+  @@index([siteId])
+}
+
+model ServiceContractSla {
+  contractId String
+  contract   ServiceContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  slaId      String
+  sla        Sla             @relation(fields: [slaId], references: [id], onDelete: Cascade)
+
+  @@id([contractId, slaId])
+  @@index([slaId])
+}
+
+/// Phase 423: one preventive visit a service contract promises: planned for a day, then marked done.
+model ServiceVisit {
+  id         String          @id @default(cuid())
+  contractId String
+  contract   ServiceContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  siteId     String?
+  site       Site?           @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  /// The day it is planned for (UTC midnight).
+  plannedFor DateTime
+  /// The day it was done; null while it is still to do.
+  doneOn     DateTime?
+  doneById   String?
+  doneBy     User?           @relation("ServiceVisitDoneBy", fields: [doneById], references: [id], onDelete: SetNull)
+  note       String?
+  /// The request the visit was done under, when there is one.
+  requestId  String?         @unique
+  request    Request?        @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  /// When the owner was told it is coming up (told once).
+  remindedAt DateTime?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  @@index([contractId, plannedFor])
+  @@index([plannedFor])
 }
 
 model Department {
@@ -344,6 +459,8 @@ model User {
   customerId                 String?
   customer                   Customer?                  @relation("CustomerPeople", fields: [customerId], references: [id], onDelete: SetNull)
   managedCustomers           Customer[]                 @relation("CustomerManager")
+  serviceContractsOwned ServiceContract[] @relation("ServiceContractOwner")
+  serviceVisitsDone     ServiceVisit[]    @relation("ServiceVisitDoneBy")
   reportingToId              String?
   reportingTo                User?                      @relation("Reporting", fields: [reportingToId], references: [id], onDelete: SetNull)
   directReports              User[]                     @relation("Reporting")
@@ -1225,6 +1342,11 @@ model Request {
   /// Phase 421: the customer the request is for: the requester's when it is made, changeable after.
   customerId              String?
   customer                Customer?            @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  /// Phase 423: the service contract the request falls under: the one in force for its customer and site when it was made.
+  serviceContractId       String?
+  serviceContract         ServiceContract?     @relation(fields: [serviceContractId], references: [id], onDelete: SetNull)
+  /// The preventive visit done under this request, when there is one.
+  serviceVisit            ServiceVisit?
   departmentId            String?
   department              Department?          @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   templateId              String?
@@ -1350,6 +1472,7 @@ model Request {
   @@index([requesterId])
   @@index([siteId])
   @@index([customerId])
+  @@index([serviceContractId])
   @@index([isDeleted, createdAt])
   @@index([resolutionDueAt])
   @@index([problemId])
@@ -1662,6 +1785,8 @@ model Sla {
   isActive               Boolean         @default(true)
   sortOrder              Int             @default(0)
   escalations            SlaEscalation[]
+  /// Phase 423: the service contracts that name this SLA. An SLA named by any is used only for requests under those contracts.
+  serviceContracts       ServiceContractSla[]
   requests               Request[]
   createdAt              DateTime        @default(now())
   updatedAt              DateTime        @updatedAt

@@ -9680,6 +9680,63 @@ in the portal, and reports by customer (Stage 4).
 Tests: `src/lib/customers/domains.test.ts`, `src/lib/customers/notice.test.ts`,
 `src/lib/phase421.int.test.ts`, `e2e/phase421.spec.ts`.
 
+## Phase 422 — Passwords: a vault for the logins of customers' systems
+
+The desk's engineers keep the logins of the firewalls, servers, recorders and portals they look
+after for customers. Those sat in spreadsheets. They now have a vault in the desk: **Passwords** in
+the menu, for those who hold its right.
+
+- **A kept login** (`Credential`) is a system name, a kind (server, firewall, switch, router,
+  Wi-Fi, storage, camera or recorder, UPS, printer, application, database, cloud or web account,
+  remote access, other), an optional customer, site and asset, an address and port, a user name,
+  a password, optional notes and an optional "change every N days". One system can have several
+  logins (admin, read-only, a service account): one entry each.
+- **Sealed with a key of its own.** Passwords and notes are sealed with AES-256-GCM under a key
+  derived (HKDF) from `VAULT_KEY`, a server setting that must differ from `SETTINGS_SECRET_KEY`
+  (the app refuses to start if the two are equal or the key is malformed). Each sealed value is
+  bound to its place (this login, this version; or this login's notes), so one copied onto another
+  row does not open. With no `VAULT_KEY` the vault is off and its pages say how to switch it on;
+  the rest of the desk is unaffected. `src/lib/vault/box.ts`.
+- **Unlocked per session, with the authenticator app.** Nothing is shown, copied, added or changed
+  until the person types a fresh 6-digit code from their authenticator app; the unlock belongs to
+  that browser session alone and lasts 10 minutes (`Session.vaultUnlockedUntil`), or until "Lock
+  now". Recovery codes do not open the vault, and someone with no authenticator app set up is sent
+  to set one up. Wrong codes count toward the same hold as at sign-in.
+- **A password leaves the server only on Show or Copy**, one at a time, as the answer to that
+  press; the page keeps it for 30 seconds and puts the dots back. Lists, searches, previews, the
+  log, the audit trail, errors, exports, reports and mails never carry one.
+- **Changing a password keeps the one before.** The current password and the five before it are
+  kept (`CredentialSecret`, one row a version) and can be shown by those who may; older ones are
+  dropped. The same password again is refused. A generator makes a new one in the browser
+  (8 to 64 characters, default 20, with or without symbols, no look-alike characters).
+- **Everything is written down.** `CredentialEvent` records who added, changed, showed, copied,
+  archived or restored which login, when and from which address, and which earlier version was
+  opened; never a value. Each login shows its own log; **Passwords > Log** shows all of it, by
+  person, action or system. Unlocking, a reached limit and a file import also go to the audit
+  trail (`vault.unlocked`, `vault.limit_reached`, `vault.imported`).
+- **A limit on opening.** More than 30 passwords shown or copied by one person within 10 minutes
+  locks their vault, writes a refusal to the log and puts a note under the bell of everyone who
+  manages users, with a link to the log.
+- **From a file.** *Add from a file* takes a CSV with the columns Customer, Site, System name,
+  Type, Address, Port, User name, Password, Notes, Asset tag, Change every (days); only System
+  name and Password are needed. The person chooses the file themself; it is read in memory, checked
+  row by row and previewed with the passwords masked, then every new login is added or none. A
+  login already kept (same customer, site, system and user name) is left as it is. The file is
+  never stored (`src/lib/vault/import.ts`).
+- **Nothing is deleted.** A login no longer used is archived (off the list, restorable); its log
+  stays. When a customer, site or asset goes, the login stays and loses only that link.
+- **Right `passwords`** with three actions: *view* (the list and the details, never a password),
+  *reveal* (show and copy) and *edit* (add, change, archive, import, read the whole log). A new
+  system role, **Password keeper**, holds all three everywhere; Administrator holds them like every
+  right; Site Administrator and the other roles do not. A role limited to its sites sees and adds
+  logins at those sites only. The access review lists who holds the role.
+
+Server setting: `VAULT_KEY` (see docs/DEPLOYMENT.md, section 11). Not in this phase: sharing a
+login with a customer, changing the password on the device itself, a browser extension, and a
+check of the vault key in the restore drill.
+
+Tests: `src/lib/vault/vault.test.ts`, `src/lib/phase422.int.test.ts`, `e2e/phase422.spec.ts`.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

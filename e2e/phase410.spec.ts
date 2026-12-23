@@ -107,9 +107,11 @@ test("the project pages show days as days, the typed progress, and everything wi
   await page.goto(`${projectUrl}?tab=plan`);
   await page.getByRole("link", { name: MILESTONE }).click();
   await expect(page.getByRole("heading", { level: 1, name: new RegExp(MILESTONE) })).toBeVisible({ timeout: 30_000 });
+  // The day it is closed, read from the clock now: a run that began before midnight may end after it.
+  const closedOn = DateTime.now().setZone(today.zone).toFormat("d LLL yyyy");
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(main).toContainText(`Schedule end${shown(6)}`);
-  await expect(main).toContainText(`Actual end${shown(0)}`, { timeout: 15_000 });
+  await expect(main).toContainText(`Actual end${closedOn}`, { timeout: 15_000 });
 
   // A linked change with a long title: Unlink is on the screen beside the side panel.
   await page.goto("/changes/new");

@@ -16,6 +16,8 @@ export const NAV_TABS = [
   { href: "/solutions", label: "Solutions", module: "solutions" },
   { href: "/assets", label: "Assets", module: "assets" },
   { href: "/cmdb", label: "CMDB", module: "assets" },
+  // The password vault, for those who hold its right (Phase 422).
+  { href: "/passwords", label: "Passwords", module: "passwords" },
   { href: "/reports", label: "Reports", module: "reports" },
   { href: "/operations", label: "Operations", module: ["contracts", "purchases", "projects", "maintenance"] },
 ] as const satisfies readonly { href: string; label: string; module: string | readonly string[] | null; action?: string }[];

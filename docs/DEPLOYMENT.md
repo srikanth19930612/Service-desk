@@ -524,3 +524,34 @@ freeze windows and maintenance schedules carry their own zones on top of this.
 | System status says no backup is recorded | `scripts/backup.sh` is not in cron, or it cannot reach the database to record the backup (its log says so). |
 | Emails stay queued | No outgoing server is set: set `SMTP_HOST` or Setup > Mail server settings; run `npm run mail:check` (section 4). |
 | Times are an hour or more off | `TZ` / `APP_TIME_ZONE` differ or are unset (section 9). |
+
+## 11. Passwords (the vault)
+The desk can keep the logins of customers' systems (Passwords in the menu). It is **off until you
+give it a key of its own**, `VAULT_KEY`, and the rest of the desk runs the same either way.
+
+To switch it on, on the server, in the desk's folder:
+
+```sh
+# 1. Make the key and show it ONCE. Write it down now, somewhere that is not this server
+#    and not where this server's backups go (a password manager, a sealed envelope in the safe).
+key="$(openssl rand -base64 32)"; echo "$key"
+# 2. Put it in the settings file and restart the two app containers.
+sed -i "s#^VAULT_KEY=.*#VAULT_KEY=\"$key\"#" .env.deploy; grep -q '^VAULT_KEY=' .env.deploy || echo "VAULT_KEY=\"$key\"" >> .env.deploy; unset key
+docker compose --env-file .env.deploy -f docker-compose.prod.yml up -d web worker
+```
+
+- **It must not be the same as `SETTINGS_SECRET_KEY`.** The app refuses to start if it is, or if the
+  key is not 32 bytes.
+- **Keep the key apart from the backups.** A backup holds the sealed passwords; the key opens them.
+  Someone who gets a backup but not the key reads nothing. Someone who loses the key reads nothing
+  either: there is no recovery, the logins would have to be entered again.
+- **Never change the key** once logins are kept: the kept passwords would stop opening. (They can
+  still be replaced one by one on their own pages.)
+- **Who may use it:** give the role *Password keeper* (Setup > Users and roles) to the people who
+  keep logins. Each of them needs two-factor sign-in with an authenticator app (My account): the
+  vault opens only with a fresh code from the app, for ten minutes at a time.
+- **Bringing a spreadsheet in:** Passwords > Add from a file. The person who owns the spreadsheet
+  uploads it themself; it is read once and not stored. Afterwards, delete the spreadsheet and every
+  copy of it (mail attachments, shared folders, the recycle bin).
+- **What is recorded:** every show, copy, change and import, with the person, the time and the
+  address, under Passwords > Log. No password is written there or in the application log.

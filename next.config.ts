@@ -10,7 +10,8 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   // Forward only browser errors to the dev log. Forwarding everything made the dev server
   // see its own log file change and reload open pages in a loop.
-  logging: { browserToTerminal: "error" },
+  // serverFunctions off: the development server would print each server action's arguments.
+  logging: { browserToTerminal: "error", serverFunctions: false },
   experimental: {
     // Request forms carry attachments (max 10 MB per file, 25 MB per submission).
     serverActions: { bodySizeLimit: "26mb" },

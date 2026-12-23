@@ -10,6 +10,7 @@
 // It needs the development database server (npm run db:up) and about 1.5 GB of memory a part. The
 // databases are named sde2e_<process>_<part> and dropped at the end.
 import { spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -21,6 +22,8 @@ const args = process.argv.slice(2);
 const parts = Number(args.find((a) => /^\d+$/.test(a)) ?? 4);
 const only = args.filter((a) => /^[A-Za-z][\w./-]*$/.test(a)).join(" ");
 const FIRST_PORT = 3410;
+// Phase 422: the password vault needs a key of its own; the run uses a throwaway one unless one is set.
+const vaultKey = process.env.VAULT_KEY || randomBytes(32).toString("base64");
 const CONTAINER = "servicedesk_svnt-db-1";
 const base = new URL(process.env.DATABASE_URL ?? "");
 if (!["localhost", "127.0.0.1"].includes(base.hostname)) throw new Error("DATABASE_URL is not on this computer: the tests are not run there.");
@@ -65,7 +68,7 @@ try {
       const storage = path.join(temp, `storage-${i}`);
       if (existsSync(files)) cpSync(files, storage, { recursive: true });
       const report = path.join(temp, `${i}.json`);
-      const env = { DATABASE_URL: urlOf(name(i)), STORAGE_DIR: storage, APP_URL: `http://localhost:${port}`, E2E_PORT: String(port), E2E_RUNNING: "1", SECURITY_CONTACT: "security@e2e.test" };
+      const env = { DATABASE_URL: urlOf(name(i)), STORAGE_DIR: storage, APP_URL: `http://localhost:${port}`, E2E_PORT: String(port), E2E_RUNNING: "1", SECURITY_CONTACT: "security@e2e.test", VAULT_KEY: vaultKey };
       // Node itself, not npx: stopping it stops the server.
       const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--port", String(port)], { env: { ...process.env, ...env }, stdio: "ignore" });
       servers.push(server);

@@ -13,6 +13,9 @@ export const MODULES = {
   purchases: ["view", "create", "edit", "delete", "approve"],
   projects: ["view", "create", "edit", "delete"],
   maintenance: ["view", "edit"],
+  // Phase 422: the password vault. "view" lists the logins (never a password), "reveal" shows and
+  // copies passwords, "edit" adds and changes them. Each open also needs the vault unlocked.
+  passwords: ["view", "reveal", "edit"],
   "admin.organization": ["manage"],
   "admin.users": ["manage"],
   "admin.helpdesk": ["manage"],
@@ -31,6 +34,9 @@ export const ALL_PERMISSIONS = Object.entries(MODULES).flatMap(([module, actions
   actions.map((action) => ({ module, action })),
 );
 
+/** Phase 422: the role that opens the password vault. */
+export const PASSWORD_KEEPER_ROLE = "Password keeper";
+
 /** Phase 364: the role a requester holds to raise changes in the portal. */
 export const CHANGE_REQUESTER_ROLE = "Change requester";
 
@@ -48,7 +54,8 @@ export const SYSTEM_ROLES: {
   {
     name: "Site Administrator",
     description: "Administers the sites they are assigned to.",
-    grants: ALL_PERMISSIONS.map((p) => ({ ...p, scope: "SITE" })),
+    // Not the password vault: that right is given on purpose, with the "Password keeper" role.
+    grants: ALL_PERMISSIONS.filter((p) => p.module !== "passwords").map((p) => ({ ...p, scope: "SITE" })),
   },
   {
     name: "Technician",
@@ -83,6 +90,12 @@ export const SYSTEM_ROLES: {
       { module: "projects", action: "edit", scope: "OWN" },
       { module: "maintenance", action: "view", scope: "ALL" },
     ],
+  },
+  {
+    // Phase 422: held beside a technician's other roles by the people who need customers' passwords.
+    name: PASSWORD_KEEPER_ROLE,
+    description: "Sees, shows and changes the passwords kept for customers' systems. Give it only to the people who need them.",
+    grants: (["view", "reveal", "edit"] as const).map((action) => ({ module: "passwords", action, scope: "ALL" as Scope })),
   },
   {
     name: "Requester",

@@ -24,6 +24,9 @@ async function cleanup() {
   const users = await db.user.findMany({ where: { OR: [{ email: { endsWith: E2E_DOMAIN } }, { email: { endsWith: P421_DOMAIN } }] }, select: { id: true } });
   const ids = users.map((u) => u.id);
   await db.customer.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  // Phase 422: the vault test's logins and their log.
+  await db.credentialEvent.deleteMany({ where: { OR: [{ actorId: { in: ids } }, { label: { startsWith: "E2E " } }] } });
+  await db.credential.deleteMany({ where: { systemName: { startsWith: "E2E " } } });
   const reqs = await db.request.findMany({ where: { OR: [{ requesterId: { in: ids } }, { subject: { startsWith: "E2E " } }] }, select: { id: true } });
   const reqIds = reqs.map((r) => r.id);
   await db.auditLog.deleteMany({ where: { entityType: "Request", entityId: { in: reqIds } } });
@@ -1704,6 +1707,40 @@ async function p421(what: string | undefined, run: string | undefined) {
   console.log(`P421 ${JSON.stringify({ domain, yard: yard.name, depot: depot.name, number: request.number })}`);
 }
 
+/**
+ * Phase 422: `make <email> <run>` leaves a technician nobody else signs in as (password from
+ * E2E_TMP_PASSWORD) who holds the "Password keeper" role, and a customer with one site.
+ * `read <run>` says what the database holds for the run's logins, and whether any of the texts in
+ * E2E_P422_NEEDLES (a JSON list of the passwords and notes the test typed) can be read there.
+ */
+async function p422(what: string | undefined, a: string | undefined, b: string | undefined) {
+  if (what === "read") {
+    if (!a || !/^[a-z0-9]{4,12}$/.test(a)) throw new Error("Usage: p422 read <run>");
+    const rows = await db.credential.findMany({ where: { systemName: { startsWith: `E2E P422 ${a}` } }, orderBy: { systemName: "asc" }, include: { secrets: true } });
+    const ids = rows.map((r) => r.id);
+    const events = await db.credentialEvent.findMany({ where: { OR: [{ credentialId: { in: ids } }, { label: { startsWith: `E2E P422 ${a}` } }] }, orderBy: { at: "asc" } });
+    const actors = [...new Set(events.map((e) => e.actorId).filter((v): v is string => !!v))];
+    const audits = await db.auditLog.findMany({ where: { actorId: { in: actors } } });
+    const dump = JSON.stringify([rows, events, audits]);
+    const needles: string[] = JSON.parse(process.env.E2E_P422_NEEDLES || "[]");
+    console.log(
+      `P422 ${JSON.stringify({
+        logins: rows.map((r) => [r.systemName, r.username, r.currentVersion, r.secrets.length, r.secrets.every((s) => s.sealed.startsWith("vk1:")), r.notesSealed ? r.notesSealed.startsWith("vk1:") : null]),
+        actions: events.map((e) => e.action),
+        leaks: needles.filter((n) => n && dump.includes(n)).length,
+      })}`,
+    );
+    return;
+  }
+  if (what !== "make" || !a?.endsWith(E2E_DOMAIN) || !b || !/^[a-z0-9]{4,12}$/.test(b)) throw new Error("Usage: p422 make <address of the run's own domain> <run> | read <run>");
+  await db.user.deleteMany({ where: { email: a } });
+  const role = await db.role.findUniqueOrThrow({ where: { name: "Password keeper" } });
+  await db.user.create({ data: { email: a, name: "E2E P422 Keeper", userType: "TECHNICIAN", passwordHash: await bcrypt.hash(process.env.E2E_TMP_PASSWORD!, 10), roles: { create: { roleId: role.id } } } });
+  const site = await db.site.create({ data: { name: `E2E P422 ${b} Plant` } });
+  const customer = await db.customer.create({ data: { name: `E2E P422 ${b} Works`, sites: { connect: { id: site.id } } } });
+  console.log(`P422 ${JSON.stringify({ customer: customer.name, site: site.name })}`);
+}
+
 async function p416(email: string | undefined) {
   if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Usage: p416 <address of the run's own domain>");
   await db.user.deleteMany({ where: { email } });
@@ -3103,8 +3140,13 @@ async function p384(what: string | undefined, run: string | undefined) {
   const now = Date.now();
   const hour = 3_600_000;
   const day = 24 * hour;
+  // "Today" is raised an hour ago, or since midnight when the day is younger than that.
+  const clock = new Intl.DateTimeFormat("en-GB", { timeZone: process.env.APP_TIME_ZONE || process.env.TZ || "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(new Date(now));
+  const part = (type: string) => Number(clock.find((p) => p.type === type)?.value ?? 0);
+  const sinceMidnight = (part("hour") * 60 + part("minute")) * 60_000 + part("second") * 1000;
+  const ago = Math.min(hour, Math.floor(sinceMidnight / 2));
   const rows = [
-    { name: "today", technicianId: tech.id, createdAt: new Date(now - hour), resolutionDueAt: new Date(now - hour / 2), isOverdue: true },
+    { name: "today", technicianId: tech.id, createdAt: new Date(now - ago), resolutionDueAt: new Date(now - Math.floor(ago / 2)), isOverdue: true },
     { name: "four", technicianId: tech.id, createdAt: new Date(now - 4 * day), resolutionDueAt: new Date(now + day), isOverdue: false },
     { name: "twenty", technicianId: tech.id, createdAt: new Date(now - 20 * day), resolutionDueAt: new Date(now + day), isOverdue: false },
     { name: "forty", technicianId: admin.id, createdAt: new Date(now - 40 * day), resolutionDueAt: new Date(now + day), isOverdue: false },
@@ -3684,6 +3726,8 @@ const task = process.argv[2];(task === "setup"
   ? p416(process.argv[3])
   : task === "p421"
   ? p421(process.argv[3], process.argv[4])
+  : task === "p422"
+  ? p422(process.argv[3], process.argv[4], process.argv[5])
   : task === "loan-day"
                                                                                                                       ? loanDay(process.argv[3], process.argv[4])
                                                                                                                       : cleanup())

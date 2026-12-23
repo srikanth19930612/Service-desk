@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
@@ -30,6 +31,7 @@ export default defineConfig({
     reuseExistingServer: DEV,
     timeout: 300_000,
     // next start serves over plain HTTP locally; keep the session cookie usable.
-    env: { APP_URL: `http://localhost:${PORT}`, SECURITY_CONTACT: "security@e2e.test" },
+    // Phase 422: the password vault needs a key of its own; a throwaway one unless one is set.
+    env: { APP_URL: `http://localhost:${PORT}`, SECURITY_CONTACT: "security@e2e.test", VAULT_KEY: process.env.VAULT_KEY || randomBytes(32).toString("base64") },
   },
 });

@@ -24,6 +24,7 @@ model Region {
 }
 
 model Site {
+  credentials        Credential[]
   licenses           SoftwareLicense[]
   id                 String            @id @default(cuid())
   consumables        Consumable[]
@@ -78,6 +79,7 @@ model Customer {
   sites            Site[]
   people           User[]           @relation("CustomerPeople")
   requests         Request[]
+  credentials      Credential[]
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
 }
@@ -175,6 +177,9 @@ enum UserType {
 }
 
 model User {
+  credentialsCreated         Credential[]               @relation("CredentialCreator")
+  credentialSecrets          CredentialSecret[]         @relation("CredentialSecretCreator")
+  credentialEvents           CredentialEvent[]          @relation("CredentialEventActor")
   systemLogs                 SystemLog[]                @relation("SystemLogActor")
   piiLogs                    PiiLog[]                   @relation("PiiLogActor")
   requestBackupsSet          RequestDelegation[]        @relation("RequestDelegator")
@@ -694,9 +699,86 @@ model Session {
   userAgent  String?
   createdAt  DateTime @default(now())
   lastSeenAt DateTime @default(now())
+  /// Phase 422: until when this session may show and change kept passwords. Set by a fresh code
+  /// from the person's authenticator app; gone with the session.
+  vaultUnlockedUntil DateTime?
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+/// Phase 422: a login kept for a customer's system (a firewall, a server, a recorder). What it is
+/// and where is plain; the password and the notes are sealed with the vault's own key (VAULT_KEY).
+model Credential {
+  id                String             @id @default(cuid())
+  customerId        String?
+  customer          Customer?          @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  siteId            String?
+  site              Site?              @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  assetId           String?
+  asset             Asset?             @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  systemName        String
+  /// One of the kinds in lib/vault/kinds.ts.
+  kind              String             @default("other")
+  address           String?
+  port              Int?
+  username          String?
+  /// Sealed: notes often hold a second secret (a PIN, an enable password).
+  notesSealed       String?
+  /// How often the password should be changed; null for no rule.
+  rotateEveryDays   Int?
+  passwordChangedAt DateTime?
+  /// The highest version in secrets: the current password.
+  currentVersion    Int                @default(0)
+  /// Hidden from the list; nothing is ever deleted.
+  isArchived        Boolean            @default(false)
+  createdById       String?
+  createdBy         User?              @relation("CredentialCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  secrets           CredentialSecret[]
+  events            CredentialEvent[]
+
+  @@index([customerId])
+  @@index([siteId])
+  @@index([assetId])
+  @@index([systemName])
+}
+
+/// Phase 422: one password of a login: the current one and the few before it.
+model CredentialSecret {
+  id           String     @id @default(cuid())
+  credentialId String
+  credential   Credential @relation(fields: [credentialId], references: [id], onDelete: Cascade)
+  version      Int
+  /// AES-256-GCM under the vault key, bound to this login and version.
+  sealed       String
+  createdById  String?
+  createdBy    User?      @relation("CredentialSecretCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt    DateTime   @default(now())
+
+  @@unique([credentialId, version])
+}
+
+/// Phase 422: who did what with a kept login: created, changed, showed, copied. Never holds a
+/// password. Kept as long as the login is; not part of the System log's clean-up.
+model CredentialEvent {
+  id           String      @id @default(cuid())
+  credentialId String?
+  credential   Credential? @relation(fields: [credentialId], references: [id], onDelete: SetNull)
+  /// The login's name when it happened, should the login ever go.
+  label        String
+  actorId      String?
+  actor        User?       @relation("CredentialEventActor", fields: [actorId], references: [id], onDelete: SetNull)
+  actorName    String
+  /// CREATED, EDITED, CHANGED, SHOWN, COPIED, NOTES_SHOWN, ARCHIVED, RESTORED, IMPORTED, REFUSED.
+  action       String
+  detail       String?
+  ipAddress    String?
+  at           DateTime    @default(now())
+
+  @@index([credentialId, at])
+  @@index([actorId, at])
 }
 
 model PasswordResetToken {
@@ -3005,6 +3087,7 @@ model AssetState {
 }
 
 model Asset {
+  credentials         Credential[]
   /// Can be lent out (Actions > Mark as loanable); only loanable assets are offered for loans.
   isLoanable          Boolean            @default(false)
   id                  String             @id @default(cuid())

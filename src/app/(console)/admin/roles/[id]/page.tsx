@@ -22,6 +22,7 @@ const MODULE_LABELS: Record<string, string> = {
   "admin.templates": "Admin: templates & forms",
   "admin.portal": "Admin: portal settings",
   "admin.data": "Admin: data & audit",
+  passwords: "Passwords (vault)",
 };
 
 export default async function RoleEdit({ params }: PageProps<"/admin/roles/[id]">) {

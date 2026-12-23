@@ -17,6 +17,7 @@ import {
   CircleCheck,
   Ellipsis,
   House,
+  KeyRound,
   Link2,
   ListChecks,
   Megaphone,
@@ -47,6 +48,7 @@ const ICONS: Record<string, Icon> = {
   "/solutions": BookOpen,
   "/assets": Monitor,
   "/cmdb": Network,
+  "/passwords": KeyRound,
   "/reports": ChartColumn,
   "/operations": Briefcase,
 };
@@ -64,6 +66,7 @@ const GROUP_OF: Record<string, string> = {
   "/solutions": "Knowledge and assets",
   "/assets": "Knowledge and assets",
   "/cmdb": "Knowledge and assets",
+  "/passwords": "Knowledge and assets",
   "/reports": "Insight and operations",
   "/operations": "Insight and operations",
 };
@@ -132,6 +135,7 @@ const MODULE_COLOUR: Record<string, string> = {
   "/solutions": "oklch(73% 0.16 85)",
   "/assets": "oklch(65% 0.13 185)",
   "/cmdb": "oklch(62% 0.13 220)",
+  "/passwords": "oklch(56% 0.12 160)",
   "/reports": "oklch(58% 0.2 270)",
   "/operations": "oklch(60% 0.14 45)",
   house: "oklch(55% 0.25 285)",

@@ -4,6 +4,7 @@ import { badSetupAddresses } from "@/lib/auth/setup-address";
 import { validMinKeepDays } from "@/lib/backups/schedule";
 import { validRateLimit } from "@/lib/net/rate-limit";
 import { secretKey } from "@/lib/secret-box";
+import { vaultKey } from "@/lib/vault/box";
 
 export type EnvReport = { errors: string[]; warnings: string[] };
 
@@ -83,6 +84,14 @@ export function checkEnvironment(env: Record<string, string | undefined> = proce
         "SETTINGS_SECRET_KEY is not set; mail server passwords, Microsoft secrets and two-factor sign-in cannot be kept. Generate 32 random bytes as base64 and keep a copy with the backups.",
       );
     }
+  } catch (err) {
+    errors.push(err instanceof Error ? err.message : String(err));
+  }
+  // Phase 422: the password vault has a key of its own. Without one the vault stays off and says so
+  // on its own page (the rest of the desk runs); a malformed one, or the settings key used a second
+  // time, is a mistake to stop on.
+  try {
+    vaultKey(env.VAULT_KEY ?? "", env.SETTINGS_SECRET_KEY ?? "");
   } catch (err) {
     errors.push(err instanceof Error ? err.message : String(err));
   }

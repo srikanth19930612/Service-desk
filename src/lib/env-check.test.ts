@@ -41,6 +41,13 @@ describe("checkEnvironment", () => {
     expect(checkEnvironment({ ...good, NODE_ENV: "development", SETTINGS_SECRET_KEY: "c2hvcnQ=" }).errors).toHaveLength(1);
   });
 
+  it("lets the password vault stay off, but stops on a vault key that is malformed or is the settings key again", () => {
+    const other = Buffer.alloc(32, 3).toString("base64");
+    expect(checkEnvironment({ ...good, VAULT_KEY: other })).toEqual({ errors: [], warnings: [] });
+    expect(checkEnvironment({ ...good, VAULT_KEY: "c2hvcnQ=" }).errors).toEqual([expect.stringMatching(/VAULT_KEY/)]);
+    expect(checkEnvironment({ ...good, VAULT_KEY: good.SETTINGS_SECRET_KEY }).errors).toEqual([expect.stringMatching(/VAULT_KEY/)]);
+  });
+
   it("reminds production to drop the first administrator's password, and says where unsent mail goes", () => {
     expect(checkEnvironment({ ...good, SEED_ADMIN_PASSWORD: "x" }).warnings).toEqual([expect.stringMatching(/^SEED_ADMIN_PASSWORD is still set/)]);
     const noSmtp: Record<string, string | undefined> = { ...good, SMTP_HOST: undefined, SMTP_FROM: undefined };

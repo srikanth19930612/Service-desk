@@ -1,7 +1,8 @@
 // The executed path of a change or release (Phase 143, the reference's "Highlight executed
 // path"): the stages it has been in and the statuses it has had there, read back from its
 // history. A record starts in its first stage on that stage's default status; moving to a stage
-// (forward or sent back) puts it on that stage's default status.
+// (forward or sent back) puts it on that stage's default status, unless the move names the status
+// it led to (Phase 404: a step of a change workflow).
 
 export type PathEvent = { action: string; changes?: { field?: string; to?: unknown }[] };
 export type ExecutedPath = { stages: Set<string>; statuses: Set<string> };
@@ -33,9 +34,10 @@ export function executedPath(input: {
     } else if (kind === "stage" || kind === "sent_back") {
       const to = e.changes?.find((c) => c.field === "stage")?.to;
       const key = typeof to === "string" ? byLabel.get(to) : undefined;
+      const status = e.changes?.find((c) => c.field === "statusId")?.to;
       if (key) {
         stage = key;
-        visit(stage, input.defaults[stage]);
+        visit(stage, typeof status === "string" ? status : input.defaults[stage]);
       }
     }
   }

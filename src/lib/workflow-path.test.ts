@@ -34,6 +34,20 @@ describe("executed path", () => {
     expect(p.stages.has("testing")).toBe(false);
   });
 
+  it("takes a stage move that names its status to that status, not the stage's default (Phase 404)", () => {
+    const p = executedPath({
+      stages,
+      defaults,
+      events: [
+        { action: "change.stage", changes: [{ field: "stage", to: "Planning" }, { field: "statusId", to: "Failed" }] },
+        { action: "change.sent_back", changes: [{ field: "stage", to: "Submission" }] },
+      ],
+      current: { stage: "submission", status: "Requested" },
+    });
+    expect(p.statuses.has(statusKey("planning", "Failed"))).toBe(true);
+    expect(p.statuses.has(statusKey("planning", "In progress"))).toBe(false);
+  });
+
   it("always counts where the record is now", () => {
     const p = executedPath({ stages, defaults: {}, events: [], current: { stage: "testing", status: "Failed" } });
     expect(p.stages.has("testing")).toBe(true);

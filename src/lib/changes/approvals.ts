@@ -14,7 +14,7 @@ import { actingForApproval, delegatesOf, type ApprovalScope } from "@/lib/delega
 import { appUrl, enqueueEmail } from "@/lib/mail/outbox";
 import { getSetting } from "@/lib/settings";
 import { recordWork } from "@/lib/work/items";
-import { ChangeError, notifyChangeApprovalActed, type ChangeActor } from "./service";
+import { ChangeError, flowApprovalDecided, notifyChangeApprovalActed, type ChangeActor } from "./service";
 import { CHANGE_STAGE_LABEL, CHANGE_STAGES } from "./stages";
 
 type Tx = Prisma.TransactionClient;
@@ -48,7 +48,8 @@ export async function settleChangeApprovals(tx: Tx, changeId: string, actor: Cha
     include: { approvals: { include: { approver: { select: { id: true, email: true, isActive: true } } } } },
   });
   const open = !change.isDeleted && !change.completedAt;
-  const rejected = levels.some((l) => l.status === "REJECTED");
+  // Phase 404: a workflow step's own approval, once rejected, sends the change where the step says; it holds nothing up.
+  const rejected = levels.some((l) => l.status === "REJECTED" && !l.flowStepId);
   const waiting = rejected || !open ? null : (levels.find((l) => l.status === "PENDING") ?? null);
   await tx.changeApprovalLevel.updateMany({ where: { changeId, isActive: true, ...(waiting ? { id: { not: waiting.id } } : {}) }, data: { isActive: false } });
   if (!waiting || waiting.isActive) return;
@@ -74,7 +75,8 @@ export async function settleChangeApprovals(tx: Tx, changeId: string, actor: Cha
 
 /** Why the change cannot leave its stage for its approvals, or null when they allow it. */
 export async function changeApprovalsHoldingStage(tx: Tx, changeId: string, stage: string) {
-  const levels = await tx.changeApprovalLevel.findMany({ where: { changeId, stage }, select: { status: true } });
+  // Phase 404: a workflow step's approval decides where its own status leads, not whether the stage may be left.
+  const levels = await tx.changeApprovalLevel.findMany({ where: { changeId, stage, flowStepId: null }, select: { status: true } });
   if (levels.some((l) => l.status === "REJECTED")) return `The ${CHANGE_STAGE_LABEL[stage]} stage's approval was rejected. Delete the rejected level to go on.`;
   if (levels.some((l) => l.status === "PENDING")) return `The ${CHANGE_STAGE_LABEL[stage]} stage waits for its approvals.`;
   return null;
@@ -93,7 +95,7 @@ export async function addChangeApprovalLevel(changeId: string, input: z.input<ty
     if (stages.indexOf(r.data.stage) < stages.indexOf(change.stage)) throw new ChangeError("Add approvals to the current stage or a later one.");
     const people = await tx.user.findMany({ where: { id: { in: approverIds }, isActive: true, userType: "TECHNICIAN" }, select: { id: true } });
     if (people.length !== approverIds.length) throw new ChangeError("Pick active technicians as approvers.", { approvers: ["Pick active technicians as approvers."] });
-    if (await tx.changeApprovalLevel.count({ where: { changeId, stage: r.data.stage, status: "REJECTED" } })) {
+    if (await tx.changeApprovalLevel.count({ where: { changeId, stage: r.data.stage, status: "REJECTED", flowStepId: null } })) {
       throw new ChangeError("This stage's approval was rejected. Delete the rejected level to start again.");
     }
     const last = await tx.changeApprovalLevel.aggregate({ where: { changeId, stage: r.data.stage }, _max: { position: true } });
@@ -143,6 +145,8 @@ export async function decideChangeApproval(approvalId: string, decision: "APPROV
     if (outcome) {
       const done = await tx.changeApprovalLevel.updateMany({ where: { id: level.id, status: "PENDING" }, data: { status: outcome, isActive: false, decidedAt: new Date() } });
       if (done.count) await settleChangeApprovals(tx, level.changeId, actor);
+      // Phase 404: asked by a step of the change's workflow, so its outcome moves the change.
+      if (done.count) await flowApprovalDecided(tx, level, outcome, actor);
     }
   });
 }

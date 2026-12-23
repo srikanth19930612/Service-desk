@@ -7,6 +7,9 @@ import { DateTime } from "luxon";
 import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
+import { flowProblem, FLOW_FIELDS, parseFlow, type ChangeFlow } from "@/lib/changes/flow";
+import { flowRoleOptions, flowStatuses } from "@/lib/changes/flow-lines";
+import { installStandardChangeFlow, STANDARD_FLOW_NAME, StandardFlowError } from "@/lib/changes/standard-flow";
 import { isChangeStage, validateWorkflowStages } from "@/lib/changes/stages";
 import { db } from "@/lib/db";
 import { isReleaseStage } from "@/lib/releases/stages";
@@ -62,12 +65,22 @@ export async function deleteStageStatus(id: string): Promise<FormState> {
   if (!s) return { error: "That status no longer exists." };
   if (s.systemKey) return { error: "This status is built in. Rename it instead." };
   if (s._count.changes || s._count.releases) return { error: "Records still use this status. Mark it inactive instead." };
+  // Phase 404: a change workflow that lists the status, or whose steps start from or lead to it, keeps it.
+  const usedBy = s.module === "CHANGE" ? (await db.changeWorkflow.findMany({ select: { name: true, flow: true } })).find((w) => flowUses(parseFlow(w.flow), id)) : null;
+  if (usedBy) return { error: `The "${usedBy.name}" workflow uses this status. Mark it inactive instead.` };
   await db.stageStatus.delete({ where: { id } });
   await audit({ actorId: admin.id, action: "delete", entityType: "StageStatus", entityId: id });
   revalidatePath(MODULES[s.module].path);
 }
 
 // Workflows ---------------------------------------------------------------------------
+
+/** Whether a workflow's flow names a status anywhere. */
+function flowUses(flow: ChangeFlow | null, statusId: string) {
+  if (!flow) return false;
+  const targets = flow.steps.flatMap((s) => (s.kind === "move" ? [s.to] : [s.approved, s.rejected]));
+  return [...flow.statusIds, ...Object.values(flow.entry), ...flow.conditions.map((c) => c.statusId), ...flow.steps.map((s) => s.from), ...targets.map((t) => t.statusId)].includes(statusId);
+}
 
 export async function saveWorkflow(id: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const admin = await requireAdmin(AREA);
@@ -86,6 +99,10 @@ export async function saveWorkflow(id: string | null, _: FormState, formData: Fo
       // Changes in a stage that is being removed would be stranded.
       const stranded = await db.change.count({ where: { workflowId: id, completedAt: null, isDeleted: false, stage: { notIn: ordered } } });
       if (stranded) return fail("stages", `${stranded} open change(s) are in a stage you removed. Move them first.`);
+      // Phase 404: the workflow's own statuses and steps must still fit its stages.
+      const flow = parseFlow((await db.changeWorkflow.findUnique({ where: { id }, select: { flow: true } }))?.flow);
+      const unfit = flow ? flowProblem(flow, ordered, await flowStatuses(), (await flowRoleOptions()).map((r) => r.value)) : null;
+      if (unfit) return fail("stages", `This workflow's steps need the stages it has. ${unfit}`);
       await db.changeWorkflow.update({ where: { id }, data });
     } else {
       await db.changeWorkflow.create({ data });
@@ -178,4 +195,56 @@ export async function deleteWindow(id: string): Promise<FormState> {
   await audit({ actorId: admin.id, action: "delete", entityType: "ChangeWindow", entityId: id });
   revalidatePath("/admin/change-windows");
   redirect("/admin/change-windows");
+}
+
+// Phase 404: the Standard change request workflow, and a workflow's own steps ---------------
+
+/** Adds the Standard change request workflow with its statuses, for one change type when picked. */
+export async function addStandardFlow(_: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requireAdmin(AREA);
+  let result: Awaited<ReturnType<typeof installStandardChangeFlow>>;
+  try {
+    result = await installStandardChangeFlow({ changeTypeId: text(formData.get("changeTypeId")) || null });
+  } catch (err) {
+    return err instanceof StandardFlowError ? { error: err.message } : dbErrorToState(err);
+  }
+  if (result.state === "exists") return { error: `A workflow named "${STANDARD_FLOW_NAME}" is already there.` };
+  await audit({ actorId: admin.id, action: "create", entityType: "ChangeWorkflow", entityId: result.workflowId, changes: { name: STANDARD_FLOW_NAME, statusesAdded: result.createdStatusIds.length, changeType: result.changeType } });
+  revalidatePath("/admin/change-workflows");
+  revalidatePath("/admin/change-statuses");
+  redirect(`/admin/change-workflows/${result.workflowId}?added=1`);
+}
+
+/**
+ * Saves what Setup may change on a workflow's steps: what a condition asks for, whether a move
+ * runs by itself or waits to be confirmed, and who an approval asks, under which rule.
+ */
+export async function saveWorkflowFlow(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requireAdmin(AREA);
+  const wf = await db.changeWorkflow.findUnique({ where: { id } });
+  const flow = parseFlow(wf?.flow);
+  if (!wf || !flow) return { error: "This workflow has no steps to change." };
+  const all = (name: string) => formData.getAll(name).map(String);
+  const roles = (await flowRoleOptions()).map((r) => r.value);
+  const next: ChangeFlow = {
+    ...flow,
+    conditions: flow.conditions.map((c) => ({
+      ...c,
+      name: text(formData.get(`condition.${c.statusId}.name`)).slice(0, 200) || c.name,
+      fields: FLOW_FIELDS.map((f) => f.key).filter((k) => all(`condition.${c.statusId}.fields`).includes(k)),
+    })),
+    steps: flow.steps.map((s) => {
+      if (s.kind === "move") return { ...s, trigger: formData.get(`step.${s.id}.trigger`) === "manual" ? ("manual" as const) : ("auto" as const) };
+      const rule = z.enum(["ANYONE", "EVERYONE", "FIRST_RESPONSE"]).safeParse(formData.get(`step.${s.id}.rule`));
+      return { ...s, name: text(formData.get(`step.${s.id}.name`)).slice(0, 100) || s.name, roles: roles.filter((r) => all(`step.${s.id}.roles`).includes(r)), rule: rule.success ? rule.data : s.rule };
+    }),
+  };
+  const empty = next.steps.find((s) => s.kind === "approval" && !s.roles.length);
+  if (empty?.kind === "approval") return fail(`step.${empty.id}.roles`, `Pick at least one role for ${empty.name}.`);
+  const problem = parseFlow(next) ? flowProblem(next, wf.stages, await flowStatuses(), roles) : "Check the values.";
+  if (problem) return { error: problem };
+  await db.changeWorkflow.update({ where: { id }, data: { flow: next } });
+  await audit({ actorId: admin.id, action: "update", entityType: "ChangeWorkflow", entityId: id, changes: { conditions: next.conditions, steps: next.steps } });
+  revalidatePath(`/admin/change-workflows/${id}`);
+  return { ok: true, message: "Saved." };
 }

@@ -20,7 +20,9 @@ import { openTaskCount, recordWork, type WorkActor } from "@/lib/work/items";
 import { CHANGE_ROLES, CHANGE_STAGE_LABEL, earlierStages, nextStage } from "./stages";
 import { hasChangeStageSchedule, onlyStageDates, type ChangeScheduledStage } from "./stage-schedule";
 import { EMPTY_SCHEDULE, scheduleChanges, scheduleProblems, type StageSchedule } from "@/lib/releases/stage-schedule";
-import { changeApprovalsHoldingStage, settleChangeApprovals } from "./approvals";
+import { CHANGE_APPROVAL_STAGES, changeApprovalsHoldingStage, settleChangeApprovals } from "./approvals";
+import { RULE_LABEL } from "@/lib/approval-rule";
+import { conditionFor, flowOffers, missingFields, parseFlow, stepFrom, type ChangeFlow, type FlowApproval, type FlowTarget } from "./flow";
 import { parseTemplateDefaults, parseTemplateTasks, templateWorkflowAllowed } from "./templates";
 import { checkSchedule, type Conflicts } from "./windows";
 import { stageExitErrors } from "@/lib/closure-rules";
@@ -149,7 +151,14 @@ function checkDates(d: Partial<ChangeData>) {
   if (Object.keys(errors).length) throw new ChangeError(Object.values(errors).flat().join(" "), errors);
 }
 
-async function statusFor(tx: Tx | typeof db, systemKey: string) {
+/**
+ * The status the engine gives a change at a point ("planning.default", "cab.approved"...). Phase 404:
+ * the change's workflow may name its own there; one removed, switched off or moved to another
+ * stage since falls back to the built-in one.
+ */
+async function statusFor(tx: Tx | typeof db, systemKey: string, flow?: ChangeFlow | null) {
+  const own = flow?.entry[systemKey] ? await tx.stageStatus.findUnique({ where: { id: flow.entry[systemKey] } }) : null;
+  if (own?.module === "CHANGE" && own.isActive && own.stage === systemKey.split(".")[0]) return own;
   const s = await tx.stageStatus.findUnique({ where: { module_systemKey: { module: "CHANGE", systemKey } } });
   if (!s) throw new ChangeError(`The "${systemKey}" status is missing. Ask an administrator to restore it.`);
   return s;
@@ -396,7 +405,7 @@ export async function createChange(input: ChangeInput, actor: ChangeActor, optio
     const workflowId = (options.canChooseWorkflow && data.workflowId) || templateWorkflow || (await defaultWorkflowId(tx, data.changeTypeId));
     const workflow = workflowId ? await tx.changeWorkflow.findUnique({ where: { id: workflowId } }) : null;
     if (!workflow?.isActive) throw new ChangeError("Choose a workflow.", { workflowId: ["Choose a workflow."] });
-    const status = await statusFor(tx, `${workflow.stages[0]}.default`);
+    const status = await statusFor(tx, `${workflow.stages[0]}.default`, parseFlow(workflow.flow));
     await checkRoleFilters(tx, "CHANGE", CHANGE_ROLES.map((r) => ({ key: r.key, field: r.field, userId: (data as unknown as Record<string, string | null | undefined>)[r.field] }))).catch(roleFail);
     const conflicts = await enforceFreeze(tx, { scheduledStart: data.scheduledStart ?? null, scheduledEnd: data.scheduledEnd ?? null, changeTypeId: data.changeTypeId ?? null });
     const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('change_number_seq')`;
@@ -439,6 +448,8 @@ export async function createChange(input: ChangeInput, actor: ChangeActor, optio
     await enteredStage(tx, change.id, status, actor);
     await notifyPickedTechnicians(tx, "change.created.picked", change.id, actor);
     if ((change.downtimeStart || change.downtimeEnd) && ciIds?.length) await notifyCiOwners(tx, change.id, true, actor);
+    // Phase 404: the workflow's steps from its first status. One that cannot run yet is left in the history.
+    await runFlow(tx, change.id, actor, { strict: false });
     return { change, conflicts };
   });
 }
@@ -620,6 +631,12 @@ async function moveGuarded(tx: Tx, current: { id: string; stage: string; statusI
 /** A closure code and closing comments given with a close (the list's Close): each left out stays as it is. */
 export type ChangeClosure = { closureCodeId?: string | null; closureComments?: string | null };
 
+/** Phase 404: what a person's move may set off in the change's workflow. */
+export type MoveOptions = {
+  /** The person may close changes, so a workflow step that completes or cancels the change runs for them. Left out: yes. */
+  mayClose?: boolean;
+};
+
 /**
  * The closure fields to write with a status move, and their history lines. A closure code must
  * be active, unless it is the one the change already has.
@@ -645,19 +662,23 @@ async function closureUpdate(tx: Tx, current: { closureCodeId: string | null; cl
   return { data, changes, codeId: data.closureCodeId !== undefined ? data.closureCodeId : current.closureCodeId };
 }
 
-export async function setStatus(id: string, statusId: string, comment: string | null, actor: ChangeActor, closure?: ChangeClosure) {
+export async function setStatus(id: string, statusId: string, comment: string | null, actor: ChangeActor, closure?: ChangeClosure, options: MoveOptions = {}) {
   await db.$transaction(async (tx) => {
-    const current = await tx.change.findUnique({ where: { id } });
+    const current = await tx.change.findUnique({ where: { id }, include: { workflow: { select: { flow: true } } } });
     if (!current || current.isDeleted) throw new ChangeError("That change no longer exists.");
     if (current.completedAt) throw new ChangeError("This change is closed.");
     // Phase 296: the status the change already has is no change, even when it is switched off since
     // or set by the system (the stage form lists it as the current one).
     if (statusId === current.statusId) return;
     const status = await tx.stageStatus.findUnique({ where: { id: statusId } });
-    if (!status || status.module !== "CHANGE" || status.stage !== current.stage || !status.isActive || status.isSystem) {
+    const flow = parseFlow(current.workflow.flow);
+    // Phase 404: a status kept for the workflows that list it is not this change's unless its workflow does.
+    if (!status || status.module !== "CHANGE" || status.stage !== current.stage || !status.isActive || status.isSystem || !flowOffers(flow, status)) {
       throw new ChangeError("That status is not available in this stage.");
     }
     if (status.id === current.statusId) return;
+    const unmet = conditionProblem(flow, status, current);
+    if (unmet) throw new ChangeError(unmet);
     const finishing = status.systemKey === "close.completed" || status.systemKey === "close.cancelled";
     // Written in the same move as the status, so a refused close leaves them as they were.
     const close = await closureUpdate(tx, current, closure);
@@ -679,17 +700,27 @@ export async function setStatus(id: string, statusId: string, comment: string | 
     });
     await enteredStatus(tx, id, status, actor, comment);
     if (status.systemKey === "close.completed") await notifyPickedTechnicians(tx, "change.closed.picked", id, actor);
+    await runFlow(tx, id, actor, { strict: true, mayClose: options.mayClose });
   });
 }
 
-async function enterStage(tx: Tx, current: { id: string; stage: string; statusId: string; cabId: string | null }, target: string, actor: ChangeActor, comment: string | null) {
+async function enterStage(
+  tx: Tx,
+  current: { id: string; stage: string; statusId: string; cabId: string | null },
+  target: string,
+  actor: ChangeActor,
+  comment: string | null,
+  flow: ChangeFlow | null = null,
+  /** Phase 404: a workflow step names the status the change takes there (CAB evaluation always starts waiting). */
+  into: { status?: StatusRow; completedAt?: Date } = {},
+) {
   const itsm = await getSetting("itsm", tx);
   let statusKey = `${target}.default`;
   const extra: Prisma.ChangeUncheckedUpdateManyInput = {};
   if (target === "cab") {
     const cab = current.cabId ? await tx.cab.findUnique({ where: { id: current.cabId }, include: { members: { include: { user: true } } } }) : null;
     const members = (cab?.members ?? []).filter((m) => m.user.isActive);
-    if (!cab?.isActive || members.length === 0) throw new ChangeError("Choose a CAB with at least one active member before CAB evaluation.", { cabId: ["Choose a CAB."] });
+    if (!cab?.isActive || members.length === 0) throw new ChangeError(NO_CAB, { cabId: ["Choose a CAB."] });
     statusKey = "cab.pending";
     extra.cabStatus = "PENDING";
     await tx.cabRound.updateMany({ where: { changeId: current.id, isCurrent: true }, data: { isCurrent: false } });
@@ -704,20 +735,234 @@ async function enterStage(tx: Tx, current: { id: string; stage: string; statusId
       },
     });
   }
-  const status = await statusFor(tx, statusKey);
-  await moveGuarded(tx, current, { stage: target, statusId: status.id, statusComment: comment, completedAt: null, ...extra });
+  const status = target !== "cab" && into.status ? into.status : await statusFor(tx, statusKey, flow);
+  await moveGuarded(tx, current, { stage: target, statusId: status.id, statusComment: comment, completedAt: into.completedAt ?? null, ...extra });
   return status;
 }
 
-/** Moves the change to the next stage in its workflow. */
-export async function advanceStage(id: string, comment: string | null, actor: ChangeActor) {
+const NO_CAB = "Choose a CAB with at least one active member before CAB evaluation.";
+
+// Workflow steps (Phase 404) ----------------------------------------------------------------
+
+const loadChange = (tx: Tx, id: string) => tx.change.findUnique({ where: { id }, include: { workflow: true } });
+type Loaded = NonNullable<Awaited<ReturnType<typeof loadChange>>>;
+type StatusRow = Awaited<ReturnType<typeof statusFor>>;
+type FlowRun = { /** A person's own move: a step that cannot run fails it, and the move is undone with it. */ strict: boolean; mayClose?: boolean };
+
+/** What a condition of the workflow still asks of the change before it may take a status, or null. */
+function conditionProblem(flow: ChangeFlow | null, status: { id: string; name: string }, record: Record<string, unknown>) {
+  const condition = conditionFor(flow, status.id);
+  const missing = condition ? missingFields(record, condition.fields) : [];
+  return missing.length ? `${condition!.name} Fill in ${missing.join(", ")} (Edit) before ${status.name}.` : null;
+}
+
+/**
+ * Why the change cannot go to a stage and status now, or null. Writes nothing, except the stage
+ * sign-off the person may give themselves (as Move to the next stage does), so that is asked last.
+ */
+async function moveProblem(tx: Tx, current: Loaded, to: { stage: string; status: StatusRow }, flow: ChangeFlow | null, actor: ChangeActor): Promise<string | null> {
+  const { status } = to;
+  if (status.module !== "CHANGE" || status.stage !== to.stage || !status.isActive) return "That status is no longer available.";
+  const unmet = conditionProblem(flow, status, current);
+  if (unmet) return unmet;
+  if (status.systemKey === "close.cancelled") return null;
+  const stages = current.workflow.stages;
+  const leaving = to.stage !== current.stage;
+  if (leaving) {
+    if (stages.indexOf(to.stage) <= stages.indexOf(current.stage)) return "A workflow step leads on to a later stage. Use Send back to go back.";
+    if (current.stage === "cab" && current.cabStatus !== "APPROVED") return "The CAB has not approved this change yet.";
+    if ((await openTaskCount(tx, owner(current.id), current.stage)) > 0) return `Finish the ${CHANGE_STAGE_LABEL[current.stage]} tasks first.`;
+    const missing = await stageExitErrors(tx, "change", current, current.stage);
+    if (missing) return `Fill in ${missing.join(", ")} before leaving ${CHANGE_STAGE_LABEL[current.stage]}.`;
+    const held = await changeApprovalsHoldingStage(tx, current.id, current.stage);
+    if (held) return held;
+    if (to.stage === "cab") {
+      const cab = current.cabId ? await tx.cab.findUnique({ where: { id: current.cabId }, include: { members: { include: { user: { select: { isActive: true } } } } } }) : null;
+      if (!cab?.isActive || !cab.members.some((m) => m.user.isActive)) return NO_CAB;
+    }
+  }
+  if (status.systemKey === "close.completed") {
+    if ((await openTaskCount(tx, owner(current.id))) > 0) return "Complete or cancel every task before completing the change.";
+    if (!current.closureCodeId && (await getSetting("itsm", tx)).changeRequireClosureCode) return "Set a closure code (Edit) before completing the change.";
+    const missing = await stageExitErrors(tx, "change", current, "close");
+    if (missing) return `Fill in ${missing.join(", ")} before completing the change.`;
+  }
+  return leaving ? checkSignOffBeforeLeaving(tx, "CHANGE", current.id, actor.id) : null;
+}
+
+/** Puts the change on a stage and status (moveProblem said it may), with its history and mail. */
+async function applyMove(tx: Tx, current: Loaded, to: { stage: string; status: StatusRow }, flow: ChangeFlow | null, actor: ChangeActor, comment: string | null) {
+  const { status } = to;
+  if (status.systemKey === "close.cancelled") return cancelNow(tx, current, comment ?? "Cancelled by its workflow.", actor);
+  const from = await tx.stageStatus.findUniqueOrThrow({ where: { id: current.statusId } });
+  const finishing = status.systemKey === "close.completed";
+  if (to.stage === current.stage) {
+    await moveGuarded(tx, current, { statusId: status.id, statusComment: comment, completedAt: finishing ? new Date() : null });
+    await recordWork(tx, owner(current.id), actor, "change.status", { changes: [{ field: "statusId", label: "Status", from: from.name, to: status.name }], detail: comment ?? undefined });
+    await enteredStatus(tx, current.id, status, actor, comment);
+  } else {
+    const entered = await enterStage(tx, current, to.stage, actor, comment, flow, { status, ...(finishing ? { completedAt: new Date() } : {}) });
+    await settleChangeApprovals(tx, current.id, actor);
+    // The status is written with the stage, so the workflow view reads back where the step led.
+    await recordWork(tx, owner(current.id), actor, "change.stage", {
+      changes: [
+        { field: "stage", label: "Stage", from: CHANGE_STAGE_LABEL[current.stage], to: CHANGE_STAGE_LABEL[to.stage] },
+        { field: "statusId", label: "Status", from: from.name, to: entered.name },
+      ],
+      detail: comment ?? undefined,
+    });
+    await enteredStage(tx, current.id, entered, actor, comment);
+  }
+  if (finishing) await notifyPickedTechnicians(tx, "change.closed.picked", current.id, actor);
+}
+
+/**
+ * Takes one step of the workflow: to its stage and status when the change may go there. When it
+ * may not, a person's own move fails with the reason; otherwise the reason is left in the history
+ * and the change stays, for someone to move it on from its page. Returns whether it moved.
+ */
+async function takeStep(tx: Tx, current: Loaded, target: FlowTarget, flow: ChangeFlow | null, actor: ChangeActor, comment: string | null, run: FlowRun) {
+  const status = await tx.stageStatus.findUnique({ where: { id: target.statusId } });
+  const closes = status?.systemKey === "close.completed" || status?.systemKey === "close.cancelled";
+  const problem = !status
+    ? "This workflow's step leads to a status that no longer exists. Ask an administrator to check the workflow."
+    : run.strict && run.mayClose === false && closes
+      ? "This step closes the change, and you cannot close changes."
+      : await moveProblem(tx, current, { stage: target.stage, status }, flow, actor);
+  if (problem) {
+    if (run.strict) throw new ChangeError(problem);
+    await recordWork(tx, owner(current.id), actor, "change.flow_held", { detail: `Not moved to ${status ? `${CHANGE_STAGE_LABEL[target.stage]}: ${status.name}` : "the next status"}. ${problem}` });
+    return false;
+  }
+  await applyMove(tx, current, { stage: target.stage, status: status! }, flow, actor, comment);
+  return true;
+}
+
+/** The newest approval a workflow step asked for on the change's present visit to the step's status. */
+const flowLevel = (tx: Tx, changeId: string, stepId: string) => tx.changeApprovalLevel.findFirst({ where: { changeId, flowStepId: stepId }, orderBy: { createdAt: "desc" } });
+
+/**
+ * A workflow step's approvals follow the change's status. Away from the step's status (`at`: where
+ * the change is now; null: nowhere, it was cancelled) one still waiting is withdrawn, and a decided
+ * one stays on record but no longer speaks for its step, so coming back asks again.
+ */
+async function leaveFlowApprovals(tx: Tx, changeId: string, at: { statusId: string; flow: ChangeFlow | null } | null, actor: ChangeActor) {
+  const levels = await tx.changeApprovalLevel.findMany({ where: { changeId, flowStepId: { not: null }, NOT: { flowStepId: { startsWith: SPENT } } } });
+  let withdrawn = false;
+  for (const level of levels) {
+    if (at && stepFrom(at.flow, at.statusId)?.id === level.flowStepId) continue;
+    if (level.status === "PENDING") {
+      await tx.changeApprovalLevel.delete({ where: { id: level.id } });
+      await recordWork(tx, owner(changeId), actor, "change.approval_withdrawn", { detail: `${CHANGE_STAGE_LABEL[level.stage]}: ${level.name}` });
+      withdrawn = true;
+    } else await tx.changeApprovalLevel.update({ where: { id: level.id }, data: { flowStepId: `${SPENT}${level.flowStepId}` } });
+  }
+  if (withdrawn) await settleChangeApprovals(tx, changeId, actor);
+}
+const SPENT = "done:";
+
+/**
+ * Asks the holders of an approval step's roles, as an approval level of the stage (so the email
+ * with its buttons, My approvals and delegation come with it). Returns why it could not, or null.
+ */
+async function askFlowApproval(tx: Tx, current: Loaded, step: FlowApproval, actor: ChangeActor): Promise<string | null> {
+  // Asked already on this visit (waiting, or decided and not yet followed): not asked twice.
+  if (await flowLevel(tx, current.id, step.id)) return null;
+  if (!CHANGE_APPROVAL_STAGES.includes(current.stage)) return `${step.name} cannot be asked in ${CHANGE_STAGE_LABEL[current.stage]}.`;
+  const ids = new Set<string>();
+  for (const r of CHANGE_ROLES) {
+    const id = (current as Record<string, unknown>)[r.field];
+    if (step.roles.includes(r.key) && typeof id === "string") ids.add(id);
+  }
+  for (const id of await holdersOfKeys("CHANGE", current.id, step.roles, tx)) ids.add(id);
+  const people = ids.size ? await tx.user.findMany({ where: { id: { in: [...ids] }, isActive: true }, select: { id: true } }) : [];
+  if (!people.length) {
+    const custom = await tx.stageRole.findMany({ where: { module: "CHANGE", key: { in: step.roles } }, select: { key: true, name: true } });
+    const names = step.roles.map((k) => CHANGE_ROLES.find((r) => r.key === k)?.label ?? custom.find((r) => r.key === k)?.name ?? k);
+    return `Choose the ${names.join(" or ").toLowerCase()} (Edit) before ${step.name}.`;
+  }
+  const last = await tx.changeApprovalLevel.aggregate({ where: { changeId: current.id, stage: current.stage }, _max: { position: true } });
+  await tx.changeApprovalLevel.create({
+    data: { changeId: current.id, stage: current.stage, position: (last._max.position ?? 0) + 1, name: step.name, rule: step.rule, createdById: actor.id, flowStepId: step.id, approvals: { create: people.map((p) => ({ approverId: p.id })) } },
+  });
+  await recordWork(tx, owner(current.id), actor, "change.approval_level_added", { detail: `${CHANGE_STAGE_LABEL[current.stage]}: ${step.name} (${RULE_LABEL[step.rule]})` });
+  await settleChangeApprovals(tx, current.id, actor);
+  return null;
+}
+
+/**
+ * Runs the workflow's steps from the status the change just took, until one waits: an approval, a
+ * step someone confirms, a status without a step. Every move of a change ends here.
+ */
+async function runFlow(tx: Tx, id: string, actor: ChangeActor, run: FlowRun) {
+  const seen = new Set<string>();
+  for (;;) {
+    const current = await loadChange(tx, id);
+    if (!current || current.isDeleted) return;
+    const flow = parseFlow(current.workflow.flow);
+    await leaveFlowApprovals(tx, id, current.completedAt ? null : { statusId: current.statusId, flow }, actor);
+    const step = current.completedAt ? null : stepFrom(flow, current.statusId);
+    // A status met twice means the steps lead round in a circle: it rests there.
+    if (!step || seen.has(current.statusId)) return;
+    seen.add(current.statusId);
+    if (step.kind === "approval") {
+      const problem = await askFlowApproval(tx, current, step, actor);
+      if (problem && run.strict) throw new ChangeError(problem);
+      if (problem) await recordWork(tx, owner(id), actor, "change.flow_held", { detail: `${step.name} not asked. ${problem}` });
+      return;
+    }
+    if (step.trigger !== "auto" || !(await takeStep(tx, current, step.to, flow, actor, null, run))) return;
+  }
+}
+
+/** A workflow step's approval was approved or rejected: the change goes where the step says (approvals.ts). */
+export async function flowApprovalDecided(tx: Tx, level: { changeId: string; flowStepId: string | null }, outcome: "APPROVED" | "REJECTED", actor: ChangeActor) {
+  if (!level.flowStepId) return;
+  const current = await loadChange(tx, level.changeId);
+  if (!current || current.isDeleted || current.completedAt) return;
+  const flow = parseFlow(current.workflow.flow);
+  const step = stepFrom(flow, current.statusId);
+  if (step?.kind !== "approval" || step.id !== level.flowStepId) return;
+  const run = { strict: false };
+  const moved = await takeStep(tx, current, outcome === "APPROVED" ? step.approved : step.rejected, flow, actor, `${step.name}: ${outcome === "APPROVED" ? "approved" : "rejected"}.`, run);
+  if (moved) await runFlow(tx, level.changeId, actor, run);
+}
+
+/**
+ * Moves the change on: to the next stage in its workflow, or, where its workflow has a step for
+ * the status it has, by that step.
+ */
+export async function advanceStage(id: string, comment: string | null, actor: ChangeActor, options: MoveOptions = {}) {
   await db.$transaction(async (tx) => {
-    const current = await tx.change.findUnique({ where: { id }, include: { workflow: true } });
+    const current = await loadChange(tx, id);
     if (!current || current.isDeleted) throw new ChangeError("That change no longer exists.");
     if (current.completedAt) throw new ChangeError("This change is closed.");
+    const flow = parseFlow(current.workflow.flow);
+    const run: FlowRun = { strict: true, mayClose: options.mayClose };
+    // Phase 404: a step that waits to be confirmed, or one that could not run by itself.
+    const step = stepFrom(flow, current.statusId);
+    if (step) {
+      let target = step.kind === "move" ? step.to : null;
+      if (step.kind === "approval") {
+        const level = await flowLevel(tx, id, step.id);
+        if (!level) {
+          const problem = await askFlowApproval(tx, current, step, actor);
+          if (problem) throw new ChangeError(problem);
+          return;
+        }
+        if (level.status === "PENDING") throw new ChangeError(`This change waits for ${step.name}.`);
+        target = level.status === "APPROVED" ? step.approved : step.rejected;
+      }
+      await takeStep(tx, current, target!, flow, actor, comment, run);
+      await runFlow(tx, id, actor, run);
+      return;
+    }
     const target = nextStage(current.workflow.stages, current.stage);
     if (!target) throw new ChangeError("This change is already in its last stage.");
     if (current.stage === "cab" && current.cabStatus !== "APPROVED") throw new ChangeError("The CAB has not approved this change yet.");
+    if (flow?.steps.length && (await tx.stageStatus.count({ where: { id: { in: flow.steps.map((s) => s.from) }, stage: current.stage } })) > 0) {
+      throw new ChangeError(`In this workflow a change leaves ${CHANGE_STAGE_LABEL[current.stage]} by its status. Set the status instead.`);
+    }
     if ((await openTaskCount(tx, owner(id), current.stage)) > 0) {
       throw new ChangeError(`Finish the ${CHANGE_STAGE_LABEL[current.stage]} tasks first.`);
     }
@@ -728,13 +973,14 @@ export async function advanceStage(id: string, comment: string | null, actor: Ch
     // The stage's approval levels must all be approved (Phase 137).
     const held = await changeApprovalsHoldingStage(tx, id, current.stage);
     if (held) throw new ChangeError(held);
-    const status = await enterStage(tx, current, target, actor, comment);
+    const status = await enterStage(tx, current, target, actor, comment, flow);
     await settleChangeApprovals(tx, id, actor);
     await recordWork(tx, owner(id), actor, "change.stage", {
       changes: [{ field: "stage", label: "Stage", from: CHANGE_STAGE_LABEL[current.stage], to: CHANGE_STAGE_LABEL[target] }],
       detail: comment ?? undefined,
     });
     await enteredStage(tx, id, status, actor, comment);
+    await runFlow(tx, id, actor, run);
   });
 }
 
@@ -746,7 +992,10 @@ export async function sendBack(id: string, target: string, comment: string, acto
     if (!current || current.isDeleted) throw new ChangeError("That change no longer exists.");
     if (current.completedAt) throw new ChangeError("This change is closed.");
     if (!earlierStages(current.workflow.stages, current.stage).includes(target)) throw new ChangeError("Choose an earlier stage.");
-    const status = await enterStage(tx, current, target, actor, comment);
+    const flow = parseFlow(current.workflow.flow);
+    const status = await enterStage(tx, current, target, actor, comment, flow);
+    // Phase 404: it rests on the stage's first status; the workflow's steps wait for someone to move it on.
+    await leaveFlowApprovals(tx, id, { statusId: status.id, flow }, actor);
     // The stages it goes back over need signing off again; their approval levels keep their decisions.
     await clearSignOffsFrom(tx, "CHANGE", id, current.workflow.stages, target);
     await settleChangeApprovals(tx, id, actor);
@@ -764,20 +1013,32 @@ export async function sendBack(id: string, target: string, comment: string, acto
   });
 }
 
+/** Cancels the change inside a transaction: the Cancel action, and a workflow step that ends in Cancelled. */
+async function cancelNow(
+  tx: Tx,
+  current: { id: string; stage: string; statusId: string; closureCodeId: string | null; closureComments: string | null; downtimeStart: Date | null; downtimeEnd: Date | null },
+  comment: string,
+  actor: ChangeActor,
+  closure?: ChangeClosure,
+) {
+  const status = await statusFor(tx, "close.cancelled");
+  const close = await closureUpdate(tx, current, closure);
+  await moveGuarded(tx, current, { stage: "close", statusId: status.id, statusComment: comment, completedAt: new Date(), ...close.data });
+  if (current.downtimeStart || current.downtimeEnd) await notifyCiOwners(tx, current.id, false, actor);
+  await tx.cabRound.updateMany({ where: { changeId: current.id, isCurrent: true, status: "PENDING" }, data: { isCurrent: false } });
+  await leaveFlowApprovals(tx, current.id, null, actor);
+  await settleChangeApprovals(tx, current.id, actor);
+  await recordWork(tx, owner(current.id), actor, "change.cancelled", { detail: comment, ...(close.changes.length ? { changes: close.changes } : {}) });
+  await enteredStatus(tx, current.id, status, actor, comment);
+}
+
 export async function cancelChange(id: string, comment: string, actor: ChangeActor, closure?: ChangeClosure) {
   if (!comment.trim()) throw new ChangeError("Say why the change is cancelled.", { comment: ["Say why the change is cancelled."] });
   await db.$transaction(async (tx) => {
     const current = await tx.change.findUnique({ where: { id } });
     if (!current || current.isDeleted) throw new ChangeError("That change no longer exists.");
     if (current.completedAt) throw new ChangeError("This change is already closed.");
-    const status = await statusFor(tx, "close.cancelled");
-    const close = await closureUpdate(tx, current, closure);
-    await moveGuarded(tx, current, { stage: "close", statusId: status.id, statusComment: comment, completedAt: new Date(), ...close.data });
-    if (current.downtimeStart || current.downtimeEnd) await notifyCiOwners(tx, id, false, actor);
-    await tx.cabRound.updateMany({ where: { changeId: id, isCurrent: true, status: "PENDING" }, data: { isCurrent: false } });
-    await settleChangeApprovals(tx, id, actor);
-    await recordWork(tx, owner(id), actor, "change.cancelled", { detail: comment, ...(close.changes.length ? { changes: close.changes } : {}) });
-    await enteredStatus(tx, id, status, actor, comment);
+    await cancelNow(tx, current, comment, actor, closure);
   });
 }
 
@@ -801,7 +1062,7 @@ export async function approveChangeStage(id: string, comment: string | null, act
 export async function castVote(voteId: string, decision: "APPROVED" | "REJECTED", comment: string | null, actor: ChangeActor) {
   if (decision === "REJECTED" && !comment?.trim()) throw new ChangeError("Say why you reject the change.", { comment: ["Say why you reject the change."] });
   return db.$transaction(async (tx) => {
-    const vote = await tx.cabVote.findUnique({ where: { id: voteId }, include: { round: { include: { change: true } } } });
+    const vote = await tx.cabVote.findUnique({ where: { id: voteId }, include: { round: { include: { change: { include: { workflow: { select: { flow: true } } } } } } } });
     const acting = vote ? await actingFor(tx, vote.approverId, actor.id) : null;
     if (!vote || !acting) throw new ChangeError("That decision is not yours to make.");
     const { round } = vote;
@@ -825,10 +1086,12 @@ export async function castVote(voteId: string, decision: "APPROVED" | "REJECTED"
             : null;
     if (!outcome) return { settled: false };
     await tx.cabRound.update({ where: { id: round.id }, data: { status: outcome, decidedAt: new Date() } });
-    const status = await statusFor(tx, outcome === "APPROVED" ? "cab.approved" : "cab.rejected");
+    const status = await statusFor(tx, outcome === "APPROVED" ? "cab.approved" : "cab.rejected", parseFlow(round.change.workflow.flow));
     await tx.change.update({ where: { id: round.changeId }, data: { cabStatus: outcome, statusId: status.id } });
     await recordWork(tx, owner(round.changeId), actor, outcome === "APPROVED" ? "cab.approved" : "cab.rejected");
     await enteredStatus(tx, round.changeId, status, actor, comment);
+    // Phase 404: the workflow's step for the outcome (such as on to Implementation), when it has one.
+    await runFlow(tx, round.changeId, actor, { strict: false });
     return { settled: true, outcome };
   });
 }

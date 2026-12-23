@@ -3144,6 +3144,45 @@ async function p390(what: string | undefined) {
   await db.dashboard.deleteMany({ where: { name: { startsWith: "E2E P390" } } });
 }
 
+/**
+ * Phase 404: the Standard change request workflow. "on": a change type and a CAB of the test's own
+ * (the E2E technician decides both as the line manager and as the CAB), and prints whether the
+ * workflow is there already, in which case the type is given it. "plan NUMBER": fills in what the
+ * workflow asks for before "Submitted for Review". "off [installed]": removes the test's changes,
+ * type and CAB and, when the spec added the workflow itself, the workflow with the statuses it brought.
+ */
+async function p404(what: string | undefined, arg: string | undefined) {
+  const NAME = "E2E P404";
+  if (what === "plan") {
+    const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL } });
+    const cab = await db.cab.findFirstOrThrow({ where: { name: `${NAME} board` } });
+    await db.change.update({
+      where: { number: Number(arg) },
+      data: { description: "Replace the core switch", rolloutPlan: "Swap at night", backoutPlan: "Put the old switch back", scheduledStart: new Date("2031-03-04T22:00:00Z"), scheduledEnd: new Date("2031-03-05T02:00:00Z"), lineManagerId: tech.id, cabId: cab.id },
+    });
+    return;
+  }
+  if (what !== "on" && what !== "off") throw new Error("Usage: p404 on | plan NUMBER | off [installed]");
+  const changes = (await db.change.findMany({ where: { title: { startsWith: NAME } }, select: { id: true } })).map((c) => c.id);
+  await db.auditLog.deleteMany({ where: { entityType: "Change", entityId: { in: changes } } });
+  await db.emailMessage.deleteMany({ where: { entityType: "Change", entityId: { in: changes } } });
+  await db.change.deleteMany({ where: { id: { in: changes } } });
+  await db.changeType.deleteMany({ where: { name: { startsWith: NAME } } });
+  await db.cab.deleteMany({ where: { name: { startsWith: NAME } } });
+  const wf = await db.changeWorkflow.findUnique({ where: { name: "Standard change request" } });
+  if (what === "off") {
+    if (arg !== "installed" || !wf || (await db.change.count({ where: { workflowId: wf.id } }))) return;
+    await db.changeWorkflow.delete({ where: { id: wf.id } });
+    const listed = (wf.flow as { statusIds?: string[] } | null)?.statusIds ?? [];
+    await db.stageStatus.deleteMany({ where: { id: { in: listed }, listedOnly: true, changes: { none: {} } } });
+    return;
+  }
+  const tech = await db.user.findUniqueOrThrow({ where: { email: E2E_TECH_EMAIL } });
+  await db.cab.create({ data: { name: `${NAME} board`, members: { create: [{ userId: tech.id }] } } });
+  await db.changeType.create({ data: { name: `${NAME} Standard`, sortOrder: 9999, workflowId: wf?.id ?? null } });
+  console.log(`P404 ${JSON.stringify({ present: Boolean(wf) })}`);
+}
+
 async function p391(what: string | undefined) {
   if (what !== "off") throw new Error("Usage: p391 off");
   await db.dashboard.deleteMany({ where: { name: { startsWith: "E2E P391" } } });
@@ -3500,6 +3539,8 @@ const task = process.argv[2];(task === "setup"
                                                                                                                   ? baseCurrencyOrder(process.argv[3] === "read" ? process.argv[4] : undefined)
                                                                                                                   : task === "stale-assignment"
                                                                                                                     ? staleAssignment(process.argv[3], process.argv[4], process.argv[5])
+                                                                                                                    : task === "p404"
+                                                                                                                    ? p404(process.argv[3], process.argv[4])
                                                                                                                     : task === "p355"
                                                                                                                     ? p355(process.argv[3], process.argv[4])
                                                                                                                     : task === "p358"

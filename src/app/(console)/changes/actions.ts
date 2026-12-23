@@ -284,7 +284,8 @@ export async function setStatusAction(id: string, _: FormState, formData: FormDa
     return { error: "You cannot close changes." };
   }
   try {
-    await setStatus(id, statusId, String(formData.get("comment") ?? "").trim() || null, actorOf(user));
+    // Phase 404: a status whose workflow step closes the change takes the right to close changes too.
+    await setStatus(id, statusId, String(formData.get("comment") ?? "").trim() || null, actorOf(user), undefined, { mayClose: can(user, "changes", "close") });
   } catch (err) {
     return fail(err);
   }
@@ -297,7 +298,7 @@ export async function advanceAction(id: string, _: FormState, formData: FormData
   const c = await guard(user, id, "edit");
   if (!c) return { error: "You cannot edit this change." };
   try {
-    await advanceStage(id, String(formData.get("comment") ?? "").trim() || null, actorOf(user));
+    await advanceStage(id, String(formData.get("comment") ?? "").trim() || null, actorOf(user), { mayClose: can(user, "changes", "close") });
   } catch (err) {
     return fail(err);
   }

@@ -21,6 +21,7 @@ export function WorkflowExecution({
   stages,
   current,
   path,
+  steps,
 }: {
   heading: string;
   workflowName: string;
@@ -34,6 +35,8 @@ export function WorkflowExecution({
   stages: WorkflowStage[];
   current: { stage: string; status: string };
   path: ExecutedPath;
+  /** Phase 404: what the workflow does at its statuses (its conditions and steps), written out. */
+  steps?: { key: string; when: string; then: string }[];
 }) {
   const faded = (on: boolean) => highlight && !on && "opacity-30";
   const arrow = <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />;
@@ -111,6 +114,18 @@ export function WorkflowExecution({
         </li>
       </ol>
       {highlight ? <p className="text-xs text-slate-500">Stages and statuses the record has not been through are faded; the current status is marked.</p> : null}
+      {steps?.length ? (
+        <section aria-label="Steps of this workflow" className="max-w-3xl rounded-md border border-slate-200 bg-white p-3">
+          <h2 className="text-sm font-medium text-slate-900">Steps of this workflow</h2>
+          <ul className="mt-2 space-y-1 text-xs text-slate-600">
+            {steps.map((s) => (
+              <li key={s.key}>
+                <span className="font-medium text-slate-900">{s.when}</span>: {s.then}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }

@@ -66,6 +66,8 @@ export async function StageStatusAdmin({
                   <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-sm">
                     <Badge color={s.color}>{s.name}</Badge>
                     {s.systemKey ? <span className="text-xs text-slate-500">built in{s.isSystem ? ", set by the system" : ""}</span> : null}
+                    {/* Phase 404: a status kept for the change workflows that list it. */}
+                    {s.listedOnly ? <span className="text-xs text-slate-500">only in workflows that list it{s.isSystem ? ", set by the system" : ""}</span> : null}
                     {!s.isActive ? <span className="text-xs text-slate-400">inactive</span> : null}
                     <span className="text-xs text-slate-500">{s.description}</span>
                   </summary>

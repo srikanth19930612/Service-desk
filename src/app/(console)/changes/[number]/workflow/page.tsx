@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import { ModuleIcon } from "@/components/screens";
 import { WorkflowExecution } from "@/components/workflow-execution";
 import { requireUser } from "@/lib/auth/session";
+import { parseFlow } from "@/lib/changes/flow";
+import { flowLines } from "@/lib/changes/flow-lines";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { CHANGE_STAGE_LABEL } from "@/lib/changes/stages";
 import { db } from "@/lib/db";
@@ -15,13 +17,16 @@ export default async function ChangeWorkflowPage({ params, searchParams }: PageP
   const number = recordNumber((await params).number) ?? 0;
   const scope = changeWhereFor(user, "view");
   const change = scope
-    ? await db.change.findFirst({ where: { AND: [scope, { number }] }, include: { workflow: { select: { name: true, stages: true } }, status: { select: { name: true } } } })
+    ? await db.change.findFirst({ where: { AND: [scope, { number }] }, include: { workflow: { select: { name: true, stages: true, flow: true } }, status: { select: { name: true } } } })
     : null;
   if (!change) notFound();
   const highlight = (await searchParams).path === "1";
   const stages = change.workflow.stages.map((key) => ({ key, label: CHANGE_STAGE_LABEL[key] ?? key }));
   const current = { stage: change.stage, status: change.status.name };
-  const { stages: withStatuses, path } = await workflowExecution("CHANGE", change.id, stages, current);
+  // Phase 404: the workflow's own statuses and steps, when it has them.
+  const flow = parseFlow(change.workflow.flow);
+  const { stages: withStatuses, path } = await workflowExecution("CHANGE", change.id, stages, current, flow);
+  const steps = flow ? await flowLines(flow, change.workflow.stages) : [];
   const base = `/changes/${change.number}/workflow`;
   return (
     <WorkflowExecution
@@ -37,6 +42,7 @@ export default async function ChangeWorkflowPage({ params, searchParams }: PageP
       stages={withStatuses}
       current={current}
       path={path}
+      steps={steps}
     />
   );
 }

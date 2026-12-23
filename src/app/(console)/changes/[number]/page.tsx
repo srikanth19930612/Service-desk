@@ -59,6 +59,7 @@ import { StageApprovals } from "@/components/stage-approvals";
 import { addChangeApprovalLevelAction, decideChangeApprovalAction, deleteChangeApprovalLevelAction } from "../approval-actions";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { scheduleConflicts } from "@/lib/changes/service";
+import { flowOffers, parseFlow, stageHasSteps, stepFrom, targetLabel } from "@/lib/changes/flow";
 import { CHANGE_ROLES, CHANGE_STAGE_ICON, CHANGE_STAGE_LABEL, earlierStages, nextStage, type ChangeStageKey } from "@/lib/changes/stages";
 import { db } from "@/lib/db";
 import { neighbourNumbers } from "@/lib/neighbours";
@@ -165,6 +166,9 @@ const HISTORY_LABELS: Record<string, string> = {
   // Phase 262: ad-hoc delegation of one approval.
   "change.approval_delegated": "Approval delegated",
   "change.approval_delegation_taken_back": "Approval taken back",
+  // Phase 404: the workflow's steps.
+  "change.approval_withdrawn": "Approval withdrawn",
+  "change.flow_held": "Workflow step waiting",
 };
 
 const CAB_BADGE = {
@@ -300,7 +304,38 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
   const currentIndex = stages.indexOf(change.stage);
   const next = nextStage(stages, change.stage);
   const earlier = earlierStages(stages, change.stage);
-  const stageStatuses = options.stageStatus.filter((s) => s.stage === change.stage && !s.isSystem);
+  // Phase 404: the statuses the change's workflow offers, and what its step for the present status does.
+  const flow = parseFlow(change.workflow.flow);
+  const stageStatuses = options.stageStatus.filter((s) => s.stage === change.stage && !s.isSystem && flowOffers(flow, { id: s.value, listedOnly: s.listedOnly }));
+  const named = options.stageStatus.map((s) => ({ id: s.value, stage: s.stage, name: s.label }));
+  const step = open ? stepFrom(flow, change.statusId) : null;
+  const asked = step?.kind === "approval" ? await db.changeApprovalLevel.findFirst({ where: { changeId: change.id, flowStepId: step.id }, orderBy: { createdAt: "desc" }, select: { status: true } }) : null;
+  // The band's move: a button with its hint, or only the hint where nothing is to be pressed.
+  const stepMove: { label?: string; hint: string } | null =
+    step?.kind === "move"
+      ? { label: `Move to ${targetLabel(step.to, named)}`, hint: step.trigger === "manual" ? "This step waits for someone to confirm it." : "This step did not run by itself. The history says why." }
+      : step?.kind === "approval"
+        ? !asked
+          ? { label: `Ask for ${step.name}`, hint: `${step.name} has not been asked yet.` }
+          : asked.status === "PENDING"
+            ? { hint: `Waiting for ${step.name}.` }
+            : { label: `Move to ${targetLabel(asked.status === "APPROVED" ? step.approved : step.rejected, named)}`, hint: `${step.name} was ${asked.status === "APPROVED" ? "approved" : "rejected"}.` }
+        : open && stageHasSteps(flow, named, change.stage)
+          ? { hint: change.stage === "cab" && change.cabStatus === "PENDING" ? "Waiting for the CAB to approve." : change.stage === "cab" && change.cabStatus === "REJECTED" ? "The CAB rejected this change. Send it back or cancel it." : "In this workflow the status moves the change on." }
+          : null;
+  const move: { label?: string; hint: string } =
+    stepMove ??
+    (next
+      ? {
+          label: `Move to ${CHANGE_STAGE_LABEL[next]}`,
+          hint:
+            change.stage === "cab" && change.cabStatus !== "APPROVED"
+              ? "Waiting for the CAB to approve."
+              : next === "cab"
+                ? `Starts a CAB evaluation${change.cab ? ` with ${change.cab.name}` : " (choose a CAB first)"}.`
+                : "Stage tasks must be finished first.",
+        }
+      : { hint: "This is the last stage. Set the status to completed to close the change." });
   const cabBadge = CAB_BADGE[change.cabStatus];
   const notes = (change.stageNotes as Record<string, string> | null) ?? {};
   const stageLabel = CHANGE_STAGE_LABEL[change.stage] ?? change.stage;
@@ -592,15 +627,9 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
                   <FormMessages />
                 </div>
               </ActionForm>
-              {next ? (
+              {move.label ? (
                 <ActionForm action={advanceAction.bind(null, change.id)} hideSubmit hideMessages className="flex flex-wrap items-end gap-2">
-                  <p className="basis-full text-[0.8rem] text-sd-muted">
-                    {change.stage === "cab" && change.cabStatus !== "APPROVED"
-                      ? "Waiting for the CAB to approve."
-                      : next === "cab"
-                        ? `Starts a CAB evaluation${change.cab ? ` with ${change.cab.name}` : " (choose a CAB first)"}.`
-                        : "Stage tasks must be finished first."}
-                  </p>
+                  <p className="basis-full text-[0.8rem] text-sd-muted">{move.hint}</p>
                   <div>
                     <label htmlFor="advance-comment" className="sr-only">
                       Comment
@@ -608,14 +637,14 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
                     <input id="advance-comment" name="comment" placeholder="Comment" className={cx(bandControl, "w-44")} />
                   </div>
                   <span className={bandSubmit}>
-                    <SubmitButton label={`Move to ${CHANGE_STAGE_LABEL[next]}`} />
+                    <SubmitButton label={move.label} />
                   </span>
                   <div className="basis-full empty:hidden">
                     <FormMessages />
                   </div>
                 </ActionForm>
               ) : (
-                <p className="max-w-xs text-[0.8rem] text-sd-muted">This is the last stage. Set the status to completed to close the change.</p>
+                <p className="max-w-xs text-[0.8rem] text-sd-muted">{move.hint}</p>
               )}
             </div>
           ) : null}

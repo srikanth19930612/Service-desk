@@ -28,6 +28,6 @@ export async function loadChangeOptions() {
     changeClosureCode: opt(closureCodes),
     cab: opt(cabs),
     downtimeType: opt(downtimeTypes),
-    stageStatus: statuses.map((s) => ({ value: s.id, label: s.name, stage: s.stage, isSystem: s.isSystem, systemKey: s.systemKey })),
+    stageStatus: statuses.map((s) => ({ value: s.id, label: s.name, stage: s.stage, isSystem: s.isSystem, systemKey: s.systemKey, listedOnly: s.listedOnly })),
   };
 }

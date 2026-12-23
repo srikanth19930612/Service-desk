@@ -1933,6 +1933,8 @@ model ChangeApprovalLevel {
   decidedAt   DateTime?
   createdById String?
   createdBy   User?            @relation("ChangeApprovalLevelAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  /// Phase 404: the workflow step that sent this level; its outcome moves the change.
+  flowStepId  String?
   approvals   ChangeApproval[]
   createdAt   DateTime         @default(now())
 
@@ -2295,6 +2297,8 @@ model StageStatus {
   isSystem    Boolean     @default(false)
   /// Roles emailed when a record enters this status, such as ["owner", "manager"].
   notifyRoles String[]    @default([])
+  /// Phase 404: offered only by the change workflows that list it (Setup > Change workflows).
+  listedOnly  Boolean     @default(false)
   isActive    Boolean     @default(true)
   sortOrder   Int         @default(0)
   changes     Change[]
@@ -2318,6 +2322,9 @@ model ChangeWorkflow {
   description String?
   kind        WorkflowKind     @default(GENERAL)
   stages      String[]
+  /// Phase 404: the statuses the workflow offers, its entry statuses, its conditions and the steps
+  /// that move a change on by themselves (src/lib/changes/flow.ts). Null: the plain stage order.
+  flow        Json?
   isActive    Boolean          @default(true)
   changeTypes ChangeType[]
   changes     Change[]

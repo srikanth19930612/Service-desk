@@ -22,7 +22,7 @@ import { hasChangeStageSchedule, onlyStageDates, type ChangeScheduledStage } fro
 import { EMPTY_SCHEDULE, scheduleChanges, scheduleProblems, type StageSchedule } from "@/lib/releases/stage-schedule";
 import { CHANGE_APPROVAL_STAGES, changeApprovalsHoldingStage, settleChangeApprovals } from "./approvals";
 import { RULE_LABEL } from "@/lib/approval-rule";
-import { conditionFor, flowOffers, missingFields, parseFlow, stepFrom, type ChangeFlow, type FlowApproval, type FlowTarget } from "./flow";
+import { conditionFor, flowOffers, missingFieldsByPlace, parseFlow, stepFrom, type ChangeFlow, type FlowApproval, type FlowTarget } from "./flow";
 import { parseTemplateDefaults, parseTemplateTasks, templateWorkflowAllowed } from "./templates";
 import { checkSchedule, type Conflicts } from "./windows";
 import { stageExitErrors } from "@/lib/closure-rules";
@@ -752,8 +752,8 @@ type FlowRun = { /** A person's own move: a step that cannot run fails it, and t
 /** What a condition of the workflow still asks of the change before it may take a status, or null. */
 function conditionProblem(flow: ChangeFlow | null, status: { id: string; name: string }, record: Record<string, unknown>) {
   const condition = conditionFor(flow, status.id);
-  const missing = condition ? missingFields(record, condition.fields) : [];
-  return missing.length ? `${condition!.name} Fill in ${missing.join(", ")} (Edit) before ${status.name}.` : null;
+  const missing = condition ? missingFieldsByPlace(record, condition.fields) : null;
+  return missing ? `${condition!.name} Fill in ${missing} before ${status.name}.` : null;
 }
 
 /**

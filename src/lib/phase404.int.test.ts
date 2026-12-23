@@ -120,7 +120,10 @@ describe("the Standard change request workflow", () => {
 
     // "Is the change request complete? Is there a backout plan?"
     const review = await statusId("planning", "Submitted for Review");
-    await expect(setStatus(change.id, review, null, as("owner"))).rejects.toThrow(/backout plan\? Fill in .*Backout plan.*Line manager.* \(Edit\) before Submitted for Review/);
+    // Each missing field is named with where it is filled in: the plan is on the Planning tab, not on Edit.
+    await expect(setStatus(change.id, review, null, as("owner"))).rejects.toThrow(
+      "Is the change request complete? Is there a backout plan? Fill in Description, Scheduled start, Scheduled end, CAB, Line manager (Edit) and Rollout plan, Backout plan (Planning tab) before Submitted for Review.",
+    );
     await updateChange(change.id, { ...PLAN, lineManagerId: people.lm.id, cabId }, as("owner"));
     await setStatus(change.id, review, null, as("owner"));
 

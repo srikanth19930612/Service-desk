@@ -1,7 +1,8 @@
 // Phase 404: what a change workflow can hold beyond its stages: its own statuses, entry statuses,
 // conditions and steps.
 import { describe, expect, it } from "vitest";
-import { conditionFor, describeFlow, flowOffers, flowProblem, flowUnreadable, missingFields, offeredStatuses, parseFlow, stageHasSteps, stepFrom, type ChangeFlow } from "./flow";
+import { PLAN_SECTIONS } from "@/lib/plan-updates";
+import { conditionFor, describeFlow, FLOW_FIELDS, flowOffers, flowProblem, flowUnreadable, missingFields, missingFieldsByPlace, offeredStatuses, parseFlow, stageHasSteps, stepFrom, type ChangeFlow } from "./flow";
 
 const STAGES = ["submission", "planning", "cab", "implementation", "review", "close"];
 const S = (id: string, stage: string, name: string, extra: { systemKey?: string; listedOnly?: boolean } = {}) => ({ id, stage, name, systemKey: extra.systemKey ?? null, listedOnly: extra.listedOnly ?? true });
@@ -74,6 +75,17 @@ describe("a change workflow's flow", () => {
     expect(missingFields({ backoutPlan: "Roll back", lineManagerId: "u1" }, ["backoutPlan", "lineManagerId"])).toEqual([]);
     // A field that is not one a condition can ask for is not asked for.
     expect(missingFields({}, ["title"])).toEqual([]);
+  });
+
+  it("says where each missing field is filled in: Edit, or the Planning tab for the plan", () => {
+    const asked = ["description", "rolloutPlan", "backoutPlan", "scheduledStart", "cabId", "lineManagerId"];
+    expect(missingFieldsByPlace({}, asked)).toBe("Description, Scheduled start, CAB, Line manager (Edit) and Rollout plan, Backout plan (Planning tab)");
+    expect(missingFieldsByPlace({ rolloutPlan: "Swap at night", backoutPlan: "Put it back" }, asked)).toBe("Description, Scheduled start, CAB, Line manager (Edit)");
+    expect(missingFieldsByPlace({ description: "Core switch", scheduledStart: new Date(0), cabId: "c1", lineManagerId: "u1", rolloutPlan: " " }, asked)).toBe("Rollout plan, Backout plan (Planning tab)");
+    expect(missingFieldsByPlace({ description: "Core switch", scheduledStart: new Date(0), cabId: "c1", lineManagerId: "u1", rolloutPlan: "Swap", backoutPlan: "Back" }, asked)).toBeNull();
+    expect(missingFieldsByPlace({}, ["title"])).toBeNull();
+    // The Planning tab's own sections, and no others, are the ones said to be there.
+    expect(FLOW_FIELDS.filter((f) => f.plan).map((f) => f.key)).toEqual(PLAN_SECTIONS.map((s) => s.key));
   });
 
   it("writes the conditions and steps out in the workflow's order", () => {

@@ -68,8 +68,12 @@ export function stageHasSteps(flow: ChangeFlow | null, statuses: { id: string; s
   return flow.steps.some((s) => inStage.has(s.from));
 }
 
-/** The fields a condition can ask for, with how they read. All are columns of the change. */
-export const FLOW_FIELDS: { key: string; label: string }[] = [
+/**
+ * The fields a condition can ask for, with how they read. All are columns of the change. `plan`
+ * marks the four filled in on the change's Planning tab (PLAN_SECTIONS); the rest are on Edit
+ * (its people and Group fields are shown there to those who may assign changes).
+ */
+export const FLOW_FIELDS: { key: string; label: string; plan?: true }[] = [
   { key: "description", label: "Description" },
   { key: "changeTypeId", label: "Change type" },
   { key: "categoryId", label: "Category" },
@@ -79,10 +83,10 @@ export const FLOW_FIELDS: { key: string; label: string }[] = [
   { key: "riskId", label: "Change risk" },
   { key: "reasonId", label: "Reason for change" },
   { key: "servicesAffected", label: "Services affected" },
-  { key: "impactDetails", label: "Impact details" },
-  { key: "rolloutPlan", label: "Rollout plan" },
-  { key: "backoutPlan", label: "Backout plan" },
-  { key: "checklist", label: "Checklist" },
+  { key: "impactDetails", label: "Impact details", plan: true },
+  { key: "rolloutPlan", label: "Rollout plan", plan: true },
+  { key: "backoutPlan", label: "Backout plan", plan: true },
+  { key: "checklist", label: "Checklist", plan: true },
   { key: "scheduledStart", label: "Scheduled start" },
   { key: "scheduledEnd", label: "Scheduled end" },
   { key: "downtimeTypeId", label: "Downtime type" },
@@ -93,9 +97,24 @@ export const FLOW_FIELDS: { key: string; label: string }[] = [
 
 const filled = (v: unknown) => v !== null && v !== undefined && String(v).trim() !== "";
 
+const missing = (record: Record<string, unknown>, fields: string[]) => FLOW_FIELDS.filter((f) => fields.includes(f.key) && !filled(record[f.key]));
+
 /** The labels of a condition's fields the change does not have yet. */
 export function missingFields(record: Record<string, unknown>, fields: string[]) {
-  return FLOW_FIELDS.filter((f) => fields.includes(f.key) && !filled(record[f.key])).map((f) => f.label);
+  return missing(record, fields).map((f) => f.label);
+}
+
+/**
+ * The same, said with where each is filled in, so the person is not sent to Edit for a plan:
+ * "Description, CAB (Edit) and Backout plan (Planning tab)". Null when nothing is missing.
+ */
+export function missingFieldsByPlace(record: Record<string, unknown>, fields: string[]): string | null {
+  const all = missing(record, fields);
+  const said = (plan: boolean, place: string) => {
+    const labels = all.filter((f) => Boolean(f.plan) === plan).map((f) => f.label);
+    return labels.length ? `${labels.join(", ")} (${place})` : null;
+  };
+  return [said(false, "Edit"), said(true, "Planning tab")].filter(Boolean).join(" and ") || null;
 }
 
 /** The change roles an approval step can ask (the role fields of a change; custom roles by their keys). */

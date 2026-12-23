@@ -95,7 +95,10 @@ test("the Standard change request workflow is added in Setup and a change follow
   // "Is the change request complete? Is there a backout plan?"
   await page.getByLabel("Status in Planning").selectOption({ label: "Submitted for Review" });
   await page.getByRole("button", { name: "Update status" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Is the change request complete? Is there a backout plan? Fill in" })).toBeVisible();
+  const refusal = page.getByRole("alert").filter({ hasText: "Is the change request complete? Is there a backout plan? Fill in" });
+  await expect(refusal).toBeVisible();
+  // Added by this run, the workflow asks for all seven: each is named with where it is filled in (the plan is on the Planning tab).
+  if (installed) await expect(refusal).toContainText("Fill in Description, Scheduled start, Scheduled end, CAB, Line manager (Edit) and Rollout plan, Backout plan (Planning tab) before Submitted for Review.");
   task("plan", url.split("/").pop()!);
   await page.goto(url);
   await page.getByLabel("Status in Planning").selectOption({ label: "Submitted for Review" });

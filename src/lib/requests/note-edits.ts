@@ -12,6 +12,7 @@ import { db } from "@/lib/db";
 import { recordHistory, type FieldChange } from "@/lib/requests/history";
 import { oneRequestWhere, type ScopedUser } from "@/lib/requests/scope";
 import { htmlFor } from "@/lib/rich-text/sanitize";
+import { madePictures, pictureRows, withPictures, type PostedPicture } from "@/lib/rich-text/picture-files";
 import { storagePath, type StoredFile } from "@/lib/storage";
 import { fileCapProblem } from "@/lib/form-files";
 
@@ -64,14 +65,15 @@ export const visibilityWord = (isPublic: boolean) => (isPublic ? "Visible to the
 export async function editNote(
   user: NoteUser,
   commentId: string,
-  input: { body: string; bodyHtml?: string | null; isPublic?: boolean; files?: StoredFile[]; removals?: string[] },
+  /** Phase 420: `pictures` are pictures pasted into the text, already stored; the caller removes them too if this refuses or fails. */
+  input: { body: string; bodyHtml?: string | null; isPublic?: boolean; files?: StoredFile[]; removals?: string[]; pictures?: PostedPicture[] },
 ): Promise<NoteResult> {
   const found = await loadNote(user, commentId);
   if (!found?.rights.edit) return { error: "You cannot edit this note." };
   const { note } = found;
-  const body = input.body.trim();
-  if (!body) return { error: "Check the highlighted fields.", fieldErrors: { body: ["Write the note."] } };
-  if (body.length > MAX_NOTE) return { error: "Check the highlighted fields.", fieldErrors: { body: [`At most ${MAX_NOTE.toLocaleString("en")} characters.`] } };
+  const written = input.body.trim();
+  if (!written) return { error: "Check the highlighted fields.", fieldErrors: { body: ["Write the note."] } };
+  if (written.length > MAX_NOTE) return { error: "Check the highlighted fields.", fieldErrors: { body: [`At most ${MAX_NOTE.toLocaleString("en")} characters.`] } };
   const files = input.files ?? [];
   const removals = [...new Set(input.removals ?? [])];
   if (removals.length) {
@@ -80,7 +82,12 @@ export async function editNote(
   }
   const capProblem = files.length ? fileCapProblem((await db.attachment.count({ where: { commentId: note.id } })) - removals.length, files.length) : null;
   if (capProblem) return { error: "Check the highlighted fields.", fieldErrors: { files: [capProblem] } };
-  const bodyHtml = htmlFor(body, input.bodyHtml);
+  // Phase 420: a picture stays while it is one of this note's own files that is not being taken off,
+  // or came with the form; the text follows what stays.
+  const pictures = input.pictures ?? [];
+  const kept = (await db.attachment.findMany({ where: { commentId: note.id }, select: { id: true } })).map((a) => a.id).filter((id) => !removals.includes(id));
+  const { body, bodyHtml } = withPictures(written, htmlFor(written, input.bodyHtml, { pictures: true }), madePictures(pictures), kept);
+  if (!body) return { error: "Check the highlighted fields.", fieldErrors: { body: ["Write the note."] } };
   const isPublic = input.isPublic ?? note.isPublic;
   const textChanged = body !== note.body || bodyHtml !== note.bodyHtml;
   if (!textChanged && isPublic === note.isPublic && !files.length && !removals.length) return { ok: true, number: note.request.number };
@@ -93,9 +100,10 @@ export async function editNote(
   const gone = await db.$transaction(async (tx) => {
     await tx.requestComment.update({ where: { id: note.id }, data: { body, bodyHtml, isPublic, mentionIds: stillMentioned(body, mentioned) } });
     if (changes.length || textChanged) await recordHistory(tx, note.requestId, actor, "comment.note_edited", { changes, commentId: note.id });
-    if (files.length) {
-      await tx.attachment.createMany({ data: files.map((f) => ({ ...f, requestId: note.requestId, commentId: note.id, uploadedById: user.id })) });
-      await recordHistory(tx, note.requestId, actor, "attachment.added", { files: files.map((f) => f.fileName), commentId: note.id });
+    const added = [...files, ...pictureRows(pictures)];
+    if (added.length) {
+      await tx.attachment.createMany({ data: added.map((f) => ({ ...f, requestId: note.requestId, commentId: note.id, uploadedById: user.id })) });
+      await recordHistory(tx, note.requestId, actor, "attachment.added", { files: added.map((f) => f.fileName), commentId: note.id });
     }
     const rows = removals.length ? await tx.attachment.findMany({ where: { id: { in: removals }, commentId: note.id }, select: { id: true, fileName: true, storageKey: true } }) : [];
     if (rows.length) {

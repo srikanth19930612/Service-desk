@@ -92,7 +92,7 @@ export default async function PrintRequestPage({ params }: PageProps<"/print/req
               {c.author?.name ?? c.authorEmail ?? "Unknown"} · {formatDateTime(c.createdAt, tz)} ·{" "}
               {c.kind === "NOTE" ? (c.isPublic ? "public note" : "internal note") : c.kind === "REPLY" ? "reply" : "from requester"}
             </p>
-            {c.bodyHtml ? <RichText html={c.bodyHtml} decorate={(h) => markMentionsHtml(h, new Set())} /> : <p className="whitespace-pre-wrap">{plainMentions(c.body)}</p>}
+            {c.bodyHtml ? <RichText html={c.bodyHtml} pictures decorate={(h) => markMentionsHtml(h, new Set())} /> : <p className="whitespace-pre-wrap">{plainMentions(c.body)}</p>}
           </li>
         ))}
       </ol>

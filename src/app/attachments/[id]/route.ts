@@ -7,9 +7,15 @@ import { attachmentOwner, recordAttachmentAccess } from "@/lib/record-attachment
 import { sharedWith } from "@/lib/solutions/service";
 import { oneRequestWhere } from "@/lib/requests/scope";
 import { readStoredFile } from "@/lib/storage";
+import { sniffPicture } from "@/lib/rich-text/pictures";
 
-/** Serves an attachment after checking the user may see its record (request, solution, problem, change, release, project, milestone or project task). Always a download. */
-export async function GET(_: Request, ctx: RouteContext<"/attachments/[id]">) {
+/**
+ * Serves an attachment after checking the user may see its record (request, solution, problem, change, release, project, milestone or project task).
+ * A download, except (Phase 420) with ?inline=1 for a file whose own bytes say it is a PNG, JPEG, GIF or WebP picture:
+ * that is how a picture pasted into a text shows in place. The access checks are the same either way.
+ */
+export async function GET(req: Request, ctx: RouteContext<"/attachments/[id]">) {
+  const inline = new URL(req.url).searchParams.get("inline") === "1";
   const user = await getCurrentUser();
   if (!user) return new Response("Unauthorized", { status: 401 });
   const { id } = await ctx.params;
@@ -28,7 +34,7 @@ export async function GET(_: Request, ctx: RouteContext<"/attachments/[id]">) {
   if (attachment.chatMessage) {
     if (attachmentOwner({ ...attachment, chatMessageId: null }) !== null) return new Response("Not found", { status: 404 });
     if (!chatAccess(user, attachment.chatMessage.session, await getSetting("chat")).read) return new Response("Not found", { status: 404 });
-    return download(attachment);
+    return download(attachment, inline);
   }
 
   // Phase 179: a problem, change, release or project file (Phase 181: milestone or project task
@@ -61,10 +67,10 @@ export async function GET(_: Request, ctx: RouteContext<"/attachments/[id]">) {
     }
   }
 
-  return download(attachment);
+  return download(attachment, inline);
 }
 
-async function download(attachment: { storageKey: string; fileName: string }) {
+async function download(attachment: { storageKey: string; fileName: string }, inline = false) {
   let data: Buffer;
   try {
     data = await readStoredFile(attachment.storageKey);
@@ -72,6 +78,21 @@ async function download(attachment: { storageKey: string; fileName: string }) {
     return new Response("File missing", { status: 410 });
   }
   const asciiName = attachment.fileName.replace(/[^\x20-\x7e]/g, "_").replace(/"/g, "");
+  // Shown in place only as one of the four picture types, told by the bytes (never SVG or HTML),
+  // and with nothing allowed to run or load from it.
+  const picture = inline ? sniffPicture(data) : null;
+  if (picture) {
+    return new Response(new Uint8Array(data), {
+      headers: {
+        "Content-Type": picture,
+        "Content-Disposition": `inline; filename="${asciiName}"`,
+        "Content-Length": String(data.length),
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "Cache-Control": "private, no-store",
+      },
+    });
+  }
   return new Response(new Uint8Array(data), {
     headers: {
       "Content-Type": "application/octet-stream",

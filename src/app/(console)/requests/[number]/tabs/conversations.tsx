@@ -7,6 +7,7 @@ import { LazyDetails } from "@/components/lazy-details";
 import { FormAttachments, type FormFile } from "@/components/form-attachments";
 import { noteRights } from "@/lib/requests/note-edits";
 import { editorHtml } from "@/lib/rich-text/text";
+import { showPictures } from "@/lib/rich-text/pictures";
 import { ConversationDay, ConversationTimeline, TimelineEntry } from "@/components/screens";
 import { TemplatePicker } from "@/components/template-picker";
 import { Card, Field, Input, rowIconLink } from "@/components/ui";
@@ -180,7 +181,7 @@ export async function ConversationsTab({
         }
       >
         {c.bodyHtml ? (
-          <RichText html={c.bodyHtml} decorate={c.kind === "NOTE" ? (h) => markMentionsHtml(h, new Set(mentionedNames.filter((u) => c.mentionIds.includes(u.id)).map((u) => u.name))) : undefined} />
+          <RichText html={c.bodyHtml} pictures decorate={c.kind === "NOTE" ? (h) => markMentionsHtml(h, new Set(mentionedNames.filter((u) => c.mentionIds.includes(u.id)).map((u) => u.name))) : undefined} />
         ) : c.kind === "NOTE" ? (
           <MentionText text={c.body} names={new Set(mentionedNames.filter((u) => c.mentionIds.includes(u.id)).map((u) => u.name))} />
         ) : (
@@ -218,7 +219,7 @@ export async function ConversationsTab({
             <ComposerKind canReply={canReply} notePublicByDefault={notePublicByDefault} noteEmailTechnician={noteEmailTechnician} initial={compose === "note" ? "NOTE" : "REPLY"} />
             <TemplatePicker target="body" templates={templates} label="Insert reply template" />
             <Field label="Message" name="body" hint="In a note, type @ to mention a technician.">
-              <RichTextEditor name="body" rows={5} mentionPeople={candidates} mentionWhenKind="NOTE" />
+              <RichTextEditor name="body" rows={5} mentionPeople={candidates} mentionWhenKind="NOTE" pictures />
               <FieldError name="body" />
             </Field>
             <Field label="Attachments" name="files">
@@ -254,7 +255,7 @@ function NoteActions({ note, rights }: { note: { id: string; body: string; bodyH
         <LazyDetails name={`edit-note-${note.id}`} summary="Edit note" openSummary="Close" summaryClassName="text-indigo-700 hover:underline" className="w-full max-w-2xl">
           <ActionForm action={editNoteAction.bind(null, note.id)} submitLabel="Save note" className="mt-2 space-y-2">
             <Field label="Note" name="body" id={`note-${note.id}-body`}>
-              <RichTextEditor name="body" id={`note-${note.id}-body`} rows={4} initialHtml={editorHtml(note.body, note.bodyHtml)} />
+              <RichTextEditor name="body" id={`note-${note.id}-body`} rows={4} initialHtml={showPictures(editorHtml(note.body, note.bodyHtml), { editable: true })} pictures />
               <FieldError name="body" />
             </Field>
             {/* Phase 321: the note's visibility and its files, as on the Add form. */}

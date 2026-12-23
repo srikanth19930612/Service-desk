@@ -1,9 +1,14 @@
 "use client";
 
+import Image from "@tiptap/extension-image";
 import Mention from "@tiptap/extension-mention";
+import { TableKit } from "@tiptap/extension-table";
+import { Fragment, Slice } from "@tiptap/pm/model";
+import type { EditorView } from "@tiptap/pm/view";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { MAX_PICTURE_BYTES, MAX_PICTURES, MAX_PICTURES_TOTAL_BYTES, PICTURE_ACCEPT, PICTURE_TEXT, PICTURE_TYPES, picturesFieldName } from "@/lib/rich-text/pictures";
 import { htmlFieldName, RICH_TEXT_EDITED, RICH_TEXT_INSERT, textToHtml } from "@/lib/rich-text/text";
 
 type Person = { id: string; name: string };
@@ -72,6 +77,45 @@ function mentionExtension(bridge: MentionBridge, whenKind: string | undefined) {
   });
 }
 
+/**
+ * Phase 420: a picture in the text. In the editor it shows from `src` (a local preview of a pasted
+ * file, or the address of a stored one); what is posted and kept is only the pointer beside it:
+ * `data-inline`, the picture's place among the files the form sends, or `data-attachment`, the
+ * stored file it already is. The server drops every address (src/lib/rich-text/sanitize.ts).
+ */
+const Picture = Image.extend({
+  addAttributes() {
+    return {
+      src: { default: null },
+      alt: { default: null },
+      inline: {
+        default: null,
+        parseHTML: (el: HTMLElement) => el.getAttribute("data-inline"),
+        renderHTML: (attrs: Record<string, unknown>) => (attrs.inline === null || attrs.inline === undefined ? {} : { "data-inline": String(attrs.inline) }),
+      },
+      attachment: {
+        default: null,
+        parseHTML: (el: HTMLElement) => el.getAttribute("data-attachment"),
+        renderHTML: (attrs: Record<string, unknown>) => (attrs.attachment ? { "data-attachment": String(attrs.attachment) } : {}),
+      },
+    };
+  },
+  // Only a picture that carries one of the two pointers is one of ours: a picture copied from a
+  // web page (an address and nothing else) is not taken, since the server would drop it.
+  parseHTML: () => [{ tag: "img[data-inline]" }, { tag: "img[data-attachment]" }],
+  // The plain text says a picture is there, as the server's own text does.
+  renderText: () => PICTURE_TEXT,
+}).configure({ inline: true, allowBase64: false });
+
+const isPictureFile = (f: File) => Object.hasOwn(PICTURE_TYPES, f.type);
+
+/** The picture files of a paste or a drop. A paste that also has text (cells copied from a spreadsheet come with a picture of themselves) is not one. */
+function pictureFilesOf(data: DataTransfer | null, textDecides: boolean): File[] {
+  if (!data) return [];
+  if (textDecides && data.getData("text/plain").trim()) return [];
+  return [...data.files].filter(isPictureFile);
+}
+
 /** What the form posts, read from the editor. */
 function readEditor(editor: Editor) {
   const empty = editor.isEmpty;
@@ -97,6 +141,7 @@ export function RichTextEditor({
   disabled,
   mentionPeople,
   mentionWhenKind,
+  pictures,
 }: {
   name: string;
   /** The Field's id when it differs from `name`. */
@@ -109,6 +154,8 @@ export function RichTextEditor({
   /** People offered after @ (only while the form's `kind` field equals mentionWhenKind, when set). */
   mentionPeople?: Person[];
   mentionWhenKind?: string;
+  /** Phase 420: pictures can be pasted, dropped or chosen; they are posted as `<name>Pictures`. Only where the action takes them. */
+  pictures?: boolean;
 }) {
   const fieldId = id ?? name;
   const listId = useId();
@@ -121,10 +168,71 @@ export function RichTextEditor({
   const [suggest, setSuggest] = useState<Suggest | null>(null);
   const [bridge] = useState(() => new MentionBridge());
   const wrapper = useRef<HTMLDivElement>(null);
+  // Phase 420: the pictures put into this text, in the order the form posts them (a picture's
+  // `data-inline` is its place here), their previews, and the two file boxes.
+  const pictureFiles = useRef<File[]>([]);
+  const previews = useRef<string[]>([]);
+  const posted = useRef<HTMLInputElement>(null);
+  const chooserId = useId();
+  const [pictureNote, setPictureNote] = useState("");
 
   useEffect(() => {
     bridge.connect(mentionPeople ?? [], setSuggest);
   }, [bridge, mentionPeople]);
+
+  /** Takes picture files into the text at `at` (or at the caret). Returns whether any were pictures. */
+  const takePictures = useCallback((view: EditorView, files: File[], at?: number) => {
+    const type = view.state.schema.nodes.image;
+    if (!type || files.length === 0) return false;
+    let shown = 0;
+    let bytes = 0;
+    view.state.doc.descendants((node) => {
+      if (node.type !== type) return;
+      shown++;
+      if (node.attrs.inline !== null) bytes += pictureFiles.current[Number(node.attrs.inline)]?.size ?? 0;
+    });
+    const nodes = [];
+    let note = "";
+    for (const file of files) {
+      if (shown + nodes.length >= MAX_PICTURES) note = `At most ${MAX_PICTURES} pictures in one message. Attach the rest as files.`;
+      else if (file.size > MAX_PICTURE_BYTES) note = "That picture is larger than 5 MB. Attach it as a file instead.";
+      else if (bytes + file.size > MAX_PICTURES_TOTAL_BYTES) note = "The pictures are larger than 10 MB together. Attach the rest as files.";
+      else {
+        const src = URL.createObjectURL(file);
+        previews.current.push(src);
+        nodes.push(type.create({ src, inline: String(pictureFiles.current.push(file) - 1) }));
+        bytes += file.size;
+      }
+    }
+    setPictureNote(note);
+    if (nodes.length) {
+      // The form posts every picture taken so far; the server keeps the ones the text still shows.
+      if (posted.current) {
+        const all = new DataTransfer();
+        for (const f of pictureFiles.current) all.items.add(f);
+        posted.current.files = all.files;
+      }
+      // At the caret, or where they were dropped; ProseMirror finds the nearest place a picture fits.
+      const slice = new Slice(Fragment.from(nodes), 0, 0);
+      const tr = at === undefined ? view.state.tr.replaceSelection(slice) : view.state.tr.replaceRange(at, at, slice);
+      view.dispatch(tr.scrollIntoView());
+    }
+    return true;
+  }, []);
+
+  /** Lets go of the previews and the files behind them. */
+  const releasePictures = useCallback(() => {
+    for (const src of previews.current) URL.revokeObjectURL(src);
+    previews.current = [];
+    pictureFiles.current = [];
+  }, []);
+  /** Forgets the pictures taken (the form was sent or reset). */
+  const dropPictures = useCallback(() => {
+    releasePictures();
+    if (posted.current) posted.current.value = "";
+    setPictureNote("");
+  }, [releasePictures]);
+  useEffect(() => releasePictures, [releasePictures]);
 
   const sync = useCallback((editor: Editor) => {
     const now = readEditor(editor);
@@ -144,9 +252,25 @@ export function RichTextEditor({
         trailingNode: false,
         link: { openOnClick: false, autolink: true, defaultProtocol: "https", protocols: ["mailto"], HTMLAttributes: { rel: "noopener noreferrer nofollow", target: "_blank" } },
       }),
+      // Phase 419: tables, typed here or pasted from a spreadsheet. No column widths: the cleaner
+      // keeps rows and cells only, and a wide table scrolls in its own box.
+      TableKit.configure({ table: { resizable: false } }),
+      ...(pictures ? [Picture] : []),
       ...(mentionPeople ? [mentionExtension(bridge, mentionWhenKind)] : []),
     ],
     editorProps: {
+      // Phase 420: a pasted or dropped picture file goes into the text.
+      handlePaste: (view, event) => {
+        if (!pictures) return false;
+        return takePictures(view, pictureFilesOf(event.clipboardData, true));
+      },
+      handleDrop: (view, event, _slice, moved) => {
+        if (!pictures || moved) return false;
+        const files = pictureFilesOf(event.dataTransfer, false);
+        if (!files.length) return false;
+        event.preventDefault();
+        return takePictures(view, files, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos);
+      },
       attributes: {
         id: fieldId,
         role: "textbox",
@@ -176,6 +300,7 @@ export function RichTextEditor({
       blockquote: e?.isActive("blockquote") ?? false,
       code: e?.isActive("code") ?? false,
       link: e?.isActive("link") ?? false,
+      table: e?.isActive("table") ?? false,
     }),
   });
 
@@ -188,10 +313,11 @@ export function RichTextEditor({
       sync(editor);
       setInvalid(false);
       setEdited(false);
+      dropPictures();
     };
     form.addEventListener("reset", reset);
     return () => form.removeEventListener("reset", reset);
-  }, [editor, initialHtml, sync]);
+  }, [editor, initialHtml, sync, dropPictures]);
 
   // A new starting text from the page (it refreshed after an action, such as a solution added to
   // the resolution) shows while the person has not edited, as a text box's default value does.
@@ -287,9 +413,23 @@ export function RichTextEditor({
           {tool("Quote", "“ ”", active?.blockquote ?? false, () => c().toggleBlockquote().run())}
           {tool("Inline code", "</>", active?.code ?? false, () => c().toggleCode().run(), "font-mono")}
           {tool("Insert link", "Link", active?.link ?? false, openLink)}
+          {tool("Insert table", "Table", active?.table ?? false, () => (active?.table ? c().run() : c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()))}
+          {pictures ? tool("Insert picture", "Picture", false, () => document.getElementById(chooserId)?.click()) : null}
           <span aria-hidden="true" className="mx-1 h-4 w-px bg-sd-border" />
           {tool("Clear formatting", "Tx", false, () => c().unsetAllMarks().clearNodes().run())}
         </div>
+        {/* Phase 419: the table's own tools, while the caret is in one. */}
+        {active?.table ? (
+          <div role="toolbar" aria-label="Table" className="flex flex-wrap items-center gap-0.5 border-b border-sd-border px-1.5 py-1">
+            {tool("Add a row below", "+ Row", false, () => c().addRowAfter().run())}
+            {tool("Add a column to the right", "+ Column", false, () => c().addColumnAfter().run())}
+            {tool("Remove this row", "− Row", false, () => c().deleteRow().run())}
+            {tool("Remove this column", "− Column", false, () => c().deleteColumn().run())}
+            {tool("Heading row on or off", "Heading row", false, () => c().toggleHeaderRow().run())}
+            <span aria-hidden="true" className="mx-1 h-4 w-px bg-sd-border" />
+            {tool("Remove the table", "Remove table", false, () => c().deleteTable().run())}
+          </div>
+        ) : null}
         {linkOpen ? (
           <div className="flex flex-wrap items-center gap-2 border-b border-sd-border px-2 py-1.5">
             <input
@@ -361,6 +501,33 @@ export function RichTextEditor({
         }}
       />
       <input type="hidden" name={htmlFieldName(name)} value={html} disabled={disabled} />
+      {pictures ? (
+        <>
+          {/* The pictures of the text, posted with the form; filled as they are pasted, dropped or chosen. */}
+          <input ref={posted} type="file" name={picturesFieldName(name)} multiple hidden tabIndex={-1} aria-hidden="true" disabled={disabled} />
+          {/* The chooser behind "Insert picture": it has no name, so it posts nothing itself. */}
+          <input
+            id={chooserId}
+            type="file"
+            accept={PICTURE_ACCEPT}
+            multiple
+            hidden
+            tabIndex={-1}
+            aria-label="Choose pictures"
+            data-picture-chooser
+            onChange={(e) => {
+              const files = [...(e.target.files ?? [])].filter(isPictureFile);
+              e.target.value = "";
+              if (editor && files.length) takePictures(editor.view, files);
+            }}
+          />
+          {pictureNote ? (
+            <p role="status" className="mt-1 text-xs text-amber-700">
+              {pictureNote}
+            </p>
+          ) : null}
+        </>
+      ) : null}
       {mentionIds.map((mid) => (
         <input key={mid} type="hidden" name="mentionIds" value={mid} />
       ))}

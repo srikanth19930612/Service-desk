@@ -81,7 +81,7 @@ export async function deliverQueuedEmails(batchSize = 25, given?: Pick<Transport
       // Files are streamed from storage; one gone since the mail was queued is left out and noted.
       const files = storedFiles(msg.attachments);
       const places = await Promise.all(files.map((f) => storedFilePath(f.storageKey).catch(() => null)));
-      const present = files.flatMap((f, i) => (places[i] ? [{ filename: f.fileName, path: places[i], contentType: f.mimeType }] : []));
+      const present = files.flatMap((f, i) => (places[i] ? [{ filename: f.fileName, path: places[i], contentType: f.mimeType, ...(f.cid ? { cid: f.cid } : {}) }] : []));
       const missing = files.filter((_, i) => !places[i]).map((f) => f.fileName);
       const note = missing.length ? `Sent without missing files: ${missing.join(", ")}` : null;
       if (transport) {

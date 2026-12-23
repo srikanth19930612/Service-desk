@@ -24,6 +24,8 @@ export function storageRoot() {
 }
 
 export type StoredFile = { storageKey: string; fileName: string; mimeType: string; size: number };
+/** Phase 420: a file a mail carries; with `cid` it is a picture the mail's HTML shows in place. */
+export type MailFile = StoredFile & { cid?: string };
 
 /** Returns an error message when the files break the limits, otherwise null. */
 export function validateFiles(files: File[]): string | null {
@@ -109,8 +111,13 @@ export async function readStoredFile(storageKey: string) {
 }
 
 /** A JSON list of stored files (a schedule's, a mail's), read defensively. */
-export function storedFiles(value: unknown): StoredFile[] {
-  return Array.isArray(value) ? (value as StoredFile[]).filter((f) => f && typeof f.storageKey === "string" && typeof f.fileName === "string") : [];
+export function storedFiles(value: unknown): MailFile[] {
+  return Array.isArray(value)
+    ? (value as MailFile[])
+        .filter((f) => f && typeof f.storageKey === "string" && typeof f.fileName === "string")
+        // A Content-ID is letters, digits and dots only: anything else is not one of ours.
+        .map((f) => (typeof f.cid === "string" && /^[A-Za-z0-9.]{1,80}$/.test(f.cid) ? f : { storageKey: f.storageKey, fileName: f.fileName, mimeType: f.mimeType, size: f.size }))
+    : [];
 }
 
 /**

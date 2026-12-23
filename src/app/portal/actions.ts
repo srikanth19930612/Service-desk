@@ -22,6 +22,7 @@ import { getSetting } from "@/lib/settings";
 import { rateSolution } from "@/lib/solutions/service";
 import { removeFiles, saveFiles, validateFiles } from "@/lib/storage";
 import { takeRichText } from "@/lib/rich-text/sanitize";
+import { takePictures } from "@/lib/rich-text/picture-files";
 
 function fail(err: unknown): FormState {
   if (err instanceof RequestError) return { error: err.message, fieldErrors: err.fieldErrors };
@@ -140,11 +141,14 @@ export async function portalReply(id: string, _: FormState, formData: FormData):
     if (!scope) return { fieldErrors: { recipients: ["You cannot add people here."] } };
     added = (await db.user.findMany({ where: { AND: [scope, { id: { in: asked } }] }, select: { email: true } })).map((u) => u.email);
   }
-  const bodyHtml = takeRichText(formData, "body");
+  const bodyHtml = takeRichText(formData, "body", { pictures: true });
+  // Phase 420: pictures pasted into the text.
+  const taken = await takePictures(formData, "body", bodyHtml);
+  if ("error" in taken) return { fieldErrors: { body: [taken.error] } };
   try {
     const stored = files.length ? await saveFiles(files) : [];
     const actor: Actor = { id: user.id, name: user.name, type: "user" };
-    await addComment(id, { kind: "REQUESTER_MESSAGE", body: String(formData.get("body") ?? ""), bodyHtml }, actor, stored);
+    await addComment(id, { kind: "REQUESTER_MESSAGE", body: String(formData.get("body") ?? ""), bodyHtml }, actor, stored, taken.pictures);
     const merged = [...new Set([...request.emailsToNotify, ...added])];
     if (merged.length !== request.emailsToNotify.length) await updateRequest(id, { emailsToNotify: merged }, actor, { reason: "Requester added people to keep informed", freeMove: true });
   } catch (err) {

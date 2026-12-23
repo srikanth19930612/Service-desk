@@ -9580,6 +9580,63 @@ read it. Off until an administrator writes it and switches it on (Setup > Privac
 
 Tests: `src/lib/privacy/notice.test.ts`, `src/lib/phase418.int.test.ts`, `e2e/phase418.spec.ts`.
 
+## Phase 419 — Tables in formatted text, as pasted from a spreadsheet
+
+A table copied from a spreadsheet and pasted into a reply used to fall apart into loose lines:
+the editor had no tables, and the server dropped the tags.
+
+- **The editor** (`src/components/rich-text-editor.tsx`) has tables (`@tiptap/extension-table`):
+  pasted ones stay tables, "Table" in the toolbar inserts three rows of three with a heading row,
+  and while the caret is in a table a second row of tools adds or removes a row or a column,
+  switches the heading row and removes the table. No column widths.
+- **The cleaner** (`src/lib/rich-text/sanitize.ts`) keeps `table`, `thead`, `tbody`, `tr`, `th`
+  and `td`, with `colspan` and `rowspan` as whole numbers from 2 to 50. Everything about a
+  table's look (styles, widths, fonts, classes, a column group, a caption) is dropped, so what a
+  spreadsheet pastes comes out as rows and cells. A footer becomes ordinary rows.
+- **The plain text** (`htmlToText`) has one line per row, its cells parted by " | ": that is what
+  search, exports, the text part of a mail and notification variables read.
+- **In a mail** (`mailReadyHtml` in `src/lib/rich-text/mail-html.ts`) the table's borders and
+  spacing are written on its own tags, because a mail program reads no style sheet. Only the bare
+  tags the cleaner leaves are touched.
+- **On a page** a table wider than its place scrolls inside its own box (`.rich-text table`).
+
+Every formatted field gets this: descriptions, resolutions, replies, notes, solutions,
+announcements. Pictures pasted into a reply are the next phase.
+
+Tests: `src/lib/rich-text/tables.test.ts`, `e2e/phase419.spec.ts`.
+
+## Phase 420 — Pictures in a reply: a pasted screenshot shows in the text
+
+A screenshot pasted into a reply used to vanish: the editor had no pictures. Now a picture can be
+pasted, dropped or chosen ("Picture" in the toolbar) in a request's reply, note and requester
+message, on the technician's page and in the portal.
+
+- **A picture is a file of the comment.** The text only points at it: `<img data-inline="n">` as
+  the editor posts it (the n-th file of the form field `bodyPictures`), `<img data-attachment="id">`
+  as it is stored. No address is ever kept: the cleaner drops `src` and everything else, and an
+  `<img>` without one of the two pointers (a picture copied from a web page) goes.
+- **Only the comment's own pictures.** `placePictures` keeps a pointer only when it names a file
+  posted with this form or, on a note's Edit, a file the note already has. A pointer at any other
+  attachment is taken out, of the plain text too.
+- **Checked by the bytes.** PNG, JPEG, GIF and WebP only, by the file's first bytes; never SVG.
+  At most 10 pictures in a message, 5 MB each, 10 MB together. A picture pasted and then deleted
+  from the text is not kept.
+- **Shown in place.** `/attachments/<id>?inline=1` serves a file as a picture when its bytes say
+  it is one, with the same access checks as a download (a requester never gets a picture of an
+  internal note), `nosniff` and a policy that lets nothing run. Without `?inline=1` it stays a
+  download. Only the conversation, the portal's conversation and the print page show pictures;
+  every other place shows the text, where a picture reads `[picture]`.
+- **In mail** the pictures travel with every mail that shows the comment's text, as files the
+  HTML shows in place (`cid:`); a mail program is never sent to the desk for them. A picture left
+  out because the mail's files are too large together is told in words.
+- **A paste that has text is not a picture.** Cells copied from a spreadsheet come with a picture
+  of themselves; they paste as a table (Phase 419).
+
+Not in this phase: pictures in descriptions, resolutions and solutions, and pictures inside
+incoming mail (they arrive as attachments, as before).
+
+Tests: `src/lib/rich-text/pictures.test.ts`, `src/lib/phase420.int.test.ts`, `e2e/phase420.spec.ts`.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

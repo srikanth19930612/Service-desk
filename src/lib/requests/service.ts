@@ -36,6 +36,7 @@ import { runTriggers } from "@/lib/automation/triggers";
 import { runCustomActions } from "@/lib/automation/run";
 import { requestCloseErrors } from "@/lib/closure-rules";
 import { htmlFor } from "@/lib/rich-text/sanitize";
+import { madePictures, mailPictures, pictureRows, withPictures, type PostedPicture } from "@/lib/rich-text/picture-files";
 
 type Tx = Prisma.TransactionClient;
 
@@ -1159,12 +1160,19 @@ export type CommentInput = {
 /**
  * Adds a reply, note or requester message. Replies email the requester; requester messages
  * reopen or resume the request according to settings and notify the technician.
+ * Phase 420: `pictures` are the pictures pasted into the text (already stored): they become files
+ * of the comment, the text shows them in place, and the mails that carry the text carry them.
  */
-export async function addComment(requestId: string, input: CommentInput, actor: Actor, files: StoredFile[] = []) {
-  const body = input.body.trim();
-  if (!body && files.length === 0) throw new RequestError("Write a message.", { body: ["Write a message."] });
-  // The formatting is kept only when its text is the message's.
-  const bodyHtml = htmlFor(body, input.bodyHtml);
+export async function addComment(requestId: string, input: CommentInput, actor: Actor, files: StoredFile[] = [], pictures: PostedPicture[] = []) {
+  const written = input.body.trim();
+  // The formatting is kept only when its text is the message's; a picture only when it came with the
+  // form: one that points anywhere else is taken out, of the text too.
+  const { body, bodyHtml } = withPictures(written, htmlFor(written, input.bodyHtml, { pictures: true }), madePictures(pictures));
+  const stored = [...files, ...pictures.map((p) => p.file)];
+  if (!body && files.length === 0) {
+    if (stored.length) await removeFiles(stored);
+    throw new RequestError("Write a message.", { body: ["Write a message."] });
+  }
   try {
     return await db.$transaction(async (tx) => {
       const now = new Date();
@@ -1192,7 +1200,7 @@ export async function addComment(requestId: string, input: CommentInput, actor: 
           ccAddresses: input.cc ?? [],
           emailMessageId: input.emailMessageId ?? null,
           mentionIds: mentioned.map((m) => m.id),
-          attachments: files.length ? { create: files.map((f) => ({ ...f, requestId, uploadedById: actor.id })) } : undefined,
+          attachments: stored.length ? { create: [...files, ...pictureRows(pictures)].map((f) => ({ ...f, requestId, uploadedById: actor.id })) } : undefined,
         },
       });
 
@@ -1232,31 +1240,34 @@ export async function addComment(requestId: string, input: CommentInput, actor: 
       const extra = { "actor.name": actor.name, "comment.body": input.kind === "NOTE" ? plainMentions(body) : body };
       // Mails carry the message's formatting where the template gives it a paragraph of its own.
       const htmlValues = { "comment.body": bodyHtml && input.kind === "NOTE" ? plainMentions(bodyHtml) : bodyHtml };
+      // Phase 420: the text's pictures go with every mail that shows the text.
+      const inMail = mailPictures(bodyHtml, pictures);
+      const withBody = { htmlValues, ...(inMail.length ? { attachments: inMail } : {}) };
       // The people mentioned hear by their own mail, and not again by the note mails below.
-      const told = new Set(await notifyRequest(tx, "request.mention.user", full, mentioned.map((m) => m.email), settings, extra, { htmlValues }));
+      const told = new Set(await notifyRequest(tx, "request.mention.user", full, mentioned.map((m) => m.email), settings, extra, withBody));
       const untold = (to: string[]) => to.filter((e) => !told.has(e.toLowerCase()));
       if (input.kind === "REPLY") {
         // The files sent with the reply go with the requester's mail (and its copies).
         await notifyRequest(tx, "request.reply.requester", full, [full.requester.email], settings, extra, {
           cc: [...new Set([...(input.cc ?? []), ...full.emailsToNotify])],
-          attachments: files,
+          attachments: [...inMail, ...files],
           htmlValues,
         });
       } else if (input.kind === "REQUESTER_MESSAGE") {
         // A reply kept quietly on a request in one of the "remaining" completed statuses tells nobody.
         const quiet = outcome?.action === "KEEP" && !outcome.notify;
         const to = quiet ? [] : full.technician ? [full.technician.email] : full.groupId ? await groupAddresses(tx, full.groupId) : [];
-        await notifyRequest(tx, reopened ? "request.reopened_by_requester.technician" : "request.requester_message.technician", full, to, settings, extra, { htmlValues });
+        await notifyRequest(tx, reopened ? "request.reopened_by_requester.technician" : "request.requester_message.technician", full, to, settings, extra, withBody);
       } else if (full.technician && full.technicianId !== actor.id && input.emailTechnician !== false) {
-        await notifyRequest(tx, "request.note.technician", full, untold([full.technician.email]), settings, extra, { htmlValues });
+        await notifyRequest(tx, "request.note.technician", full, untold([full.technician.email]), settings, extra, withBody);
       }
-      if (input.kind === "NOTE" && isPublic) await notifyRequest(tx, "request.note.requester", full, [full.requester.email], settings, extra, { htmlValues });
+      if (input.kind === "NOTE" && isPublic) await notifyRequest(tx, "request.note.requester", full, [full.requester.email], settings, extra, withBody);
       const followersEvent = input.kind === "REPLY" ? "request.reply.followers" : input.kind === "REQUESTER_MESSAGE" ? "request.requester_message.followers" : "request.note.followers";
-      await notifyRequest(tx, followersEvent, full, untold(await followerAddresses(tx, requestId, actor.id)), settings, extra, { htmlValues });
+      await notifyRequest(tx, followersEvent, full, untold(await followerAddresses(tx, requestId, actor.id)), settings, extra, withBody);
       return comment;
     });
   } catch (err) {
-    if (files.length) await removeFiles(files);
+    if (stored.length) await removeFiles(stored);
     throw err;
   }
 }

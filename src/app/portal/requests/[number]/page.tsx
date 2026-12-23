@@ -574,7 +574,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
                   }
                   name="body"
                 >
-                  <RichTextEditor name="body" rows={4} />
+                  <RichTextEditor name="body" rows={4} pictures />
                   <FieldError name="body" />
                 </Field>
                 <Field label="Attachments" name="files">
@@ -644,7 +644,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
                 }
                 footer={c.attachments.length ? <Files files={c.attachments} className="mt-2" /> : null}
               >
-                {c.bodyHtml ? <RichText html={c.bodyHtml} decorate={(h) => markMentionsHtml(h, new Set())} /> : plainMentions(c.body)}
+                {c.bodyHtml ? <RichText html={c.bodyHtml} pictures decorate={(h) => markMentionsHtml(h, new Set())} /> : plainMentions(c.body)}
               </TimelineEntry>
             ))}
           </ConversationTimeline>

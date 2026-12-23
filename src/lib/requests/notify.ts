@@ -8,7 +8,8 @@ import { NOTIFICATION_EVENTS, pickedFor, renderTemplate } from "./notification-e
 import { formatRef } from "./ref";
 import { evaluateCriteria, type CriteriaSubject } from "./criteria";
 import { getSetting } from "@/lib/settings";
-import type { StoredFile } from "@/lib/storage";
+import type { MailFile } from "@/lib/storage";
+import { carriedPictures, mailReadyHtml } from "@/lib/rich-text/mail-html";
 import { sanitizeRichHtml } from "@/lib/rich-text/sanitize";
 import { approvalButtonsHtml, approvalButtonsText, approvalDecisionUrl, BUTTONS_PLACEHOLDER } from "./approval-links";
 
@@ -75,7 +76,8 @@ export async function notifyRequest(
     overrideSubject?: string;
     overrideBody?: string;
     autoReply?: boolean;
-    attachments?: StoredFile[];
+    /** Files the mail carries. Phase 420: one with a `cid` is a picture the formatted text shows in place. */
+    attachments?: MailFile[];
     /** Formatted values (Phase 169) for placeholders in `extra`, such as comment.body: sanitized HTML. */
     htmlValues?: Record<string, string | null | undefined>;
   } = {},
@@ -98,6 +100,7 @@ export async function notifyRequest(
 
   const thread = requestThreadId(request.id);
   const htmlValues = { "request.description": request.descriptionHtml, "request.resolution": request.resolutionHtml, ...options.htmlValues };
+  const carried = carriedPictures(options.attachments);
   // One mail per date format and zone among the readers (My account), each rendered for them.
   await enqueueEmailFor(
     {
@@ -116,7 +119,7 @@ export async function notifyRequest(
       const values = placeholderValues(request, prefixes, extra, person);
       const subject = renderTemplate(subjectTpl, values).replace(/\s+/g, " ").trim();
       const text = renderTemplate(bodyTpl, values);
-      return { subject, text, html: renderEmailHtml(subject, htmlParagraphs(bodyTpl, values, htmlValues, request.number)) };
+      return { subject, text, html: renderEmailHtml(subject, htmlParagraphs(bodyTpl, values, htmlValues, request.number, carried)) };
     },
     tx,
   );
@@ -134,12 +137,15 @@ export function htmlParagraphs(
   htmlValues: Record<string, string | null | undefined>,
   /** Phase 343: the request whose Approve and Reject buttons a {{approval.buttons}} paragraph shows. */
   requestNumber?: number,
+  /** Phase 420: the attachments whose pictures the mail carries; any other picture is told in words. */
+  carried: string[] = [],
 ) {
   return template.split(/\n{2,}/).flatMap((p): (string | { html: string })[] => {
     const only = /^\s*\{\{\s*([\w.]+)\s*\}\}\s*$/.exec(p);
     // Built from the request number only, so no value passed to the template can change the buttons.
     if (only?.[1] === BUTTONS_PLACEHOLDER && requestNumber !== undefined) return [{ html: approvalButtonsHtml(requestNumber) }];
-    const html = only && htmlValues[only[1]] ? sanitizeRichHtml(htmlValues[only[1]] as string) : "";
+    // Phase 419: a table keeps its borders in a mail program, which reads no style sheet.
+    const html = only && htmlValues[only[1]] ? mailReadyHtml(sanitizeRichHtml(htmlValues[only[1]] as string, { pictures: true }), carried) : "";
     return html ? [{ html }] : renderTemplate(p, values).split(/\n{2,}/);
   });
 }

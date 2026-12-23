@@ -28,7 +28,9 @@
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
+    "@tiptap/extension-image": "3.33.0",
     "@tiptap/extension-mention": "3.33.0",
+    "@tiptap/extension-table": "3.33.0",
     "@tiptap/pm": "3.33.0",
     "@tiptap/react": "3.33.0",
     "@tiptap/starter-kit": "3.33.0",

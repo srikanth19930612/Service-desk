@@ -12,6 +12,7 @@ import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { recordWork } from "@/lib/work/items";
 import { formatDateTimeFor } from "@/lib/time";
+import { mailReadyHtml } from "@/lib/rich-text/mail-html";
 import { sanitizeRichHtml } from "@/lib/rich-text/sanitize";
 
 export type RecordKind = "request" | "problem" | "change" | "release";
@@ -85,7 +86,7 @@ export async function addRecordAnnouncement(
         (person) => {
           const lines = [a.body, `From ${formatDateTimeFor(person, a.startsAt)}${a.endsAt ? ` until ${formatDateTimeFor(person, a.endsAt)}` : ""}.`, `About ${ref}.`];
           // The message keeps its formatting in the HTML part (cleaned again here).
-          const body = a.bodyHtml ? sanitizeRichHtml(a.bodyHtml) : "";
+          const body = a.bodyHtml ? mailReadyHtml(sanitizeRichHtml(a.bodyHtml)) : "";
           return {
             subject: `Announcement: ${a.title.slice(0, 150)}`,
             text: `${a.title}\n\n${lines.join("\n\n")}`,

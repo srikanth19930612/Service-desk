@@ -61,6 +61,7 @@ import { linkSolutionToRequest, sharedWith, solutionRef } from "@/lib/solutions/
 import { removeFiles, saveFiles, validateFiles } from "@/lib/storage";
 import { digitsRecordNumber, trailingRecordNumber } from "@/lib/record-number";
 import { richFromHtml, takeRichText } from "@/lib/rich-text/sanitize";
+import { takePictures } from "@/lib/rich-text/picture-files";
 import { escapeHtml, textToHtml } from "@/lib/rich-text/text";
 
 const actorOf = (u: CurrentUser): Actor => ({ id: u.id, name: u.name, type: "user" });
@@ -96,15 +97,20 @@ export async function removeRequestFileAction(attachmentId: string): Promise<For
 /** Phase 318: changes the text of one of the person's own notes. */
 export async function editNoteAction(commentId: string, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireTechnician(); // console only (SEC-18)
-  const bodyHtml = takeRichText(formData, "body");
+  const bodyHtml = takeRichText(formData, "body", { pictures: true });
   // Phase 321: the note's visibility and files, as on its Add form.
   const files = formFiles(formData);
   const fileError = validateFiles(files);
   if (fileError) return { fieldErrors: { files: [fileError] } };
-  const stored = files.length ? await saveFiles(files) : [];
+  // Phase 420: pictures pasted into the text.
+  const taken = await takePictures(formData, "body", bodyHtml);
+  if ("error" in taken) return { fieldErrors: { body: [taken.error] } };
+  const attached = files.length ? await saveFiles(files) : [];
+  // Everything written for this edit, to take away again if it is refused or fails.
+  const stored = [...attached, ...taken.pictures.map((p) => p.file)];
   let r: Awaited<ReturnType<typeof editNote>>;
   try {
-    r = await editNote(user, commentId, { body: String(formData.get("body") ?? ""), bodyHtml, isPublic: formData.get("isPublic") === "on", files: stored, removals: formRemovals(formData) });
+    r = await editNote(user, commentId, { body: String(formData.get("body") ?? ""), bodyHtml, isPublic: formData.get("isPublic") === "on", files: attached, removals: formRemovals(formData), pictures: taken.pictures });
   } catch (err) {
     if (stored.length) await removeFiles(stored);
     throw err;
@@ -367,7 +373,10 @@ export async function postComment(id: string, _: FormState, formData: FormData):
   const cc = String(formData.get("cc") ?? "").split(/[,;\s]+/).filter(Boolean);
   const bad = cc.filter((e) => !z.email().safeParse(e).success);
   if (bad.length) return { fieldErrors: { cc: [`Not a valid address: ${bad.join(", ")}`] } };
-  const bodyHtml = takeRichText(formData, "body");
+  const bodyHtml = takeRichText(formData, "body", { pictures: true });
+  // Phase 420: pictures pasted into the text.
+  const taken = await takePictures(formData, "body", bodyHtml);
+  if ("error" in taken) return { fieldErrors: { body: [taken.error] } };
   try {
     const stored = files.length ? await saveFiles(files) : [];
     await addComment(
@@ -383,6 +392,7 @@ export async function postComment(id: string, _: FormState, formData: FormData):
       },
       actorOf(user),
       stored,
+      taken.pictures,
     );
   } catch (err) {
     return fail(err);

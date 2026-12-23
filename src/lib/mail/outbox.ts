@@ -2,7 +2,8 @@ import { randomBytes } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { noticesForEmail } from "@/lib/notifications";
-import { MAX_MAIL_ATTACHMENT_BYTES, type StoredFile } from "@/lib/storage";
+import { MAX_MAIL_ATTACHMENT_BYTES, type MailFile } from "@/lib/storage";
+import { withoutPictures } from "@/lib/rich-text/mail-html";
 import { nameSpan } from "@/lib/instance";
 import { AUTOMATED_ADDRESS, senderListed } from "@/lib/requests/email-utils";
 import { getSetting } from "@/lib/settings";
@@ -14,8 +15,8 @@ export type OutgoingEmail = {
   cc?: string[];
   /** Blind copies: sent, never listed with the mail in the app. */
   bcc?: string[];
-  /** Files already in storage; those over the mail limit are named in the text instead. */
-  attachments?: StoredFile[];
+  /** Files already in storage; those over the mail limit are named in the text instead. Phase 420: one with `cid` is a picture the HTML shows in place. */
+  attachments?: MailFile[];
   subject: string;
   text: string;
   html?: string;
@@ -101,14 +102,19 @@ export async function enqueueEmail(email: OutgoingEmail, tx: Tx = db) {
   const cc = named.length ? copied : [];
   if (to.length === 0) return null;
   // Files go along while they fit the mail limit; the rest are named so nobody misses them.
-  const attachments: StoredFile[] = [];
+  const attachments: MailFile[] = [];
   const left: string[] = [];
+  // Phase 420: pictures the HTML shows in place that are left out; the HTML then says so in words.
+  const leftPictures: string[] = [];
   let bytes = 0;
   for (const f of email.attachments ?? []) {
     if (bytes + f.size <= MAX_MAIL_ATTACHMENT_BYTES) {
       attachments.push(f);
       bytes += f.size;
-    } else left.push(f.fileName);
+    } else {
+      left.push(f.fileName);
+      if (f.cid) leftPictures.push(f.cid);
+    }
   }
   const note = left.length ? `\n\nNot attached (too large for email): ${left.join(", ")}.` : "";
   // The same news in the app's bell, committed with the email.
@@ -124,7 +130,7 @@ export async function enqueueEmail(email: OutgoingEmail, tx: Tx = db) {
       attachments: attachments as unknown as Prisma.InputJsonValue,
       subject: email.subject.slice(0, 500),
       textBody: email.text + note,
-      htmlBody: email.html ?? null,
+      htmlBody: email.html ? withoutPictures(email.html, leftPictures) : null,
       entityType: email.entityType ?? null,
       entityId: email.entityId ?? null,
       messageId: email.messageId ?? newMessageId(),

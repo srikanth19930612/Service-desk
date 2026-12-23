@@ -13,6 +13,7 @@ import { can, requireUser } from "@/lib/auth/session";
 import { CONTRACT_STATE_LABEL, contractState, contractWhereFor, daysToExpire } from "@/lib/contracts/service";
 import { renewalChain } from "@/lib/contracts/relations";
 import { db } from "@/lib/db";
+import { trackView } from "@/lib/recent";
 import { getSetting } from "@/lib/settings";
 import { composeDraft, contractConversations, type ComposeKind } from "@/lib/contracts/mails";
 import { formatDateTime } from "@/lib/time";
@@ -95,6 +96,8 @@ export default async function ContractPage({ params, searchParams }: PageProps<"
       })
     : null;
   if (!c) notFound();
+  // Phase 405: in the header's Recent menu, once the view scope has let the person in.
+  await trackView(user.id, "Contract", c.id);
   const editScope = contractWhereFor(user, "edit");
   const deleteScope = contractWhereFor(user, "delete");
   const assetScope = assetWhereFor(user, "view");

@@ -4,6 +4,7 @@
 // while the tab is in view, it asks the server for the page's mark (src/lib/requests/live.ts) and
 // redraws the page in place only when that changed. It waits while someone is typing, a menu or
 // dialog is open, or rows are ticked, and asks at once when the tab comes back into view.
+// Phase 409: the list's other layouts (Board, Card, Split, By template) carry it too.
 //
 // An open request is not redrawn while a form that carries the mark of what the person has seen
 // (`seenField`) holds a change that is not saved. A redraw would bring a newer mark, so the save would
@@ -23,10 +24,19 @@ const IDLE_MS = 60 * 60_000;
 /** Whether something on the page is in use, so redrawing now would get in the way. */
 function busy() {
   // Menus (marked data-menu, as Phase 193 reads them) and dialogs; a section open by default is not one.
-  if (document.querySelector("details[data-menu][open], dialog[open]")) return true;
+  // Phase 409: and the request board's status dialog, which is not a <dialog> element.
+  if (document.querySelector('details[data-menu][open], dialog[open], [role="dialog"][aria-modal="true"]')) return true;
   if (document.querySelector('input[type="checkbox"][name="ids"]:checked')) return true;
   const el = document.activeElement;
   return !!el && el.matches("input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]), textarea, select, [contenteditable='true']");
+}
+
+/** Whether a control holds something else than the page was drawn with. */
+function differs(el: Element) {
+  if (el instanceof HTMLSelectElement) return [...el.options].some((o) => o.defaultSelected && !o.selected);
+  if (el instanceof HTMLTextAreaElement) return el.value !== el.defaultValue;
+  if (!(el instanceof HTMLInputElement) || el.type === "hidden") return false;
+  return el.type === "checkbox" || el.type === "radio" ? el.checked !== el.defaultChecked : el.value !== el.defaultValue;
 }
 
 /** `mark` is the one the server drew the page with; `requestId` for an open request, none for the list. */
@@ -50,11 +60,13 @@ export function LiveRequests({ mark, requestId, href, seenField }: { mark: strin
       for (const el of changed) if (!el.isConnected) changed.delete(el);
       return changed.size > 0;
     };
+    const guarded = (el: Element) => !!seenField && !!el.closest("form")?.querySelector(`input[type="hidden"][name="${seenField}"]`);
     const onChange = (e: Event) => {
       const el = e.target;
-      if (!(el instanceof Element)) return;
-      if (seenField && el.closest("form")?.querySelector(`input[type="hidden"][name="${seenField}"]`)) changed.add(el);
+      if (el instanceof Element && guarded(el)) changed.add(el);
     };
+    // And those changed while the page was still loading, before anything here listened.
+    if (seenField) for (const el of document.querySelectorAll("form select, form input, form textarea")) if (differs(el) && guarded(el)) changed.add(el);
     const url = requestId ? `/api/requests/live?request=${encodeURIComponent(requestId)}` : "/api/requests/live";
     const ask = async () => {
       if (asking || stopped || document.visibilityState !== "visible" || Date.now() - lastUse > IDLE_MS) return;

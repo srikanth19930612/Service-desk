@@ -14,18 +14,22 @@ export const COMPLIANCE_STATUSES = Object.keys(COMPLIANCE_LABEL) as ComplianceRo
 /** Days ahead in which a licence counts as expiring. */
 export const EXPIRING_DAYS = 30;
 
-export type SoftwareFilter = { compliance: ComplianceRow["status"] | ""; category: string; licences: "expiring" | "" };
+/** Phase 405: `q` are words in a title's or a licence's name (the search's "Show all" link sets them); "" for none. */
+export type SoftwareFilter = { compliance: ComplianceRow["status"] | ""; category: string; licences: "expiring" | ""; q: string };
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
 
 export function softwareFilterOf(sp: Record<string, string | string[] | undefined>): SoftwareFilter {
   const c = typeof sp.compliance === "string" && (COMPLIANCE_STATUSES as string[]).includes(sp.compliance) ? (sp.compliance as ComplianceRow["status"]) : "";
   const category = typeof sp.category === "string" && (sp.category === "none" || ID.test(sp.category)) ? sp.category : "";
-  return { compliance: c, category, licences: sp.licences === "expiring" ? "expiring" : "" };
+  return { compliance: c, category, licences: sp.licences === "expiring" ? "expiring" : "", q: typeof sp.q === "string" ? sp.q.trim().slice(0, 100) : "" };
 }
+
+/** Phase 405: true when a name holds the filter's words, whatever their case. */
+export const softwareNameMatches = (name: string, q: string) => !q || name.toLowerCase().includes(q.toLowerCase());
 
 export function softwareHref(f: Partial<SoftwareFilter>): string {
   const q = new URLSearchParams();
-  for (const k of ["compliance", "category", "licences"] as const) if (f[k]) q.set(k, f[k]!);
+  for (const k of ["compliance", "category", "licences", "q"] as const) if (f[k]) q.set(k, f[k]!);
   const s = q.toString();
   return s ? `/assets/software?${s}` : "/assets/software";
 }

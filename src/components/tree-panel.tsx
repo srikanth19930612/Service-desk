@@ -69,7 +69,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { cx } from "./ui";
 
 /** Icon names a TreeNode may use. */
@@ -159,6 +159,27 @@ export type TreeNode = {
 type Shown = { node: TreeNode; children: Shown[]; reveal: boolean };
 
 /**
+ * Phase 407: what "Expand all" or "Collapse all" asked for. `gen` counts the presses: the
+ * branches are uncontrolled <details>, so each press draws them again with the new `open`.
+ */
+type Fold = { open: boolean; gen: number };
+
+/** The key of the node marked current, anywhere in the tree ("" when none is). */
+function currentKeyOf(nodes: TreeNode[]): string {
+  for (const node of nodes) {
+    if (node.current) return node.key;
+    const below = currentKeyOf(node.children ?? []);
+    if (below) return below;
+  }
+  return "";
+}
+
+/** Whether any node has children: a flat tree has nothing to expand. */
+function hasBranch(nodes: TreeNode[]): boolean {
+  return nodes.some((n) => (n.children?.length ?? 0) > 0);
+}
+
+/**
  * The nodes to show for a search: matches and their ancestors, the ancestors unfolded. A
  * matching node keeps all its children (folded) when none of them matches by itself.
  */
@@ -174,17 +195,17 @@ function shownNodes(nodes: TreeNode[], query: string): Shown[] {
   return out;
 }
 
-function TreeList({ items, depth, currentStyle }: { items: Shown[]; depth: number; currentStyle: "bold" | "bar" }) {
+function TreeList({ items, depth, currentStyle, fold }: { items: Shown[]; depth: number; currentStyle: "bold" | "bar"; fold: Fold | null }) {
   return (
     <ul>
       {items.map((item) => (
-        <TreeItem key={item.node.key} item={item} depth={depth} currentStyle={currentStyle} />
+        <TreeItem key={item.node.key} item={item} depth={depth} currentStyle={currentStyle} fold={fold} />
       ))}
     </ul>
   );
 }
 
-function TreeItem({ item, depth, currentStyle }: { item: Shown; depth: number; currentStyle: "bold" | "bar" }) {
+function TreeItem({ item, depth, currentStyle, fold }: { item: Shown; depth: number; currentStyle: "bold" | "bar"; fold: Fold | null }) {
   const { node } = item;
   const row = cx(
     "mx-2 flex h-9 items-center gap-1.5 rounded-[0.75rem] pr-2 text-[0.8125rem] font-medium",
@@ -199,7 +220,7 @@ function TreeItem({ item, depth, currentStyle }: { item: Shown; depth: number; c
   const Icon = node.icon ? TREE_ICON[node.icon] : undefined;
   const content = (
     <>
-      {Icon ? <Icon className="h-4 w-4 shrink-0 text-slate-500" aria-hidden /> : null}
+      {Icon ? <Icon className="h-4 w-4 shrink-0 text-slate-500" aria-hidden data-icon={node.icon} /> : null}
       <span className="min-w-0 flex-1 truncate">{node.label}</span>
       {node.count !== undefined && node.count !== "" ? <span className="shrink-0 text-[0.75rem] font-normal tabular-nums text-sd-muted">{node.count}</span> : null}
     </>
@@ -224,12 +245,13 @@ function TreeItem({ item, depth, currentStyle }: { item: Shown; depth: number; c
   return (
     <li>
       {/* A link inside the summary navigates; a click anywhere else on the row folds or unfolds it. */}
-      <details open={item.reveal || Boolean(node.open)}>
+      {/* Phase 407: no press of Expand all or Collapse all leaves the folding as it always was. */}
+      <details key={fold?.gen ?? 0} open={fold ? fold.open || item.reveal : item.reveal || Boolean(node.open)}>
         <summary className={cx(row, "cursor-pointer list-none")} style={indent}>
           <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-500 [details[open]>summary>&]:rotate-90" aria-hidden />
           {label}
         </summary>
-        <TreeList items={item.children} depth={depth + 1} currentStyle={currentStyle} />
+        <TreeList items={item.children} depth={depth + 1} currentStyle={currentStyle} fold={fold} />
       </details>
     </li>
   );
@@ -246,6 +268,8 @@ export function TreePanel({
   searchLabel,
   phoneSummary,
   currentStyle,
+  expandAll = false,
+  actions,
 }: {
   /** The nav's accessible name, for example "Asset types". */
   label: string;
@@ -258,11 +282,47 @@ export function TreePanel({
   phoneSummary: string;
   /** "bold" marks the current row in bold; "bar" lifts it onto a white chip. */
   currentStyle: "bold" | "bar";
+  /**
+   * Phase 407: adds "Expand all" and "Collapse all" over the tree (both the phone and the desktop
+   * copy). Off unless set; a tree with no branches shows neither button. Until one is pressed the
+   * tree folds as it always did.
+   */
+  expandAll?: boolean;
+  /** Phase 407: links or buttons shown over the tree, at the right of that line (drawn in both copies). */
+  actions?: ReactNode;
 }) {
   const [query, setQuery] = useState("");
+  const [fold, setFold] = useState<Fold | null>(null);
   const all = useMemo(() => shownNodes(nodes, ""), [nodes]);
   const q = query.trim().toLowerCase();
   const found = useMemo(() => (q ? shownNodes(nodes, q) : all), [nodes, q, all]);
+  // "Collapse all" lasts until another row is opened: the new current row must not stay hidden
+  // in a folded branch. "Expand all" stays, since it hides nothing.
+  const current = useMemo(() => currentKeyOf(nodes), [nodes]);
+  const [foldedAt, setFoldedAt] = useState(current);
+  if (foldedAt !== current) {
+    setFoldedAt(current);
+    if (fold && !fold.open) setFold(null);
+  }
+  const press = (open: boolean) => setFold((was) => ({ open, gen: (was?.gen ?? 0) + 1 }));
+  const foldable = expandAll && hasBranch(nodes);
+  const foldButton = "rounded text-[0.75rem] font-medium text-indigo-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500";
+  const tools =
+    foldable || actions ? (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-1.5" data-tree-tools>
+        {foldable ? (
+          <div role="group" aria-label={`${label}: expand or collapse`} className="flex items-center gap-3">
+            <button type="button" className={foldButton} onClick={() => press(true)}>
+              Expand all
+            </button>
+            <button type="button" className={foldButton} onClick={() => press(false)}>
+              Collapse all
+            </button>
+          </div>
+        ) : null}
+        {actions ? <div className="ml-auto flex items-center gap-2">{actions}</div> : null}
+      </div>
+    ) : null;
   return (
     <nav aria-label={label}>
       <details className="md:hidden">
@@ -271,7 +331,8 @@ export function TreePanel({
           <ChevronDown className="h-4 w-4 text-slate-500 [details[open]>summary>&]:rotate-180" aria-hidden />
         </summary>
         <div className="pb-2">
-          <TreeList items={all} depth={0} currentStyle={currentStyle} />
+          {tools}
+          <TreeList items={all} depth={0} currentStyle={currentStyle} fold={fold} />
         </div>
       </details>
       <div className="hidden py-2 md:block">
@@ -294,7 +355,8 @@ export function TreePanel({
             </div>
           </div>
         ) : null}
-        <TreeList items={found} depth={0} currentStyle={currentStyle} />
+        {tools}
+        <TreeList items={found} depth={0} currentStyle={currentStyle} fold={fold} />
         {q && !found.length ? <p className="px-4 py-2 text-[0.8667rem] text-sd-muted">No matches.</p> : null}
       </div>
     </nav>

@@ -224,7 +224,7 @@ export async function copyReleaseParts(source: { id: string; number: number; tem
  * (open, at 0 %, keeping their owners and dates).
  */
 export async function copyProject(id: string, actor: ProjectActor, options: { title?: string; withPlan?: boolean } = {}) {
-  const p = await db.project.findUnique({ where: { id }, include: { milestones: { where: LIVE_MILESTONE, orderBy: { sortOrder: "asc" } }, tasks: { where: LIVE_TASK, orderBy: { sortOrder: "asc" } } } });
+  const p = await db.project.findUnique({ where: { id }, include: { milestones: { where: LIVE_MILESTONE, orderBy: { sortOrder: "asc" } }, tasks: { where: LIVE_TASK, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }] } } });
   if (!p || p.isDeleted) throw new ProjectError("That project no longer exists.");
   const copy = await saveProject(
     null,
@@ -257,9 +257,12 @@ export async function copyProject(id: string, actor: ProjectActor, options: { ti
         });
         ids.set(m.id, row.id);
       }
-      if (p.tasks.length) {
-        await tx.projectTask.createMany({
-          data: p.tasks.map((t) => ({
+      // One at a time: tasks added by hand can share a sort position, so nothing else tells which
+      // copy belongs to which task when their dependencies follow (Phase 410).
+      const taskIds = new Map<string, string>();
+      for (const t of p.tasks) {
+        const row = await tx.projectTask.create({
+          data: {
             projectId: copy.id,
             milestoneId: t.milestoneId ? (ids.get(t.milestoneId) ?? null) : null,
             // Phase 187: the copy names the same task template.
@@ -277,13 +280,22 @@ export async function copyProject(id: string, actor: ProjectActor, options: { ti
             notifyBeforeMinutes: t.notifyBeforeMinutes,
             notifyBeforeEndMinutes: t.notifyBeforeEndMinutes,
             sortOrder: t.sortOrder,
-          })),
+          },
+          select: { id: true },
         });
+        taskIds.set(t.id, row.id);
       }
+      // Which task waits on which, among the tasks copied.
+      const links = taskIds.size ? await tx.projectTaskLink.findMany({ where: { taskId: { in: [...taskIds.keys()] } }, select: { taskId: true, dependsOnId: true } }) : [];
+      const data = links.flatMap((l) => {
+        const [taskId, dependsOnId] = [taskIds.get(l.taskId), taskIds.get(l.dependsOnId)];
+        return taskId && dependsOnId ? [{ taskId, dependsOnId }] : [];
+      });
+      if (data.length) await tx.projectTaskLink.createMany({ data });
     }
     if (readRules(p.settings).aggregateEffort) await recomputeEffort(tx, copy.id);
     await tx.auditLog.create({ data: { actorId: actor.id, actorType: "user", action: "project.copied_from", entityType: "Project", entityId: copy.id, changes: { detail: `#${p.number}` } } });
-  });
+  }, { timeout: 60_000, maxWait: 10_000 });
   return copy;
 }
 

@@ -7,7 +7,7 @@ import { ListColumnsMenu } from "@/components/list-columns-menu";
 import { RowColoursMenu } from "@/components/row-colours-menu";
 import { SelectAll } from "@/components/select-all";
 import { ListScreen, listToolButton, menuItem, ModuleIcon, NewSplitButton, Paging, rowTitleLink, ViewSelector } from "@/components/screens";
-import { BulkForm } from "@/components/screens-client";
+import { BulkForm, ToolbarSearch } from "@/components/screens-client";
 import { Badge, Card, cx, Table, Td } from "@/components/ui";
 import type { Prisma } from "@/generated/prisma/client";
 import { can, requireUser } from "@/lib/auth/session";
@@ -30,7 +30,7 @@ import {
   stateFilterOf,
   stateWhere,
 } from "@/lib/maintenance/list";
-import { pageNumber } from "@/lib/record-number";
+import { pageNumber, trailingRecordNumber } from "@/lib/record-number";
 import { colourApplies, colourColumnsOf, colourStyle, ROW_COLOUR_LISTS, rowColour } from "@/lib/row-colours";
 import { rowColoursFor } from "@/lib/row-colours-store";
 import { colourValuesFor } from "@/lib/row-colours-values";
@@ -58,7 +58,10 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
   const site = typeof sp.site === "string" && sp.site ? sp.site : "";
   const requestType = kind === "REQUEST" ? requestTypeOf(sp.type) : "both";
   const layout = layoutOf(sp.layout);
-  const params = { module: mod, state, site, type: requestType, layout };
+  // Phase 405: words in the name or subject, or the number ("RQM-2", "2"): the search's "Show all" links and the toolbar's box.
+  const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 100) : "";
+  const qNumber = trailingRecordNumber(q);
+  const params = { module: mod, state, site, type: requestType, layout, q };
   const href = (over: Record<string, string | number>) =>
     `/maintenance?${new URLSearchParams(Object.entries({ ...params, ...over }).filter(([k, v]) => v !== "" && v !== "all" && v !== "both" && !(k === "layout" && v === "list")).map(([k, v]) => [k, String(v)]))}`;
 
@@ -69,6 +72,7 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
       // A request schedule's site is the one it sets; otherwise its group's.
       site ? { OR: [{ requestFields: { path: ["siteId"], equals: site } }, { group: { siteId: site } }] } : {},
       requestType === "incident" ? { template: { kind: "INCIDENT" } } : requestType === "service" ? { OR: [{ templateId: null }, { template: { kind: "SERVICE_REQUEST" } }] } : {},
+      q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { subject: { contains: q, mode: "insensitive" } }, ...(qNumber ? [{ number: qNumber }] : [])] } : {},
     ],
   };
   const named = { select: { name: true } };
@@ -98,7 +102,7 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
           title={`Maintenance · ${MAINTENANCE_MODULES[mod]}`}
           count={String(total)}
           label="Maintenance modules"
-          views={Object.entries(MAINTENANCE_MODULES).map(([key, label]) => ({ key, label, href: `/maintenance?module=${key}${template ? "&layout=template" : ""}` }))}
+          views={Object.entries(MAINTENANCE_MODULES).map(([key, label]) => ({ key, label, href: `/maintenance?module=${key}${template ? "&layout=template" : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}` }))}
           current={mod}
         />
       }
@@ -107,6 +111,7 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
           <form method="get" aria-label="Maintenance filters" className="flex flex-wrap items-center gap-2 text-[0.8rem]">
             <input type="hidden" name="module" value={mod} />
             {template ? <input type="hidden" name="layout" value="template" /> : null}
+            {q ? <input type="hidden" name="q" value={q} /> : null}
             <select name="state" aria-label="State" defaultValue={state} className={select}>
               <option value="all">All States</option>
               {Object.entries(MAINTENANCE_STATES).map(([k, v]) => (
@@ -153,6 +158,7 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
       toolbar={
         adding ? null : (
           <>
+            <ToolbarSearch label="Search maintenance" value={q} keep={{ module: mod, state: state === "all" ? "" : state, site, type: requestType === "both" ? "" : requestType, layout: template ? "template" : "" }} />
             {/* The Template View has the reference's fixed columns. */}
             {template ? null : <ListColumnsMenu list={list} shown={columns} />}
             {canEdit ? (

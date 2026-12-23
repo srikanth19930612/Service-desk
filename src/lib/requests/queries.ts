@@ -1,11 +1,13 @@
 // List queries for the technician console (views, filters, sorting).
 import { approachingWhere, completedInWhere, isSlaBand, missedWhere } from "./sla-bands";
 import { appTimeZone } from "@/lib/time";
+import { CREATED_LAST_24_HOURS, last24Hours } from "@/lib/dashboards/inflow";
 import { DateTime } from "luxon";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { requestWhereFor, type ScopedUser } from "./scope";
 import { pageNumber, recordNumber } from "@/lib/record-number";
+import { listSearchNumber } from "@/lib/search-ref";
 import { CriteriaSchema, type Criteria } from "./criteria";
 import { criteriaWhere } from "./criteria-where";
 import { orderFor, type SortDir } from "@/lib/list-table";
@@ -13,6 +15,7 @@ import { isRequestComputedSort, isRequestFieldSort, REQUEST_SORTS, requestSortOf
 import { fieldColumnKey, fieldSearchFilters, type ListFieldDef } from "@/lib/list-fields";
 import { KEY_PATTERN } from "./custom-fields";
 import { isTimeFilterKey, timeFilterSpan, type TimeFilterKey } from "./time-filter";
+import { boardByOf, type BoardBy } from "./board";
 
 /**
  * The request list's views. Phase 221 adds the reference's "My" views, Canceled requests, Pending
@@ -168,6 +171,8 @@ export type ListParams = {
   size: number;
   /** List rows, a board with a column per status, cards, a split list with a preview, or by template. */
   layout: "list" | "board" | "templates" | "card" | "split";
+  /** Phase 409: what the board's columns stand for (`by`; status unless the address names another). */
+  by: BoardBy;
   /** Split layout: the request shown in the preview pane. */
   open: number | null;
 };
@@ -207,7 +212,8 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
     to: day(s("to")),
     adv: parseAdvanced(s("adv")),
     due: day(s("due")),
-    created: daysParam(s("created")),
+    // Phase 406: also the rolling last 24 hours (the dashboard's request inflow); "completed" and "due" read days only.
+    created: s("created") === CREATED_LAST_24_HOURS ? CREATED_LAST_24_HOURS : daysParam(s("created")),
     completed: daysParam(s("completed")),
     missed: s("missed") === "1",
     approaching: isSlaBand(Number(s("approaching"))) ? Number(s("approaching")) : 0,
@@ -225,6 +231,7 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
     page: pageNumber(s("page")),
     size: [10, 25, 50, 75, 100].includes(Number(s("size"))) ? Number(s("size")) : 25,
     layout: LAYOUTS.find((l) => l === s("layout")) ?? "list",
+    by: boardByOf(s("by")),
     open: Number(s("open")) > 0 ? Number(s("open")) : null,
   };
 }
@@ -308,6 +315,8 @@ export type ListExtra = {
   searchIds?: SearchIds;
   /** Phase 238: the day weeks start on (luxon numbering), for This week and Last week; Monday when not given. */
   firstWeekday?: number;
+  /** Phase 405: the request prefixes ("INC-", "SR-"), so the search box reads "inc 42" as a number; without them only "42", "INC-42" and "#42". */
+  refPrefixes?: string[];
 };
 
 /**
@@ -388,7 +397,8 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
 
   const filters: Prisma.RequestWhereInput[] = [viewWhere[p.view]];
   if (p.q) {
-    const n = recordNumber(p.q);
+    // Phase 405: also the references the global search reads ("#42", and "inc 42" when the letters fit a request prefix).
+    const n = recordNumber(p.q) ?? listSearchNumber(p.q, extra.refPrefixes);
     filters.push({
       OR: [
         { subject: { contains: p.q, mode: "insensitive" } },
@@ -418,7 +428,8 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
   };
   if (p.due) filters.push({ resolutionDueAt: daySpan(p.due) });
   // Phase 371: the Home dashboard's links, each counting as its widget does.
-  if (p.created) filters.push({ createdAt: daySpan(p.created) });
+  // Phase 406: the last 24 hours count back from the `now` handed in, as the dashboard's number does.
+  if (p.created) filters.push({ createdAt: p.created === CREATED_LAST_24_HOURS ? last24Hours(now) : daySpan(p.created) });
   if (p.completed) filters.push(completedInWhere(daySpan(p.completed)));
   if (p.missed) filters.push(missedWhere(now));
   if (isSlaBand(p.approaching)) filters.push(approachingWhere(p.approaching, now));

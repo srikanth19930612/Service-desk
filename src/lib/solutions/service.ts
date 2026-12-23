@@ -8,6 +8,7 @@ import { notifyEvent } from "@/lib/notify-event";
 import { getSetting } from "@/lib/settings";
 import { removeFiles, type StoredFile } from "@/lib/storage";
 import { notifySolutionApproved, notifySolutionChanged } from "./notices";
+import { solutionOrderSql, type SolutionSort } from "./list-sort";
 import { anyWordQuery } from "./search-query";
 import { htmlFor } from "@/lib/rich-text/sanitize";
 
@@ -510,6 +511,11 @@ export type SearchOptions = {
   offset?: number;
   /** Phase 339: most read first (the portal's Popular solutions); a search still ranks by relevance. */
   order?: "popular";
+  /**
+   * Phase 408: a column picked in the console list's Table settings (list-sort.ts). It goes before
+   * `order` and before a search's relevance; without it both stay as they were.
+   */
+  sort?: SolutionSort;
   /** A technician: articles shared with other groups are left out (unless they wrote it or approve). */
   viewer?: SolutionViewer;
   /** Portal: the requester's user groups; articles limited to other groups are left out. */
@@ -574,6 +580,8 @@ function searchWhere(o: SearchOptions): { whereSql: Prisma.Sql; tsq: string | nu
 /**
  * Phase 339: how many articles a search finds under each topic (null: no topic), for the portal's
  * topic tree. The topic filter itself is left out, so every branch shows its own count.
+ * Phase 408: the console's topic tree counts with the list's own view, search and viewer, so a
+ * count never tells of a solution the list would not show.
  */
 export async function countByTopic(o: SearchOptions): Promise<Map<string | null, number>> {
   const { whereSql } = searchWhere({ ...o, topicIds: undefined, noTopic: undefined });
@@ -588,7 +596,15 @@ export async function countByTopic(o: SearchOptions): Promise<Map<string | null,
 export async function searchSolutions(o: SearchOptions): Promise<{ hits: SolutionHit[]; total: number }> {
   const { whereSql, tsq } = searchWhere(o);
   const rank = tsq ? Prisma.sql`ts_rank(s.search, to_tsquery('english', ${tsq}))` : Prisma.sql`0`;
-  const order = tsq ? Prisma.sql`rank DESC, s."updatedAt" DESC` : o.order === "popular" ? Prisma.sql`s.views DESC, s."helpfulCount" DESC, s."updatedAt" DESC` : Prisma.sql`s."updatedAt" DESC`;
+  // Phase 408: a picked column is one of list-sort.ts's fixed expressions, never text from a request.
+  const picked = o.sort ? solutionOrderSql(o.sort.key, o.sort.dir) : null;
+  const order = picked
+    ? Prisma.raw(picked)
+    : tsq
+      ? Prisma.sql`rank DESC, s."updatedAt" DESC`
+      : o.order === "popular"
+        ? Prisma.sql`s.views DESC, s."helpfulCount" DESC, s."updatedAt" DESC`
+        : Prisma.sql`s."updatedAt" DESC`;
   const limit = Math.min(Math.max(o.limit ?? 20, 1), 100);
 
   const [hits, count] = await Promise.all([
@@ -602,6 +618,22 @@ export async function searchSolutions(o: SearchOptions): Promise<{ hits: Solutio
     db.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM "Solution" s WHERE ${whereSql}`,
   ]);
   return { hits, total: Number(count[0]?.n ?? 0) };
+}
+
+export type SolutionListDetail = { id: string; authorId: string | null; author: { name: string } | null; sharedGroupIds: string[]; reviewAt: Date | null; createdAt: Date };
+
+/**
+ * Phase 408: what the console list shows of a page of solutions beyond the search's own columns
+ * (who wrote it, who it is shared with, its review date), by id. Only solutions shared with this
+ * technician come back, whatever ids are asked for.
+ */
+export async function solutionListDetails(ids: string[], viewer: SolutionViewer): Promise<Map<string, SolutionListDetail>> {
+  if (!ids.length) return new Map();
+  const rows = await db.solution.findMany({
+    where: { AND: [{ id: { in: ids } }, sharedWithWhere(viewer)] },
+    select: { id: true, authorId: true, author: { select: { name: true } }, sharedGroupIds: true, reviewAt: true, createdAt: true },
+  });
+  return new Map(rows.map((r) => [r.id, r]));
 }
 
 /** True when a requester may read the article in the portal (one limited to user groups needs a matching group). */

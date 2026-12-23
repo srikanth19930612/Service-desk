@@ -157,7 +157,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const canSaveTemplate = canCopy && can(user, "admin.assets", "manage");
   const neighbours = await projectNeighbours(user, p.number);
   const owner = { kind: "project" as const, id };
-  const progress = projectProgress(p.tasks);
+  // The figure entered on the project, else its tasks' progress, as the list and the Gantt view show it (Phase 410).
+  const progress = p.percentComplete ?? projectProgress(p.tasks);
   // Owners on the forms: active members, then those on the bench marked so (a task keeps its owner).
   // The bulk menus, the board and Pick up offer active members only (Phase 185).
   const memberOpts = ownerOptions(p.members);
@@ -781,7 +782,8 @@ async function ProjectAssociations({ projectId, canEdit }: { projectId: string; 
   const visibleR = rScope ? new Set((await db.request.findMany({ where: { AND: [rScope, { id: { in: requests.map((r) => r.requestId) } }] }, select: { id: true } })).map((x) => x.id)) : new Set<string>();
   const visibleC = cScope ? new Set((await db.change.findMany({ where: { AND: [cScope, { id: { in: changes.map((c) => c.changeId) } }] }, select: { id: true } })).map((x) => x.id)) : new Set<string>();
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    // One under the other: beside the side panel, half the width is too little for these tables (Phase 410).
+    <div className="space-y-4">
       <Card className="space-y-3 p-4">
         <h2 className="text-sm font-semibold">Requests</h2>
         <Table head={["Request", "Status", ""]} empty="No requests linked.">
@@ -850,7 +852,7 @@ async function ProjectAssociations({ projectId, canEdit }: { projectId: string; 
           </ActionForm>
         ) : null}
       </Card>
-      <Card className="space-y-3 p-4 lg:col-span-2">
+      <Card className="space-y-3 p-4">
         <h2 className="text-sm font-semibold">Releases</h2>
         <Table head={["Release", "Started by", "Status"]} empty="No releases were started by this project or its milestones. Link them from the release's Projects and Milestones sections.">
           {[...releases.map((r) => ({ key: `p-${r.releaseId}`, release: r.release, by: "This project" })), ...milestoneReleases.map((r) => ({ key: `m-${r.releaseId}-${r.milestoneId}`, release: r.release, by: `Milestone ${r.milestone.title}` }))].map((r) => (

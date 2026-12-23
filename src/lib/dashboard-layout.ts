@@ -52,6 +52,9 @@ export const WIDGETS = [
   { key: "sla-by-technician", label: "SLA violations by technician", description: "Requests raised in the last 30 days that missed their resolution or response target, per technician.", size: "half" },
   { key: "completed", label: "Requests completed in the last 20 days", description: "Requests resolved or closed per day.", size: "half" },
   { key: "online", label: "Online technicians", description: "Technicians signed in and active in the last few minutes, and who is away.", size: "half" },
+  // Phase 406: after the reference's Helpdesk dashboard.
+  { key: "inflow", label: "Request inflow", description: "Requests received in the last 24 hours, the last 7 days and the last 30 days, side by side.", size: "full" },
+  { key: "by-category", label: "Open requests by category", description: "Open requests per category, the largest first.", size: "half" },
 ] as const satisfies readonly WidgetDef[];
 
 /** Phase 367: the Problems dashboard, after the reference's (its "Services affected vs status" has no field here). */
@@ -157,6 +160,8 @@ export const DEFAULT_LAYOUT: LayoutItem[] = [
   { key: "kpis", size: "full" },
   // Phase 387: what stands out, under the key numbers.
   { key: "insights", size: "full" },
+  // Phase 406: the request inflow, a row across the page as on the reference's Helpdesk dashboard.
+  { key: "inflow", size: "full" },
   // Phase 384: the analytics after the key numbers.
   { key: "forecast", size: "half" },
   { key: "sla-heatmap", size: "half" },
@@ -168,10 +173,12 @@ export const DEFAULT_LAYOUT: LayoutItem[] = [
   { key: "sla-by-technician", size: "half" },
   { key: "approaching-sla", size: "half" },
   { key: "sla-violated", size: "half" },
-  { key: "unassigned-open", size: "half" },
-  { key: "by-priority", size: "half" },
   { key: "received", size: "half" },
   { key: "completed", size: "half" },
+  // Phase 406: three thirds on one row, so the new widget leaves no gap among the halves.
+  { key: "unassigned-open", size: "third" },
+  { key: "by-priority", size: "third" },
+  { key: "by-category", size: "third" },
   { key: "tiles", size: "full" },
 ];
 

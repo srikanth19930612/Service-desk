@@ -2,6 +2,7 @@ import { SlidersHorizontal } from "lucide-react";
 import { DateTime } from "luxon";
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
+import { HomeTabs } from "@/components/home-tabs";
 import { ListColumnsMenu } from "@/components/list-columns-menu";
 import { ListScreen, listToolButton, NewSplitButton, rowTitleLink, ViewSelector } from "@/components/screens";
 import { SortableTable } from "@/components/sortable-table";
@@ -75,6 +76,8 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
 
   return (
     <ListScreen
+      // Phase 406: Tasks is one of the Home tabs, so the row of tabs shows here as on its neighbours.
+      above={<HomeTabs />}
       selector={
         <ViewSelector
           title={ACTIVITY_VIEWS[view]}
@@ -86,14 +89,9 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
       }
       right={
         <>
-          <Link href="/scheduler" className={listToolButton}>
-            Scheduler
-          </Link>
+          {/* Phase 406: the Scheduler and Reminders are tabs above now; the timesheet is not. */}
           <Link href="/timesheets" className={listToolButton}>
             My timesheet
-          </Link>
-          <Link href="/reminders" className={listToolButton}>
-            My reminders
           </Link>
           <nav aria-label="Activity layout" className="inline-flex h-[1.6667rem] items-stretch divide-x divide-sd-input rounded border border-sd-input bg-white text-[0.8rem]">
             {(["list", "board"] as const).map((m, i) => (

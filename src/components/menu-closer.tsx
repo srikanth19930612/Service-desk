@@ -12,6 +12,18 @@ const openMenus = () => Array.from(document.querySelectorAll<HTMLDetailsElement>
 const EDGE = 8;
 
 /**
+ * The left edge a panel keeps to: the window's, or that of the page beside the module menu, which
+ * lies over the page's panels. A drop-down of the menu itself, or one under the menu a phone opens
+ * over the page, keeps to the window's.
+ */
+function leftEdge(details: HTMLDetailsElement) {
+  const menu = document.getElementById("module-menu");
+  if (!menu || menu.contains(details)) return EDGE;
+  const { right } = menu.getBoundingClientRect();
+  return right > 0 && details.getBoundingClientRect().left >= right ? right + EDGE : EDGE;
+}
+
+/**
  * Phase 392: keeps the panel of an open drop-down inside the window, moving it sideways as far as
  * needed (a panel opens from its button's left or right edge, which on a phone is often too near
  * the other side). Panels that are not laid over the page are left alone.
@@ -24,9 +36,10 @@ function keepInWindow(details: HTMLDetailsElement) {
     panel.style.removeProperty("translate");
     panel.style.removeProperty("max-width");
     const width = document.documentElement.clientWidth;
-    if (panel.getBoundingClientRect().width > width - 2 * EDGE) panel.style.maxWidth = `${width - 2 * EDGE}px`;
+    const start = leftEdge(details);
+    if (panel.getBoundingClientRect().width > width - EDGE - start) panel.style.maxWidth = `${width - EDGE - start}px`;
     const { left, right } = panel.getBoundingClientRect();
-    const shift = Math.max(EDGE - left, Math.min(0, width - EDGE - right));
+    const shift = Math.max(start - left, Math.min(0, width - EDGE - right));
     if (Math.abs(shift) >= 1) panel.style.translate = `${Math.round(shift)}px 0`;
   }
 }

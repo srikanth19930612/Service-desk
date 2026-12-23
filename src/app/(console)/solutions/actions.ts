@@ -257,6 +257,26 @@ export async function bulkSolutionAction(_: FormState, formData: FormData): Prom
   return { ok: true, message: `${done} solution(s) updated.${skipped ? ` ${skipped} could not be changed.` : ""}` };
 }
 
+/**
+ * Phase 408: "Move to trash" and "Restore" of one row's menu on the solution list. It carries that
+ * row's id alone (the list's toolbar buttons send every ticked row), is checked as the list's own
+ * actions are (the delete permission, and the solution shared with the person), and stays on the
+ * list, in the view it was in.
+ */
+export async function solutionRowAction(id: string, op: "trash" | "restore"): Promise<FormState> {
+  const user = await requireUser();
+  if (op !== "trash" && op !== "restore") return { error: "Choose an action." };
+  if (!can(user, "solutions", "view") || !can(user, "solutions", "delete")) return { error: op === "trash" ? "You cannot delete solutions." : "You cannot restore solutions." };
+  const s = await db.solution.findUnique({ where: { id: String(id) }, select: { id: true, authorId: true, sharedGroupIds: true, isDeleted: true } });
+  // One answer for a solution that is not there and for one the person may not see.
+  if (!s || !sharedWith(s, { id: user.id, groupIds: user.groupIds, canApprove: can(user, "solutions", "approve") })) return { error: "You cannot change this solution." };
+  if (s.isDeleted !== (op === "restore")) return { error: op === "trash" ? "This solution is already in the trash." : "This solution is not in the trash." };
+  if (op === "trash") await trashSolution(s.id, actorOf(user));
+  else await restoreSolution(s.id, actorOf(user));
+  revalidatePath("/solutions");
+  return { ok: true, message: op === "trash" ? "Moved to the trash." : "Restored." };
+}
+
 export async function restore(id: string): Promise<FormState> {
   const user = await requireUser();
   if (!can(user, "solutions", "delete")) return { error: "You cannot restore solutions." };
@@ -289,10 +309,14 @@ export async function addTopic(_: FormState, formData: FormData): Promise<FormSt
   if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors };
   const dup = await db.solutionTopic.findFirst({ where: { name: parsed.data.name, parentId: parsed.data.parentId } });
   if (dup) return { fieldErrors: { name: ["A topic with this name already exists here."] } };
+  // Phase 408: the list's own "New topic" names the topic it goes inside; one deleted meanwhile is said, not an error page.
+  if (parsed.data.parentId && !(await db.solutionTopic.findUnique({ where: { id: parsed.data.parentId }, select: { id: true } }))) return { fieldErrors: { parentId: ["That topic no longer exists. Choose another."] } };
   if (!(await technicianOwner(parsed.data.ownerId))) return { fieldErrors: { ownerId: ["Choose an active technician."] } };
   const t = await db.solutionTopic.create({ data: parsed.data });
   await audit({ actorId: user.id, action: "create", entityType: "SolutionTopic", entityId: t.id, changes: parsed.data });
   revalidatePath("/solutions/topics");
+  // Phase 408: the solution list shows the topics as a tree, with New topic on it.
+  revalidatePath("/solutions");
   return { ok: true, message: "Topic added." };
 }
 
@@ -320,4 +344,6 @@ export async function deleteTopic(id: string): Promise<FormState> {
   await db.solutionTopic.delete({ where: { id } });
   await audit({ actorId: user.id, action: "delete", entityType: "SolutionTopic", entityId: id });
   revalidatePath("/solutions/topics");
+  // Phase 408: the list's topic tree loses the topic too.
+  revalidatePath("/solutions");
 }

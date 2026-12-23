@@ -34,7 +34,7 @@ const atDay = (daysAgo: number, hour = 10) => today.minus({ days: daysAgo }).set
 const inMinutes = (m: number) => new Date(now.getTime() + m * 60_000);
 
 /** The widgets that count requests (the others hold lists, reminders, tasks or people). */
-const COUNTING = ["tiles", "by-technician", "by-priority", "by-mode", "received", "completed", "trend", "approaching-sla", "sla-violated", "unassigned-open", "sla-by-technician", "kpis", "forecast", "ageing", "workload"] as const;
+const COUNTING = ["tiles", "by-technician", "by-priority", "by-mode", "received", "completed", "trend", "approaching-sla", "sla-violated", "unassigned-open", "sla-by-technician", "kpis", "forecast", "ageing", "workload", "inflow", "by-category"] as const;
 
 let actor: Actor;
 let tech = { id: "" };
@@ -244,5 +244,8 @@ describe("the list's new filters", () => {
     const p = parseListParams({ created: "2026-12-01", completed: "nope", missed: "1", approaching: "90", site: "none", priority: "none" });
     expect([p.created, p.completed, p.missed, p.approaching, p.siteId, p.priorityId]).toEqual(["2026-12-01", "", true, 0, "none", "none"]);
     expect(parseListParams({ approaching: "120", missed: "yes" })).toMatchObject({ approaching: 120, missed: false });
+    // Phase 406: "created" also reads the rolling last 24 hours; "completed" and "due" still read days only.
+    const rolling = parseListParams({ created: "last_24_hours", completed: "last_24_hours", due: "last_24_hours" });
+    expect([rolling.created, rolling.completed, rolling.due]).toEqual(["last_24_hours", "", ""]);
   });
 });

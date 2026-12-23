@@ -58,6 +58,8 @@ export const SERIES_CHARTS: Partial<Record<WidgetKey, readonly ChartKind[]>> = {
 export const CHART_DEFAULT: Partial<Record<WidgetKey, ChartKind>> = {
   "by-priority": "bars",
   "by-mode": "donut",
+  // Phase 406.
+  "by-category": "donut",
   "prb-by-category": "donut",
   "prb-by-impact": "donut",
   "prb-by-urgency": "donut",

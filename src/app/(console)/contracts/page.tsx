@@ -4,7 +4,7 @@ import { Fragment, type ReactNode } from "react";
 import { ListColumnsMenu } from "@/components/list-columns-menu";
 import { SelectAll } from "@/components/select-all";
 import { ListScreen, listToolButton, NewSplitButton, Paging, rowTitleLink, ViewSelector } from "@/components/screens";
-import { BulkForm } from "@/components/screens-client";
+import { BulkForm, ToolbarSearch } from "@/components/screens-client";
 import { Badge, Table, Td } from "@/components/ui";
 import type { Prisma } from "@/generated/prisma/client";
 import { dayText } from "@/lib/history-values";
@@ -61,6 +61,8 @@ export default async function ContractsPage({ searchParams }: PageProps<"/contra
     filter.vendor && filter.vendor !== "none" ? db.vendor.findUnique({ where: { id: filter.vendor }, select: { name: true } }) : null,
   ]);
   const chips = view === "trash" ? [] : [
+    // Phase 405: the words searched for (the search's "Show all" link, or the toolbar's box).
+    filter.q ? { what: "search", label: `Search: ${filter.q}`, clearHref: contractListHref(view, { ...filter, q: "" }) } : null,
     filter.site ? { what: "site", label: `Site: ${filter.site === "none" ? "No site" : (siteName?.name ?? "Removed site")}`, clearHref: contractListHref(view, { ...filter, site: "" }) } : null,
     filter.type ? { what: "type", label: `Type: ${filter.type === "none" ? "No type" : (typeName?.name ?? "Removed type")}`, clearHref: contractListHref(view, { ...filter, type: "" }) } : null,
     filter.vendor ? { what: "vendor", label: `Vendor: ${filter.vendor === "none" ? "No vendor" : (vendorName?.name ?? "Removed vendor")}`, clearHref: contractListHref(view, { ...filter, vendor: "" }) } : null,
@@ -108,6 +110,7 @@ export default async function ContractsPage({ searchParams }: PageProps<"/contra
       selector={<ViewSelector title={CONTRACT_VIEWS[view]} count={String(total)} label="Contract views" current={view} views={views} />}
       toolbar={
         <>
+          <ToolbarSearch label="Search contracts" value={filter.q} keep={{ view: view === "all" ? "" : view, site: filter.site, type: filter.type, vendor: filter.vendor }} />
           <ListColumnsMenu list="contracts" shown={columns} />
           {canCreate ? <NewSplitButton href="/contracts/new" label="New contract" templates={templates} templateHref={(id) => `/contracts/new?template=${encodeURIComponent(id)}`} /> : null}
           {canDelete ? (

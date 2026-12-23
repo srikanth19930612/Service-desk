@@ -22,7 +22,6 @@ import { pageSizeOf, sortDirOf } from "@/lib/list-table";
 import { inMilestoneView, isMilestoneView, MILESTONE_SORT_COLUMNS, MILESTONE_VIEWS, milestonePage, milestoneSortOf, scheduleNote, sortMilestones, type MilestoneView } from "@/lib/projects/milestone-list";
 import type { TrashedMilestone } from "@/lib/projects/milestones";
 import { seesMilestone, type ProjectAccess } from "@/lib/projects/service";
-import { dayIn } from "@/lib/projects/summary";
 import { TRASH_PERIODS, type TrashPeriod } from "@/lib/projects/trash";
 import { formatDateTime } from "@/lib/time";
 import { milestoneAction, moveMilestoneAction } from "../actions";
@@ -167,11 +166,11 @@ export function MilestonesTab({
         return tasksCell(m);
       // Actual times can be moments (a closing records when): the day in the viewer's zone, as the delay note reads it.
       case "actualEnd":
-        return m.actualEnd ? dayIn(m.actualEnd, zone) : "—";
+        return dayText(m.actualEnd);
       case "actualHours":
         return hours(m.actualHours);
       case "actualStart":
-        return m.actualStart ? dayIn(m.actualStart, zone) : "—";
+        return dayText(m.actualStart);
       case "createdBy":
         return m.createdBy?.name ?? "—";
       case "created":

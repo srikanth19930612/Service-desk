@@ -1,17 +1,19 @@
 import Link from "next/link";
 import { DateTime } from "luxon";
-import { AlarmClock, CalendarClock, CircleCheck, CirclePause, Inbox, MessageSquareReply, Ticket } from "lucide-react";
+import { AlarmClock, CalendarClock, CalendarDays, CalendarRange, CircleCheck, CirclePause, Clock, Inbox, MessageSquareReply, Ticket } from "lucide-react";
 import type { Prisma } from "@/generated/prisma/client";
 import { ReminderList } from "@/components/reminders";
 import { cx, menuItem } from "@/components/ui";
 import type { HeatMode } from "@/lib/dashboards/analytics";
 import { countByDay } from "@/lib/dashboards/days";
+import { CREATED_LAST_24_HOURS, inflowWindows } from "@/lib/dashboards/inflow";
+import { countedParts } from "@/lib/dashboards/parts";
 import { dashboardRange, type DashboardRange } from "@/lib/dashboards/range";
 import type { ChartKind } from "@/lib/dashboards/look";
 import { AllClear, Chart, Columns, Frame, type FrameTarget, SeriesChart, Share, Tile } from "./dashboard-charts";
 import { Ageing, Forecast, Heatmap, Workload } from "./dashboard-analytics";
 import { Insights } from "./dashboard-insights";
-import { KeyNumbers } from "./dashboard-kpis";
+import { KeyNumbers, spanOf } from "./dashboard-kpis";
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { approachingSla, requestTrend, TREND_PERIODS, trendDays, type TrendPeriod } from "@/lib/dashboard-data";
@@ -135,7 +137,55 @@ export function Widget({ k, ctx }: { k: HelpdeskWidgetKey; ctx: WidgetCtx }) {
       return <SlaViolated ctx={ctx} />;
     case "unassigned-open":
       return <UnassignedOpen ctx={ctx} />;
+    case "inflow":
+      return <Inflow ctx={ctx} />;
+    case "by-category":
+      return <ByCategory ctx={ctx} />;
   }
+}
+
+/**
+ * Phase 406: requests received in the last 24 hours, 7 days and 30 days, side by side, each number
+ * opening its requests. Counted within the viewer's scope and the dashboard's filters, like every
+ * widget; the page's Period does not move it (the three windows are its own). The 24 hours roll
+ * with the clock, so a list opened a while after the page was drawn can differ by a request.
+ */
+async function Inflow({ ctx }: { ctx: WidgetCtx }) {
+  const windows = inflowWindows(ctx.now, appTimeZone());
+  const counts = await Promise.all(windows.map((w) => db.request.count({ where: { AND: [ctx.scope, { createdAt: w.createdAt }] } })));
+  // Fixed hues, as the counters: the colour only tells the three apart, the words say which is which.
+  const look = {
+    "24h": { Icon: Clock, from: "oklch(52% 0.2 262)", to: "oklch(62% 0.17 255)" },
+    "7d": { Icon: CalendarDays, from: "oklch(48% 0.24 285)", to: "oklch(57% 0.22 295)" },
+    "30d": { Icon: CalendarRange, from: "oklch(48% 0.13 160)", to: "oklch(55% 0.13 165)" },
+  } as const;
+  return (
+    <div role="group" aria-label="Request inflow" className="grid grid-cols-1 gap-3 @lg:grid-cols-3">
+      {windows.map((w, i) => (
+        <Tile key={w.key} label={w.label} value={counts[i]} href={listHref(ctx, { view: "all", created: w.period ? spanOf(w.period) : CREATED_LAST_24_HOURS })} {...look[w.key]} />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Phase 406: open requests per category, the largest first, each part opening its requests.
+ * Categories that were made inactive keep their name here while requests still carry them.
+ */
+async function ByCategory({ ctx }: { ctx: WidgetCtx }) {
+  const counts = await db.request.groupBy({ by: ["categoryId"], where: ctx.open, _count: { _all: true } });
+  const ids = counts.flatMap((c) => (c.categoryId ? [c.categoryId] : []));
+  const categories = ids.length ? await db.category.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }) : [];
+  const rows = countedParts(
+    counts.map((c) => ({ id: c.categoryId, count: c._count._all })),
+    new Map(categories.map((c) => [c.id, c.name])),
+    "Not set",
+  );
+  return (
+    <Frame dashboard={ctx.dashboard} title="Open requests by category">
+      <Chart as={ctx.chart} fallback="donut" rows={rows} label="Open requests by category" href={(k) => listHref(ctx, { adv: advOf("categoryId", k) })} />
+    </Frame>
+  );
 }
 
 async function Tiles({ ctx }: { ctx: WidgetCtx }) {

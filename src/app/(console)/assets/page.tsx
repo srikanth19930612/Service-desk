@@ -93,6 +93,8 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
     return `?${p}`;
   };
   const staticGroups = groups.filter((g) => g.kind === "STATIC");
+  // Phase 407: "Add to the CMDB" in the bulk menu makes CIs, so it shows only with the right to add them.
+  const ciTypes = canBulk && canCreate ? await db.ciType.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }) : [];
   const typeName = types.find((t) => t.id === type)?.name;
   const groupName = groups.find((g) => g.id === group)?.name;
   const heading = group ? (groupName ?? "Assets") : type ? (typeName ?? "Assets") : kind ? KIND_LABEL[kind] : "Assets";
@@ -248,6 +250,7 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
                         <option value="department">Set the department</option>
                         <option value="state">Set the state</option>
                         {staticGroups.length ? <option value="group">Add to a group</option> : null}
+                        {ciTypes.length ? <option value="cmdb">Add to the CMDB</option> : null}
                       </select>
                     </label>
                     <div className="min-w-0">
@@ -293,6 +296,18 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
                           {staticGroups.map((g) => (
                             <option key={g.id} value={g.id}>
                               {g.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ) : null}
+                    {ciTypes.length ? (
+                      <label>
+                        <span className={fieldLabel}>CI type (for the CMDB)</span>
+                        <select name="bulkCiTypeId" className={selectClass}>
+                          {ciTypes.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.name}
                             </option>
                           ))}
                         </select>

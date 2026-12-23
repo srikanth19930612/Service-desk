@@ -23,6 +23,7 @@ import { taskAction as requestTaskAction } from "../../../requests/[number]/acti
 import { updateTaskAction as workTaskAction } from "../../../work-actions";
 import { runningTimer, taskLinks, taskRights, taskTime } from "@/lib/tasks/operations";
 import { formatDuration } from "@/lib/time";
+import { dayText } from "@/lib/history-values";
 import { HistoryTab, WorkTaskFields } from "@/components/work-tabs";
 import { requireUser } from "@/lib/auth/session";
 import { isTaskPageKind, taskCommentsFor, taskContext, taskUrl } from "@/lib/tasks/context";
@@ -55,6 +56,7 @@ const HISTORY = {
 const STATUS = { OPEN: "Open", IN_PROGRESS: "In progress", ON_HOLD: "On hold", COMPLETED: "Completed", CANCELED: "Canceled" } as const;
 const MODULE = { request: "request", problem: "problem", change: "change", release: "release", project: "project" } as const;
 const when = (d: Date | null | undefined) => (d ? formatDateTime(d) : null);
+const onDay = (d: Date | null | undefined) => (d ? dayText(d) : null);
 
 export default async function TaskPage({ params, searchParams }: PageProps<"/tasks/[kind]/[id]">) {
   const user = await requireUser();
@@ -82,9 +84,11 @@ export default async function TaskPage({ params, searchParams }: PageProps<"/tas
   const [money, order, extra] = await Promise.all([moneyFormatter(), taskPosition(kind, t), associated(user, kind, ctx)]);
   const progress = taskPageProgress(kind, t, new Date(), viewerTimeZone());
   const template = "template" in t ? (t.template?.name ?? null) : undefined;
+  // Phase 410: a project task is scheduled by the day, so it shows no clock time.
+  const scheduled = kind === "project" ? onDay : when;
   const details: [string, string | null][] = [
-    ["Scheduled start", when(start)],
-    ["Scheduled end", when(end)],
+    ["Scheduled start", scheduled(start)],
+    ["Scheduled end", scheduled(end)],
     ["Actual start", when(t.actualStart)],
     ["Actual end", when(t.actualEnd)],
     ...(hasDue ? ([["Due by", when(due)]] as [string, string | null][]) : []),

@@ -22,10 +22,13 @@ import {
   type PlanTask,
   type ResourceWindow,
 } from "@/lib/projects/resource-plan";
+import { dayText } from "@/lib/history-values";
 import { formatDateTime, formatDuration } from "@/lib/time";
 
 export type TimelineTask = PlanTask & {
   title: string;
+  /** The scheduled start and end as kept: calendar days. */
+  days: { start: Date | null; due: Date | null };
   actualStart: Date | null;
   actualEnd: Date | null;
   taskTypeId: string | null;
@@ -211,7 +214,8 @@ export function ResourceTimeline({
                     {r.bars.map((b) => {
                       const t = b.task;
                       const { colour: fill, label } = barColourOf(colour, t, types, statusLabel);
-                      const span = `${formatDateTime(t.startDate, zone)} – ${formatDateTime(t.dueDate, zone)}`;
+                      const [from, to] = [dayText(t.days.start), dayText(t.days.due)];
+                      const span = from === to ? from : `${from} – ${to}`;
                       const tip = [
                         t.title,
                         `Status: ${statusLabel(t.status)} · Priority: ${t.priority?.name ?? "Not assigned"}`,

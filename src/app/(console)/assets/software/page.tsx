@@ -5,7 +5,7 @@ import { complianceReport, maskKey } from "@/lib/assets/software";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { daysAgo, formatDateTime } from "@/lib/time";
-import { COMPLIANCE_LABEL, expiringWindow, softwareFilterOf, softwareHref } from "@/lib/assets/software-filter";
+import { COMPLIANCE_LABEL, expiringWindow, softwareFilterOf, softwareHref, softwareNameMatches } from "@/lib/assets/software-filter";
 import { FilterChips } from "@/components/filter-chips";
 
 const STATUS = {
@@ -26,7 +26,13 @@ export default async function SoftwarePage({ searchParams }: PageProps<"/assets/
   const [all, licenses, inCategory, category] = await Promise.all([
     complianceReport(),
     db.softwareLicense.findMany({
-      where: filter.licences === "expiring" ? { expiresAt: expiringWindow(new Date()) } : {},
+      // Phase 405: the search's words are looked for in the licence's name and its title's, never in the key.
+      where: {
+        AND: [
+          filter.licences === "expiring" ? { expiresAt: expiringWindow(new Date()) } : {},
+          filter.q ? { OR: [{ name: { contains: filter.q, mode: "insensitive" } }, { software: { name: { contains: filter.q, mode: "insensitive" } } }] } : {},
+        ],
+      },
       orderBy: [{ expiresAt: { sort: "asc", nulls: "last" } }, { name: "asc" }],
       include: { software: { select: { name: true } }, _count: { select: { allocations: true } } },
       take: 500,
@@ -36,8 +42,9 @@ export default async function SoftwarePage({ searchParams }: PageProps<"/assets/
       : null,
     filter.category && filter.category !== "none" ? db.softwareCategory.findUnique({ where: { id: filter.category }, select: { name: true } }) : null,
   ]);
-  const rows = all.filter((r) => (!filter.compliance || r.status === filter.compliance) && (!inCategory || inCategory.has(r.id)));
+  const rows = all.filter((r) => (!filter.compliance || r.status === filter.compliance) && (!inCategory || inCategory.has(r.id)) && softwareNameMatches(r.name, filter.q));
   const chips = [
+    filter.q ? { what: "search", label: `Name has: ${filter.q}`, clearHref: softwareHref({ ...filter, q: "" }) } : null,
     filter.compliance ? { what: "compliance", label: `Compliance: ${COMPLIANCE_LABEL[filter.compliance]}`, clearHref: softwareHref({ ...filter, compliance: "" }) } : null,
     filter.category ? { what: "category", label: `Category: ${filter.category === "none" ? "No category" : (category?.name ?? "Removed category")}`, clearHref: softwareHref({ ...filter, category: "" }) } : null,
     filter.licences ? { what: "licence", label: "Licences expiring in 30 days", clearHref: softwareHref({ ...filter, licences: "" }) } : null,
@@ -63,7 +70,7 @@ export default async function SoftwarePage({ searchParams }: PageProps<"/assets/
       <FilterChips chips={chips} />
       <section>
         <h2 className="mb-2 font-semibold">Compliance</h2>
-        <Table head={["Software", "Seats bought", "Seats given", "Installed", "Status"]} empty={filter.compliance || filter.category ? "No software titles match." : "No software titles yet."}>
+        <Table head={["Software", "Seats bought", "Seats given", "Installed", "Status"]} empty={filter.compliance || filter.category || filter.q ? "No software titles match." : "No software titles yet."}>
           {rows.map((r) => (
             <tr key={r.id}>
               <Td>{r.name}</Td>
@@ -82,7 +89,7 @@ export default async function SoftwarePage({ searchParams }: PageProps<"/assets/
       </section>
       <section>
         <h2 className="mb-2 font-semibold">Licences</h2>
-        <Table head={["Licence", "Software", "Type", "Seats", "Key", "Expires"]} empty={filter.licences ? "No licences expire in the next 30 days." : "No licences yet."}>
+        <Table head={["Licence", "Software", "Type", "Seats", "Key", "Expires"]} empty={filter.q ? "No licences match." : filter.licences ? "No licences expire in the next 30 days." : "No licences yet."}>
           {licenses.map((l) => (
             <tr key={l.id}>
               <Td>

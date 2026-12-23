@@ -1,6 +1,7 @@
 // Phase 191: a project's Milestones tab as the reference has it: the List view's column chooser
 // (Created by and Milestone order among its columns), Table settings sorting both layouts, the
 // milestone order's arrows only in that order, and paging (global setup removes the "E2E " projects).
+import { DateTime } from "luxon";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL } from "./fixtures";
 import { openDetails, signIn } from "./helpers";
@@ -55,7 +56,7 @@ test("the Milestones tab: columns, table settings and paging", async ({ page }) 
   await alphaRow.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Close selected milestones" }).click();
   await expect(page.getByText("1 milestone(s) closed.")).toBeVisible({ timeout: 15_000 });
-  await expect(alphaRow).toContainText(inDays(0));
+  await expect(alphaRow).toContainText(DateTime.now().setZone(process.env.APP_TIME_ZONE || "Asia/Kolkata").toFormat("d LLL yyyy"));
 
   // Table settings: by title, A to Z, in the List view and the Template view alike.
   await menu(page, "columns").locator(":scope > summary").click();

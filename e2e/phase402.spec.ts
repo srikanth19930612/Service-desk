@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { holdStill, signIn } from "./helpers";
 
 // Phase 402: the request list and an open request redraw themselves within about ten seconds of a
 // change made elsewhere, with no reload. Global setup removes "E2E " requests.
@@ -83,6 +83,37 @@ test("a change not saved here holds the page, which says that the request change
   await expect(page.getByText("Updated.", { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(notice).toHaveCount(0);
   await expect(priority(page).locator("option:checked")).toHaveText("Low");
+});
+
+test("a choice made while the page was still loading holds it too", async ({ page }) => {
+  test.setTimeout(180_000);
+  await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
+  const url = await newRequest(page, `E2E P402E${Date.now().toString(36).slice(-5)} badge printer`);
+  const priority = (p: Page) => p.locator('select[aria-label="Priority"]');
+
+  // The page's scripts come three seconds late, and the choice is made before them.
+  const late = await page.context().newPage();
+  await late.route("**/_next/static/**/*.js*", async (route) => {
+    await new Promise((done) => setTimeout(done, 3_000));
+    await route.continue();
+  });
+  await late.goto(url, { waitUntil: "commit" });
+  await priority(late).selectOption({ label: "Low" });
+  await priority(late).evaluate((el: HTMLElement) => el.blur());
+  // Its first question to the server: the scripts run now.
+  await late.waitForResponse(/\/api\/requests\/live/, { timeout: 60_000 });
+
+  await page.goto(url);
+  await holdStill(page);
+  await expect(async () => {
+    await priority(page).selectOption({ label: "High" });
+    await page.getByRole("button", { name: "Update", exact: true }).click();
+    await expect(page.getByText("Updated.", { exact: true })).toBeVisible({ timeout: 10_000 });
+  }).toPass({ timeout: 40_000 });
+
+  await late.bringToFront();
+  await expect(late.getByText("This request changed after you opened it.")).toBeVisible({ timeout: 30_000 });
+  await expect(priority(late).locator("option:checked")).toHaveText("Low");
 });
 
 test("a list that was searched goes on updating", async ({ page }) => {

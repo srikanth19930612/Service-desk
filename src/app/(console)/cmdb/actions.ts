@@ -10,7 +10,8 @@ import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { oneChangeWhere } from "@/lib/changes/scope";
 import { linkCi, linkRequestAsset, type CiOwnerKind } from "@/lib/cmdb/links";
 import { oneReleaseWhere } from "@/lib/releases/scope";
-import { addRelationship, ciWhereFor, CmdbError, createCiForAsset, oneCiWhere, removeRelationship, retireCi, saveCi, type CmdbActor } from "@/lib/cmdb/service";
+import { CiBulkSchema, ciBulkSummary, markNotes, markSummary } from "@/lib/cmdb/bulk";
+import { addAssetsToCmdb, addRelationship, bulkUpdateCis, ciWhereFor, CmdbError, createCiForAsset, oneCiWhere, removeRelationship, retireCi, saveCi, type CmdbActor } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
 import { deleteDowntime, saveDowntime } from "@/lib/cmdb/downtimes";
 import { fromLocalInput } from "@/lib/local-time";
@@ -61,6 +62,66 @@ export async function retireCiAction(id: string): Promise<FormState> {
   await retireCi(id, actorOf(user));
   revalidatePath("/cmdb");
   redirect("/cmdb");
+}
+
+/**
+ * Phase 407: Delete in a row's menu on the list. The same check and the same delete as the CI
+ * page's (retireCiAction), but the person stays on the list they were reading.
+ */
+export async function retireCiFromListAction(id: string): Promise<FormState> {
+  const user = await requireUser();
+  if (!(await visibleCi(user, id, "delete"))) return { error: "You cannot delete this CI." };
+  try {
+    await retireCi(id, actorOf(user));
+  } catch (err) {
+    return fail(err);
+  }
+  revalidatePath("/cmdb");
+  return { ok: true, message: "CI deleted." };
+}
+
+/**
+ * Phase 407: the list's "Modify CI type" and "Modify state" for the ticked CIs. The ids are read
+ * again inside the person's edit scope (bulkUpdateCis); those outside it are counted, not changed.
+ */
+export async function bulkCiAction(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!ciWhereFor(user, "edit")) return { error: "You cannot change CIs." };
+  const op = String(formData.get("op") ?? "");
+  if (op !== "type" && op !== "state") return { error: "Choose what to change." };
+  const parsed = CiBulkSchema.safeParse({ op, ciTypeId: String(formData.get("bulkTypeId") ?? ""), stateId: String(formData.get("bulkStateId") ?? "") });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Choose what to change." };
+  try {
+    const result = await bulkUpdateCis(user, formData.getAll("ids"), parsed.data, actorOf(user));
+    revalidatePath("/cmdb");
+    const message = ciBulkSummary(parsed.data.op, result.to, result);
+    return result.skipped ? { error: message } : { ok: true, message };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/**
+ * Phase 407: "Mark as CIs": a CI of the chosen type for each ticked asset. It takes the right to
+ * add CIs and an edit scope on assets, as "Add to CMDB" on an asset's page does; each asset is
+ * read again inside that scope (addAssetsToCmdb).
+ */
+export async function markAssetsAsCisAction(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!assetWhereFor(user, "edit") || !can(user, "assets", "create")) return { error: "You cannot add assets to the CMDB." };
+  try {
+    const result = await addAssetsToCmdb(user, formData.getAll("ids"), String(formData.get("ciTypeId") ?? ""), actorOf(user));
+    revalidatePath("/cmdb");
+    revalidatePath("/cmdb/mark-as-cis");
+    revalidatePath("/assets");
+    const message = markSummary(result);
+    const notes = markNotes(result);
+    return result.skipped || result.failed.length ? { error: message, notes } : { ok: true, message };
+  } catch (err) {
+    // The page's form shows one message, so a refused CI type is said in it.
+    if (err instanceof CmdbError) return { error: err.fieldErrors?.ciTypeId?.[0] ?? err.message };
+    throw err;
+  }
 }
 
 export async function addRelationshipAction(ciId: string, _: FormState, formData: FormData): Promise<FormState> {

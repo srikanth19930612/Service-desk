@@ -58,3 +58,28 @@ test("the key numbers follow the chosen period and comparison", async ({ page })
   // The period's own name in the picker, kept when the site changes.
   await expect(page.getByLabel("Period", { exact: true })).toHaveValue("custom");
 });
+
+test("the custom dates open clear of the module menu, wherever the filter bar wraps", async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
+  const button = page.getByText("Custom dates", { exact: true });
+  const dates = page.getByRole("form", { name: "Custom dates" });
+  const starts: number[] = [];
+  for (const width of [800, 900, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    await expect(async () => {
+      if (!(await dates.isVisible())) await button.click();
+      await expect(dates).toBeVisible({ timeout: 2_000 });
+      const menu = (await page.locator("#module-menu").boundingBox())!;
+      const box = (await dates.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(menu.x + menu.width);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }).toPass({ timeout: 20_000 });
+    starts.push((await button.boundingBox())!.x);
+    // Nothing lies over its button.
+    await dates.getByRole("button", { name: "Show these dates" }).click({ trial: true });
+  }
+  // At one of these widths the bar wraps and the button stands near the menu, where the box went under it.
+  expect(Math.min(...starts)).toBeLessThan(400);
+});

@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { PersonFilterNote } from "@/components/person-filter-note";
+import { ColumnFilterNote } from "@/components/column-filter-note";
+import { RowNoteLink } from "@/components/row-note-link";
+import { columnFilterOf } from "@/lib/column-filter";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import type { Prisma } from "@/generated/prisma/client";
@@ -9,7 +12,7 @@ import { favouriteMenu } from "@/components/favourite-star";
 import { ListCloseMenu } from "@/components/list-close-menu";
 import { ListColumnsMenu } from "@/components/list-columns-menu";
 import { RecordBoard } from "@/components/record-board";
-import { CalendarDays, ChevronDown, LayoutList, List, Network, Settings, SquareKanban, StickyNote } from "lucide-react";
+import { CalendarDays, ChevronDown, LayoutList, List, Network, Settings, SquareKanban } from "lucide-react";
 import { ListScreen, listToolButton, ModuleIcon, NewSplitButton, Paging, RecordCell, rowIconLink, TaskRing, ViewSelector } from "@/components/screens";
 import { BulkForm, ToolbarSearch } from "@/components/screens-client";
 import { SelectAll } from "@/components/select-all";
@@ -38,6 +41,7 @@ import { pageNumber, trailingRecordNumber } from "@/lib/record-number";
 
 /** The bulk form the toolbar buttons and row checkboxes belong to. */
 const FORM = "changes-bulk";
+const CHANGE_STAGE_KEYS = CHANGE_STAGES.map((s) => s.key);
 
 const layoutLink = (on: boolean) => cx("flex w-[2rem] items-center justify-center", on ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-50");
 const assignSelect = "mt-1 block h-[1.7333rem] w-full rounded border border-sd-input bg-white px-2 text-[0.8rem] text-sd-text focus:border-indigo-500 focus:outline-none";
@@ -91,6 +95,8 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
   // Cards (the reference's Template view) unless the List view's table or the board is asked for.
   const board = sp.layout === "board" && view !== "trash";
   const table = !board && sp.layout === "table";
+  // Phase 409: one stage of the view, as a board column's "See all N in the list" asks; the board itself shows them all.
+  const stage = board ? null : columnFilterOf(CHANGE_STAGE_KEYS, sp.stage);
   const size = pageSizeOf(sp.size);
   // Phase 215: the change's additional fields are sort columns and List view columns too.
   const fieldDefs = await listFieldDefs("changes");
@@ -114,7 +120,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
   const viewWhere = custom
     ? (cvs.where as Prisma.ChangeWhereInput)
     : changeViewWhere(view, { userId: user.id, now, maintenanceIds: view === "maintenance" ? await maintenanceChangeIds() : [] });
-  const where: Prisma.ChangeWhereInput = { AND: [base, viewWhere, search, ...(person ? [changePersonWhere(person)] : [])] };
+  const where: Prisma.ChangeWhereInput = { AND: [base, viewWhere, search, ...(person ? [changePersonWhere(person)] : []), ...(stage ? [{ stage }] : [])] };
   // Phase 208: pick lists, people, stage, approval, maintenance and the stages' own dates are sorted
   // per change (changeSortIds); every other column by the database.
   const computed = own && isChangeComputedSort(own) ? own : null;
@@ -130,6 +136,8 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
         template: { select: { name: true } },
         workflow: { select: { name: true } },
         tasks: { select: { status: true } },
+        // Phase 409: how many notes each has, for the row's note icon.
+        _count: { select: { notes: true } },
       };
   // A worked-out sort pages through its ids (the view's newest CHANGE_SORT_CANDIDATES at most).
   const sortedIds = board ? null : field ? await fieldSortIds("changes", where, field, dir) : computed ? await changeSortIds(where, computed, dir) : null;
@@ -162,7 +170,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
     maintenance: shown.has("maintenance") && rows.length ? new Set(await maintenanceChangeIds()) : new Set(),
     fields: fieldDefs,
   };
-  const keep = { ...viewKeep, ...(q ? { q } : {}), ...(board ? { layout: "board" } : table ? { layout: "table" } : {}), ...(size !== 25 ? { size: String(size) } : {}), ...(sort ? { sort, dir } : {}), ...(person ? { person } : {}) };
+  const keep = { ...viewKeep, ...(q ? { q } : {}), ...(board ? { layout: "board" } : table ? { layout: "table" } : {}), ...(size !== 25 ? { size: String(size) } : {}), ...(sort ? { sort, dir } : {}), ...(person ? { person } : {}), ...(stage ? { stage } : {}) };
   const qs = (patch: Record<string, string | number | null>) => {
     const p = new URLSearchParams(keep);
     for (const [k, v] of Object.entries(patch)) {
@@ -190,7 +198,14 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
 
   return (
     <ListScreen
-        above={person ? <PersonFilterNote name={personName} what="the changes owned or managed by" clearHref={qs({ person: null, page: null })} /> : undefined}
+      above={
+        person || stage ? (
+          <>
+            {person ? <PersonFilterNote name={personName} what="the changes owned or managed by" clearHref={qs({ person: null, page: null })} /> : null}
+            {stage ? <ColumnFilterNote what="the changes in the stage" value={CHANGE_STAGE_LABEL[stage] ?? stage} clearHref={`/changes${qs({ stage: null, page: null })}`} /> : null}
+          </>
+        ) : undefined
+      }
       selector={
         <div className="flex items-center gap-1">
           <ViewSelector
@@ -231,7 +246,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
             <LayoutList className="h-4 w-4" aria-hidden />
             <span className="sr-only">Template view</span>
           </Link>
-          <Link href={`/changes${qs({ layout: "board", page: null })}`} aria-current={board ? "page" : undefined} title="Board view" className={layoutLink(board)}>
+          <Link href={`/changes${qs({ layout: "board", stage: null, page: null })}`} aria-current={board ? "page" : undefined} title="Board view" className={layoutLink(board)}>
             <SquareKanban className="h-4 w-4" aria-hidden />
             <span className="sr-only">Board</span>
           </Link>
@@ -243,7 +258,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
       }
       toolbar={
         <>
-          <ToolbarSearch label="Search changes" value={q} keep={{ ...viewKeep, layout: board ? "board" : table ? "table" : "", size: size !== 25 ? String(size) : "", sort: sort ?? "", dir: sort ? dir : "" }} />
+          <ToolbarSearch label="Search changes" value={q} keep={{ ...viewKeep, layout: board ? "board" : table ? "table" : "", size: size !== 25 ? String(size) : "", sort: sort ?? "", dir: sort ? dir : "", stage: stage ?? "" }} />
           {canCreate ? (
             <NewSplitButton
               href="/changes/new"
@@ -319,7 +334,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
               sort={sort}
               dir={dir}
               size={size}
-              keep={{ ...viewKeep, q, layout: table ? "table" : "" }}
+              keep={{ ...viewKeep, q, layout: table ? "table" : "", stage: stage ?? "" }}
               defaultOrder={view === "upcoming" ? "The view's order (soonest first)" : "The view's order (newest first)"}
               refresh={{ list: "changes", minutes: refreshEvery }} density={density}
             />
@@ -337,7 +352,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
       {board ? (
         <div className="p-4 md:p-6">
           <p className="mb-2 text-xs text-slate-500">Changes move between stages from their own page, where each stage&apos;s tasks and approvals are checked.</p>
-          <RecordBoard label="Changes by stage" columns={await changeColumns(where, prefix, `/changes${qs({ layout: null, page: null })}`)} />
+          <RecordBoard label="Changes by stage" columns={await changeColumns(where, prefix, (s) => `/changes${qs({ layout: null, stage: s, page: null })}`)} />
         </div>
       ) : (
         <>
@@ -389,9 +404,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/changes"
                             <Settings className="h-4 w-4" aria-hidden />
                           </Link>
                         ) : null}
-                        <Link href={`/changes/${c.number}?tab=notes`} aria-label={`Notes of ${ref}`} title="Notes" className={rowIconLink}>
-                          <StickyNote className="h-4 w-4" aria-hidden />
-                        </Link>
+                        <RowNoteLink href={`/changes/${c.number}?tab=notes`} reference={ref} count={c._count.notes} />
                         <Link href={`/changes/${c.number}?tab=links`} aria-label={`Associations of ${ref}`} title="Associations" className={rowIconLink}>
                           <Network className="h-4 w-4" aria-hidden />
                         </Link>
@@ -445,6 +458,7 @@ type CardRow = {
   template: Named;
   workflow: { name: string };
   tasks: { status: string }[];
+  _count: { notes: number };
 };
 type ChangeRow = {
   id: string;
@@ -514,7 +528,7 @@ function changeCell(key: string, c: ChangeRow, ctx: CellContext): ReactNode {
 const PER_COLUMN = 25;
 
 /** Board columns: one per stage, with the changes in it. */
-async function changeColumns(where: Prisma.ChangeWhereInput, prefix: string, listHref: string) {
+async function changeColumns(where: Prisma.ChangeWhereInput, prefix: string, more: (stage: string) => string) {
   const counts = await db.change.groupBy({ by: ["stage"], where, _count: { _all: true } });
   const countOf = (s: string) => counts.find((c) => c.stage === s)?._count._all ?? 0;
   return Promise.all(
@@ -529,7 +543,7 @@ async function changeColumns(where: Prisma.ChangeWhereInput, prefix: string, lis
         key: s.key,
         label: s.label,
         count: countOf(s.key),
-        moreHref: listHref,
+        moreHref: more(s.key),
         cards: rows.map((c) => ({
           id: c.id,
           ref: `${prefix}${c.number}`,

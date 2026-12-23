@@ -25,6 +25,7 @@ import { buildListWhere, COLUMN_SEARCH, columnSearchParam, fieldSearchParam, isO
 import { effectiveTimeFilter, TIME_FILTERS, timeFilterLabel, type SavedTimeFilter } from "@/lib/requests/time-filter";
 import { requestTimeFilterFor } from "@/lib/requests/time-filter-store";
 import { firstWeekday } from "@/lib/instance";
+import { CREATED_LAST_24_HOURS } from "@/lib/dashboards/inflow";
 import { isRequestComputedSort, REQUEST_SORTS } from "@/lib/requests/sort";
 import { columnSearchIds, requestFieldDefs, requestFieldSortIds, requestSortIds } from "@/lib/requests/sort-ids";
 import { TableSettings } from "@/components/table-settings";
@@ -39,17 +40,25 @@ import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { RequestExportMenu } from "./export-menu";
-import { RequestBoard } from "./request-board";
+import { RequestBoard, RequestBoardTools } from "./request-board";
+import { BOARD_SORTS } from "@/lib/requests/board";
+import { loadRequestBoard } from "@/lib/requests/board-data";
+import { PAGE_SIZES } from "@/lib/list-table";
+import { RequestSortMenu } from "./request-sort-menu";
 import { RequestCards } from "./request-cards";
 import { RequestPreview } from "./request-preview";
 import { RequestTemplateView } from "./request-template-view";
 import { RequestTable, type RequestRow } from "./request-table";
 import { deleteViewAction, saveViewAction, setTimeFilterAction } from "./view-actions";
+import { appToday, CREATED_FROM_DAY, createdBoxes, createdFromBoxes } from "@/lib/requests/created-span";
+import { requestRefPrefixes } from "@/lib/requests/ref-prefixes";
 
 /** Phase 221: a group's view under My groups, as a favourite's key. */
 const groupViewKey = (id: string) => `grp_${id}`;
 /** Phase 383: a received or completed day, or a span of days, as the filter chip says it. */
 const daysLabel = (v: string) => {
+  // Phase 405: a span the filter panel left open at its start says where it ends.
+  if (v.startsWith(`${CREATED_FROM_DAY}..`)) return `up to ${DateTime.fromISO(v.split("..")[1]).toFormat("d LLL yyyy")}`;
   const [a, b] = v.split("..").map((d) => DateTime.fromISO(d).toFormat("d LLL yyyy"));
   return b ? `${a} to ${b}` : `on ${a}`;
 };
@@ -65,6 +74,10 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   const p = parseListParams(sp);
   const cols = parseColumns(sp.col);
   const qs = (patch: Parameters<typeof listQuery>[1] = {}) => listQuery(p, patch, cols);
+  // Phase 405: the filter panel's Created from and to boxes become the one `created` value the
+  // address keeps (a day, or a span with both ends), so chips, saved views and the export read it as before.
+  // The boxes themselves never stay in the address, filled or empty.
+  if (typeof sp.created_from === "string" || typeof sp.created_to === "string") redirect(`/requests${qs({ created: createdFromBoxes(p.created, sp.created_from, sp.created_to, appToday()), page: 1 })}`);
   // Two views come from the history table, so their ids are looked up first.
   // Phase 216: the request's additional fields are sort columns and columns too, while active;
   // Phase 222: and their columns are searched in the column search row.
@@ -75,6 +88,8 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     searchIds: await columnSearchIds(p.cs),
     ...(p.view === "updated_by_me" ? { updatedIds: await updatedByMeIds(user.id) } : p.view === "from_maintenance" ? { maintenanceIds: await maintenanceRequestIds() } : {}),
     firstWeekday: await firstWeekday(),
+    // Phase 405: the request prefixes, so the search box reads "inc 42" as the global search does.
+    ...(p.q ? { refPrefixes: await requestRefPrefixes() } : {}),
   };
   // Phase 238: the person's Time Filter, unless the address names a range. It applies to the
   // query only: `p` (and so every link, saved view and export address) keeps the address's own.
@@ -185,9 +200,11 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
 
   // The filter icon after the title: the field filters and the sort. The search, the view,
   // the layout and the columns ride along as hidden inputs.
+  // Phase 405: the created days the panel's two boxes show (null for none, or a value of another kind).
+  const createdDays = createdBoxes(p.created);
   const filters = (
     <>
-      <FilterPanel active={Boolean(p.statusId || p.priorityId || p.groupId || p.technicianId || p.serviceCategoryId || p.kind || p.siteId)}>
+      <FilterPanel active={Boolean(p.statusId || p.priorityId || p.groupId || p.technicianId || p.serviceCategoryId || p.kind || p.siteId || createdDays)}>
         <form className="flex flex-wrap items-center gap-2">
           {hiddenFor(currentQuery, ["status", "priority", "group", "technician", "service", "kind", "site"])}
           {filterSelect("status", p.statusId, "Status", options.status)}
@@ -201,8 +218,17 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
             { value: "INCIDENT", label: "Incidents" },
             { value: "SERVICE_REQUEST", label: "Service requests" },
           ])}
+          {/* Phase 405: created from and to, both days included; one may stay empty (from the start, or up to today). */}
+          <label className="flex max-w-full flex-wrap items-center gap-1.5 text-[0.8667rem] text-sd-muted">
+            Created from
+            <input type="date" name="created_from" defaultValue={createdDays?.from ?? ""} className={control} />
+          </label>
+          <label className="flex max-w-full flex-wrap items-center gap-1.5 text-[0.8667rem] text-sd-muted">
+            <span aria-hidden>to</span>
+            <input type="date" name="created_to" aria-label="Created to" defaultValue={createdDays?.to ?? ""} className={control} />
+          </label>
           <button className={listToolButton}>Apply</button>
-          <Link href={`/requests${qs({ statusId: "", priorityId: "", groupId: "", technicianId: "", serviceCategoryId: "", kind: "", siteId: "", page: 1 })}`} className="px-2 text-[0.8667rem] text-sd-muted hover:underline">
+          <Link href={`/requests${qs({ statusId: "", priorityId: "", groupId: "", technicianId: "", serviceCategoryId: "", kind: "", siteId: "", created: createdDays ? "" : p.created, page: 1 })}`} className="px-2 text-[0.8667rem] text-sd-muted hover:underline">
             Clear
           </Link>
         </form>
@@ -238,7 +264,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
       ) : null}
       {/* Phase 371: what a Home dashboard link narrowed the list to, each removable. */}
       {[
-        p.created ? { label: `Received ${daysLabel(p.created)}`, what: "received day", patch: { created: "" } } : null,
+        p.created ? { label: `Received ${p.created === CREATED_LAST_24_HOURS ? "in the last 24 hours" : daysLabel(p.created)}`, what: "received day", patch: { created: "" } } : null,
         p.completed ? { label: `Completed ${daysLabel(p.completed)}`, what: "completed day", patch: { completed: "" } } : null,
         p.missed ? { label: "Past the resolution target", what: "past target", patch: { missed: false } } : null,
         p.approaching ? { label: `Due within ${p.approaching === 60 ? "60" : `${p.approaching - 60}–${p.approaching}`} minutes`, what: "approaching target", patch: { approaching: 0 } } : null,
@@ -422,6 +448,21 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
   const paging = <Paging total={total} page={p.page} size={p.size} hrefFor={(n) => `/requests${qs({ page: n })}`} />;
   const layoutLink = (on: boolean, border = true) =>
     cx("flex items-center gap-1 px-2.5", border && "border-l border-sd-input", on ? "bg-indigo-50 text-indigo-700" : "hover:bg-slate-50");
+  // Phase 409: the board's columns for its grouping (`by`), read once for the board and its tools.
+  const boardData = board ? await loadRequestBoard(user, where, p, options) : null;
+  // Phase 409: the sort control of the layouts without column heads. The board sorts by what the
+  // database orders itself; Card and Split by all the list's sorts, and choose their page size here.
+  const sortMenu =
+    board || card || split ? (
+      <RequestSortMenu
+        sorts={board ? BOARD_SORTS : { ...REQUEST_SORTS, ...fieldSorts(fieldDefs) }}
+        sort={p.sort}
+        dir={p.dir}
+        defaultOrder="Newest first"
+        hrefFor={(patch) => `/requests${qs({ ...(patch as Parameters<typeof listQuery>[1]), page: 1 })}`}
+        {...(board ? {} : { size: p.size, sizes: PAGE_SIZES })}
+      />
+    ) : null;
 
   return (
     <ListScreen
@@ -456,8 +497,11 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
       right={
         trash ? null : (
           <>
+          {/* Phase 409: the board's Group by and Manage columns, then the period, the sort and the layouts, as the reference orders them. */}
+          {boardData ? <RequestBoardTools board={boardData} hrefFor={(by) => `/requests${qs({ by, page: 1 })}`} /> : null}
           {timeRange}
-          <nav aria-label="Layout" className="inline-flex h-[2rem] overflow-hidden rounded border border-sd-input bg-white">
+          {sortMenu}
+          <nav aria-label="Layout"className="inline-flex h-[2rem] overflow-hidden rounded border border-sd-input bg-white">
             <Link href={`/requests${qs({ layout: "list", page: 1 })}`} aria-current={p.layout === "list" ? "page" : undefined} title="List view" className={layoutLink(p.layout === "list", false)}>
               <List className="h-4 w-4" aria-hidden />
               <span className="sr-only">List</span>
@@ -492,27 +536,20 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
       }
       paging={card || split ? paging : undefined}
       // The list layout shows the export in its own toolbar; the other layouts keep it here.
+      // Phase 409: and the page's own refresh (it draws nothing here), which the list has in its toolbar.
       tools={
-        list ? undefined : card ? (
+        list ? undefined : (
           <>
+            <LiveRequests mark={liveMark} />
             {exportLink}
-            {rowColoursMenu}
+            {card ? rowColoursMenu : null}
           </>
-        ) : (
-          exportLink
         )
       }
     >
-      {board ? (
+      {board && boardData ? (
         <div className="p-4 md:p-6">
-          <RequestBoard
-            where={where}
-            params={p}
-            statuses={options.status}
-            settings={settings}
-            canEdit={can(user, "requests", "edit")}
-            listHref={(statusId) => `/requests${qs({ layout: "list", statusId, page: 1 })}`}
-          />
+          <RequestBoard user={user} board={boardData} where={where} params={p} settings={settings} listHref={(filter) => `/requests${qs({ layout: "list", ...filter, page: 1 })}`} />
         </div>
       ) : byTemplate ? (
         <div className="p-4 md:p-6">

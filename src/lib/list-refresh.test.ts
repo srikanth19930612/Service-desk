@@ -19,12 +19,16 @@ describe("the choices", () => {
 });
 
 describe("the lists", () => {
-  it("are the eight with Table settings, each also a column list but the request list (its own columns)", () => {
-    expect([...REFRESH_LISTS].sort()).toEqual(["changes", "problems", "projectMilestones", "projectTasks", "projects", "purchases", "releases", "requests"]);
+  it("are the ones with Table settings, each also a column list but the request list (its own columns)", () => {
+    expect([...REFRESH_LISTS].sort()).toEqual(["changes", "cmdb", "problems", "projectMilestones", "projectTasks", "projects", "purchases", "releases", "requests", "solutions"]);
     for (const list of REFRESH_LISTS) if (list !== "requests") expect(Object.hasOwn(LIST_COLUMN_SETS, list)).toBe(true);
     expect(isRefreshList("projects")).toBe(true);
     // Phase 213: the request list got Table settings, refresh included.
     expect(isRefreshList("requests")).toBe(true);
+    // Phase 407: and the CMDB list.
+    expect(isRefreshList("cmdb")).toBe(true);
+    // Phase 408: and the solution list.
+    expect(isRefreshList("solutions")).toBe(true);
     for (const bad of ["contracts", "activities", "toString", "", null]) expect(isRefreshList(bad)).toBe(false);
   });
 });

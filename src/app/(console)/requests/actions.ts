@@ -4,7 +4,11 @@ import { revalidatePath } from "next/cache";
 import * as z from "zod";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { savedArrangement } from "@/lib/board-columns";
 import type { FormState } from "@/lib/form";
+import { boardByOf } from "@/lib/requests/board";
+import { saveRequestBoardPrefs } from "@/lib/requests/board-columns-store";
+import { BoardMoveError, moveBoardCard } from "@/lib/requests/board-moves";
 import { patchPermissionError } from "@/lib/requests/patch-permissions";
 import { requestWhereFor } from "@/lib/requests/scope";
 import { RequestError, updateRequest, type Actor } from "@/lib/requests/service";
@@ -127,4 +131,57 @@ export async function bulkAction(_: FormState, formData: FormData): Promise<Form
   }
   revalidatePath("/requests");
   return { ok: true, message: `${allowed.length} request(s) ${op === "trash" ? "moved to trash" : "restored"}.` };
+}
+
+/**
+ * Phase 409: moves a card on the request board to another column of its grouping (`by`): a
+ * status, a priority, a technician, a group or a site ("none" clears all but the status). The
+ * status dialog sends the reason and the closure details in the same form. The checks are the
+ * move's own (moveBoardCard): the person's scope per request, then what the change needs.
+ */
+export async function moveBoardCardAction(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const id = String(formData.get("id") ?? "");
+  const value = String(formData.get("value") ?? "");
+  if (!id) return { error: "Request not found." };
+  if (!value) return { error: "Choose where to move it." };
+  const text = (k: string) => String(formData.get(k) ?? "").trim() || null;
+  let message: string;
+  try {
+    message = await moveBoardCard(user, id, boardByOf(formData.get("by")), value, {
+      reason: text("reason"),
+      resolution: text("resolution"),
+      closureCodeId: text("closureCodeId"),
+      closureComments: text("closureComments"),
+      acknowledged: formData.get("acknowledged") === "on",
+      ...(formData.get("fcrAsked") ? { firstCallResolved: formData.get("firstCallResolved") === "on" } : {}),
+    });
+  } catch (err) {
+    if (err instanceof BoardMoveError) return { error: err.message };
+    if (err instanceof RequestError) {
+      // The refusal in full: a card has no fields to show each problem beside.
+      const more = [...new Set(Object.values(err.fieldErrors ?? {}).flat())].filter((line) => !err.message.includes(line));
+      return { error: [err.message, ...more].join(" ") };
+    }
+    throw err;
+  }
+  revalidatePath("/requests");
+  return { ok: true, message: `${message}.` };
+}
+
+/**
+ * Phase 409: the board's Manage columns panel: the columns in the order shown and which are
+ * pinned, kept for the person per grouping; "reset" goes back to the standard columns. The
+ * person's own arrangement only, beside (never over) their Activities board's.
+ */
+export async function saveRequestBoardColumnsAction(by: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const group = boardByOf(by);
+  const key = (v: FormDataEntryValue) => (typeof v === "string" && v.length > 0 && v.length <= 64 ? [v] : []);
+  const keys = formData.getAll("key").flatMap(key);
+  const pinned = formData.getAll("pinned").flatMap(key);
+  if (formData.get("op") === "reset") await saveRequestBoardPrefs(user.id, group, null);
+  else await saveRequestBoardPrefs(user.id, group, (current) => savedArrangement(current, keys, pinned));
+  revalidatePath("/requests");
+  return { ok: true, message: formData.get("op") === "reset" ? "Columns reset." : "Columns saved." };
 }

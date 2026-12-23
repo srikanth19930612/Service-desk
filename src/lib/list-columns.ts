@@ -319,6 +319,42 @@ export const LIST_COLUMN_SETS = {
       { key: "template", label: "Template", default: false },
     ],
   },
+  // Phase 407: the CMDB list. Its first five columns are what it showed before it had a chooser.
+  cmdb: {
+    path: "/cmdb",
+    always: "Name and the row's actions",
+    columns: [
+      { key: "type", label: "CI type", default: true },
+      { key: "state", label: "State", default: true },
+      { key: "asset", label: "Asset", default: true },
+      { key: "owner", label: "Owner", default: true },
+      { key: "relationships", label: "Relationships", default: true },
+      { key: "description", label: "Description", default: false },
+      { key: "managedBy", label: "Managed by", default: false },
+      { key: "site", label: "Site", default: false },
+      { key: "created", label: "Created", default: false },
+      { key: "updated", label: "Updated", default: false },
+    ],
+  },
+  // Phase 408: the solution list's table layout (its rows stay the default and have no chooser).
+  // The first six are the reference's columns.
+  solutions: {
+    path: "/solutions",
+    always: "Solution ID and Title",
+    columns: [
+      { key: "topic", label: "Topic", default: true },
+      { key: "sharedTo", label: "Shared to", default: true },
+      { key: "visibility", label: "Visibility", default: true },
+      { key: "status", label: "Status", default: true },
+      { key: "helpful", label: "Helpful", default: true },
+      { key: "comments", label: "Comments", default: true },
+      { key: "author", label: "Author", default: false },
+      { key: "views", label: "Views", default: false },
+      { key: "reviewAt", label: "Review date", default: false },
+      { key: "created", label: "Created", default: false },
+      { key: "updated", label: "Updated", default: false },
+    ],
+  },
 } satisfies Record<string, { path: string; always: string; columns: ListColumn[] }>;
 
 export type ColumnList = keyof typeof LIST_COLUMN_SETS;

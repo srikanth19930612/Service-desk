@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DASHBOARD_KEYS, DASHBOARDS } from "@/lib/dashboard-layout";
 import { widgetsFromForm } from "./editor-form";
 import { parseInstances } from "./instances";
-import { backgroundOf, BACKGROUNDS, CHART_DEFAULT, chartOf, lookClasses, widthOf } from "./look";
+import { backgroundOf, BACKGROUNDS, CHART_DEFAULT, chartOf, chartOptions, lookClasses, widthOf } from "./look";
 
 describe("a custom dashboard's look", () => {
   it("keeps only the known widths and tints", () => {
@@ -71,5 +71,15 @@ describe("a custom dashboard's look", () => {
     );
     expect(widgets[0]).toMatchObject({ key: "by-mode", chart: "bars" });
     expect(widgets[1].kind === "group" && widgets[1].children[0].chart).toBe("donut");
+  });
+
+  // Phase 406: open requests by category is a count by category; the inflow is three numbers.
+  it("offers the chart switch on open requests by category, and none on the request inflow", () => {
+    expect(chartOptions("by-category")).toEqual({ own: "donut", options: ["donut", "bars", "columns", "table"] });
+    expect(chartOf("by-category", "table")).toBe("table");
+    expect(chartOf("by-category", "donut")).toBeUndefined();
+    expect(chartOf("by-category", "lines")).toBeUndefined();
+    expect(chartOptions("inflow")).toBeNull();
+    expect(chartOf("inflow", "bars")).toBeUndefined();
   });
 });

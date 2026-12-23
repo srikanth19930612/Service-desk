@@ -120,3 +120,54 @@ describe("widths (Phase 390)", () => {
     expect(Object.values(SPAN_CLASS)).toEqual(["@container min-w-0 lg:col-span-2", "@container min-w-0 lg:col-span-3", "@container min-w-0 lg:col-span-4", "@container min-w-0 lg:col-span-6"]);
   });
 });
+
+describe("the Helpdesk's standard layout (Phase 406)", () => {
+  const SPAN = { third: 2, half: 3, twothirds: 4, full: 6 } as const;
+
+  it("has the request inflow across the page under the key numbers, and open requests by category", () => {
+    expect(DEFAULT_LAYOUT.slice(0, 3)).toEqual([
+      { key: "kpis", size: "full" },
+      { key: "insights", size: "full" },
+      { key: "inflow", size: "full" },
+    ]);
+    // Three thirds share a row before the counters.
+    expect(DEFAULT_LAYOUT.slice(-4)).toEqual([
+      { key: "unassigned-open", size: "third" },
+      { key: "by-priority", size: "third" },
+      { key: "by-category", size: "third" },
+      { key: "tiles", size: "full" },
+    ]);
+    // Each widget once, each at a width it offers.
+    expect(new Set(DEFAULT_LAYOUT.map((w) => w.key)).size).toBe(DEFAULT_LAYOUT.length);
+    for (const w of DEFAULT_LAYOUT) expect(sizesFor(w.key), w.key).toContain(w.size);
+  });
+
+  it("fills every row: no widget is left with a gap beside it, and none is stretched", () => {
+    let column = 0;
+    for (const w of DEFAULT_LAYOUT) {
+      // A widget that would not fit the rest of its row would leave a hole there.
+      expect(column + SPAN[w.size], w.key).toBeLessThanOrEqual(6);
+      column = (column + SPAN[w.size]) % 6;
+    }
+    expect(column).toBe(0);
+    expect(drawnSizes(DEFAULT_LAYOUT.map((w) => w.size))).toEqual(DEFAULT_LAYOUT.map((w) => w.size));
+  });
+
+  it("offers the row of inflow numbers half width at least, and the category chart every width", () => {
+    expect(sizesFor("inflow")).toEqual(["half", "twothirds", "full"]);
+    expect(fitSize("inflow", "third")).toBe("half");
+    expect(sizesFor("by-category")).toEqual(WIDGET_SIZES);
+    const keys = DASHBOARDS.helpdesk.widgets.map((w) => w.key);
+    expect(keys).toContain("inflow");
+    expect(keys).toContain("by-category");
+  });
+
+  it("leaves a layout stored before it as it was: the new widgets are added by the person", () => {
+    const stored = [{ key: "kpis", size: "full" }, { key: "by-mode", size: "half" }, { key: "tiles", size: "full" }];
+    expect(parseLayout(stored)).toEqual(stored);
+    expect(parseLayout([...stored, { key: "by-category", size: "third" }, { key: "inflow", size: "third" }]).slice(-2)).toEqual([
+      { key: "by-category", size: "third" },
+      { key: "inflow", size: "half" },
+    ]);
+  });
+});

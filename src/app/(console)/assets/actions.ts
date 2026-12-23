@@ -10,6 +10,8 @@ import { applyImport, validateImport, type ImportRow } from "@/lib/assets/import
 import { assetWhereFor, oneAssetWhere } from "@/lib/assets/scope";
 import { AssetError, createAsset, extendLoan, lendAsset, restoreAsset, returnLoan, trashAsset, updateAsset, type AssetActor, type AssetInput } from "@/lib/assets/service";
 import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
+import { markNotes, markSummary } from "@/lib/cmdb/bulk";
+import { addAssetsToCmdb, CmdbError } from "@/lib/cmdb/service";
 import { copyAsset } from "@/lib/copy-records";
 import { emailAssetUser, setAssetLoanable } from "@/lib/assets/record-actions";
 import { db } from "@/lib/db";
@@ -189,6 +191,21 @@ export async function bulkAssetAction(_: FormState, formData: FormData): Promise
       return r.skipped ? { error: parts.filter(Boolean).join(" ") } : { ok: true, message: parts.filter(Boolean).join(" ") };
     } catch (err) {
       if (err instanceof GroupError) return { error: err.message };
+      throw err;
+    }
+  }
+  // Phase 407: "Add to the CMDB" makes CIs, so it also takes the right to add them (the menu shows
+  // with the edit right alone); each asset is read again inside the edit scope (addAssetsToCmdb).
+  if (op === "cmdb") {
+    if (!can(user, "assets", "create")) return { error: "You cannot add assets to the CMDB." };
+    try {
+      const r = await addAssetsToCmdb(user, formData.getAll("ids"), s("bulkCiTypeId"), { id: user.id, name: user.name, type: "user" });
+      revalidatePath("/assets");
+      revalidatePath("/cmdb");
+      const message = markSummary(r);
+      return r.skipped || r.failed.length ? { error: [message, ...markNotes(r)].join(" ") } : { ok: true, message };
+    } catch (err) {
+      if (err instanceof CmdbError) return { error: err.fieldErrors?.ciTypeId?.[0] ?? err.message };
       throw err;
     }
   }

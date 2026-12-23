@@ -18,6 +18,7 @@ import { decide, decideRevisionAction, forwardSolutionAction, restore, restoreVe
 import { forwardDraft } from "@/lib/solutions/forward";
 import { DiffView, MetaChanges } from "@/components/diff-view";
 import { recordNumber } from "@/lib/record-number";
+import { trackView } from "@/lib/recent";
 import { FileDrop } from "@/components/file-drop";
 import { RichText } from "@/components/rich-text";
 
@@ -78,6 +79,8 @@ export default async function SolutionPage({ params, searchParams }: PageProps<"
   // Shared with other technician groups only.
   if (!sharedWith(solution, { id: user.id, groupIds: user.groupIds, canApprove: can(user, "solutions", "approve") })) notFound();
   if (!solution.isDeleted) await recordView(solution.id);
+  // Phase 405: in the header's Recent menu, once the page's own checks have let the person in.
+  if (!solution.isDeleted) await trackView(user.id, "Solution", solution.id);
   const [tree, settings, revisions] = await Promise.all([
     loadTopicTree(),
     getSetting("requests"),

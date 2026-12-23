@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BusinessCalendar } from "@/lib/requests/business-hours";
-import { barColourOf, CATEGORICAL, hoursOf, isScheduled, NEUTRAL, OTHER, placeBars, planRows, resourceWindow } from "./resource-plan";
+import { barColourOf, CATEGORICAL, dayBounds, hoursOf, isScheduled, NEUTRAL, OTHER, placeBars, planRows, resourceWindow } from "./resource-plan";
 
 const zone = "Asia/Kolkata";
 // Monday to Friday, 09:00 to 18:00, as the reference's demo.
@@ -100,6 +100,23 @@ describe("the resource timeline", () => {
     const dc = bars[1];
     expect([dc.left.toFixed(2), dc.width.toFixed(2)]).toEqual([((680 / (7 * 1440)) * 100).toFixed(2), ((2 / 7) * 100).toFixed(2)]);
     expect([isScheduled(undated), isScheduled(task("x", null, "2026-11-03T10:00", "2026-11-03T10:00"))]).toEqual([false, false]);
+  });
+
+  it("takes a task's calendar days from the first midnight to the last, wherever the viewer is", () => {
+    const day = (s: string) => new Date(`${s}T00:00:00Z`);
+    const days = { startDate: day("2026-11-03"), dueDate: day("2026-11-05") };
+    const iso = (t: { startDate: Date | null; dueDate: Date | null }) => [t.startDate?.toISOString(), t.dueDate?.toISOString()];
+    expect(iso(dayBounds(days, zone))).toEqual(["2026-11-02T18:30:00.000Z", "2026-11-05T18:30:00.000Z"]);
+    expect(iso(dayBounds(days, "America/New_York"))).toEqual(["2026-11-03T05:00:00.000Z", "2026-11-06T05:00:00.000Z"]);
+    // Three working days of nine hours, not two and a bit of a morning.
+    const placed = { ...heather, ...dayBounds(days, zone) };
+    const row = planRows([placed], people, resourceWindow("days", undefined, opts), cal, { unassigned: false })[0];
+    expect([hoursOf(row.load), row.flags.map((f) => f.free)]).toEqual([27, [540, 540]]);
+    // A task of one day is that day, not unscheduled.
+    expect(isScheduled(dayBounds({ startDate: day("2026-11-03"), dueDate: day("2026-11-03") }, zone))).toBe(true);
+    // One date, none, or moments: as they were.
+    expect(isScheduled(dayBounds({ startDate: null, dueDate: day("2026-11-03") }, zone))).toBe(false);
+    expect(iso(dayBounds(heather, zone))).toEqual(iso(heather));
   });
 
   it("colours a bar by priority, status or task type", () => {

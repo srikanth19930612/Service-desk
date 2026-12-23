@@ -68,12 +68,13 @@ export function TableSettings({
             .map(([k, v, i]) => (
               <input key={`${k}-${i}`} type="hidden" name={k} value={v} />
             ))}
-          {/* Labels apart from their selects, so each select is named by its label alone. */}
+          {/* Labels apart from their selects, so each select is named by its label alone. The keys draw
+              the two anew when a column head changed the sort, so Apply does not put the old one back. */}
           <div>
             <label htmlFor={`${id}-sort`} className="block text-sd-muted">
               Sort by column
             </label>
-            <select id={`${id}-sort`} name={names.sort} defaultValue={sort ?? ""} className={field}>
+            <select key={sort ?? ""} id={`${id}-sort`} name={names.sort} defaultValue={sort ?? ""} className={field}>
               <option value="">{defaultOrder}</option>
               {Object.entries(sorts).map(([key, c]) => (
                 <option key={key} value={key}>
@@ -86,7 +87,7 @@ export function TableSettings({
             <label htmlFor={`${id}-dir`} className="block text-sd-muted">
               Order
             </label>
-            <select id={`${id}-dir`} name={names.dir} defaultValue={dir} className={field}>
+            <select key={dir} id={`${id}-dir`} name={names.dir} defaultValue={dir} className={field}>
               <option value="desc">Descending</option>
               <option value="asc">Ascending</option>
             </select>

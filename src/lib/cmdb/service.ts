@@ -1,7 +1,8 @@
 // CMDB service: configuration items, relationships, neighbourhoods and impact.
 // CIs use the "assets" permission module; GROUP grants are treated like SITE, as for assets.
 import * as z from "zod";
-import type { Prisma } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
+import { assetWhereFor } from "@/lib/assets/scope";
 import { scopeFor } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { collidingLines, collisionMessage, type SeenOptions } from "@/lib/edit-collisions";
@@ -10,6 +11,7 @@ import { notifyEvent } from "@/lib/notify-event";
 import { applyRecordFields, ciFieldDefs } from "@/lib/record-fields";
 import { diffFields } from "@/lib/requests/history";
 import type { ScopedUser } from "@/lib/requests/scope";
+import { bulkIds, MAX_CI_BULK, ownerNotice, type CiBulkInput, type CiBulkResult, type CiChange, type MarkResult } from "./bulk";
 import { impactOf, type Edge } from "./impact";
 
 type Tx = Prisma.TransactionClient;
@@ -168,12 +170,114 @@ export async function saveCi(id: string | null, input: CiInput, actor: CmdbActor
   });
 }
 
+const ALREADY_IN_CMDB = "This asset is already in the CMDB.";
+const NO_SUCH_TYPE = "Choose an active CI type.";
+
+/**
+ * Phase 407: the list's "Modify CI type" and "Modify state" for the ticked CIs. The ids come from
+ * the browser, so each is read again inside the person's edit scope; the others are counted as
+ * skipped. Only the one field changes (a CI's additional fields stay as they are when its type
+ * changes, as on the form), with the same history line a save writes. Each owner gets one mail for
+ * all their CIs the batch changed, not one per CI.
+ */
+export async function bulkUpdateCis(user: ScopedUser, rawIds: unknown[], input: CiBulkInput, actor: CmdbActor): Promise<CiBulkResult & { to: string }> {
+  const ids = bulkIds(rawIds);
+  if (!ids.length) throw new CmdbError("Select at least one CI.");
+  if (ids.length > MAX_CI_BULK) throw new CmdbError(`Select at most ${MAX_CI_BULK} CIs at a time.`);
+  const scope = ciWhereFor(user, "edit");
+  if (!scope) throw new CmdbError("You cannot change CIs.");
+  // saveCi checks the state it is given but not the type, so both are checked here.
+  let to: string;
+  let patch: { ciTypeId: string } | { stateId: string };
+  if (input.op === "type") {
+    const type = await db.ciType.findUnique({ where: { id: input.ciTypeId }, select: { name: true, isActive: true } });
+    if (!type?.isActive) throw new CmdbError(NO_SUCH_TYPE);
+    to = type.name;
+    patch = { ciTypeId: input.ciTypeId };
+  } else {
+    const state = await db.ciState.findUnique({ where: { id: input.stateId }, select: { name: true, isActive: true } });
+    if (!state?.isActive) throw new CmdbError("Choose an active state.");
+    to = state.name;
+    patch = { stateId: input.stateId };
+  }
+  const field = input.op === "type" ? "ciTypeId" : "stateId";
+  const allowed = await db.ci.findMany({ where: { AND: [scope, { id: { in: ids } }] }, select: { id: true }, orderBy: [{ name: "asc" }, { id: "asc" }] });
+  let done = 0;
+  let unchanged = 0;
+  const perOwner = new Map<string, CiChange[]>();
+  for (const { id } of allowed) {
+    const result = await db.$transaction(async (tx) => {
+      // Read again in the transaction, still inside the edit scope: the CI may have gone or moved since.
+      const current = await tx.ci.findFirst({ where: { AND: [scope, { id }] } });
+      if (!current) return null;
+      const changes = await diffFields(tx, { [field]: TRACKED[field] }, current, patch);
+      if (!changes.length) return { changed: false as const };
+      const ci = await tx.ci.update({ where: { id }, data: patch, select: { name: true, ownerId: true, ciType: { select: { name: true } } } });
+      await audit(tx, id, actor, "ci.updated", { changes });
+      return { changed: true as const, ownerId: ci.ownerId, change: { id, name: ci.name, type: ci.ciType.name, line: changes.map((c) => `${c.label}: ${c.from ?? "—"} → ${c.to ?? "—"}`).join("\n") } };
+    });
+    if (!result) continue;
+    if (!result.changed) {
+      unchanged += 1;
+      continue;
+    }
+    done += 1;
+    // The owner hears about changes other people make.
+    if (result.ownerId && result.ownerId !== actor.id) perOwner.set(result.ownerId, [...(perOwner.get(result.ownerId) ?? []), result.change]);
+  }
+  for (const [ownerId, changes] of perOwner) {
+    const owner = await db.user.findUnique({ where: { id: ownerId }, select: { email: true, isActive: true } });
+    if (!owner?.isActive) continue;
+    const notice = ownerNotice(changes, actor.name, appUrl());
+    await notifyEvent(db, "ci.updated.owner", notice.values, [owner.email], { entityType: "Ci", entityId: notice.entityId, link: notice.link });
+  }
+  return { done, unchanged, skipped: ids.length - done - unchanged, to };
+}
+
+/**
+ * Phase 407: "Mark as CIs" (the CMDB list) and "Add to the CMDB" (the asset list's bulk menu): a CI
+ * of the chosen type for each ticked asset. It takes the right to add CIs and an edit scope on
+ * assets; each id is read again inside that scope and the others are counted as skipped. An asset
+ * has one CI at most: one that already has it is counted, not changed. Each asset is its own
+ * transaction (createCiForAsset), so one that fails leaves the others added.
+ */
+export async function addAssetsToCmdb(user: ScopedUser, rawIds: unknown[], ciTypeId: string, actor: CmdbActor): Promise<MarkResult> {
+  const ids = bulkIds(rawIds);
+  if (!ids.length) throw new CmdbError("Select at least one asset.");
+  if (ids.length > MAX_CI_BULK) throw new CmdbError(`Select at most ${MAX_CI_BULK} assets at a time.`);
+  const scope = assetWhereFor(user, "edit");
+  if (!scope || scopeFor(user.grants, "assets", "create") === null) throw new CmdbError("You cannot add assets to the CMDB.");
+  const type = ciTypeId ? await db.ciType.findUnique({ where: { id: ciTypeId }, select: { isActive: true } }) : null;
+  if (!type?.isActive) throw new CmdbError("Check the highlighted fields.", { ciTypeId: [NO_SUCH_TYPE] });
+  const allowed = await db.asset.findMany({ where: { AND: [scope, { id: { in: ids } }] }, select: { id: true, tag: true, ci: { select: { id: true } } }, orderBy: { tag: "asc" } });
+  const result: MarkResult = { added: 0, already: 0, skipped: ids.length - allowed.length, failed: [] };
+  for (const asset of allowed) {
+    if (asset.ci) {
+      result.already += 1;
+      continue;
+    }
+    try {
+      await createCiForAsset(asset.id, ciTypeId, actor);
+      result.added += 1;
+    } catch (err) {
+      // Someone added it meanwhile: found by the check, or by the one-CI-per-asset rule of the table.
+      if ((err instanceof CmdbError && err.message === ALREADY_IN_CMDB) || (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")) result.already += 1;
+      else if (err instanceof CmdbError) result.failed.push({ tag: asset.tag, reason: err.message });
+      else throw err;
+    }
+  }
+  return result;
+}
+
 /** "Add to CMDB": one CI per asset, created on request rather than kept in sync. */
 export async function createCiForAsset(assetId: string, ciTypeId: string, actor: CmdbActor) {
   return db.$transaction(async (tx) => {
     const asset = await tx.asset.findUnique({ where: { id: assetId }, include: { ci: true } });
     if (!asset || asset.isDeleted) throw new CmdbError("That asset no longer exists.");
-    if (asset.ci) throw new CmdbError("This asset is already in the CMDB.");
+    if (asset.ci) throw new CmdbError(ALREADY_IN_CMDB);
+    // Phase 407: the type comes from a form, so it must exist and be active.
+    const type = ciTypeId ? await tx.ciType.findUnique({ where: { id: ciTypeId }, select: { isActive: true } }) : null;
+    if (!type?.isActive) throw new CmdbError(NO_SUCH_TYPE);
     const ci = await tx.ci.create({
       data: { name: asset.hostname || asset.name, ciTypeId, assetId, ownerId: asset.userId, siteId: asset.siteId, stateId: await defaultCiStateId(tx) },
     });

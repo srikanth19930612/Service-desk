@@ -11,6 +11,7 @@ import { HistoryTab } from "@/components/work-tabs";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { canDecideStep, PURCHASE_STATUS_LABEL, purchaseWhereFor } from "@/lib/purchases/service";
+import { trackView } from "@/lib/recent";
 import { trashDays } from "@/lib/retention";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
@@ -94,6 +95,8 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
       })
     : null;
   if (!po) notFound();
+  // Phase 405: in the header's Recent menu, once the view scope has let the person in.
+  await trackView(user.id, "PurchaseOrder", po.id);
   // Amounts in the order's own currency when it has one.
   const money = await moneyFormatter(po.currency);
   const totals = orderTotals(po.lines, po);

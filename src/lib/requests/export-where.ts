@@ -5,6 +5,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { exportRequestOf } from "./export-scope";
 import { buildListWhere, maintenanceRequestIds, parseListParams, updatedByMeIds } from "./queries";
+import { requestRefPrefixes } from "./ref-prefixes";
 import { columnSearchIds, requestFieldDefs } from "./sort-ids";
 import { effectiveTimeFilter } from "./time-filter";
 import { requestTimeFilterFor } from "./time-filter-store";
@@ -21,6 +22,8 @@ export async function requestExportWhere(user: CurrentUser, sp: URLSearchParams)
     // Phase 234: the column searches matched in other tables.
     searchIds: await columnSearchIds(params.cs),
     ...(params.view === "updated_by_me" ? { updatedIds: await updatedByMeIds(user.id) } : params.view === "from_maintenance" ? { maintenanceIds: await maintenanceRequestIds() } : {}),
+    // Phase 405: the search box's references, read as the list reads them.
+    ...(params.q ? { refPrefixes: await requestRefPrefixes() } : {}),
   };
   // Phase 238: the current view (and its ticked rows) follows the list's Time Filter, the person's
   // choice unless the address names a range; all data takes every request, whatever the view.

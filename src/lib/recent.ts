@@ -5,15 +5,21 @@ import { assetWhereFor } from "@/lib/assets/scope";
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { ciWhereFor } from "@/lib/cmdb/service";
+import { contractWhereFor } from "@/lib/contracts/service";
 import { db } from "@/lib/db";
+import { scopeFor } from "@/lib/permissions";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { projectWhereFor } from "@/lib/projects/service";
+import { purchaseWhereFor } from "@/lib/purchases/service";
 import { releaseWhereFor } from "@/lib/releases/scope";
 import { formatRef } from "@/lib/requests/ref";
 import { requestWhereFor } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
+import { sharedWithWhere, solutionRef } from "@/lib/solutions/service";
 
-export const RECENT_TYPES = ["Request", "Problem", "Change", "Release", "Asset", "Ci", "Project"] as const;
+// Phase 405: solutions, contracts and purchase orders too. The type is plain text in the table, so
+// new ones need no change to it; all types share the last 15.
+export const RECENT_TYPES = ["Request", "Problem", "Change", "Release", "Asset", "Ci", "Project", "Solution", "Contract", "PurchaseOrder"] as const;
 export type RecentType = (typeof RECENT_TYPES)[number];
 const KEEP = 15;
 const SHOW = 10;
@@ -32,7 +38,18 @@ export async function trackView(userId: string, entityType: RecentType, entityId
 
 export type RecentEntry = { type: RecentType; label: string; href: string };
 
-const TYPE_LABEL: Record<RecentType, string> = { Request: "Request", Problem: "Problem", Change: "Change", Release: "Release", Asset: "Asset", Ci: "CI", Project: "Project" };
+const TYPE_LABEL: Record<RecentType, string> = {
+  Request: "Request",
+  Problem: "Problem",
+  Change: "Change",
+  Release: "Release",
+  Asset: "Asset",
+  Ci: "CI",
+  Project: "Project",
+  Solution: "Solution",
+  Contract: "Contract",
+  PurchaseOrder: "Purchase order",
+};
 export const recentTypeLabel = (t: RecentType) => TYPE_LABEL[t];
 
 export async function recentFor(user: CurrentUser): Promise<RecentEntry[]> {
@@ -70,6 +87,25 @@ export async function recentFor(user: CurrentUser): Promise<RecentEntry[]> {
   });
   scoped(projectWhereFor(user, "view"), ids("Project"), async (w) => {
     for (const r of await db.project.findMany({ where: { AND: [w, { id: { in: ids("Project") } }] }, select: { id: true, title: true } })) put("Project", r.id, r.title, `/projects/${r.id}`);
+  });
+  // Phase 405. An article is shown as its own page allows it: the view permission, shared with the
+  // person (or theirs, or they approve), and not in the trash.
+  const solutionViewer = { id: user.id, groupIds: user.groupIds, canApprove: Boolean(scopeFor(user.grants, "solutions", "approve")) };
+  scoped(scopeFor(user.grants, "solutions", "view") ? sharedWithWhere(solutionViewer) : null, ids("Solution"), async (w) => {
+    const { prefix } = await getSetting("solutions");
+    for (const r of await db.solution.findMany({ where: { AND: [w, { isDeleted: false }, { id: { in: ids("Solution") } }] }, select: { id: true, number: true, title: true } }))
+      put("Solution", r.id, `${solutionRef(r.number, prefix)} ${r.title}`, `/solutions/${r.number}`);
+  });
+  // Contracts and purchase orders through their own view scope, which leaves the trash out.
+  scoped(contractWhereFor(user, "view"), ids("Contract"), async (w) => {
+    const { contractPrefix } = await getSetting("operations");
+    for (const r of await db.contract.findMany({ where: { AND: [w, { id: { in: ids("Contract") } }] }, select: { id: true, number: true, name: true } }))
+      put("Contract", r.id, `${contractPrefix}${r.number} ${r.name}`, `/contracts/${r.id}`);
+  });
+  scoped(purchaseWhereFor(user, "view"), ids("PurchaseOrder"), async (w) => {
+    const { purchasePrefix } = await getSetting("operations");
+    for (const r of await db.purchaseOrder.findMany({ where: { AND: [w, { id: { in: ids("PurchaseOrder") } }] }, select: { id: true, number: true, title: true } }))
+      put("PurchaseOrder", r.id, `${purchasePrefix}${r.number} ${r.title}`, `/purchases/${r.id}`);
   });
   await Promise.all(jobs);
   return rows

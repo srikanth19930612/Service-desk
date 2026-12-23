@@ -6,6 +6,8 @@ import type { DateTime } from "luxon";
 import { ChevronDown, CircleCheck, type LucideIcon } from "lucide-react";
 import { Card, cx, menuItem } from "@/components/ui";
 import type { DashboardKey } from "@/lib/dashboard-layout";
+import { foldParts } from "@/lib/dashboards/parts";
+import { FoldedParts } from "./dashboard-fold";
 
 /** Phase 374: the dashboard a widget sits on: a built-in one, or a custom one ("d:<id>"). */
 export type FrameTarget = DashboardKey | `d:${string}`;
@@ -279,8 +281,9 @@ function SeriesTable({ label, days, series, href }: { label: string; days: DateT
 export function Donut({ rows: all, label, href }: { rows: { key: string; label: string; value: number }[]; label: string; href?: (key: string) => string }) {
   const total = all.reduce((a, r) => a + r.value, 0);
   if (!total) return <p className="text-[0.8125rem] text-sd-muted">Nothing open.</p>;
-  // Eight colours at most: anything past the seventh slice is folded into "Other".
-  const rows = all.length > 8 ? [...all.slice(0, 7), { key: "other", label: "Other", value: all.slice(7).reduce((a, r) => a + r.value, 0) }] : all;
+  // Eight colours at most: with more parts, the seven largest keep a slice and the rest share
+  // "Other" (Phase 406: the largest, so "Other" hides no part larger than one drawn).
+  const { shown: rows, folded } = foldParts(all);
   const r = 44;
   const c = 2 * Math.PI * r;
   // Each slice starts where the previous one ended.
@@ -326,6 +329,34 @@ export function Donut({ rows: all, label, href }: { rows: { key: string; label: 
           </li>
         ))}
       </ul>
+      {/* Phase 406: the parts under "Other", each with its count, opening its records where the
+          chart links its parts. Closed until asked for, so the donut reads the same from afar. */}
+      {folded.length ? (
+        <FoldedParts count={folded.length} chart={label}>
+          <ul aria-label={`Under Other in ${label}`} className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-[0.8rem] text-sd-text">
+            {folded.map((row) => (
+              <li key={row.key} className="flex items-center gap-1.5">
+                {href ? (
+                  <>
+                    <Link href={href(row.key)} aria-label={`${row.label}: ${row.value}`} className="hover:underline">
+                      {row.label}
+                    </Link>
+                    {/* The link's name says the count already. */}
+                    <span className="tabular-nums text-sd-muted" aria-hidden>
+                      {row.value}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    {row.label}
+                    <span className="tabular-nums text-sd-muted">{row.value}</span>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        </FoldedParts>
+      ) : null}
     </div>
   );
 }

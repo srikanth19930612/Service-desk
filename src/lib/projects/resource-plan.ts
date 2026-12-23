@@ -6,6 +6,8 @@
 import { DateTime } from "luxon";
 import { businessMinutesBetween, isWithinBusinessHours, type BusinessCalendar } from "@/lib/requests/business-hours";
 import { weekStartOf } from "@/lib/calendar-period";
+import { isUtcMidnight } from "@/lib/history-values";
+import { endOfDay } from "@/lib/tasks/progress";
 
 export const RESOURCE_ZOOMS = [
   { value: "hours", label: "Hours" },
@@ -127,6 +129,19 @@ export function resourceWindow(zoomValue: unknown, on: unknown, opts: { zone: st
 }
 
 export type PlanTask = { id: string; ownerId: string | null; startDate: Date | null; dueDate: Date | null; status: string };
+
+/**
+ * Phase 410: a project task's scheduled start and end are calendar days kept at UTC midnight. On
+ * the timeline they are those days in `zone`: from the midnight that begins the start day to the
+ * one that ends the due day, so a task due on the 20th takes the 20th too, as the task page and
+ * the Summary count it. A date that is a moment stays as it is.
+ */
+export function dayBounds(t: { startDate: Date | null; dueDate: Date | null }, zone: string) {
+  return {
+    startDate: t.startDate && isUtcMidnight(t.startDate) ? DateTime.fromISO(t.startDate.toISOString().slice(0, 10), { zone }).toJSDate() : t.startDate,
+    dueDate: t.dueDate && isUtcMidnight(t.dueDate) ? endOfDay(t.dueDate, zone) : t.dueDate,
+  };
+}
 
 /** A task is placed when it has a scheduled start and a later scheduled end. */
 export const isScheduled = (t: { startDate: Date | null; dueDate: Date | null }) => Boolean(t.startDate && t.dueDate && t.dueDate > t.startDate);

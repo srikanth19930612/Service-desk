@@ -212,7 +212,7 @@ export async function TasksTab<T extends TaskRow>({ projectId, tasks, milestones
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <nav aria-label="Task views" className="flex flex-wrap gap-1">
             {BOARD_VIEWS.map((v) => (
               <Link key={v.value} href={href({ view: v.value === "all" ? null : v.value, page: null })} aria-current={v.value === view ? "page" : undefined} className={pill(v.value === view)}>
@@ -222,16 +222,16 @@ export async function TasksTab<T extends TaskRow>({ projectId, tasks, milestones
           </nav>
           {milestones.length ? (
             // One milestone's tasks: the reference lists its milestones under the views.
-            <form method="get" action={`/projects/${projectId}`} className="flex items-center gap-1 text-[0.8125rem]">
+            <form method="get" action={`/projects/${projectId}`} className="flex min-w-0 max-w-full items-center gap-1 text-[0.8125rem]">
               {Object.entries(keep)
                 .filter(([k]) => k !== "view")
                 .map(([k, v]) => (
                   <input key={k} type="hidden" name={k} value={v} />
                 ))}
-              <label htmlFor="task-milestone-view" className="text-sd-muted">
+              <label htmlFor="task-milestone-view" className="shrink-0 text-sd-muted">
                 Tasks of
               </label>
-              <select id="task-milestone-view" name="view" defaultValue={milestoneView ? view : ""} className="h-[1.7333rem] rounded border border-sd-input bg-white px-2">
+              <select id="task-milestone-view" name="view" defaultValue={milestoneView ? view : ""} className="h-[1.7333rem] min-w-0 rounded border border-sd-input bg-white px-2">
                 <option value="">— a milestone —</option>
                 {milestones.map((m) => (
                   <option key={m.value} value={`m:${m.value}`}>

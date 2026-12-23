@@ -4,11 +4,11 @@
 // Every node links to its page; the list after the drawing says the same in words.
 import { nodeBox, type Graph, type GraphNode } from "@/lib/projects/dependency-graph";
 
-const SIZE = { w: 200, h: 36, gapX: 64, gapY: 14, pad: 16 };
+const SIZE = { w: 220, h: 36, gapX: 64, gapY: 14, pad: 16 };
 const KIND_FILL: Record<GraphNode["kind"], string> = { project: "#ede9fe", milestone: "#ffedd5", task: "#e0f2fe" };
 const KIND_STROKE: Record<GraphNode["kind"], string> = { project: "#7c3aed", milestone: "#ea580c", task: "#0284c7" };
 const KIND_WORD: Record<GraphNode["kind"], string> = { project: "Project", milestone: "Milestone", task: "Task" };
-const short = (s: string, n = 26) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const short = (s: string, n = 25) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 export function DependencyDiagram({ graph, vertical, hrefOf, label }: { graph: Graph; vertical: boolean; hrefOf: (n: GraphNode) => string; label: string }) {
   const box = new Map(graph.nodes.map((n) => [n.id, nodeBox(n, vertical, SIZE)]));
@@ -56,9 +56,12 @@ export function DependencyDiagram({ graph, vertical, hrefOf, label }: { graph: G
               <title>{`${KIND_WORD[n.kind]}: ${n.label}${n.done ? " (completed)" : ""}`}</title>
               <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={b.h / 2} fill={KIND_FILL[n.kind]} stroke={KIND_STROKE[n.kind]} strokeWidth={n.kind === "project" ? 2 : 1.2} />
               <circle cx={b.x + 16} cy={b.y + b.h / 2} r={6} fill={n.done ? "#16a34a" : KIND_STROKE[n.kind]} />
-              <text x={b.x + 30} y={b.y + b.h / 2 + 4} fontSize={12} fill="#0f172a" className={n.done ? "line-through" : undefined}>
-                {short(n.label)}
-              </text>
+              {/* Its own drawing area, which cuts a name of wide letters off inside the box (Phase 410). */}
+              <svg x={b.x + 30} y={b.y} width={b.w - 40} height={b.h}>
+                <text x={0} y={b.h / 2 + 4} fontSize={12} fill="#0f172a" className={n.done ? "line-through" : undefined}>
+                  {short(n.label)}
+                </text>
+              </svg>
             </g>
           </a>
         );

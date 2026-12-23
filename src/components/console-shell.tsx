@@ -20,6 +20,7 @@ import { ONLINE_WINDOW_MS } from "@/lib/presence";
 import { quickCreateItems } from "@/lib/quick-create";
 import { recentFor } from "@/lib/recent";
 import { requestWhereFor } from "@/lib/requests/scope";
+import { searchModulesFor } from "@/lib/search-modules";
 import { getSetting } from "@/lib/settings";
 import { resolveNav } from "@/lib/appearance";
 import { instanceSettings } from "@/lib/instance";
@@ -83,7 +84,8 @@ export async function ConsoleShell({ user, children }: { user: CurrentUser; chil
             {nav.style === "topbar" ? <BrandMark name={instance.name} logo={instance.logo} /> : null}
             <span className="truncate">{instance.name}</span>
           </Link>
-          <HeaderTools createItems={createItems} quickIncident={quickIncident} />
+          {/* Phase 405: the modules this person may search, for the box's module picker. */}
+          <HeaderTools createItems={createItems} quickIncident={quickIncident} modules={searchModulesFor(user.grants)} />
           <div className="flex shrink-0 items-center gap-1.5">
             <div className="hidden sm:block">
               <RecentMenu items={recent} />

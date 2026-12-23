@@ -2,7 +2,8 @@ import Link from "next/link";
 import { PersonFilterNote } from "@/components/person-filter-note";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
-import { CalendarDays, ChevronDown, LayoutList, List, Network, Settings, StickyNote } from "lucide-react";
+import { CalendarDays, ChevronDown, LayoutList, List, Network, Settings } from "lucide-react";
+import { RowNoteLink } from "@/components/row-note-link";
 import type { Prisma } from "@/generated/prisma/client";
 import { CustomViewBuilder } from "@/components/custom-view-builder";
 import { CustomViewList } from "@/components/custom-view-list";
@@ -129,6 +130,8 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
         category: { select: { name: true } },
         engineer: { select: { name: true } },
         tasks: { select: { status: true } },
+        // Phase 409: how many notes each has, for the row's note icon.
+        _count: { select: { notes: true } },
       };
   // A worked-out sort pages through its ids (the view's newest RELEASE_SORT_CANDIDATES at most).
   const sortedIds = field ? await fieldSortIds("releases", where, field, dir) : computed ? await releaseSortIds(where, computed, dir) : null;
@@ -362,9 +365,7 @@ export default async function ReleasesPage({ searchParams }: PageProps<"/release
                         <Settings className="h-4 w-4" aria-hidden />
                       </Link>
                     ) : null}
-                    <Link href={`/releases/${r.number}?tab=notes`} aria-label={`Notes of ${ref}`} title="Notes" className={rowIconLink}>
-                      <StickyNote className="h-4 w-4" aria-hidden />
-                    </Link>
+                    <RowNoteLink href={`/releases/${r.number}?tab=notes`} reference={ref} count={r._count.notes} />
                     <Link href={`/releases/${r.number}?tab=changes`} aria-label={`Associations of ${ref}`} title="Associations" className={rowIconLink}>
                       <Network className="h-4 w-4" aria-hidden />
                     </Link>
@@ -420,6 +421,7 @@ type CardRow = {
   category: Named;
   engineer: Named;
   tasks: { status: string }[];
+  _count: { notes: number };
 };
 type ReleaseRow = {
   id: string;

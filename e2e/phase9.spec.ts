@@ -26,7 +26,8 @@ test("global search finds records by words and by reference, from the header", a
   await page.keyboard.type("quokka printer");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/search\?q=quokka/);
-  await expect(page.getByRole("heading", { name: "Requests" })).toBeVisible();
+  // Phase 405: exactly "Requests" ("Archived requests" is a group of its own).
+  await expect(page.getByRole("heading", { name: "Requests", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "E2E quokka printer smudges" }).click();
   await expect(page).toHaveURL(new RegExp(`/requests/${number}$`));
 

@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { PersonFilterNote } from "@/components/person-filter-note";
+import { ColumnFilterNote } from "@/components/column-filter-note";
+import { RowNoteLink } from "@/components/row-note-link";
+import { columnFilterOf } from "@/lib/column-filter";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import type { Prisma } from "@/generated/prisma/client";
@@ -8,7 +11,7 @@ import { CustomViewList } from "@/components/custom-view-list";
 import { favouriteMenu } from "@/components/favourite-star";
 import { ListColumnsMenu } from "@/components/list-columns-menu";
 import { RecordBoard } from "@/components/record-board";
-import { ChevronDown, LayoutList, List, Settings, SquareKanban, StickyNote } from "lucide-react";
+import { ChevronDown, LayoutList, List, Settings, SquareKanban } from "lucide-react";
 import { ListScreen, listToolButton, ModuleIcon, NewSplitButton, Paging, RecordCell, rowIconLink, TaskRing, ViewSelector } from "@/components/screens";
 import { BulkForm, ToolbarSearch } from "@/components/screens-client";
 import { SelectAll } from "@/components/select-all";
@@ -86,6 +89,8 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
   // for; `layout=list` (older links) is the cards too.
   const board = sp.layout === "board" && view !== "trash";
   const table = !board && sp.layout === "table";
+  // Phase 409: one status of the view, as a board column's "See all N in the list" asks; the board itself shows them all.
+  const status = board ? null : columnFilterOf(PROBLEM_STATUSES, sp.status);
   const size = pageSizeOf(sp.size);
   // Phase 215: the problem's additional fields are sort columns and List view columns too.
   const fieldDefs = await listFieldDefs("problems");
@@ -107,7 +112,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
   const num = trailingRecordNumber(q);
   const search: Prisma.ProblemWhereInput = q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, ...(num ? [{ number: num }] : [])] } : {};
   const viewWhere = custom ? (cvs.where as Prisma.ProblemWhereInput) : problemViewWhere(view, { userId: user.id });
-  const where: Prisma.ProblemWhereInput = { AND: [base, viewWhere, search, ...(person ? [problemPersonWhere(person)] : [])] };
+  const where: Prisma.ProblemWhereInput = { AND: [base, viewWhere, search, ...(person ? [problemPersonWhere(person)] : []), ...(status ? [{ status }] : [])] };
   // Phase 210: people, pick lists, status and approval status are sorted per problem
   // (problemSortIds); the dates, ID and title by the database.
   const computed = own && isProblemComputedSort(own) ? own : null;
@@ -128,6 +133,8 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
         template: { select: { name: true } },
         reportedBy: { select: { name: true } },
         tasks: { select: { status: true } },
+        // Phase 409: how many notes each has, for the row's note icon.
+        _count: { select: { notes: true } },
       };
   // A worked-out sort pages through its ids (the view's newest PROBLEM_SORT_CANDIDATES at most).
   const sortedIds = board ? null : field ? await fieldSortIds("problems", where, field, dir) : computed ? await problemSortIds(where, computed, dir) : null;
@@ -163,7 +170,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
           { changes: shown.has("changes") ? changeWhereFor(user, "view") : null, requests: shown.has("requests") ? requestWhereFor(user, "view") : null },
         )
       : { changes: null, requests: null };
-  const keep = { ...viewKeep, ...(q ? { q } : {}), ...(board ? { layout: "board" } : table ? { layout: "table" } : {}), ...(size !== 25 ? { size: String(size) } : {}), ...(sort ? { sort, dir } : {}), ...(person ? { person } : {}) };
+  const keep = { ...viewKeep, ...(q ? { q } : {}), ...(board ? { layout: "board" } : table ? { layout: "table" } : {}), ...(size !== 25 ? { size: String(size) } : {}), ...(sort ? { sort, dir } : {}), ...(person ? { person } : {}), ...(status ? { status } : {}) };
   const qs = (patch: Record<string, string | number | null>) => {
     const p = new URLSearchParams(keep);
     for (const [k, v] of Object.entries(patch)) {
@@ -190,7 +197,14 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
 
   return (
     <ListScreen
-        above={person ? <PersonFilterNote name={personName} what="the problems assigned to" clearHref={qs({ person: null, page: null })} /> : undefined}
+      above={
+        person || status ? (
+          <>
+            {person ? <PersonFilterNote name={personName} what="the problems assigned to" clearHref={qs({ person: null, page: null })} /> : null}
+            {status ? <ColumnFilterNote what="the problems with the status" value={PROBLEM_STATUS_LABEL[status].label} clearHref={`/problems${qs({ status: null, page: null })}`} /> : null}
+          </>
+        ) : undefined
+      }
       selector={
         <div className="flex items-center gap-1">
           <ViewSelector
@@ -231,7 +245,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
             <LayoutList className="h-4 w-4" aria-hidden />
             <span className="sr-only">Template view</span>
           </Link>
-          <Link href={`/problems${qs({ layout: "board", page: null })}`} aria-current={board ? "page" : undefined} title="Board view" className={layoutLink(board)}>
+          <Link href={`/problems${qs({ layout: "board", status: null, page: null })}`} aria-current={board ? "page" : undefined} title="Board view" className={layoutLink(board)}>
             <SquareKanban className="h-4 w-4" aria-hidden />
             <span className="sr-only">Board</span>
           </Link>
@@ -239,7 +253,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
       }
       toolbar={
         <>
-          <ToolbarSearch label="Search problems" value={q} keep={{ ...viewKeep, layout: board ? "board" : table ? "table" : "", size: size !== 25 ? String(size) : "", sort: sort ?? "", dir: sort ? dir : "" }} />
+          <ToolbarSearch label="Search problems" value={q} keep={{ ...viewKeep, layout: board ? "board" : table ? "table" : "", size: size !== 25 ? String(size) : "", sort: sort ?? "", dir: sort ? dir : "", status: status ?? "" }} />
           {canCreate ? (
             <NewSplitButton
               href="/problems/new"
@@ -309,7 +323,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
           <>
             {table ? <ListColumnsMenu list="problems" shown={columns} extra={fieldColumns(fieldDefs)} /> : null}
             {colourValues ? <RowColoursMenu list="problems" prefs={colours} fields={ROW_COLOUR_LISTS.problems} values={colourValues} columns={colourColumnsOf("problems")} /> : null}
-            <TableSettings action="/problems" sorts={sorts} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: table ? "table" : "" }} defaultOrder="The view's order (newest first)" refresh={{ list: "problems", minutes: refreshEvery }} density={density} />
+            <TableSettings action="/problems" sorts={sorts} sort={sort} dir={dir} size={size} keep={{ ...viewKeep, q, layout: table ? "table" : "", status: status ?? "" }} defaultOrder="The view's order (newest first)" refresh={{ list: "problems", minutes: refreshEvery }} density={density} />
           </>
         ) : null
       }
@@ -325,7 +339,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
         <div className="p-4 md:p-6">
           <RecordBoard
             label="Problems by status"
-            columns={await problemColumns(where, prefix, () => `/problems${qs({ layout: null, page: null })}`)}
+            columns={await problemColumns(where, prefix, (s) => `/problems${qs({ layout: null, status: s, page: null })}`)}
             move={can(user, "problems", "edit") ? { action: (id) => moveProblemAction.bind(null, id), options: PROBLEM_STATUSES.map((s) => ({ value: s, label: PROBLEM_STATUS_LABEL[s].label })) } : undefined}
           />
         </div>
@@ -378,9 +392,7 @@ export default async function ProblemsPage({ searchParams }: PageProps<"/problem
                             <Settings className="h-4 w-4" aria-hidden />
                           </Link>
                         ) : null}
-                        <Link href={`/problems/${p.number}?tab=notes`} aria-label={`Notes of ${ref}`} title="Notes" className={rowIconLink}>
-                          <StickyNote className="h-4 w-4" aria-hidden />
-                        </Link>
+                        <RowNoteLink href={`/problems/${p.number}?tab=notes`} reference={ref} count={p._count.notes} />
                       </div>
                     </Td>
                     {/* From md up, w-full with max-w-0 gives the record column the free width and truncates its meta line; phones scroll sideways. */}
@@ -426,6 +438,7 @@ type CardRow = {
   template: Named;
   reportedBy: Named;
   tasks: { status: string }[];
+  _count: { notes: number };
 };
 type ProblemRow = {
   id: string;

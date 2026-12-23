@@ -152,7 +152,8 @@ async function MyWeek({ user, start, zone }: Ctx & { zone: string }) {
             {items.map((i, n) => (
               <li key={n}>
                 <span className="text-xs text-slate-500">
-                  {timeLabel(i.time, zone)} · {i.kind}
+                  {i.wholeDay ? "" : `${timeLabel(i.time, zone)} · `}
+                  {i.kind}
                 </span>
                 <Link
                   href={i.href}

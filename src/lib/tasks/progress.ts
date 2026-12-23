@@ -33,6 +33,17 @@ export function endOfDay(day: Date, zone: string) {
   return DateTime.fromISO(day.toISOString().slice(0, 10), { zone }).plus({ days: 1 }).toJSDate();
 }
 
+/** Phase 411: the start of such a day for someone in `zone`: the midnight there that begins it. */
+export function startOfDay(day: Date, zone: string) {
+  return DateTime.fromISO(day.toISOString().slice(0, 10), { zone }).toJSDate();
+}
+
+/** Phase 411: whether such a day is over for someone in `zone`, so that a task due on it is late. */
+export const dayIsOver = (day: Date, now: Date, zone: string) => endOfDay(day, zone) <= now;
+
+/** Phase 411: the day it is now in `zone`, kept as such days are (UTC midnight): a day before it is over there. */
+export const todayIn = (now: Date, zone: string) => new Date(`${DateTime.fromJSDate(now, { zone }).toISODate()}T00:00:00Z`);
+
 type ProgressTask = {
   status: string;
   /** Request and work tasks: date and time fields. */

@@ -28,6 +28,7 @@ import { onlineTechnicians } from "@/lib/presence";
 import { myReminders } from "@/lib/reminders";
 import { formatRef } from "@/lib/requests/ref";
 import { completedInWhere } from "@/lib/requests/sla-bands";
+import { dayText } from "@/lib/history-values";
 import { appTimeZone, formatDateTime } from "@/lib/time";
 
 type Settings = { incidentPrefix: string; servicePrefix: string };
@@ -662,7 +663,7 @@ async function MyTasks({ ctx }: { ctx: WidgetCtx }) {
             <Link href={t.href} className="min-w-0 truncate text-indigo-700 hover:underline">
               {t.title}
             </Link>
-            <span className={`shrink-0 text-xs ${t.overdue ? "font-medium text-red-700" : "text-slate-500"}`}>{t.dueAt ? formatDateTime(t.dueAt) : t.module}</span>
+            <span className={`shrink-0 text-xs ${t.overdue ? "font-medium text-red-700" : "text-slate-500"}`}>{t.dueAt ? (t.wholeDay ? dayText(t.dueAt) : formatDateTime(t.dueAt)) : t.module}</span>
           </li>
         ))}
       </ul>

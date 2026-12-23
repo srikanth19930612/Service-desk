@@ -9247,7 +9247,7 @@ Asked for on 2026-12-18 ("Build all seven"), after a review of 100 screens on a 
   - The list is closed until asked for, so the donut reads as before from afar and on the wall screen, where "Other" and its count stay in the legend. It opens and closes by mouse or keyboard (`aria-expanded`), and stays open while the dashboard refreshes itself. It is a button, not a menu: the dashboard's refresh does not wait for it.
   - Donuts with eight parts or fewer are drawn exactly as before, in the order given. Bars, columns and tables always listed every part and still do.
 - **Who sees what.** Both widgets count through the dashboard's request scope (`requestWhereFor(user, "view")`, the same as every Helpdesk widget) and their links open the request list, which applies the same scope again. A person with no view of requests gets neither widget; the list and the pop-up refuse the same address for them. A technician limited to their groups or site counts only those requests, and is shown only the names of categories that their own requests carry. No new server action, and no new reader outside the dashboard's own.
-- **Also fixed:** where Home's filter bar wrapped, "Custom dates" could open under the module menu, its button out of reach (since Phase 385). Every drop-down of a page now keeps clear of the menu beside it (`src/components/menu-closer.tsx`).
+- **Also fixed:** where Home's filter bar wrapped, "Custom dates" could open under the module menu, its button out of reach (since Phase 385). Every drop-down of a page now keeps clear of the menu beside it (`src/components/menu-closer.tsx`). The filter bar itself, as wide as its longest site and group name, could be wider than the page, which then scrolled sideways; its choices now shrink with the page (added with Phase 411).
 - **Schema:** none. No migration.
 - **Not covered:**
   - The reference's "My summary" as a side tab (`my-summary-side-tab`) was not built.
@@ -9399,11 +9399,38 @@ Asked for on 2026-12-18 ("Build all seven"), after a review of 100 screens on a 
 - **The task dependency diagram:** boxes are a little wider (220 px), names are shortened at 25 characters, and a name of wide letters is cut off inside its box.
 - **On a phone** the Tasks tab's milestone picker shrinks to the screen, so its Show button no longer sticks out.
 - **No schema change, no new setting, no new mail.**
-- **Not covered:** My tasks, the dashboard's task widget, the Activities queue, the Overdue tasks count of "Open work by person" (Resources), the reminders before a scheduled start and end, and the overdue notices still treat a project task's day as its UTC midnight (5:30 am in India), so there it counts as overdue during its due day.
 - **Tests:**
   - **Integration** (`src/lib/phase410.int.test.ts`, 2): a copy keeps the dependencies of tasks sharing one place in the order, leaves out those of a trashed task and keeps the order; the timeline fills whole days for a viewer in India and in New York.
   - **Unit:** `projects/resource-plan.test.ts` (day bounds in two time zones, the load of three whole days, a task of one day).
   - **Browser** (`e2e/phase410.spec.ts`, 1): the typed 60 % in the header with open tasks; the phone's Show button; a task's page and its bar without a time; names inside the diagram's boxes; a copy's dependencies; a closed milestone's actual end; Unlink within reach at 1440 px.
+
+## Phase 411 — A project task is on time until its due day ends
+
+- **Why:** a project task is scheduled by the day, kept at UTC midnight. Phase 410 put its own page and the resource timeline right; everywhere else the day was still read as that moment. In India a task due on the 23rd turned red at 5:30 am on the 23rd and read "23 Dec 2026, 5:30 am"; in New York it was late from the evening of the 22nd and showed the 22nd.
+- **The rule:** a project task is overdue once its due day is over for the person looking (their own time zone, else the desk's), and its days never show a clock time. `startOfDay` and `dayIsOver` stand beside `endOfDay` in `src/lib/tasks/progress.ts`.
+- **Where it now holds:**
+  - *My open tasks* on the dashboard (`src/lib/my-tasks.ts`): the red mark, the date, and the order (a project task comes after what is due earlier that day).
+  - *Activities* (`src/lib/activity-queue-data.ts`, `activity-queue.ts`): the Due By mark shows the day and its weekday, without "by 5:30 am"; the Scheduled Start Time and Scheduled End Time details and the Comfort cards show the day; "(overdue)" and the sorting follow the rule.
+  - *Overdue tasks* of the resources page and of "Open work by person" (`src/lib/projects/resources.ts`).
+  - *Scheduler* (`src/lib/scheduler.ts`), found while looking for other readers: My week and the team's week put a project task on its own day also where the desk is west of UTC (it fell on the day before), and My week shows no time beside it. The scheduler's days stay the desk's.
+  - *The project's own tables*, found likewise: the red due day of the Plan tab, the Tasks tab and a milestone's Tasks tab.
+- **What tells a day from a moment** is the kind of task, never the time stored: an activity due at 5:30 am in India is stored as UTC midnight too, and stays a moment. Request, problem, change and release tasks and activities are unchanged.
+- **History needed nothing.** A task's history keeps its action and status, and the project's keeps the task's title and percent; neither keeps the days. `DAY_FIELDS` (`src/lib/history-values.ts`) gets no entry for tasks: the kind is shared with tasks that have a date and time.
+- **No schema change, no new setting, no new mail.**
+- **The mails follow the same days** (the user agreed to the new times). They count in the desk's zone, not the reader's: a task has one mark per mail, and an overdue notice can go to several people. In India, for a task from the 22nd to the 23rd:
+
+  | Mail | Before | Now |
+  |---|---|---|
+  | Start reminder, 1 hour before | 22nd, 4:30 am | 21st, 11 pm |
+  | End reminder, 1 hour before | 23rd, 4:30 am | 23rd, 11 pm |
+  | Overdue notice (hourly pass; both rules are off until switched on) | 23rd, 5:50 am | 24th, 12:50 am |
+
+  The reminders name the day in the owner's date format, without a time (`src/lib/tasks/reminders.ts`, `end-reminders.ts`); the overdue notice (`notices.ts`) already did. The mark keeps the day as stored, so an upgrade sends nothing twice. A day begun or over for more than an hour is not reminded of, as before.
+- **Not covered:** the reminders' standard text says "is scheduled to start at" and "to end at" before a day too; the text is shared with tasks that have a time, and can be changed under Setup > Notification rules.
+- **Tests:**
+  - **Integration** (`src/lib/phase411.int.test.ts`, 17): a task due on the 23rd read in India and in New York through that day and past its end, in My tasks, the queue, the resources and the scheduler, beside an activity and a problem's task that keep their moment; the three mails in both zones, a minute either side of their time, once each, naming the day; nothing sent again for a day already told; an activity still reminded of by its time. `phase190.int.test.ts` sets days two days off, where it used half an hour.
+  - **Unit:** `task-progress.test.ts` (a day's start and end in two time zones) and `activity-queue.test.ts` (days without a time, the same instant on another task as a moment, the sorting).
+  - **Browser** (`e2e/phase411.spec.ts`, 1): tasks due today and yesterday, read in India and then in New York, on the project's tabs, a milestone, the dashboard, the Activities list and board, the scheduler and the project's resources.
 
 ## Phase 412 — Table settings on the Requesters and Technicians lists
 

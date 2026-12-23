@@ -57,6 +57,7 @@ import { ProjectTaskFields } from "@/components/project-task-fields";
 import { PROJECT_HISTORY_LABELS } from "@/lib/projects/feeds";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { defaultTaskLayout } from "@/lib/tasks/layout-store";
+import { dayIsOver } from "@/lib/tasks/progress";
 import { MilestonesTab, type MilestoneTrash } from "./milestones-tab";
 import { MembersTab } from "./members-tab";
 import { TasksTab } from "./tasks-tab";
@@ -368,7 +369,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             density={await listDensityFor(user.id, "projectTasks")}
             fields={taskFieldDefs}
             money={(n) => money(n)}
-            today={today}
+            now={today}
+            zone={zone}
             editor={(t) =>
               access.tasks.edit || access.tasks.delete ? (
                 <div className="mt-3 space-y-2">
@@ -472,7 +474,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 </Td>
                 <Td>{t.owner?.name ?? "—"}</Td>
                 <Td>{day(t.startDate)}</Td>
-                <Td className={t.dueDate && t.dueDate < today && t.percent < 100 ? "text-red-700" : ""}>{day(t.dueDate)}</Td>
+                <Td className={t.dueDate && dayIsOver(t.dueDate, today, zone) && t.percent < 100 ? "text-red-700" : ""}>{day(t.dueDate)}</Td>
                 <Td className="tabular-nums">{t.percent}%</Td>
               </tr>
             ))}

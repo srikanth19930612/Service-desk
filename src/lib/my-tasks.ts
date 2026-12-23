@@ -13,6 +13,8 @@ import { releaseWhereFor } from "@/lib/releases/scope";
 import { formatRef } from "@/lib/requests/ref";
 import { requestWhereFor } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
+import { dayIsOver, endOfDay } from "@/lib/tasks/progress";
+import { zoneOf } from "@/lib/time";
 
 export const OPEN_TASK: TaskStatus[] = ["OPEN", "IN_PROGRESS", "ON_HOLD"];
 
@@ -21,7 +23,9 @@ export type TaskRow = {
   title: string;
   status: TaskStatus;
   dueAt: Date | null;
-  /** Open and past its due time. */
+  /** Phase 411: `dueAt` is a calendar day kept at midnight UTC (a project task's), shown without a time. */
+  wholeDay: boolean;
+  /** Open and past its due time; a project task, once its due day is over for the person looking. */
   overdue: boolean;
   owner: string | null;
   ownerId: string | null;
@@ -36,8 +40,10 @@ export type TaskRow = {
 export type TaskFilter = { who: "mine" | "all"; open: boolean };
 
 /** At most `limit` tasks, soonest due first (undated last). `more` says the list was cut. */
-export async function listTasks(user: CurrentUser, filter: TaskFilter, limit = 200) {
+export async function listTasks(user: CurrentUser, filter: TaskFilter, limit = 200, now = new Date()) {
   const take = limit + 1;
+  const zone = zoneOf(user);
+  const base = (t: BaseTask, wholeDay = false) => baseRow(t, wholeDay, now, zone);
   const task = { ...(filter.who === "mine" ? { ownerId: user.id } : {}), ...(filter.open ? { status: { in: OPEN_TASK } } : {}) };
   const order = [{ dueAt: { sort: "asc" as const, nulls: "last" as const } }, { createdAt: "asc" as const }];
   const owner = { select: { name: true } };
@@ -67,7 +73,7 @@ export async function listTasks(user: CurrentUser, filter: TaskFilter, limit = 2
             include: { owner, project: { select: { id: true, number: true, title: true } } },
           })
           .then((rows) =>
-            rows.map((t) => ({ ...base({ ...t, dueAt: t.dueDate }), module: "Project", ref: `${ops.projectPrefix}${t.project.number}`, parentTitle: t.project.title, href: `/projects/${t.project.id}`, taskHref: `/tasks/project/${t.id}` })),
+            rows.map((t) => ({ ...base({ ...t, dueAt: t.dueDate }, true), module: "Project", ref: `${ops.projectPrefix}${t.project.number}`, parentTitle: t.project.title, href: `/projects/${t.project.id}`, taskHref: `/tasks/project/${t.id}` })),
           )
       : none(),
     actScope
@@ -95,14 +101,18 @@ export async function listTasks(user: CurrentUser, filter: TaskFilter, limit = 2
   }
 
   const all = (await Promise.all(sources)).flat();
-  const due = (r: TaskRow) => r.dueAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
+  // A task due on a day is due by the end of it.
+  const due = (r: TaskRow) => (r.dueAt && r.wholeDay ? endOfDay(r.dueAt, zone) : r.dueAt)?.getTime() ?? Number.MAX_SAFE_INTEGER;
   all.sort((a, b) => due(a) - due(b));
   return { rows: all.slice(0, limit), more: all.length > limit };
 }
 
 const none = async (): Promise<TaskRow[]> => [];
 
-function base(t: { id: string; title: string; status: TaskStatus; dueAt: Date | null; ownerId: string | null; owner: { name: string } | null }) {
-  const overdue = Boolean(t.dueAt && t.dueAt.getTime() < Date.now() && OPEN_TASK.includes(t.status));
-  return { id: t.id, title: t.title, status: t.status, dueAt: t.dueAt, overdue, owner: t.owner?.name ?? null, ownerId: t.ownerId };
+type BaseTask = { id: string; title: string; status: TaskStatus; dueAt: Date | null; ownerId: string | null; owner: { name: string } | null };
+
+function baseRow(t: BaseTask, wholeDay: boolean, now: Date, zone: string) {
+  const past = t.dueAt && (wholeDay ? dayIsOver(t.dueAt, now, zone) : t.dueAt < now);
+  const overdue = Boolean(past && OPEN_TASK.includes(t.status));
+  return { id: t.id, title: t.title, status: t.status, dueAt: t.dueAt, wholeDay, overdue, owner: t.owner?.name ?? null, ownerId: t.ownerId };
 }

@@ -21,6 +21,7 @@ import { projectAccess, projectProgress, projectRef, seesMilestone, seesTask } f
 import { dayIn, myTaskCounts } from "@/lib/projects/summary";
 import { releaseWhereFor } from "@/lib/releases/scope";
 import { getSetting } from "@/lib/settings";
+import { dayIsOver } from "@/lib/tasks/progress";
 import { daysAgo, viewerTimeZone } from "@/lib/time";
 import { toggleMilestoneAction } from "../../../actions";
 import { deleteMilestoneAction, detachMilestoneReleaseAction } from "../../../milestone-actions";
@@ -212,7 +213,7 @@ export default async function MilestonePage({ params, searchParams }: PageProps<
               <Td>{t.title}</Td>
               <Td>{t.owner?.name ?? "—"}</Td>
               <Td>{day(t.startDate) ?? "—"}</Td>
-              <Td className={t.dueDate && t.dueDate < today && t.percent < 100 ? "text-red-700" : ""}>{day(t.dueDate) ?? "—"}</Td>
+              <Td className={t.dueDate && dayIsOver(t.dueDate, today, zone) && t.percent < 100 ? "text-red-700" : ""}>{day(t.dueDate) ?? "—"}</Td>
               <Td className="tabular-nums">{t.percent}%</Td>
             </tr>
           ))}

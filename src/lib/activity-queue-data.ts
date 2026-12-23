@@ -16,6 +16,8 @@ import { isOverdueNow } from "@/lib/requests/queries";
 import { formatRef } from "@/lib/requests/ref";
 import { requestWhereFor } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
+import { dayIsOver } from "@/lib/tasks/progress";
+import { zoneOf } from "@/lib/time";
 
 /** Rows read from each source at most; the list says so when one is cut. */
 export const QUEUE_LIMIT = 500;
@@ -63,6 +65,9 @@ type TaskRow = {
 
 export async function loadQueue(user: CurrentUser, opts: { view: ActivityView; showing: Showing; from: Date; to: Date }, now = new Date()) {
   const take = QUEUE_LIMIT + 1;
+  const zone = zoneOf(user);
+  // Phase 411: a project task's due date is a day, on time until it ends where the person is.
+  const past = (dueAt: Date, source: QueueSource) => (source === "project" ? dayIsOver(dueAt, now, zone) : dueAt < now);
   const created = { createdAt: { gte: opts.from, lt: opts.to } };
   const [requests, itsm, ops] = await Promise.all([getSetting("requests"), getSetting("itsm"), getSetting("operations")]);
   const taskWho = viewWhere(opts.view, user, { owner: "ownerId", pending: { status: { in: OPEN_TASK } } });
@@ -83,7 +88,7 @@ export async function loadQueue(user: CurrentUser, opts: { view: ActivityView; s
     createdBy: t.createdById ?? "",
     createdAt: t.createdAt,
     dueAt,
-    overdue: Boolean(dueAt && dueAt < now && OPEN_TASK.includes(t.status)),
+    overdue: Boolean(dueAt && past(dueAt, source) && OPEN_TASK.includes(t.status)),
     status: TASK_STATUS_NAME[t.status],
     statusLabel: TASK_STATUS_LABEL[t.status],
     statusColor: null,

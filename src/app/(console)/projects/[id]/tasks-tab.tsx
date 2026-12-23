@@ -23,6 +23,7 @@ import { pageSizeOf, sortDirOf } from "@/lib/list-table";
 import { BOARD_VIEWS, boardView, inView, sortTasks, type BoardTask } from "@/lib/projects/board";
 import type { ProjectAccess } from "@/lib/projects/service";
 import { NOBODY, TASK_SORT_COLUMNS, taskLayout, taskListSort, taskPage, type TaskLayout } from "@/lib/projects/task-list";
+import { dayIsOver } from "@/lib/tasks/progress";
 import { formatDateTime } from "@/lib/time";
 import { workingOf, workingText } from "@/lib/requests/worklog-timer";
 import { projectTaskTimers } from "@/lib/projects/task-timers";
@@ -66,15 +67,16 @@ type Props<T extends TaskRow> = {
   /** Phase 217: the task module's active additional fields (columns and sorts of the List view). */
   fields: ListFieldDef[];
   money: (amount: number) => string;
-  /** Midnight today: a scheduled end before it, with the task not done, is overdue. */
-  today: Date;
+  /** Now, and the viewer's zone: a task not done is overdue once the day of its scheduled end is over there (Phase 411). */
+  now: Date;
+  zone: string;
   /** A task's form inside its card (the Template view), for people who may change it. */
   editor: (t: T) => ReactNode;
   /** The task board, shown in the Board layout. */
   board: ReactNode;
 };
 
-export async function TasksTab<T extends TaskRow>({ projectId, tasks, milestones, access, userId, members, params, columns, refresh, density, fields, money, today, editor, board }: Props<T>) {
+export async function TasksTab<T extends TaskRow>({ projectId, tasks, milestones, access, userId, members, params, columns, refresh, density, fields, money, now, zone, editor, board }: Props<T>) {
   const layout: TaskLayout = taskLayout(params.layout);
   const view = boardView(params.view, milestones.map((m) => m.value));
   const sort = taskListSort(params.sort);
@@ -145,7 +147,7 @@ export async function TasksTab<T extends TaskRow>({ projectId, tasks, milestones
   const canAssign = canEdit && access.limit !== "tasks";
   const checkbox = (t: T, className?: string) =>
     bulk ? <input type="checkbox" form={FORM} name="ids" value={t.id} aria-label={`Select ${t.title}`} className={cx("h-4 w-4 accent-indigo-600", className)} /> : null;
-  const overdue = (t: TaskRow) => Boolean(t.dueDate && t.dueDate < today && t.status !== "COMPLETED");
+  const overdue = (t: TaskRow) => Boolean(t.dueDate && dayIsOver(t.dueDate, now, zone) && t.status !== "COMPLETED");
   const statusOf = (t: TaskRow) => TASK_STATUS_LABEL[t.status as keyof typeof TASK_STATUS_LABEL] ?? t.status;
 
   // "Created by" names, only when that column is shown.

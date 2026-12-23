@@ -226,9 +226,8 @@ describe("while in the trash", () => {
     ctx.release = (await createRelease({ title: `${P}Guard release` }, people.admin)).id;
     await linkReleaseMilestone(ctx.release, ctx.keep, people.admin);
     await deleteMilestone(ctx.id, ctx.gone, people.admin);
-    // Ended half an hour ago (set after the trash, by hand): the end reminder is still due and the
-    // task is overdue now, so the jobs run at the real time and claim nothing else ahead of it.
-    await db.projectTask.updateMany({ where: { id: { in: [ctx.keepTask, ctx.goneTask] } }, data: { dueDate: new Date(Date.now() - 30 * 60_000) } });
+    // Due the day before yesterday (set after the trash, by hand): overdue at the real time.
+    await db.projectTask.updateMany({ where: { id: { in: [ctx.keepTask, ctx.goneTask] } }, data: { dueDate: new Date(Date.now() - 2 * DAY) } });
   });
 
   const shows = (value: unknown) => {
@@ -301,9 +300,14 @@ describe("while in the trash", () => {
   });
 
   it("gets no reminders or overdue notices", async () => {
+    // The jobs run at the real time and claim nothing else ahead of it: overdue first, then a day
+    // two days ahead with both reminders set to three days before (Phase 411: a day begins and ends
+    // where the desk is).
+    const both = { where: { id: { in: [ctx.keepTask, ctx.goneTask] } } };
+    await sendTaskOverdueNotices();
+    await db.projectTask.updateMany({ ...both, data: { startDate: new Date(Date.now() + 2 * DAY), dueDate: new Date(Date.now() + 2 * DAY), notifyBeforeMinutes: 3 * 1440, notifyBeforeEndMinutes: 3 * 1440 } });
     await sendTaskStartReminders();
     await sendTaskEndReminders();
-    await sendTaskOverdueNotices();
     const rows = await db.projectTask.findMany({ where: { id: { in: [ctx.keepTask, ctx.goneTask] } }, select: { id: true, startRemindedFor: true, endRemindedFor: true, overdueNotifiedFor: true } });
     const kept = rows.find((r) => r.id === ctx.keepTask)!;
     const gone = rows.find((r) => r.id === ctx.goneTask)!;

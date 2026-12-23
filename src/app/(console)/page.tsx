@@ -215,7 +215,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   // One segment of the joined Site / Group filter: an icon inside a borderless select, with a
   // caret drawn after it. The outline gives way to an indigo border for keyboard focus.
   const filterSelect =
-    "h-full min-w-0 cursor-pointer appearance-none truncate rounded-[0.75rem] border border-transparent bg-transparent pl-8 pr-8 text-[0.8125rem] font-semibold text-sd-text max-sm:w-full focus:outline-none focus-visible:border-indigo-500";
+    "h-full min-w-0 cursor-pointer appearance-none truncate rounded-[0.75rem] border border-transparent bg-transparent pl-8 pr-8 text-[0.8125rem] font-semibold text-sd-text w-full focus:outline-none focus-visible:border-indigo-500";
   const caret = <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-slate-500" aria-hidden />;
   // A greeting for the time of day in the desk's time zone, above the title.
   const now = DateTime.now().setZone(appTimeZone());
@@ -294,11 +294,11 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
             <span>{now.toFormat("cccc d LLLL")}</span>
           </div>
         </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Form action="/" prefetch={false} className="flex items-center gap-2 max-sm:w-full" aria-label="Dashboard filter">
+        <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center gap-2">
+          <Form action="/" prefetch={false} className="flex min-w-0 max-w-full items-center gap-2 max-sm:w-full" aria-label="Dashboard filter">
             {current !== "helpdesk" ? <input type="hidden" name="dashboard" value={current} /> : null}
-            {/* One bar of choices; on a phone, two beside each other. */}
-            <div className="inline-flex h-10 divide-x divide-sd-border rounded-[0.75rem] bg-white shadow-card max-sm:grid max-sm:h-auto max-sm:w-full max-sm:grid-cols-2 max-sm:divide-x-0">
+            {/* One bar of choices, narrower than its names when the page is; on a phone, two beside each other. */}
+            <div className="inline-flex h-10 min-w-0 max-w-full divide-x divide-sd-border rounded-[0.75rem] bg-white shadow-card max-sm:grid max-sm:h-auto max-sm:w-full max-sm:grid-cols-2 max-sm:divide-x-0">
               {custom || def.site ? (
                 <span className="relative flex min-w-0 items-center max-sm:h-10">
                   <MapPin className="pointer-events-none absolute left-2.5 h-4 w-4 text-indigo-500" aria-hidden />

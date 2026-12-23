@@ -1,6 +1,6 @@
 import { DateTime } from "luxon";
 import { describe, expect, it } from "vitest";
-import { activityView, columnKeyOf, createdRange, listDetail, queueColumns, sortQueue, TIME_RANGES, type QueueItem, type TimeRange } from "./activity-queue";
+import { activityView, columnKeyOf, createdRange, listDetail, queueColumns, sortQueue, TIME_RANGES, whenText, type QueueItem, type TimeRange } from "./activity-queue";
 
 const zone = "Asia/Kolkata";
 // The reference read on Tuesday 3 November 2026 at 19:51, weeks starting on Sunday.
@@ -85,11 +85,40 @@ describe("sorting", () => {
   const titles = (r: QueueItem[]) => r.map((i) => i.title);
 
   it("sorts by any column, blanks last either way", () => {
-    expect(titles(sortQueue(rows, "created", "desc"))).toEqual(["A", "b", "c"]);
-    expect(titles(sortQueue(rows, "subject", "asc"))).toEqual(["A", "b", "c"]);
-    expect(titles(sortQueue(rows, "due", "asc"))).toEqual(["c", "b", "A"]);
-    expect(titles(sortQueue(rows, "due", "desc"))).toEqual(["b", "c", "A"]);
-    expect(titles(sortQueue(rows, "priority", "desc"))).toEqual(["A", "b", "c"]);
+    expect(titles(sortQueue(rows, "created", "desc", zone))).toEqual(["A", "b", "c"]);
+    expect(titles(sortQueue(rows, "subject", "asc", zone))).toEqual(["A", "b", "c"]);
+    expect(titles(sortQueue(rows, "due", "asc", zone))).toEqual(["c", "b", "A"]);
+    expect(titles(sortQueue(rows, "due", "desc", zone))).toEqual(["b", "c", "A"]);
+    expect(titles(sortQueue(rows, "priority", "desc", zone))).toEqual(["A", "b", "c"]);
+  });
+});
+
+// Phase 411: a project task is due and scheduled by the day, kept at midnight UTC.
+describe("a project task's days", () => {
+  const at = (s: string) => new Date(s);
+  const days = { source: "project" as const, scheduledStart: at("2026-12-22T00:00:00Z"), scheduledEnd: at("2026-12-23T00:00:00Z"), dueAt: at("2026-12-23T00:00:00Z") };
+  const task = item({ title: "task", ...days });
+
+  it("are shown without a time, in any zone; the same instant on another task is a moment", () => {
+    for (const z of [zone, "America/New_York"]) {
+      expect(whenText(task, task.dueAt!, z)).toBe("23 Dec 2026");
+      expect(listDetail(task, "scheduledStart", z)).toBe("22 Dec 2026");
+      expect(listDetail(task, "scheduledEnd", z)).toBe("23 Dec 2026");
+    }
+    const timed = item({ ...days, source: "work" });
+    expect(whenText(timed, timed.dueAt!, zone)).toMatch(/^23 Dec 2026, 5:30/);
+    expect(listDetail(timed, "scheduledEnd", "America/New_York")).toMatch(/^22 Dec 2026, 7:00/);
+  });
+
+  it("sort from the start of the first day to the end of the last, where the person is", () => {
+    const timed = (title: string, s: string) => item({ title, scheduledStart: at(s), scheduledEnd: at(s), dueAt: at(s) });
+    const order = (key: "due" | "scheduledStart" | "scheduledEnd", z: string, others: QueueItem[]) => sortQueue([...others, task], key, "asc", z).map((i) => i.title);
+    // India: the 22nd begins at 18:30 UTC on the 21st, the 23rd ends at 18:30 UTC.
+    expect(order("scheduledStart", zone, [timed("before", "2026-12-21T18:00:00Z"), timed("after", "2026-12-21T19:00:00Z")])).toEqual(["before", "task", "after"]);
+    for (const key of ["due", "scheduledEnd"] as const) expect(order(key, zone, [timed("before", "2026-12-23T18:00:00Z"), timed("after", "2026-12-23T19:00:00Z")])).toEqual(["before", "task", "after"]);
+    // New York: from 05:00 UTC on the 22nd to 05:00 UTC on the 24th.
+    expect(order("scheduledStart", "America/New_York", [timed("before", "2026-12-22T04:00:00Z"), timed("after", "2026-12-22T06:00:00Z")])).toEqual(["before", "task", "after"]);
+    for (const key of ["due", "scheduledEnd"] as const) expect(order(key, "America/New_York", [timed("before", "2026-12-24T04:00:00Z"), timed("after", "2026-12-24T06:00:00Z")])).toEqual(["before", "task", "after"]);
   });
 });
 
@@ -161,10 +190,9 @@ describe("board columns", () => {
 });
 
 describe("list details", () => {
-  const at = (d: Date) => d.toISOString().slice(0, 10);
   it("shows each chosen detail, a dash when blank and Unassigned for no priority", () => {
     const full = item({ statusLabel: "Completed", group: "Network", owner: "Zoe", site: "Pune", scheduledStart: new Date("2026-11-02T00:00:00Z"), scheduledEnd: new Date("2026-11-03T00:00:00Z") });
-    expect(["status", "priority", "group", "owner", "scheduledStart", "scheduledEnd", "site"].map((k) => listDetail(full, k, at))).toEqual(["Completed", "Unassigned", "Network", "Zoe", "2026-11-02", "2026-11-03", "Pune"]);
-    expect(["group", "owner", "scheduledStart", "scheduledEnd", "site"].map((k) => listDetail(item({}), k, at))).toEqual(["-", "-", "-", "-", "-"]);
+    expect(["status", "priority", "group", "owner", "scheduledStart", "scheduledEnd", "site"].map((k) => listDetail(full, k, "UTC"))).toEqual(["Completed", "Unassigned", "Network", "Zoe", "2 Nov 2026, 12:00 am", "3 Nov 2026, 12:00 am", "Pune"]);
+    expect(["group", "owner", "scheduledStart", "scheduledEnd", "site"].map((k) => listDetail(item({}), k, "UTC"))).toEqual(["-", "-", "-", "-", "-"]);
   });
 });

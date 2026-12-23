@@ -3,6 +3,8 @@
 // the viewer may see are counted.
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { db } from "@/lib/db";
+import { dayIsOver } from "@/lib/tasks/progress";
+import { zoneOf } from "@/lib/time";
 import { LIVE_TASK } from "./trash";
 import { projectWhereFor } from "./service";
 
@@ -13,11 +15,11 @@ const OPEN = ["OPEN", "IN_PROGRESS", "ON_HOLD"] as const;
 /** Remaining hours of a task: its estimate less the share already done. */
 export const remainingHours = (t: { estimatedHours: number | null; percent: number }) => ((t.estimatedHours ?? 0) * (100 - Math.min(Math.max(t.percent, 0), 100))) / 100;
 
-export async function resourceLoad(user: CurrentUser, opts: { projectId?: string } = {}) {
+export async function resourceLoad(user: CurrentUser, opts: { projectId?: string } = {}, now = new Date()) {
   const scope = projectWhereFor(user, "view");
   if (!scope) return [];
   const projectWhere = { AND: [scope, { isDeleted: false }, opts.projectId ? { id: opts.projectId } : { status: { statusType: "PENDING" as const } }] };
-  const now = new Date();
+  const zone = zoneOf(user);
   const [tasks, time, members] = await Promise.all([
     db.projectTask.findMany({ where: { project: projectWhere, ...LIVE_TASK, status: { in: [...OPEN] }, ownerId: { not: null } }, select: { ownerId: true, projectId: true, estimatedHours: true, percent: true, dueDate: true } }),
     db.timeEntry.groupBy({ by: ["technicianId"], where: { project: projectWhere, technicianId: { not: null } }, _sum: { minutes: true } }),
@@ -36,7 +38,7 @@ export async function resourceLoad(user: CurrentUser, opts: { projectId?: string
     const r = row(t.ownerId!, names.get(t.ownerId!) ?? "Unknown");
     r.openTasks += 1;
     r.remainingHours += remainingHours(t);
-    if (t.dueDate && t.dueDate < now) r.overdueTasks += 1;
+    if (t.dueDate && dayIsOver(t.dueDate, now, zone)) r.overdueTasks += 1;
     r.projectIds.add(t.projectId);
   }
   for (const t of time) row(t.technicianId!, names.get(t.technicianId!) ?? "Unknown").loggedMinutes += t._sum.minutes ?? 0;

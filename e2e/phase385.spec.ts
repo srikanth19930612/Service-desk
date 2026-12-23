@@ -61,6 +61,8 @@ test("the key numbers follow the chosen period and comparison", async ({ page })
 
 test("the custom dates open clear of the module menu, wherever the filter bar wraps", async ({ page }) => {
   test.setTimeout(120_000);
+  // A site with a long name: the bar is as wide as the page lets it be, and no wider.
+  task("on", `${Date.now().toString(36)}-${"wide".repeat(15)}`);
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
   const button = page.getByText("Custom dates", { exact: true });
   const dates = page.getByRole("form", { name: "Custom dates" });
@@ -76,6 +78,7 @@ test("the custom dates open clear of the module menu, wherever the filter bar wr
       expect(box.x).toBeGreaterThanOrEqual(menu.x + menu.width);
       expect(box.x + box.width).toBeLessThanOrEqual(width);
     }).toPass({ timeout: 20_000 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
     starts.push((await button.boundingBox())!.x);
     // Nothing lies over its button.
     await dates.getByRole("button", { name: "Show these dates" }).click({ trial: true });

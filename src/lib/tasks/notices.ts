@@ -9,7 +9,8 @@
 //   open one is finished, and when one is overdue (request and problem: the technician; change:
 //   the owner; release: the manager; project: the owner, and the milestone's owner too).
 // - Overdue (worker, hourly): once per deadline, to the task's owner (else its group's
-//   technicians) and the record's owner; marked whether or not the rules are on.
+//   technicians) and the record's owner; marked whether or not the rules are on. Phase 411: a
+//   project task is due on a day, so it is overdue once that day is over in the desk's zone.
 //
 // Nobody hears of their own action. Template plans, merges and reminders send nothing here.
 import type { Prisma, TaskStatus } from "@/generated/prisma/client";
@@ -19,6 +20,8 @@ import { notifyEvent } from "@/lib/notify-event";
 import { LIVE_TASK } from "@/lib/projects/trash";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
+import { todayIn } from "@/lib/tasks/progress";
+import { appTimeZone } from "@/lib/time";
 
 type Tx = Prisma.TransactionClient | typeof db;
 export type TaskKind = "request" | "problem" | "change" | "release" | "project";
@@ -197,7 +200,7 @@ type Due = { id: string; kind: TaskKind; parentId: string; deadline: Date };
  * is told once per deadline; the mark is set whether or not the rules are on, and a new
  * deadline sends it again.
  */
-export async function sendTaskOverdueNotices(now = new Date()) {
+export async function sendTaskOverdueNotices(now = new Date(), zone = appTimeZone()) {
   const due: Due[] = [
     ...(
       await db.$queryRaw<{ id: string; parentId: string; deadline: Date }[]>`
@@ -226,7 +229,7 @@ export async function sendTaskOverdueNotices(now = new Date()) {
         SELECT t.id, t."projectId" AS "parentId", t."dueDate" AS deadline
         FROM "ProjectTask" t JOIN "Project" p ON p.id = t."projectId"
         WHERE NOT p."isDeleted" AND t."trashedAt" IS NULL AND t.status NOT IN ('COMPLETED', 'CANCELED')
-          AND t."dueDate" < ${now} AND t."dueDate" IS DISTINCT FROM t."overdueNotifiedFor"
+          AND t."dueDate" < ${todayIn(now, zone)} AND t."dueDate" IS DISTINCT FROM t."overdueNotifiedFor"
         LIMIT 1000`
     ).map((r) => ({ ...r, kind: "project" as const })),
   ];

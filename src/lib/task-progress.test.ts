@@ -1,6 +1,6 @@
 // Phase 187: a task's Progress on its page, worded as the reference words it.
 import { describe, expect, it } from "vitest";
-import { endOfDay, spanText, taskPageProgress, taskProgress } from "./tasks/progress";
+import { dayIsOver, endOfDay, spanText, startOfDay, taskPageProgress, taskProgress } from "./tasks/progress";
 
 const at = (s: string) => new Date(s);
 
@@ -37,6 +37,17 @@ describe("a task's progress", () => {
       text: "1 day 4 hrs ahead",
       late: false,
     });
+  });
+
+  it("begins and ends a calendar day where the person is (Phase 411)", () => {
+    const due = at("2026-12-23T00:00:00Z");
+    expect(startOfDay(due, "Asia/Kolkata").toISOString()).toBe("2026-12-22T18:30:00.000Z");
+    expect(startOfDay(due, "America/New_York").toISOString()).toBe("2026-12-23T05:00:00.000Z");
+    // Over from the next midnight there, not a second before.
+    expect([at("2026-12-23T18:29:59Z"), at("2026-12-23T18:30:00Z")].map((now) => dayIsOver(due, now, "Asia/Kolkata"))).toEqual([false, true]);
+    expect([at("2026-12-24T04:59:59Z"), at("2026-12-24T05:00:00Z")].map((now) => dayIsOver(due, now, "America/New_York"))).toEqual([false, true]);
+    // The day the clocks go back in New York has 25 hours.
+    expect(endOfDay(at("2026-11-01T00:00:00Z"), "America/New_York").getTime() - startOfDay(at("2026-11-01T00:00:00Z"), "America/New_York").getTime()).toBe(25 * 3_600_000);
   });
 
   it("measures request and work tasks to their scheduled end, else their due date", () => {

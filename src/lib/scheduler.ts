@@ -6,12 +6,13 @@ import { DateTime } from "luxon";
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { db } from "@/lib/db";
-import { listTasks } from "@/lib/my-tasks";
+import { listTasks, type TaskRow } from "@/lib/my-tasks";
 import { onlineTechnicians } from "@/lib/presence";
 import { scopeFor } from "@/lib/permissions";
 import { formatRef } from "@/lib/requests/ref";
 import { requestWhereFor } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
+import { startOfDay } from "@/lib/tasks/progress";
 import { appTimeZone } from "@/lib/time";
 
 export const MAX_TECHNICIANS = 100;
@@ -29,6 +30,8 @@ export function weekStart(param: unknown, zone = appTimeZone(), first = 1): Date
 
 export const weekDays = (start: DateTime) => Array.from({ length: 7 }, (_, i) => start.plus({ days: i }));
 const dayKey = (d: Date, zone: string) => DateTime.fromJSDate(d, { zone }).toISODate()!;
+/** When a task is due in the desk's zone. Phase 411: one due on a day (a project task) has its place at the start of that day. */
+const taskTime = (t: TaskRow, zone: string) => (t.dueAt && t.wholeDay ? startOfDay(t.dueAt, zone) : t.dueAt);
 
 /** Holiday names by yyyy-MM-dd for a holiday group (recurring ones repeat every year). */
 function holidayLookup(holidays: { name: string; date: Date; recurring: boolean }[], days: DateTime[]) {
@@ -153,7 +156,7 @@ export async function teamAvailability(
     bump(c.ownerId, c.scheduledStart, "changes");
     if (c.implementerId !== c.ownerId) bump(c.implementerId, c.scheduledStart, "changes");
   }
-  for (const t of tasks.rows) if (ids.includes(t.ownerId ?? "")) bump(t.ownerId, t.dueAt, "tasks");
+  for (const t of tasks.rows) if (ids.includes(t.ownerId ?? "")) bump(t.ownerId, taskTime(t, zone), "tasks");
 
   const rows: TeamRow[] = techs.map((t) => {
     const hol = lookupFor(t.siteId);
@@ -189,7 +192,8 @@ export async function teamAvailability(
   return { days, rows, more: techs.length === MAX_TECHNICIANS };
 }
 
-export type AgendaItem = { time: Date; kind: string; title: string; href: string };
+/** `wholeDay`: due on that day, at no time of it (listed first under the day). */
+export type AgendaItem = { time: Date; wholeDay?: boolean; kind: string; title: string; href: string };
 
 /** One person's week: their requests due, changes they own or carry out, tasks, reminders. */
 export async function myWeek(viewer: CurrentUser, start: DateTime) {
@@ -222,7 +226,7 @@ export async function myWeek(viewer: CurrentUser, start: DateTime) {
   const items: AgendaItem[] = [
     ...requests.map((r) => ({ time: r.resolutionDueAt!, kind: "Request due", title: `${formatRef(r, settings)} ${r.subject}`, href: `/requests/${r.number}` })),
     ...changes.map((c) => ({ time: c.scheduledStart!, kind: "Change starts", title: `${itsm.changePrefix}${c.number} ${c.title}`, href: `/changes/${c.number}` })),
-    ...tasks.rows.filter((t) => t.dueAt && t.dueAt >= from && t.dueAt < to).map((t) => ({ time: t.dueAt!, kind: `${t.module === "Activity" ? "Activity" : "Task"} due`, title: t.title, href: t.href })),
+    ...tasks.rows.map((t) => ({ t, time: taskTime(t, zone) })).filter(({ time }) => time && time >= from && time < to).map(({ t, time }) => ({ time: time!, wholeDay: t.wholeDay, kind: `${t.module === "Activity" ? "Activity" : "Task"} due`, title: t.title, href: t.href })),
     ...reminders.map((r) => ({ time: r.remindAt, kind: "Reminder", title: r.note, href: "/reminders" })),
   ].sort((a, b) => a.time.getTime() - b.time.getTime());
   const byDay = weekDays(start).map((d) => {

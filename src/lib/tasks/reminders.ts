@@ -1,16 +1,21 @@
 // "Notify before scheduled start": tells a task's owner a set time before the task is due to
 // start. Runs every few minutes (worker job tasks.start-reminders) over the four task tables.
 // Each task is reminded once per scheduled start; moving the start re-arms the reminder.
+// Phase 411: a project task starts on a day: from the midnight that begins it in the desk's zone,
+// and the mail names the day alone. Its mark keeps the day as stored.
 import { db } from "@/lib/db";
 import { LIVE_TASK } from "@/lib/projects/trash";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
-import { formatDateTimeFor } from "@/lib/time";
+import { startOfDay } from "@/lib/tasks/progress";
+import { appTimeZone, formatDateFor, formatDateTimeFor } from "@/lib/time";
 
 type Due = {
   id: string;
   title: string;
   start: Date;
+  /** A project task: the day it starts on, as stored. */
+  day?: Date;
   notifyBeforeMinutes: number;
   owner: { name: string; email: string; isActive: boolean; dateTimeFormat: string | null } | null;
   parent: string;
@@ -25,11 +30,13 @@ const OPEN = {
 const ownerSel = { select: { name: true, email: true, isActive: true, dateTimeFormat: true } };
 
 /** Tasks whose reminder time has come and that were not reminded for this start yet. */
-async function dueTasks(now: Date): Promise<Due[]> {
+async function dueTasks(now: Date, zone: string): Promise<Due[]> {
   // The longest choice is a week, so nothing starting more than a week ahead can be due.
   const horizon = new Date(now.getTime() + 7 * 24 * 60 * 60_000);
   const recent = new Date(now.getTime() - 60 * 60_000);
   const window = { gte: recent, lte: horizon };
+  // A day begins up to 14 hours before or 12 after its UTC midnight: asked for with a day to spare.
+  const dayWindow = { gte: new Date(recent.getTime() - 24 * 60 * 60_000), lte: new Date(horizon.getTime() + 24 * 60 * 60_000) };
   const base = {
     notifyBeforeMinutes: { not: null },
     status: OPEN,
@@ -55,7 +62,7 @@ async function dueTasks(now: Date): Promise<Due[]> {
         include: { owner: ownerSel },
       }),
       db.projectTask.findMany({
-        where: { ...base, ...LIVE_TASK, startDate: window },
+        where: { ...base, ...LIVE_TASK, startDate: dayWindow },
         include: { owner: ownerSel, project: { select: { title: true } } },
       }),
     ],
@@ -141,11 +148,14 @@ async function dueTasks(now: Date): Promise<Due[]> {
   for (const t of projectTasks) {
     if (!t.startDate || t.startRemindedFor?.getTime() === t.startDate.getTime())
       continue;
-    const start = t.startDate;
+    const day = t.startDate;
+    const start = startOfDay(day, zone);
+    if (start < recent) continue;
     out.push({
       id: t.id,
       title: t.title,
       start,
+      day,
       notifyBeforeMinutes: t.notifyBeforeMinutes!,
       owner: t.owner,
       parent: `project ${t.project.title}`,
@@ -154,7 +164,7 @@ async function dueTasks(now: Date): Promise<Due[]> {
       mark: () =>
         db.projectTask.update({
           where: { id: t.id },
-          data: { startRemindedFor: start },
+          data: { startRemindedFor: day },
         }),
     });
   }
@@ -164,9 +174,9 @@ async function dueTasks(now: Date): Promise<Due[]> {
 }
 
 /** Sends the start reminders that are due; returns how many tasks were reminded. */
-export async function sendTaskStartReminders(now = new Date()) {
+export async function sendTaskStartReminders(now = new Date(), zone = appTimeZone()) {
   let sent = 0;
-  for (const t of await dueTasks(now)) {
+  for (const t of await dueTasks(now, zone)) {
     if (t.owner?.isActive) {
       await notifyEvent(
         db,
@@ -174,7 +184,7 @@ export async function sendTaskStartReminders(now = new Date()) {
         {
           "task.title": t.title,
           "task.parent": t.parent,
-          "task.start": formatDateTimeFor(t.owner, t.start),
+          "task.start": t.day ? formatDateFor(t.owner, t.day, "UTC") : formatDateTimeFor(t.owner, t.start),
           "user.name": t.owner.name,
           "task.dueBy": "",
           "actor.name": "",

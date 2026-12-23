@@ -17,6 +17,7 @@ import {
   groupByOf,
   listDetail,
   modeOf,
+  onWholeDays,
   queueColumns,
   UNASSIGNED,
   SHOWING,
@@ -27,6 +28,7 @@ import {
   SORTS,
   TIME_RANGES,
   timeRangeOf,
+  whenText,
   type QueueItem,
 } from "@/lib/activity-queue";
 import { loadQueue, QUEUE_LIMIT } from "@/lib/activity-queue-data";
@@ -66,7 +68,7 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
     listColumnsFor(user.id, "activities"),
     boardPrefsFor(user.id, group),
   ]);
-  const rows = sortQueue(items, sort, dir);
+  const rows = sortQueue(items, sort, dir, zone);
   const standard = queueColumns(rows, group, { statuses, priorities, owners });
   const board = mode === "board" ? arrangeColumns(standard, prefs) : [];
   const dialog = mode === "board" && group === "status" ? await requestStatusDialog() : null;
@@ -206,7 +208,7 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
                     {i.kind === "task" ? <span>Associated Module: {i.module}</span> : null}
                     {details.map((d) => (
                       <span key={d.key}>
-                        {d.label} : {listDetail(i, d.key, (at) => formatDateTime(at, zone))}
+                        {d.label} : {listDetail(i, d.key, zone)}
                       </span>
                     ))}
                     {i.record ? (
@@ -312,10 +314,11 @@ function ManageColumns({ group, columns, prefs }: { group: keyof typeof MANAGE_T
   );
 }
 
-/** The reference's due date: a small calendar leaf and the weekday and time, red when late. */
+/** The reference's due date: a small calendar leaf and the weekday and time, red when late. A project task is due on a day: no time. */
 function DueBy({ item, zone }: { item: QueueItem; zone: string }) {
   if (!item.dueAt) return <span className="text-sd-muted">—</span>;
-  const d = DateTime.fromJSDate(item.dueAt, { zone });
+  const wholeDay = onWholeDays(item);
+  const d = DateTime.fromJSDate(item.dueAt, { zone: wholeDay ? "UTC" : zone });
   // The time on the 24-hour clock when the person's date format uses one.
   const pattern = currentDateTimeFormat();
   const clock = pattern !== "default" && pattern.includes("H") ? "HH:mm" : "h:mm a";
@@ -328,9 +331,15 @@ function DueBy({ item, zone }: { item: QueueItem; zone: string }) {
       </span>
       <span className="text-[0.8rem] leading-tight">
         <span className="sr-only">Due {d.toFormat("d LLL yyyy")}, </span>
-        {d.toFormat("ccc")} by
-        <br />
-        {d.toFormat(clock)}
+        {wholeDay ? (
+          d.toFormat("ccc")
+        ) : (
+          <>
+            {d.toFormat("ccc")} by
+            <br />
+            {d.toFormat(clock)}
+          </>
+        )}
         {item.overdue ? <span className="sr-only"> (overdue)</span> : null}
       </span>
     </div>
@@ -340,5 +349,5 @@ function DueBy({ item, zone }: { item: QueueItem; zone: string }) {
 function cardMeta(i: QueueItem, density: "compact" | "comfort", zone: string) {
   const base = `${i.createdBy} · ${formatDateTime(i.createdAt, zone)} · ${i.priority?.name ?? "No priority"} · ${i.owner ?? "Unassigned"}`;
   if (density === "compact") return base;
-  return `${base} · ${i.statusLabel}${i.dueAt ? ` · Due ${formatDateTime(i.dueAt, zone)}${i.overdue ? " (overdue)" : ""}` : ""}${i.record ? ` · ${i.record.label}` : ""}`;
+  return `${base} · ${i.statusLabel}${i.dueAt ? ` · Due ${whenText(i, i.dueAt, zone)}${i.overdue ? " (overdue)" : ""}` : ""}${i.record ? ` · ${i.record.label}` : ""}`;
 }

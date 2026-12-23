@@ -3,6 +3,9 @@
 // and board columns); activity-queue-data.ts loads the rows.
 import { DateTime } from "luxon";
 import { weekStartOf } from "@/lib/calendar-period";
+import { dayText } from "@/lib/history-values";
+import { endOfDay, startOfDay } from "@/lib/tasks/progress";
+import { formatDateTime } from "@/lib/time";
 
 export const ACTIVITY_VIEWS = {
   mine: "My Pending Activities",
@@ -143,20 +146,30 @@ export type QueueItem = {
   scheduledEnd: Date | null;
 };
 
+/**
+ * Phase 411: a project task is due and scheduled by the day (`dueAt`, `scheduledStart` and
+ * `scheduledEnd` are calendar days kept at midnight UTC). Every other activity has a date and time.
+ */
+export const onWholeDays = (item: QueueItem) => item.source === "project";
+
+/** One of the item's due or scheduled dates as it is shown: the day alone for a project task, else with its time in `zone`. */
+export const whenText = (item: QueueItem, at: Date, zone: string) => (onWholeDays(item) ? dayText(at) : formatDateTime(at, zone));
+
 /** The task statuses under the reference's names; completed tasks sit with the closed requests. */
 export const TASK_STATUS_NAME = { OPEN: "Open", IN_PROGRESS: "In Progress", ON_HOLD: "On Hold", COMPLETED: "Closed", CANCELED: "Canceled" } as const;
 
 const text = (v: string | null) => v?.toLocaleLowerCase() ?? null;
-const time = (v: Date | null) => v?.getTime() ?? null;
+/** The moment a due or scheduled date stands for: a day begins, or ends, at midnight in `zone`. */
+const time = (item: QueueItem, v: Date | null, zone: string, edge: typeof startOfDay = endOfDay) => (v && onWholeDays(item) ? edge(v, zone) : v)?.getTime() ?? null;
 
-function sortValue(item: QueueItem, key: SortKey): string | number | null {
+function sortValue(item: QueueItem, key: SortKey, zone: string): string | number | null {
   switch (key) {
     case "createdBy":
       return text(item.createdBy);
     case "created":
       return item.createdAt.getTime();
     case "due":
-      return time(item.dueAt);
+      return time(item, item.dueAt, zone);
     case "group":
       return text(item.group);
     case "id":
@@ -166,9 +179,9 @@ function sortValue(item: QueueItem, key: SortKey): string | number | null {
     case "priority":
       return item.priority?.sortOrder ?? null;
     case "scheduledEnd":
-      return time(item.scheduledEnd);
+      return time(item, item.scheduledEnd, zone);
     case "scheduledStart":
-      return time(item.scheduledStart);
+      return time(item, item.scheduledStart, zone, startOfDay);
     case "site":
       return text(item.site);
     case "status":
@@ -178,12 +191,12 @@ function sortValue(item: QueueItem, key: SortKey): string | number | null {
   }
 }
 
-/** Sorted by one column; blanks always last, ties newest first. */
-export function sortQueue(items: QueueItem[], key: SortKey, dir: "asc" | "desc") {
+/** Sorted by one column; blanks always last, ties newest first. `zone`: where the person looking is. */
+export function sortQueue(items: QueueItem[], key: SortKey, dir: "asc" | "desc", zone: string) {
   const sign = dir === "asc" ? 1 : -1;
   return [...items].sort((a, b) => {
-    const x = sortValue(a, key);
-    const y = sortValue(b, key);
+    const x = sortValue(a, key, zone);
+    const y = sortValue(b, key, zone);
     if (x !== y) {
       if (x === null) return 1;
       if (y === null) return -1;
@@ -245,7 +258,7 @@ export function queueColumns(
 }
 
 /** One of the details the list's column chooser offers, as the row shows it ("-" when blank). */
-export function listDetail(item: QueueItem, key: string, at: (d: Date) => string): string {
+export function listDetail(item: QueueItem, key: string, zone: string): string {
   switch (key) {
     case "status":
       return item.statusLabel;
@@ -256,9 +269,9 @@ export function listDetail(item: QueueItem, key: string, at: (d: Date) => string
     case "owner":
       return item.owner ?? "-";
     case "scheduledEnd":
-      return item.scheduledEnd ? at(item.scheduledEnd) : "-";
+      return item.scheduledEnd ? whenText(item, item.scheduledEnd, zone) : "-";
     case "scheduledStart":
-      return item.scheduledStart ? at(item.scheduledStart) : "-";
+      return item.scheduledStart ? whenText(item, item.scheduledStart, zone) : "-";
     case "site":
       return item.site ?? "-";
     default:

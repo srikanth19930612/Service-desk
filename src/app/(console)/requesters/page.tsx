@@ -7,8 +7,8 @@ import { pageNumber } from "@/lib/record-number";
  * frame, for the same people (those who may manage users).
  */
 export default async function RequestersPage({ searchParams }: PageProps<"/requesters">) {
-  await requireAdmin("admin.users");
+  const user = await requireAdmin("admin.users");
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
-  return <UserList type="REQUESTER" q={q} page={pageNumber(sp.page)} from="requesters" />;
+  return <UserList type="REQUESTER" q={q} page={pageNumber(sp.page)} from="requesters" viewerId={user.id} table={sp} />;
 }

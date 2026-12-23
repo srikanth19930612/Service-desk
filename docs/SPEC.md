@@ -9405,6 +9405,20 @@ Asked for on 2026-12-18 ("Build all seven"), after a review of 100 screens on a 
   - **Unit:** `projects/resource-plan.test.ts` (day bounds in two time zones, the load of three whole days, a task of one day).
   - **Browser** (`e2e/phase410.spec.ts`, 1): the typed 60 % in the header with open tasks; the phone's Show button; a task's page and its bar without a time; names inside the diagram's boxes; a copy's dependencies; a closed milestone's actual end; Unlink within reach at 1440 px.
 
+## Phase 412 — Table settings on the Requesters and Technicians lists
+
+The lists of people had neither a compact view nor any choice of order. Both now have the other
+lists' Table settings (`src/app/(console)/admin/users/user-list.tsx`):
+
+- **Display density**: Compact or Comfort, each person's own choice, kept apart for requesters and
+  technicians. The requesters' choice holds in the console's tab and in Setup alike.
+- **Sort by column**: name, email, site or department, and for requesters the job title. People
+  without a value come last whichever way; ties go by name.
+- **Records per page**: 50 until chosen. Order and size stay in the address, through a search and
+  from page to page.
+
+Nobody's list changes until they choose. No migration.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

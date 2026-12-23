@@ -6,9 +6,9 @@ import { CATALOG_VIEW_KEY, DEFAULT_CATALOG_VIEW, catalogViewOf, type CatalogView
 
 /**
  * The lists whose Table settings offer it: the same as the refresh frequency's, and (Phase 356) the
- * portal's request list, which has a density and no refresh frequency.
+ * portal's request list, which has a density and no refresh frequency; Phase 412: and the lists of people.
  */
-export const DENSITY_LISTS = [...REFRESH_LISTS, "portalRequests"] as const;
+export const DENSITY_LISTS = [...REFRESH_LISTS, "portalRequests", "requesters", "technicians"] as const;
 export type DensityList = (typeof DENSITY_LISTS)[number];
 export const isDensityList = (v: unknown): v is DensityList => typeof v === "string" && (DENSITY_LISTS as readonly string[]).includes(v);
 

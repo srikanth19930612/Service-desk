@@ -10,6 +10,12 @@ import { saveListDensity, saveListRefresh } from "@/lib/list-refresh-store";
 
 /** A list's page, to show the new choice. A list inside a record page (a project's tasks) names its route pattern, which needs the type. */
 function revalidateList(list: DensityList) {
+  // Phase 412: the lists of people have no column choice; requesters also have a tab of their own.
+  if (list === "requesters" || list === "technicians") {
+    revalidatePath("/admin/users");
+    if (list === "requesters") revalidatePath("/requesters");
+    return;
+  }
   // The request list keeps its own columns (Phase 213 added its Table settings), the others are column lists.
   const path = list === "requests" ? "/requests" : LIST_COLUMN_SETS[list].path;
   if (path.includes("[")) revalidatePath(path, "page");

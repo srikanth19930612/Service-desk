@@ -11,7 +11,7 @@ describe("the choices", () => {
   });
 
   it("go on the lists with Table settings", () => {
-    for (const list of ["changes", "requests", "projectTasks"]) expect(isDensityList(list)).toBe(true);
+    for (const list of ["changes", "requests", "projectTasks", "requesters", "technicians"]) expect(isDensityList(list)).toBe(true);
     for (const bad of ["contracts", "activities", "toString"]) expect(isDensityList(bad)).toBe(false);
   });
 });

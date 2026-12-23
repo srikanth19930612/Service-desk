@@ -63,15 +63,102 @@ recorded_backup_folder() {
 # backup_file <path>: a real file with a backup's name. A link is not one: it could lead to any file
 # of the server, which the off-site copy would then upload.
 backup_file() {
-  [ -f "$1" ] && [ ! -L "$1" ] && [[ "${1##*/}" =~ ^(db-[A-Za-z0-9._-]{1,80}\.dump|storage-[A-Za-z0-9._-]{1,80}\.tar\.gz|sha256-[A-Za-z0-9._-]{1,80}\.txt)$ ]]
+  [ -f "$1" ] && [ ! -L "$1" ] && [[ "${1##*/}" =~ ^(db-[A-Za-z0-9._-]{1,80}\.dump(\.gpg)?|storage-[A-Za-z0-9._-]{1,80}\.tar\.gz(\.gpg)?|sha256-[A-Za-z0-9._-]{1,80}\.txt)$ ]]
 }
 
-# newest_backup <folder>: the newest database dump in it, or nothing.
+# newest_backup <folder>: the newest database dump in it, encrypted or not, or nothing.
 newest_backup() {
   local f
   while IFS= read -r f; do
     if backup_file "$f"; then printf '%s\n' "$f"; return 0; fi
-  done < <(ls -1t "$1"/db-*.dump 2> /dev/null || true)
+  done < <(ls -1t "$1"/db-*.dump "$1"/db-*.dump.gpg 2> /dev/null || true)
+}
+
+# backup_stamp <db-*.dump[.gpg] or storage-*.tar.gz[.gpg]>: the time in its name.
+backup_stamp() {
+  local name="${1##*/}"
+  name="${name%.gpg}"
+  case "$name" in
+    db-*.dump) name="${name#db-}"; name="${name%.dump}" ;;
+    storage-*.tar.gz) name="${name#storage-}"; name="${name%.tar.gz}" ;;
+  esac
+  printf '%s' "$name"
+}
+
+# storage_of <db-*.dump[.gpg]>: the attachments file made with it: beside it, and encrypted when it is.
+storage_of() {
+  local stamp gpg=""
+  stamp="$(backup_stamp "$1")"
+  case "$1" in *.gpg) gpg=".gpg" ;; esac
+  printf '%s/storage-%s.tar.gz%s' "$(dirname "$1")" "$stamp" "$gpg"
+}
+
+# Phase 413: encrypted backups. The server's owner names a file that holds a passphrase in
+# BACKUP_PASSPHRASE_FILE (environment or .env.deploy). backup.sh then encrypts what it makes with
+# GnuPG (AES-256, with a check that the file was not changed), as db-<time>.dump.gpg and
+# storage-<time>.tar.gz.gpg; the copies off the server are these same files. A restore, the drill
+# and anyone with the passphrase and gpg can open them: gpg --decrypt, nothing of this desk needed.
+#
+# backup_passphrase: sets PASSPHRASE_FILE, empty when backups are not encrypted. Returns 1 with the
+# reason in PASSPHRASE_PROBLEM when a file is named but must not be used. $1: the backup folder the
+# passphrase must not lie in (a key beside what it locks protects nothing).
+backup_passphrase() {
+  local file folder="${1:-}" real mode
+  PASSPHRASE_FILE=""; PASSPHRASE_PROBLEM=""
+  file="$(owner_setting BACKUP_PASSPHRASE_FILE)"
+  [ -n "$file" ] || return 0
+  if ! [[ "$file" =~ ^/[A-Za-z0-9._/-]+$ ]]; then PASSPHRASE_PROBLEM="BACKUP_PASSPHRASE_FILE must be a plain full path."; return 1; fi
+  if [ ! -f "$file" ] || [ -L "$file" ]; then PASSPHRASE_PROBLEM="The passphrase file $file is not there, or is a link."; return 1; fi
+  if [ "$(wc -c < "$file" | tr -d ' ')" -lt 24 ]; then PASSPHRASE_PROBLEM="The passphrase in $file is shorter than 24 characters."; return 1; fi
+  mode="$(stat -c %a "$file" 2> /dev/null || echo 600)"
+  if [ "${BACKUP_PASSPHRASE_ANY_MODE:-}" != "1" ] && [[ "$mode" != *00 ]]; then
+    PASSPHRASE_PROBLEM="The passphrase file $file can be read by others on this server (mode $mode). Run: chmod 600 $file"; return 1
+  fi
+  if [ -n "$folder" ] && [ -d "$folder" ]; then
+    real="$(cd "$(dirname "$file")" && pwd -P)"; folder="$(cd "$folder" && pwd -P)"
+    if [ "$real" = "$folder" ] || [[ "$real" == "$folder"/* ]]; then
+      PASSPHRASE_PROBLEM="The passphrase file $file lies in the backup folder. Keep it somewhere else on the server, and a copy of it off the server."; return 1
+    fi
+  fi
+  if ! command -v gpg > /dev/null 2>&1; then PASSPHRASE_PROBLEM="BACKUP_PASSPHRASE_FILE is set but gpg is not installed (apt-get install gnupg)."; return 1; fi
+  PASSPHRASE_FILE="$file"
+}
+
+# gpg with the passphrase, in a folder of its own: nothing is read from or left in anyone's keyring.
+gpg_sealed() {
+  local home status=0
+  home="$(mktemp -d)"
+  gpg --batch --yes --quiet --no-tty --no-options --homedir "$home" --pinentry-mode loopback --passphrase-file "$PASSPHRASE_FILE" "$@" || status=$?
+  gpgconf --homedir "$home" --kill gpg-agent > /dev/null 2>&1 || true
+  rm -rf -- "$home"
+  return "$status"
+}
+
+# seal_backup <file> <encrypted file>: needs PASSPHRASE_FILE. The result is read back before it counts.
+seal_backup() {
+  gpg_sealed --symmetric --cipher-algo AES256 --compress-algo none --s2k-mode 3 --s2k-digest-algo SHA512 --s2k-count 65011712 --output "$2" "$1" || return 1
+  [ "$(gpg_sealed --decrypt "$2" 2> /dev/null | sha256sum | cut -c1-64)" = "$(file_sha256 "$1")" ]
+}
+
+# open_backup <backup file>: sets OPENED to a file that can be read as it is: the file itself, or,
+# for an encrypted one, a new decrypted copy (OPENED_COPY=1: the caller removes it). Returns 1 with
+# the reason in OPEN_PROBLEM. The copy goes to BACKUP_TMP, else TMPDIR, else /tmp.
+open_backup() {
+  local out
+  OPENED="$1"; OPENED_COPY=0; OPEN_PROBLEM=""
+  case "$1" in *.gpg) ;; *) return 0 ;; esac
+  OPENED=""
+  if ! backup_passphrase; then OPEN_PROBLEM="$PASSPHRASE_PROBLEM"; return 1; fi
+  if [ -z "$PASSPHRASE_FILE" ]; then
+    OPEN_PROBLEM="${1##*/} is encrypted. Name the file that holds its passphrase in BACKUP_PASSPHRASE_FILE."; return 1
+  fi
+  out="$(mktemp "${BACKUP_TMP:-${TMPDIR:-/tmp}}/.opened-XXXXXX")" || { OPEN_PROBLEM="No room to open ${1##*/}."; return 1; }
+  # A changed file is only known at its end, when part of it is already written: never keep that.
+  if ! gpg_sealed --decrypt --output "$out" "$1" 2> /dev/null; then
+    rm -f -- "$out"
+    OPEN_PROBLEM="${1##*/} cannot be opened: the passphrase is not the one it was made with, or the file was changed."; return 1
+  fi
+  OPENED="$out"; OPENED_COPY=1
 }
 
 # archive_problem <storage-*.tar.gz>: says why it must not be unpacked, or nothing. Only files and
@@ -101,9 +188,10 @@ check_checksum() {
   local compose="$1" file="$2" name stamp column beside recorded actual r
   CHECKSUM_PROBLEM=""; CHECKSUM_FOUND=0
   name="${file##*/}"
+  # An encrypted backup's checksums are those of the encrypted files: it is checked before it is opened.
   case "$name" in
-    db-*.dump) stamp="${name#db-}"; stamp="${stamp%.dump}"; column="dbSha256" ;;
-    storage-*.tar.gz) stamp="${name#storage-}"; stamp="${stamp%.tar.gz}"; column="filesSha256" ;;
+    db-*.dump|db-*.dump.gpg) stamp="$(backup_stamp "$name")"; column="dbSha256" ;;
+    storage-*.tar.gz|storage-*.tar.gz.gpg) stamp="$(backup_stamp "$name")"; column="filesSha256" ;;
     *) return 0 ;;
   esac
   [[ "$stamp" =~ ^[A-Za-z0-9._-]{1,80}$ ]] || return 0

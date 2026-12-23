@@ -77,7 +77,7 @@ describe("filters and clean-up", () => {
   it("filter by text, type, module and time, and drop entries after 90 days", async () => {
     await logSystem({ message: `${P}old info`, module: "Assets", subModule: "Loans" });
     const old = await db.systemLog.findFirstOrThrow({ where: { message: `${P}old info` } });
-    await db.systemLog.update({ where: { id: old.id }, data: { createdAt: new Date(Date.now() - 100 * 86_400_000) } });
+    await db.systemLog.update({ where: { id: old.id }, data: { createdAt: new Date(Date.now() - 200 * 86_400_000) } });
     await logSystem({ message: `${P}fresh error`, module: "Assets", type: "ERROR", probableCause: "timeout" });
     const found = async (sp: Record<string, string>) =>
       (await db.systemLog.findMany({ where: { AND: [systemLogWhere(parseSystemLogParams(sp)), { message: { startsWith: P } }] }, select: { message: true } })).map((r) => r.message).sort();

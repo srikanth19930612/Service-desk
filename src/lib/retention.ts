@@ -1,7 +1,8 @@
 // Phase 381: Setup > Data retention. How long the worker's clean-ups keep things, set by an
 // administrator instead of fixed in code: days in the trash (contracts, projects, milestones,
 // purchase orders), bell notifications read and unread, and the System log. Defaults are the
-// periods that were fixed before (30, 90, 365, 90), so nothing changes until someone saves.
+// periods that were fixed before (30, 90, 365), so nothing changes until someone saves; the System
+// log's is 180 days since Phase 414, and never less.
 // A shorter period deletes what is already older at the next clean-up, so saving one that would
 // delete something asks first, with the counts.
 import * as z from "zod";
@@ -13,11 +14,21 @@ export type RetentionSettings = SettingValue<"retention">;
 
 const DAY_MS = 86_400_000;
 export const MAX_RETENTION_DAYS = 3650;
+/**
+ * Phase 414: the System log is kept at least this long, whatever is saved. Security rules ask for
+ * 180 days of logs (in India, the CERT-In Directions of 2022), and a log that an administrator can
+ * cut short tells little about what that administrator did.
+ */
+export const SYSTEM_LOG_MIN_DAYS = 180;
 
 /** The moment `days` before `now`: what is older goes. Pure. */
 export const daysBefore = (now: Date, days: number) => new Date(now.getTime() - days * DAY_MS);
 
-export const retentionSettings = () => getSetting("retention");
+/** The periods in force. A System log period saved before Phase 414 counts as the 180 days it must now be. */
+export const retentionSettings = async (): Promise<RetentionSettings> => {
+  const s = await getSetting("retention");
+  return { ...s, systemLogDays: Math.max(SYSTEM_LOG_MIN_DAYS, s.systemLogDays) };
+};
 
 /** Days a trashed contract, project, milestone or purchase order is kept before it goes for good. */
 export const trashDays = async () => (await getSetting("retention")).trashDays;
@@ -39,7 +50,7 @@ const form = z.object({
   trashDays: days("the trash"),
   notificationReadDays: days("read notifications"),
   notificationUnreadDays: days("all notifications"),
-  systemLogDays: days("the System log"),
+  systemLogDays: days("the System log").min(SYSTEM_LOG_MIN_DAYS, `Keep the System log for at least ${SYSTEM_LOG_MIN_DAYS} days.`),
 });
 
 export type RetentionInput = z.input<typeof form> & { confirm?: boolean };

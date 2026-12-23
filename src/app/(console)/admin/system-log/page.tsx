@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { ActionForm, ConfirmButton } from "@/components/action-form";
 import { Badge, DownloadLink, PageHeader, Table, Td } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -8,7 +7,6 @@ import { RANGES, type RangeKey } from "@/lib/requests/queries";
 import { retentionSettings } from "@/lib/retention";
 import { parseSystemLogParams, SYSTEM_LOG_PAGE_SIZE, systemLogQuery, systemLogWhere } from "@/lib/system-log";
 import { formatDateTime } from "@/lib/time";
-import { deleteAllSystemLogsAction, deleteSystemLogsAction } from "./actions";
 
 const control = "h-[2rem] rounded border border-sd-input bg-white px-2 text-[0.8667rem]";
 
@@ -36,7 +34,7 @@ export default async function SystemLogPage({ searchParams }: PageProps<"/admin/
     <div>
       <PageHeader
         title="System log"
-        description={`What the system did on its own: scheduled jobs that changed something, their failures and mail that could not be sent. Kept ${(await retentionSettings()).systemLogDays} days (Setup > Data retention).`}
+        description={`What the system did on its own: scheduled jobs that changed something, their failures and mail that could not be sent. Kept ${(await retentionSettings()).systemLogDays} days (Setup > Data retention); nobody can delete an entry sooner.`}
       />
       <form aria-label="Filter the system log" className="mb-3 flex flex-wrap items-end gap-2 text-[0.8667rem]">
         <input name="q" defaultValue={p.q} placeholder="Filter by message or cause" aria-label="Filter by message or cause" className={`${control} w-64`} />
@@ -77,38 +75,24 @@ export default async function SystemLogPage({ searchParams }: PageProps<"/admin/
           Export CSV
         </DownloadLink>
       </form>
-      <div className="mb-3 flex items-center gap-3 text-sm">
-        <span className="text-slate-600">{total} entries</span>
-        {total ? (
-          <ConfirmButton
-            action={deleteAllSystemLogsAction.bind(null, query.replace(/^\?/, ""))}
-            label={query ? "Delete all shown" : "Delete all"}
-            variant="ghost"
-            confirm={`Delete ${query ? "every entry these filters show" : "every entry"} (${total})?`}
-          />
-        ) : null}
-      </div>
-      <ActionForm action={deleteSystemLogsAction} submitLabel="Delete ticked">
-        <Table head={["", "System log message", "Module", "Sub module", "Action", "Type", "Time of occurrence", "Probable cause", "Performed by"]} empty="No entries.">
-          {rows.map((r) => (
-            <tr key={r.id} data-log={r.type}>
-              <Td>
-                <input type="checkbox" name="id" value={r.id} aria-label={`Select: ${r.message}`} />
-              </Td>
-              <Td className="max-w-md">{r.message}</Td>
-              <Td>{r.module}</Td>
-              <Td>{r.subModule ?? "—"}</Td>
-              <Td>{r.action ?? "—"}</Td>
-              <Td>
-                <Badge color={r.type === "ERROR" ? "#dc2626" : "#64748b"}>{r.type === "ERROR" ? "Error" : "Info"}</Badge>
-              </Td>
-              <Td className="whitespace-nowrap">{formatDateTime(r.createdAt)}</Td>
-              <Td className="max-w-xs text-xs text-slate-600">{r.probableCause ?? "—"}</Td>
-              <Td>{r.actor?.name ?? "System"}</Td>
-            </tr>
-          ))}
-        </Table>
-      </ActionForm>
+      {/* Phase 414: entries go only when their days are over. A log its readers can empty proves little. */}
+      <p className="mb-3 text-sm text-slate-600">{total} entries</p>
+      <Table head={["System log message", "Module", "Sub module", "Action", "Type", "Time of occurrence", "Probable cause", "Performed by"]} empty="No entries.">
+        {rows.map((r) => (
+          <tr key={r.id} data-log={r.type}>
+            <Td className="max-w-md">{r.message}</Td>
+            <Td>{r.module}</Td>
+            <Td>{r.subModule ?? "—"}</Td>
+            <Td>{r.action ?? "—"}</Td>
+            <Td>
+              <Badge color={r.type === "ERROR" ? "#dc2626" : "#64748b"}>{r.type === "ERROR" ? "Error" : "Info"}</Badge>
+            </Td>
+            <Td className="whitespace-nowrap">{formatDateTime(r.createdAt)}</Td>
+            <Td className="max-w-xs text-xs text-slate-600">{r.probableCause ?? "—"}</Td>
+            <Td>{r.actor?.name ?? "System"}</Td>
+          </tr>
+        ))}
+      </Table>
       {pages > 1 ? (
         <div className="mt-4 flex items-center gap-3 text-sm">
           {page > 1 ? (

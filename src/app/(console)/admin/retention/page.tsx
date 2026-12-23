@@ -2,11 +2,11 @@ import Link from "next/link";
 import { ActionForm, ConfirmLinesBox, FieldError } from "@/components/action-form";
 import { Card, Field, Input, PageHeader } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
-import { CLEAN_UP_TIMES, MAX_RETENTION_DAYS, retentionSettings } from "@/lib/retention";
+import { CLEAN_UP_TIMES, MAX_RETENTION_DAYS, retentionSettings, SYSTEM_LOG_MIN_DAYS } from "@/lib/retention";
 import { saveRetention } from "./actions";
 
-const daysInput = (name: string, value: number) => (
-  <Input id={name} name={name} type="number" min={1} max={MAX_RETENTION_DAYS} step={1} defaultValue={value} required className="w-32" />
+const daysInput = (name: string, value: number, min = 1) => (
+  <Input id={name} name={name} type="number" min={min} max={MAX_RETENTION_DAYS} step={1} defaultValue={value} required className="w-32" />
 );
 
 /**
@@ -49,8 +49,12 @@ export default async function RetentionPage() {
             <h2 id="log-title" className="font-semibold">
               System log
             </h2>
-            <Field label="Keep System log entries for (days)" name="systemLogDays" hint={`Deleted at ${CLEAN_UP_TIMES.hourly}.`}>
-              {daysInput("systemLogDays", s.systemLogDays)}
+            <Field
+              label="Keep System log entries for (days)"
+              name="systemLogDays"
+              hint={`At least ${SYSTEM_LOG_MIN_DAYS} days: security rules ask for that much, and nobody can delete an entry sooner. Older ones are deleted at ${CLEAN_UP_TIMES.hourly}.`}
+            >
+              {daysInput("systemLogDays", s.systemLogDays, SYSTEM_LOG_MIN_DAYS)}
               <FieldError name="systemLogDays" />
             </Field>
           </section>

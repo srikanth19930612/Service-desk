@@ -2,7 +2,7 @@ import { ActionForm, FieldError } from "@/components/action-form";
 import { Card, Checkbox, Field, Input, PageHeader, Table, Td } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { allowedBackupRoots, allowedOffsiteAccounts, minKeepDays, nextSlot } from "@/lib/backups/schedule";
-import { backupTimerSeen, JOB_STATUS_LABEL, OFFSITE_STATUS_LABEL, recentBackupJobs, timerState, type BackupJobStatus } from "@/lib/backups/service";
+import { backupTimerSeen, JOB_STATUS_LABEL, newestBackupEncrypted, OFFSITE_STATUS_LABEL, recentBackupJobs, timerState, type BackupJobStatus } from "@/lib/backups/service";
 import { getSetting } from "@/lib/settings";
 import { appTimeZone, formatDateTime, WEEKDAYS } from "@/lib/time";
 import { backUpNow, saveBackups } from "./actions";
@@ -16,7 +16,7 @@ export default async function BackupsPage() {
   await requireAdmin("admin.data");
   const now = new Date();
   const zone = appTimeZone();
-  const [settings, seen, jobs] = await Promise.all([getSetting("backups"), backupTimerSeen(), recentBackupJobs()]);
+  const [settings, seen, jobs, encrypted] = await Promise.all([getSetting("backups"), backupTimerSeen(), recentBackupJobs(), newestBackupEncrypted()]);
   const roots = allowedBackupRoots();
   const accounts = allowedOffsiteAccounts();
   const state = timerState(seen, now);
@@ -102,6 +102,14 @@ export default async function BackupsPage() {
               {process.env.BACKUP_COPY_DIR?.trim()
                 ? `Each backup is also copied to the shared folder ${process.env.BACKUP_COPY_DIR.trim()}, set on the server.`
                 : "Each backup can also be copied to a shared folder on another machine: the server's owner names it in BACKUP_COPY_DIR (docs/DEPLOYMENT.md, section 5)."}
+            </p>
+            {/* Phase 413: the passphrase is the server owner's, like the shared folder. */}
+            <p data-testid="backup-encryption" data-encrypted={encrypted ? "yes" : "no"} className="text-[0.8125rem] text-slate-600">
+              {encrypted
+                ? "Backups are encrypted with the passphrase kept on the server, and so is every copy of them. Keep a copy of the passphrase off the server: without it the backups cannot be opened."
+                : encrypted === null
+                  ? "Backups can be encrypted: the server's owner names a passphrase file in BACKUP_PASSPHRASE_FILE (docs/DEPLOYMENT.md, section 5)."
+                  : "Backups are not encrypted: whoever gets hold of a backup file can read everything in it. The server's owner names a passphrase file in BACKUP_PASSPHRASE_FILE (docs/DEPLOYMENT.md, section 5)."}
             </p>
             {/* Phase 382: a copy of each backup off the server, made by the timer right after the backup. */}
             <fieldset className="space-y-3 rounded-md border border-slate-200 p-3">

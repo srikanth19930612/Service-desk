@@ -1,15 +1,16 @@
 // The System log (Setup > System log), as in the reference: what the system did on its own.
 // Scheduled jobs log a line when they changed something and an error, with its probable cause,
-// when they fail; mail that cannot be sent after every retry is logged too. Kept 90 days unless
-// Setup > Data retention says otherwise (Phase 381).
+// when they fail; mail that cannot be sent after every retry is logged too. Kept 180 days, or
+// longer when Setup > Data retention says so (Phase 381); never less, and nobody can delete an
+// entry by hand (Phase 414).
 import type { Prisma, SystemLogType } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { daysBefore, retentionSettings } from "@/lib/retention";
+import { daysBefore, retentionSettings, SYSTEM_LOG_MIN_DAYS } from "@/lib/retention";
 import { purgeAppErrors } from "@/lib/monitoring/errors";
 import { recordJobRun } from "@/lib/monitoring/heartbeat";
 import { RANGES, rangeSpan, type RangeKey } from "@/lib/requests/queries";
 
-export const SYSTEM_LOG_DAYS = 90;
+export const SYSTEM_LOG_DAYS = SYSTEM_LOG_MIN_DAYS;
 export const SYSTEM_LOG_PAGE_SIZE = 50;
 
 export type SystemLogEntry = {
@@ -121,7 +122,8 @@ export async function runLoggedJob<T>(name: string, run: () => Promise<T>, faile
 
 /** Removes entries older than the keeping period (Phase 381: from Setup > Data retention). Phase 396: kept errors and alert posts go with them. */
 export async function purgeSystemLog(now = new Date(), days?: number) {
-  const keep = days ?? (await retentionSettings()).systemLogDays;
+  // Never less than the 180 days, whoever asks.
+  const keep = Math.max(SYSTEM_LOG_MIN_DAYS, days ?? (await retentionSettings()).systemLogDays);
   await purgeAppErrors(daysBefore(now, keep));
   await db.alertPost.deleteMany({ where: { createdAt: { lt: daysBefore(now, keep) } } });
   return (await db.systemLog.deleteMany({ where: { createdAt: { lt: daysBefore(now, keep) } } })).count;

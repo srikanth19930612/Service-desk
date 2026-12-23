@@ -138,6 +138,8 @@ services:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+      # Phase 414: the access log, kept 180 days (deploy/Caddyfile).
+      - caddy_logs:/var/log/caddy
     depends_on:
       - web
 
@@ -147,3 +149,4 @@ volumes:
   storage:
   caddy_data:
   caddy_config:
+  caddy_logs:

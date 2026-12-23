@@ -65,7 +65,7 @@ try {
       const storage = path.join(temp, `storage-${i}`);
       if (existsSync(files)) cpSync(files, storage, { recursive: true });
       const report = path.join(temp, `${i}.json`);
-      const env = { DATABASE_URL: urlOf(name(i)), STORAGE_DIR: storage, APP_URL: `http://localhost:${port}`, E2E_PORT: String(port), E2E_RUNNING: "1" };
+      const env = { DATABASE_URL: urlOf(name(i)), STORAGE_DIR: storage, APP_URL: `http://localhost:${port}`, E2E_PORT: String(port), E2E_RUNNING: "1", SECURITY_CONTACT: "security@e2e.test" };
       // Node itself, not npx: stopping it stops the server.
       const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--port", String(port)], { env: { ...process.env, ...env }, stdio: "ignore" });
       servers.push(server);

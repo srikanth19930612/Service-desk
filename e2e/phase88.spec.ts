@@ -1,10 +1,10 @@
-// Phase 88: the System log — filters, ticking entries to delete, and the CSV export.
+// Phase 88: the System log: filters and the CSV export. Phase 414: no entry can be deleted by hand.
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { E2E_ADMIN_EMAIL } from "./fixtures";
 import { signIn } from "./helpers";
 
-test("the system log filters, exports and deletes entries", async ({ page }) => {
+test("the system log filters and exports, and offers no way to delete an entry", async ({ page }) => {
   test.setTimeout(120_000);
   page.on("dialog", (d) => d.accept());
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
@@ -27,12 +27,10 @@ test("the system log filters, exports and deletes entries", async ({ page }) => 
   expect(lines).toHaveLength(2);
   expect(lines[1]).toContain("E2E system log error: mail failed");
 
-  // Tick the error and delete it; then delete all that the module filter shows.
-  await page.getByLabel("Select: E2E system log error: mail failed").check();
-  await page.getByRole("button", { name: "Delete ticked" }).click();
-  await expect(page.getByText("1 deleted.")).toBeVisible();
+  // Phase 414: entries go when their days are over, never by hand: no tick boxes, no delete buttons.
   await page.goto("/admin/system-log?module=E2E");
-  await expect(page.locator("tbody tr[data-log]")).toHaveCount(1);
-  await page.getByRole("button", { name: "Delete all shown" }).click();
-  await expect(page.getByText("No entries.")).toBeVisible();
+  await expect(page.locator("tbody tr[data-log]")).toHaveCount(2);
+  await expect(page.getByText("nobody can delete an entry sooner", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Delete/ })).toHaveCount(0);
+  await expect(page.locator('tbody input[type="checkbox"]')).toHaveCount(0);
 });

@@ -248,6 +248,10 @@ export async function anonymizeUser(userId: string, actor: { id: string }, name?
       tx,
     );
     await tx.session.deleteMany({ where: { userId } });
+    // Phase 416: the browsers they signed in from, with the address each was first seen at.
+    await tx.knownDevice.deleteMany({ where: { userId } });
+    // Phase 417: access reviews they recorded keep their date and counts, under the new name.
+    await tx.accessReview.updateMany({ where: { reviewedById: userId }, data: { reviewerName: shownAs } });
     await tx.passwordResetToken.deleteMany({ where: { userId } });
     for (const e of await tx.auditLog.findMany({ where: { entityType: "User", entityId: userId }, select: { id: true, changes: true } })) {
       const s = scrubUserChanges(e.changes, userKeys);

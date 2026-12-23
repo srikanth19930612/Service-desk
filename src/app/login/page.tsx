@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { ENTRA_FAILURE_TEXT, type EntraFailure } from "@/lib/auth/entra";
 import { entraOffered } from "@/lib/auth/entra-settings";
 import { getCurrentUser } from "@/lib/auth/session";
+import { noticeShown } from "@/lib/privacy/notice";
 import { getSetting } from "@/lib/settings";
 import { LoginForm } from "./login-form";
 import { instanceSettings, logoUrl } from "@/lib/instance";
@@ -21,7 +22,7 @@ export default async function LoginPage({
   const user = await getCurrentUser();
   if (user) redirect(user.userType === "TECHNICIAN" ? "/" : "/portal");
   const { next, reset, sso } = await searchParams;
-  const [instance, microsoft, entra] = await Promise.all([instanceSettings(), entraOffered(), getSetting("entraSignIn")]);
+  const [instance, microsoft, entra, notice] = await Promise.all([instanceSettings(), entraOffered(), getSetting("entraSignIn"), getSetting("privacyNotice")]);
   // SEC-26: said to everyone up front, so a refused password never needs its own message.
   const adminsOnly = microsoft && entra.passwordSignIn === "admins";
   // Only our own fixed messages: nothing from the address bar is shown as it came.
@@ -73,6 +74,11 @@ export default async function LoginPage({
         <Link href="/forgot-password" className="mt-5 block text-center text-[0.8125rem] font-medium text-indigo-700 hover:underline">
           Forgot password?
         </Link>
+        {noticeShown(notice) ? (
+          <Link href="/privacy-notice" className="mt-2 block text-center text-[0.8125rem] text-sd-muted hover:underline">
+            {notice.title}
+          </Link>
+        ) : null}
       </div>
     </main>
   );

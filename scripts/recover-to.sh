@@ -7,6 +7,9 @@
 #   scripts/recover-to.sh latest                    as late as the archive goes
 #   scripts/recover-to.sh <time> --from /mnt/backups/servicedesk/wal    from the copy off the server
 #
+# An encrypted copy (Phase 413: files named .gpg) is opened with the passphrase in the file
+# BACKUP_PASSPHRASE_FILE names, into BACKUP_TMP (default /tmp), and removed again at the end.
+#
 # The live desk is not touched. The database is rebuilt in a throwaway container and written as an
 # ordinary backup into backups/recovered, together with the attachments as they are now (the desk
 # keeps every file under a new name, so those hold the older ones too). The last lines say how to
@@ -34,10 +37,36 @@ else
   before=99999999T999999Z
 fi
 
+work="sd-recover-$$"
+opened_wal=""
+cleanup() { docker rm -fv "$work" > /dev/null 2>&1 || true; [ -z "$opened_wal" ] || rm -rf -- "$opened_wal"; }
+trap cleanup EXIT
+
 db="$($COMPOSE ps -q db 2> /dev/null | tr -d '\r' || true)"
 image="postgres:17-alpine"
 if [ -n "$db" ]; then image="$(docker inspect -f '{{.Image}}' "$db")"; fi
-if [ -n "$from" ]; then
+if [ -n "$from" ] && ls "$from"/*.gz.gpg > /dev/null 2>&1; then
+  # Phase 413: the copy is encrypted. The full copy this time needs, and the log, are opened into
+  # a folder of their own, which the rebuilding then reads in place of the copy.
+  backup_passphrase || fail "$PASSPHRASE_PROBLEM"
+  [ -n "$PASSPHRASE_FILE" ] || fail "The copy in $from is encrypted. Name the file that holds its passphrase in BACKUP_PASSPHRASE_FILE."
+  # shellcheck disable=SC2010
+  pick="$(ls "$from" | sed 's/\.gpg$//' | grep -E '^base-[0-9]{8}T[0-9]{6}Z\.tar\.gz$' | sort | awk -v b="base-$before.tar.gz" '$0 < b' | tail -n 1 || true)"
+  [ -n "$pick" ] || fail "The archive does not go back that far. Its first full copy: $(ls "$from" | grep '^base-' | sort | head -n 1 || true)"
+  opened_wal="$(mktemp -d "${BACKUP_TMP:-${TMPDIR:-/tmp}}/.wal-XXXXXX")"
+  echo "[recover] opening the encrypted copy"
+  for f in "$from/$pick" "$from/$pick.gpg" "$from"/0*.gz "$from"/0*.gz.gpg; do
+    [ -f "$f" ] || continue
+    case "$f" in
+      *.gpg)
+        n="${f##*/}"; n="${n%.gpg}"
+        gpg_sealed --decrypt --output "$opened_wal/$n" "$f" 2> /dev/null \
+          || fail "${f##*/} cannot be opened: the passphrase is not the one it was made with, or the file was changed." ;;
+      *) cp -- "$f" "$opened_wal/" ;;
+    esac
+  done
+  source="$(cd "$opened_wal" && (pwd -W 2> /dev/null || pwd -P))"
+elif [ -n "$from" ]; then
   source="$(cd "$from" && (pwd -W 2> /dev/null || pwd -P))"
 else
   [ -n "$db" ] || fail "The database is not running. Use the copy off the server: --from <folder>."
@@ -48,9 +77,6 @@ else
   for _ in $(seq 1 30); do $COMPOSE exec -T db test -e "/wal/$last.gz" < /dev/null && break; sleep 1; done
 fi
 
-work="sd-recover-$$"
-cleanup() { docker rm -fv "$work" > /dev/null 2>&1 || true; }
-trap cleanup EXIT
 # No network, and a volume of its own that goes with it. /wal is only read.
 docker run -d --name "$work" --network none -v "$source:/wal:ro" -v /var/lib/postgresql/data --entrypoint sleep "$image" infinity > /dev/null
 in_work() { docker exec -i "$work" sh -c "$1" < /dev/null | tr -d '\r'; }

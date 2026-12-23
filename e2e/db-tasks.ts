@@ -12,6 +12,9 @@ import { E2E_ADMIN_EMAIL, E2E_DOMAIN, E2E_EDITOR_EMAIL, E2E_OTHER_EMAIL, E2E_REQ
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
 
 async function cleanup() {
+  // Phase 418: a privacy notice a failed run left on would send every later sign-in to it.
+  await db.setting.deleteMany({ where: { key: "privacyNotice" } });
+  await db.accessReview.deleteMany({ where: { note: { startsWith: "E2E " } } });
   await db.backupRun.deleteMany({ where: { name: { startsWith: "E2E-" } } });
   await db.restoreDrill.deleteMany({ where: { backupName: { startsWith: "E2E-" } } });
   const users = await db.user.findMany({ where: { email: { endsWith: E2E_DOMAIN } }, select: { id: true } });
@@ -1662,6 +1665,16 @@ async function staleAssignment(what: string | undefined, arg: string | undefined
  * who may edit assets, and a loanable "E2E P335 projector" in store; prints "P335 {id, name}". With
  * "read <asset id>": its open loan's due moment.
  */
+/** Phase 416: a technician (`email`, password from E2E_TMP_PASSWORD) nobody else signs in as, who may view requests. */
+async function p416(email: string | undefined) {
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Usage: p416 <address of the run's own domain>");
+  await db.user.deleteMany({ where: { email } });
+  await db.role.deleteMany({ where: { name: "E2E P416 Viewer" } });
+  const role = await db.role.create({ data: { name: "E2E P416 Viewer", permissions: { create: [{ module: "requests", action: "view" }] } } });
+  await db.user.create({ data: { email, name: "E2E P416 Tech", userType: "TECHNICIAN", passwordHash: await bcrypt.hash(process.env.E2E_TMP_PASSWORD!, 10), roles: { create: { roleId: role.id } } } });
+  console.log("P416 made");
+}
+
 async function loanDay(what: string | undefined, arg: string | undefined) {
   if (what === "read") {
     const loan = await db.assetLoan.findFirstOrThrow({ where: { assetId: arg, returnedAt: null }, select: { dueAt: true } });
@@ -3629,7 +3642,9 @@ const task = process.argv[2];(task === "setup"
                                                                                                                       ? p340(process.argv[3])
                                                                                                                     : task === "p339"
                                                                                       ? p339(process.argv[3], process.argv[4])
-                                                                                    : task === "loan-day"
+                                                                                    : task === "p416"
+  ? p416(process.argv[3])
+  : task === "loan-day"
                                                                                                                       ? loanDay(process.argv[3], process.argv[4])
                                                                                                                       : cleanup())
   .then(() => db.$disconnect())

@@ -251,6 +251,40 @@ export function backupCopyCheck(f: CopyFacts): CheckResult {
   return { ...base, state: "ok", detail: "The newest scheduled backup was copied." };
 }
 
+export type EncryptionFacts = { production: boolean; /** The newest recorded backup; null: none yet. */ newest: { encrypted: boolean } | null };
+
+/**
+ * Phase 413: whether the newest backup is encrypted. A plain one shows here but alarms nobody: like
+ * the copy off the server it is a decision the server's owner makes, not an event.
+ */
+export function backupEncryptionCheck(f: EncryptionFacts): CheckResult {
+  const base = { key: "backupEncryption", label: "Backup encryption", alert: "none" as const };
+  if (!f.newest) return { ...base, state: "off", detail: "No backup is recorded yet." };
+  if (f.newest.encrypted) return { ...base, state: "ok", detail: "The newest backup is encrypted. Keep a copy of its passphrase off the server: without it nobody can open the backups." };
+  if (!f.production) return { ...base, state: "off", detail: "Backups are not encrypted." };
+  return {
+    ...base,
+    state: "problem",
+    detail: "Backups are not encrypted: whoever gets hold of a backup file can read everything in it. Name a passphrase file in BACKUP_PASSPHRASE_FILE on the server (docs/DEPLOYMENT.md, section 5).",
+  };
+}
+
+export type AccessReviewFacts = { production: boolean; last: { at: Date; by: string } | null; everyDays: number };
+
+/**
+ * Phase 417: whether someone looked through who has access lately. Like the backup's encryption it
+ * shows here and alarms nobody: it is a habit for the desk's owner, not an event.
+ */
+export function accessReviewCheck(f: AccessReviewFacts, now: Date): CheckResult {
+  const base = { key: "accessReview", label: "Access review", alert: "none" as const };
+  const where = "Setup > Access review lists every account with its rights and last sign-in.";
+  if (!f.last) return f.production ? { ...base, state: "problem", detail: `Nobody has reviewed who has access yet. ${where}` } : { ...base, state: "off", detail: "No access review is recorded." };
+  const days = Math.max(0, Math.floor((now.getTime() - f.last.at.getTime()) / 86_400_000));
+  const when = days === 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
+  if (days > f.everyDays) return { ...base, state: "problem", detail: `The last access review was ${when}, by ${f.last.by}: one is due every ${f.everyDays} days. ${where}` };
+  return { ...base, state: "ok", detail: `Reviewed ${when} by ${f.last.by}. The next one is due in ${f.everyDays - days} ${f.everyDays - days === 1 ? "day" : "days"}.` };
+}
+
 export type ArchiveFacts = { on: boolean; failing: boolean; lastAt: Date | null };
 
 /**

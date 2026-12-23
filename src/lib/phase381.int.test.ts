@@ -17,7 +17,7 @@ const DAY = 86_400_000;
 const Y2K = new Date("2000-01-01T00:00:00Z");
 /** 45 days after Y2K: past 30 days kept, within 60. */
 const LATER = new Date(Y2K.getTime() + 45 * DAY);
-const DEFAULTS = { trashDays: 30, notificationReadDays: 90, notificationUnreadDays: 365, systemLogDays: 90 };
+const DEFAULTS = { trashDays: 30, notificationReadDays: 90, notificationUnreadDays: 365, systemLogDays: 180 };
 let actor: { id: string; name: string; type: "user" };
 let savedRow: { value: unknown } | null = null;
 
@@ -82,14 +82,14 @@ describe("data retention settings", () => {
     const bad = await saveRetentionSettings({ trashDays: "0", notificationReadDays: "3651", notificationUnreadDays: "365", systemLogDays: "1.5" }, actor);
     expect(bad.ok).toBe(false);
     expect("fieldErrors" in bad && Object.keys(bad.fieldErrors).sort()).toEqual(["notificationReadDays", "systemLogDays", "trashDays"]);
-    const order = await saveRetentionSettings({ trashDays: "30", notificationReadDays: "100", notificationUnreadDays: "50", systemLogDays: "90" }, actor);
+    const order = await saveRetentionSettings({ trashDays: "30", notificationReadDays: "100", notificationUnreadDays: "50", systemLogDays: "180" }, actor);
     expect("fieldErrors" in order && order.fieldErrors.notificationUnreadDays).toEqual(["Keep all notifications at least as long as read ones."]);
     expect(await db.setting.findUnique({ where: { key: "retention" } })).toBeNull();
   });
 
   it("save longer periods at once and record what changed", async () => {
-    const r = await saveRetentionSettings({ trashDays: "60", notificationReadDays: "120", notificationUnreadDays: "400", systemLogDays: "90" }, actor);
-    expect(r).toEqual({ ok: true, settings: { trashDays: 60, notificationReadDays: 120, notificationUnreadDays: 400, systemLogDays: 90 } });
+    const r = await saveRetentionSettings({ trashDays: "60", notificationReadDays: "120", notificationUnreadDays: "400", systemLogDays: "180" }, actor);
+    expect(r).toEqual({ ok: true, settings: { trashDays: 60, notificationReadDays: 120, notificationUnreadDays: 400, systemLogDays: 180 } });
     // Only what changed is recorded.
     const entry = await db.auditLog.findFirst({ where: { actorId: actor.id, entityType: "Setting.retention" }, orderBy: { createdAt: "desc" } });
     expect(entry?.changes).toEqual({ trashDays: { from: 30, to: 60 }, notificationReadDays: { from: 90, to: 120 }, notificationUnreadDays: { from: 365, to: 400 } });
@@ -131,17 +131,23 @@ describe("the clean-ups", () => {
       unread: Boolean(await db.notification.findUnique({ where: { id: unread.id } })),
       log: Boolean(await db.systemLog.findUnique({ where: { id: log.id } })),
     });
-    // Kept 120 days (longer than the defaults, so the hourly clean-up loses nothing meanwhile), 45 days on: all stay.
-    await db.setting.create({ data: { key: "retention", value: { ...DEFAULTS, notificationReadDays: 120, notificationUnreadDays: 400, systemLogDays: 120 } } });
+    // Kept 120 days and more (longer than the defaults, so the hourly clean-up loses nothing meanwhile), 45 days on: all stay.
+    await db.setting.create({ data: { key: "retention", value: { ...DEFAULTS, notificationReadDays: 120, notificationUnreadDays: 400, systemLogDays: 200 } } });
     await purgeNotifications(LATER);
     await purgeSystemLog(LATER);
     expect(await exists()).toEqual({ read: true, unread: true, log: true });
     // Read ones kept 30 days: the read one goes, the unread one waits for the longer limit.
     await purgeNotifications(LATER, { notificationReadDays: 30, notificationUnreadDays: 400 });
+    // Phase 414: asked to keep 30 days, the System log still keeps its 180.
     await purgeSystemLog(LATER, 30);
-    expect(await exists()).toEqual({ read: false, unread: true, log: false });
+    expect(await exists()).toEqual({ read: false, unread: true, log: true });
     await purgeNotifications(LATER, { notificationReadDays: 30, notificationUnreadDays: 40 });
-    expect(await exists()).toEqual({ read: false, unread: false, log: false });
+    expect(await exists()).toEqual({ read: false, unread: false, log: true });
+    // The entry goes once the saved 200 days are over, not before.
+    await purgeSystemLog(new Date(Y2K.getTime() + 199 * DAY));
+    expect((await exists()).log).toBe(true);
+    await purgeSystemLog(new Date(Y2K.getTime() + 201 * DAY));
+    expect((await exists()).log).toBe(false);
   });
 });
 
@@ -158,7 +164,7 @@ describe("a shorter period", () => {
     expect(lines[1]).toMatch(/^\d+ bell notifications?, deleted at the hourly clean-up\.$/);
     expect(lines[2]).toMatch(/^\d+ System log (entry|entries), deleted at the hourly clean-up\.$/);
     // Longer periods delete nothing more.
-    expect(await wouldDelete(DEFAULTS, { ...DEFAULTS, trashDays: 40, systemLogDays: 100 })).toEqual([]);
+    expect(await wouldDelete(DEFAULTS, { ...DEFAULTS, trashDays: 40, systemLogDays: 200 })).toEqual([]);
 
     // Saving a shorter trash period asks first and saves nothing.
     const asked = await saveRetentionSettings({ ...DEFAULTS, trashDays: "29" }, actor);

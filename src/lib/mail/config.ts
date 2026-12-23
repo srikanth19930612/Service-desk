@@ -95,6 +95,17 @@ export async function mailIdentity(): Promise<{ address: string; from: string; i
 /** Seconds a Test connection or a send waits before giving up on a server that does not answer. */
 const TIMEOUT_MS = 15_000;
 
+export const PLAIN_MAIL_MESSAGE = "With no protection the user name and password cross the network in clear text. Choose STARTTLS or SSL/TLS.";
+
+/**
+ * Phase 415: why a mail server set in Setup may not be used with this protection, or null. In
+ * production nobody signs in over a connection that is not encrypted. A relay that asks for no
+ * sign-in may stay plain, and development keeps "None" for a local test server. Pure.
+ */
+export function mailSecurityError(security: string, signsIn: boolean, env: Record<string, string | undefined> = process.env): string | null {
+  return env.NODE_ENV === "production" && security === "none" && signsIn ? PLAIN_MAIL_MESSAGE : null;
+}
+
 /** nodemailer's options for an outgoing server: "none" never upgrades, STARTTLS must upgrade, SSL/TLS starts encrypted. */
 export function smtpOptions(c: Pick<SmtpConfig, "host" | "port" | "security" | "user" | "password"> & { source?: SmtpConfig["source"] }): SMTPTransport.Options {
   const security =

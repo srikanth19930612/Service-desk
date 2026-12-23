@@ -10,7 +10,7 @@ import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { canSealSecrets, openSecret, sealSecret, SecretKeyError } from "@/lib/secret-box";
 import { getSetting, saveSetting, SETTINGS, type SettingValue } from "@/lib/settings";
-import { envIncoming, envOutgoing, imapOptions, incomingConfig, mailIdentity, outgoingConfig, smtpOptions, type MailSecurity } from "./config";
+import { envIncoming, envOutgoing, imapOptions, incomingConfig, mailIdentity, mailSecurityError, outgoingConfig, smtpOptions, type MailSecurity } from "./config";
 import { forgetGraphTokens, graphFolderStatus, graphToken, tokenRoles, type GraphConnection } from "./graph";
 
 export class MailServerError extends Error {
@@ -237,6 +237,7 @@ async function outgoingValues(input: OutgoingServerInput): Promise<Resolved<z.in
   const saved = (await getSetting("mailServers")).outgoing;
   if (v.kind === "graph") return { v, ...secretFor(v.secret, saved?.kind === "graph" ? saved : null, v) };
   await checkMailHost(v.host);
+  checkMailSecurity(v.security, Boolean(v.user));
   if (!v.user) return { v, plain: null, sealed: "" };
   return { v, ...passwordFor(v.password, saved?.kind === "smtp" ? saved : null, v) };
 }
@@ -246,6 +247,7 @@ async function incomingValues(input: IncomingServerInput): Promise<Resolved<z.in
   const saved = (await getSetting("mailServers")).incoming;
   if (v.kind === "graph") return { v, ...secretFor(v.secret, saved?.kind === "graph" ? saved : null, v) };
   await checkMailHost(v.host);
+  checkMailSecurity(v.security, true);
   return { v, ...passwordFor(v.password, saved?.kind === "imap" ? saved : null, v) };
 }
 
@@ -253,6 +255,12 @@ async function incomingValues(input: IncomingServerInput): Promise<Resolved<z.in
 async function checkMailHost(host: string) {
   const error = await mailHostError(host);
   if (error) throw fieldError("host", error);
+}
+
+/** Phase 415: in production, no sign-in over a connection that is not encrypted, on a test or a save. */
+function checkMailSecurity(security: string, signsIn: boolean) {
+  const error = mailSecurityError(security, signsIn);
+  if (error) throw fieldError("security", error);
 }
 
 const seal = (plain: string, field: string) => {

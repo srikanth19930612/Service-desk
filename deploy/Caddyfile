@@ -9,11 +9,18 @@
 	}
 	reverse_proxy web:3000
 	log {
-		output stdout
+		# Phase 414: who asked for what, from which address, kept 180 days in a volume of its own
+		# (caddy_logs). The container's own log, which docker keeps only until it is 50 MB, still has
+		# Caddy's start, its certificates and its errors.
+		output file /var/log/caddy/access.log {
+			roll_size 50MiB
+			roll_keep 400
+			roll_keep_for 4320h
+		}
 		# SEC-27: password links carry their token after "#" now, which never reaches the server.
 		# Links sent before that carried "?token=": keep it out of the log while they last (72 h).
 		format filter {
-			wrap console
+			wrap json
 			fields {
 				request>uri query {
 					delete token

@@ -59,7 +59,7 @@ part=""
 trap '[ -z "$part" ] || rm -f -- "$part"' EXIT
 copied=0
 # The dump goes last of its backup: a backup is looked for by its dump, so one found there is whole.
-for file in "$BACKUP_DIR"/sha256-*.txt "$BACKUP_DIR"/storage-*.tar.gz "$BACKUP_DIR"/db-*.dump; do
+for file in "$BACKUP_DIR"/sha256-*.txt "$BACKUP_DIR"/storage-*.tar.gz "$BACKUP_DIR"/storage-*.tar.gz.gpg "$BACKUP_DIR"/db-*.dump "$BACKUP_DIR"/db-*.dump.gpg; do
   backup_file "$file" || continue
   name="${file##*/}"
   [ ! -e "$target/$name" ] || continue
@@ -78,14 +78,15 @@ for file in "$BACKUP_DIR"/sha256-*.txt "$BACKUP_DIR"/storage-*.tar.gz "$BACKUP_D
   echo "[copy] $name"
 done
 
-stamp="$(basename "$newest" .dump)"; stamp="${stamp#db-}"
-for name in "db-$stamp.dump" "storage-$stamp.tar.gz"; do
+stamp="$(backup_stamp "$newest")"
+files="$(storage_of "$newest")"
+for name in "${newest##*/}" "${files##*/}"; do
   [ -f "$target/$name" ] || fail "$name is not in $target."
   [ "$(wc -c < "$BACKUP_DIR/$name")" = "$(wc -c < "$target/$name")" ] || fail "$name in $target is not whole."
 done
 
 if [ "$keep" -gt 0 ]; then
-  for pattern in 'db-*.dump' 'storage-*.tar.gz' 'sha256-*.txt'; do
+  for pattern in 'db-*.dump' 'storage-*.tar.gz' 'db-*.dump.gpg' 'storage-*.tar.gz.gpg' 'sha256-*.txt'; do
     find "$target" -maxdepth 1 -type f -name "$pattern" | sort -r | tail -n +3 | while read -r f; do
       if [ -n "$(find "$f" -maxdepth 0 -mtime +"$keep")" ]; then echo "[copy] older than $keep days: ${f##*/}"; rm -f -- "$f"; fi
     done || true

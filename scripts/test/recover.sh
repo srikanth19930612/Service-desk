@@ -71,3 +71,22 @@ for _ in $(seq 1 60); do [ "$(sql 'SELECT 1' 2> /dev/null)" = 1 ] && break; slee
 BACKUP_COPY_DIR="$work/share" bash scripts/wal.sh > out 2>&1 || no "clean-up"
 ls share/wal > out
 [ ! -e share/wal/base-20200101T000000Z.tar.gz ] && [ -e share/wal/base-20200105T000000Z.tar.gz ] && [ ! -e share/wal/000000010000000000000000.gz ] && [ -e "share/wal/$b" ] && [ -e "share/wal/$first" ] && ok "clean-up" || no "clean-up"
+
+# Phase 413: with a passphrase, what leaves the server is encrypted, and a recovery from the copy
+# opens it. (Windows gives every file the same rights, so the check of the file's rights is off.)
+head -c 48 /dev/urandom | base64 > "$work/pass"; chmod 600 "$work/pass"
+export BACKUP_PASSPHRASE_FILE="$work/pass" BACKUP_PASSPHRASE_ANY_MODE=1
+mkdir share2
+sql "INSERT INTO \"AuditLog\" VALUES (4, now())" > /dev/null
+sql 'SELECT pg_switch_wal()' > /dev/null; sleep 1.5
+BACKUP_COPY_DIR="$work/share2" bash scripts/wal.sh > out 2>&1 || no "an encrypted copy off the server"
+ls share2/wal/base-*.tar.gz.gpg share2/wal/0*.gz.gpg > out 2>&1 && [ -z "$(ls -A share2/wal | grep -v '\.gpg$')" ] && ! gzip -t share2/wal/base-*.tar.gz.gpg 2> /dev/null \
+  && ok "an encrypted copy off the server" || no "an encrypted copy off the server"
+$COMPOSE stop db > /dev/null 2>&1
+sleep 1
+bash scripts/recover-to.sh latest --from "$work/share2/wal" > out 2>&1 || no "a recovery opens the encrypted copy"
+[ "$(ids "$(dump)")" = "3 4 " ] && ok "a recovery opens the encrypted copy" || no "a recovery opens the encrypted copy"
+echo "another passphrase, which is not the right one" > "$work/pass2"
+BACKUP_PASSPHRASE_FILE="$work/pass2" bash scripts/recover-to.sh latest --from "$work/share2/wal" > out 2>&1; grep -q "cannot be opened" out && ok "the wrong passphrase opens nothing" || no "the wrong passphrase opens nothing"
+BACKUP_PASSPHRASE_FILE="" bash scripts/recover-to.sh latest --from "$work/share2/wal" > out 2>&1; grep -q "is encrypted. Name the file" out && ok "and so does none" || no "and so does none"
+[ -z "$(ls -d "${TMPDIR:-/tmp}"/.wal-* 2> /dev/null)" ] && ok "what was opened is removed again" || no "what was opened is removed again"

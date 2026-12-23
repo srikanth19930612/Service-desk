@@ -31,6 +31,12 @@ describe("proxy security headers", () => {
     expect(res.status).toBe(307);
     expect(res.headers.get("Strict-Transport-Security")).not.toBeNull();
   });
+
+  it("lets anyone read the security contact file, and nothing else under .well-known (Phase 416)", () => {
+    process.env.APP_URL = "https://desk.example.com";
+    expect(proxy(new NextRequest("https://desk.example.com/.well-known/security.txt")).status).toBe(200);
+    expect(proxy(new NextRequest("https://desk.example.com/.well-known/other")).status).toBe(307);
+  });
 });
 
 // Security review 2026-12-12, SEC-19: the proxy marks each request with its area, for requireUser().

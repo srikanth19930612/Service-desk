@@ -5,6 +5,7 @@ import { ENTRA_COOKIE, EntraError } from "@/lib/auth/entra";
 import { completeEntraSignIn } from "@/lib/auth/entra-flow";
 import { entraConfig } from "@/lib/auth/entra-settings";
 import { createSession, getCurrentUser } from "@/lib/auth/session";
+import { noteDevice } from "@/lib/auth/sign-in";
 import { clientIp } from "@/lib/auth/throttle";
 
 /**
@@ -38,5 +39,6 @@ export async function GET(request: Request) {
   }
   if (done.link) redirect("/account?microsoft=linked#microsoft");
   await createSession(done.id);
+  await noteDevice(done.id, ip);
   redirect(done.next ?? (done.userType === "TECHNICIAN" ? "/" : "/portal"));
 }

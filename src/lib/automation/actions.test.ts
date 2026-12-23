@@ -29,6 +29,15 @@ describe("custom action definitions", () => {
     expect(webhookUrlError("https://user:secret@hooks.example.com/x")).toMatch(/header/);
   });
 
+  it("call over https only, but for a host the server allows (Phase 415)", () => {
+    expect(webhookUrlError("http://hooks.example.com/x", {})).toMatch(/https:\/\/ address/);
+    expect(webhookUrlError("https://hooks.example.com/x", {})).toBeNull();
+    expect(webhookUrlError("http://intranet.example/x", { WEBHOOK_ALLOWED_HOSTS: "intranet.example" })).toBeNull();
+    expect(webhookUrlError("http://10.0.0.5/", { WEBHOOK_ALLOWED_HOSTS: "10.0.0.0/8" })).toBeNull();
+    // An allowed internal network does not open plain http to the rest of the world.
+    expect(webhookUrlError("http://hooks.example.com/x", { WEBHOOK_ALLOWED_HOSTS: "10.0.0.0/8" })).toMatch(/https:\/\/ address/);
+  });
+
   it("render a call with placeholders in the URL, headers and parameters", () => {
     const values = { "request.ref": "INC-7", "request.subject": "Printer & scanner" };
     expect(fillPlaceholders("Ticket {{request.ref}}: {{ request.subject }} {{nope}}", values)).toBe("Ticket INC-7: Printer & scanner ");

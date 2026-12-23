@@ -269,6 +269,37 @@ Then `sudo mkdir -p /mnt/backups && sudo mount /mnt/backups && mkdir -p /mnt/bac
 - The backups hold every request and password hash. Give nobody else rights to the folder. Keep
   `SETTINGS_SECRET_KEY` somewhere else: with it, the saved mail and Microsoft passwords can be opened.
 
+**Encrypted backups (Phase 413, off until you turn it on).** A backup holds every request, every
+address and every password hash, in files anyone who gets hold of them can read. With a passphrase
+the two files are encrypted (GnuPG, AES-256, with a check that the file was not changed) and named
+`db-<time>.dump.gpg` and `storage-<time>.tar.gz.gpg`: in the backup folder, on the shared folder,
+in Azure storage, and the copies of the database's archive on the share. Make the passphrase once,
+in a file only the account that runs the backups can read, outside every backup folder:
+```bash
+sudo install -d -m 700 -o "$USER" /etc/servicedesk
+( umask 077; head -c 48 /dev/urandom | base64 > /etc/servicedesk/backup-passphrase )
+```
+and name the file in `.env.deploy` (no restart is needed; the next backup is encrypted):
+```bash
+BACKUP_PASSPHRASE_FILE="/etc/servicedesk/backup-passphrase"
+```
+- **Keep a copy of the passphrase off the server**, where you keep `SETTINGS_SECRET_KEY`: a password
+  manager, or paper in a safe. Without it nobody can open the backups, you included, and the day
+  the server is lost is the day you need them. Never keep it on the share beside the copies.
+- The script refuses a passphrase file that is missing, shorter than 24 characters, readable by
+  others (`chmod 600`), a link, or inside the backup folder, and then makes no backup at all rather
+  than a plain one. Setup > System status shows "Backup encryption", and Setup > Backups says it too.
+- Backups made before stay as they are, readable, until their days are over. Delete them sooner if
+  you must (`db-*.dump`, `storage-*.tar.gz`), once an encrypted backup has passed the restore drill.
+- `scripts/restore.sh`, the restore drill and `scripts/recover-to.sh` open an encrypted backup with
+  the same setting. They write the opened copies to `/tmp` (set `BACKUP_TMP` for a folder with more
+  room) and remove them when they end. On a new server: install `gnupg`, put your copy of the
+  passphrase in a file as above, name it in `.env.deploy`, then restore as usual.
+- By hand, anywhere, with nothing of this desk: `gpg --decrypt --output db.dump db-<time>.dump.gpg`.
+- Run the restore drill after turning this on: it proves that the passphrase on the server opens the
+  backup. To change the passphrase, replace the file: later backups use the new one, so keep the old
+  one until the backups made with it are gone.
+
 **Recovery to the minute (Phase 396, off until you turn it on).** A nightly backup loses up to a day.
 With `DB_ARCHIVE="on"` in `.env.deploy` the database also keeps its log of changes, in pieces of at most
 five minutes, and any minute of the last 7 days (`DB_ARCHIVE_DAYS`) can be brought back. Turning it
@@ -385,6 +416,27 @@ block. Remove the `caddy` service from the compose file and publish `web` on
 - The database has no published port, and receives none of the app's secrets; attachments
   live in a Docker volume and are only served through permission checks, always as
   downloads.
+- **A sign-in from a new browser is told to the person.** The desk keeps the browser and system
+  each person signs in from (not their versions). A sign-in from another one puts a notice under
+  the bell, with the address it came from, and mails a technician; a requester gets the notice
+  only. The first browser an account is seen on is kept without a word, so nobody hears of this
+  the day it starts. Each one is in Setup > Audit log as "login.new_device".
+- **A privacy notice (optional).** Setup > Privacy settings holds a notice in your own words: what
+  the desk keeps about people, why, for how long and whom to ask. While it is on, each person who
+  is asked reads it and ticks a box before they go on, once per version, and the audit log keeps
+  who did and when. Anyone can read it at `/privacy-notice`. Requesters are customers: switch it
+  on for them when you are ready for them to see it.
+- **An access review every 90 days.** Setup > Access review lists everyone who can do more than a
+  requester, with their roles, Setup rights, way of signing in and last sign-in, and flags the
+  accounts to look at. Turn off or trim what is no longer needed, then press "Record this review":
+  the date, your name and the counts are kept as proof for an audit. System status shows when the
+  next one is due.
+- **A security contact (optional).** `SECURITY_CONTACT` in `.env.deploy` is an email address or
+  an https page. When set, `/.well-known/security.txt` names it, so that someone who finds a
+  weakness knows whom to tell. Use a mailbox that is read, not a person's own address.
+- Nothing is sent in clear text: webhooks call https only (a host in `WEBHOOK_ALLOWED_HOSTS` may
+  be called over plain http), and Setup > Mail server refuses to sign in to a server with
+  Security "None".
 - Webhooks never call the server itself or the internal network (unless
   `WEBHOOK_ALLOWED_HOSTS` allows it), and mail servers set in Setup cannot be the server itself
   or an address where a cloud answers its machines (link-local, 168.63.129.16). The address is
@@ -439,7 +491,15 @@ Keep `.env.deploy` readable by root only, keep the server patched, and allow onl
   anything else.
 - Logs: `docker compose --env-file .env.deploy -f docker-compose.prod.yml logs -f web worker caddy`. The worker logs
   one line per job run.
-- Admin → Audit log records sign-ins, failed sign-ins and administrative changes.
+- **The access log (Phase 414).** Every request the proxy served (time, address, method, path,
+  answer) is written to the volume `caddy_logs` and kept 180 days, in files of 50 MB at most.
+  Read the newest with
+  `docker compose --env-file .env.deploy -f docker-compose.prod.yml exec caddy tail -n 100 /var/log/caddy/access.log`,
+  and copy them all out with `docker compose ... cp caddy:/var/log/caddy ./access-logs`. They hold
+  addresses of people, so treat a copy as you treat a backup.
+- Admin → Audit log records sign-ins, failed sign-ins and administrative changes. Nothing in it can
+  be deleted. Setup > System log keeps its entries 180 days at least (Setup > Data retention sets a
+  longer period, never a shorter one), and nobody deletes one by hand (Phase 414).
 - **Load test before launch.** `npm run load` starts a separate copy of this setup
   (`docker-compose.load.yml`, its own database and ports on 127.0.0.1) and tests it with many
   people at once; docs/LOAD-TEST.md has the steps. It never touches the production stack, and

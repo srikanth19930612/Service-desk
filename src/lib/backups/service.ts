@@ -173,3 +173,9 @@ export function timerState(seen: Date | null, now = new Date()): "never" | "late
 export function recentBackupJobs(take = 20) {
   return db.backupJob.findMany({ orderBy: { id: "desc" }, take, include: { requestedBy: { select: { name: true } } } });
 }
+
+/** Phase 413: whether the newest recorded backup is encrypted; null when none is recorded yet. */
+export async function newestBackupEncrypted(): Promise<boolean | null> {
+  const run = await db.backupRun.findFirst({ orderBy: { at: "desc" }, select: { encrypted: true } });
+  return run ? run.encrypted : null;
+}

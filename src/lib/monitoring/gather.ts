@@ -11,9 +11,11 @@ import { certificateFacts } from "./certificate";
 import { channelFacts } from "./channel";
 import { errorFacts } from "./errors";
 import {
+  accessReviewCheck,
   archiveCheck,
   backupCheck,
   backupCopyCheck,
+  backupEncryptionCheck,
   certificateCheck,
   channelCheck,
   datesCheck,
@@ -29,6 +31,8 @@ import {
   type CheckResult,
 } from "./checks";
 import { lastWorkerBeat } from "./heartbeat";
+import { REVIEW_EVERY_DAYS } from "@/lib/access/review";
+import { lastReview } from "@/lib/access/review-data";
 import { longestGapDays, type BackupSchedule } from "@/lib/backups/schedule";
 import { backupTimerSeen } from "@/lib/backups/service";
 
@@ -137,7 +141,7 @@ export async function gatherChecks(now = new Date(), env: Record<string, string 
     incomingFacts(),
     getSetting("entraSync"),
     getSetting("entraSyncState"),
-    db.backupRun.findFirst({ orderBy: { at: "desc" }, select: { at: true } }),
+    db.backupRun.findFirst({ orderBy: { at: "desc" }, select: { at: true, encrypted: true } }),
     backupsWatchedSince(),
     diskFacts(),
     getSetting("backups"),
@@ -148,7 +152,7 @@ export async function gatherChecks(now = new Date(), env: Record<string, string 
     getSetting("watchDates"),
     channelFacts(now),
   ]);
-  const [copy, archive] = await Promise.all([copyFacts(backupSettings.offsite, env), archiveFacts()]);
+  const [copy, archive, review] = await Promise.all([copyFacts(backupSettings.offsite, env), archiveFacts(), lastReview()]);
   return [
     workerCheck(beat, now),
     jobsCheck(jobs, now),
@@ -158,11 +162,13 @@ export async function gatherChecks(now = new Date(), env: Record<string, string 
     entraSyncCheck({ daily: entraSettings.daily, at: entraState.at ? new Date(entraState.at) : null, ok: entraState.ok, error: entraState.error }, now),
     backupCheck({ newest: newest?.at ?? null, production: env.NODE_ENV === "production", watchedSince, schedule: backupSchedule(backupSettings, timerSeen) }, now),
     backupCopyCheck(copy),
+    backupEncryptionCheck({ production: env.NODE_ENV === "production", newest: newest ? { encrypted: newest.encrypted } : null }),
     archiveCheck(archive, now),
     diskCheck(disk),
     certificateCheck(certificate, now),
     datesCheck(dates.items, now),
     channelCheck(channel),
+    accessReviewCheck({ production: env.NODE_ENV === "production", last: review ? { at: review.createdAt, by: review.reviewerName } : null, everyDays: REVIEW_EVERY_DAYS }, now),
   ];
 }
 

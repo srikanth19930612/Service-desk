@@ -135,7 +135,7 @@ describe("recovery to the minute", () => {
     const { stdout } = await promisify(execFile)(bash, ["scripts/test/recover.sh"], { maxBuffer: 10_000_000 }).catch((e: { stdout?: string; stderr?: string }) => {
       throw new Error(`${e.stdout ?? ""}\n${e.stderr ?? ""}`);
     });
-    expect(stdout.split("\n").filter((l) => l.startsWith("ok ")).length, stdout).toBe(12);
+    expect(stdout.split("\n").filter((l) => l.startsWith("ok ")).length, stdout).toBe(17);
   }, 240_000);
 });
 

@@ -454,6 +454,19 @@ export const SETTINGS = {
   privacy: z.object({
     anonymize: z.boolean().default(false),
   }),
+  /**
+   * Phase 418: a privacy notice people read and acknowledge once per version (Setup > Privacy
+   * settings). Off by default. `version` goes up when the text changes or everyone is asked again.
+   */
+  privacyNotice: z.object({
+    enabled: z.boolean().default(false),
+    title: z.string().trim().min(1).max(120).default("Privacy notice"),
+    text: z.string().max(20_000).default(""),
+    version: z.number().int().min(0).default(0),
+    publishedAt: z.string().nullable().default(null),
+    askTechnicians: z.boolean().default(true),
+    askRequesters: z.boolean().default(true),
+  }),
   /** The outcome of the last Entra sync (Setup shows it). */
   entraSyncState: z.object({
     at: z.string().nullable().default(null),
@@ -648,8 +661,8 @@ export const SETTINGS = {
     notificationReadDays: z.number().int().min(1).max(3650).default(90),
     /** Bell notifications whether read or not; never shorter than the read ones'. */
     notificationUnreadDays: z.number().int().min(1).max(3650).default(365),
-    /** Setup > System log entries. */
-    systemLogDays: z.number().int().min(1).max(3650).default(90),
+    /** Setup > System log entries. Phase 414: at least 180 in force (lib/retention.ts), whatever is stored. */
+    systemLogDays: z.number().int().min(1).max(3650).default(180),
   }),
   /** Phase 396: Setup > System status. Where problems are announced besides the bell and mail. */
   alertChannel: z.object({

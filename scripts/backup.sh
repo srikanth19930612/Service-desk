@@ -19,6 +19,10 @@
 # Copy the backup folder off the server too: a backup on the same disk is not a backup. With the
 # timer, Setup > Backups can do it after each backup (Phase 382, scripts/backup-offsite.sh), or
 # BACKUP_COPY_DIR in .env.deploy names a shared folder to copy to (Phase 396, scripts/backup-copy.sh).
+#
+# Phase 413: BACKUP_PASSPHRASE_FILE in .env.deploy names a file that holds a passphrase. The two
+# files are then encrypted with it (gpg, AES-256) and named .gpg, here and in every copy. Keep a
+# copy of the passphrase off the server: without it nobody can open the backups, you included.
 set -euo pipefail
 # Backups hold every request and password hash: readable by their owner only.
 umask 077
@@ -182,13 +186,21 @@ KEEP_DAYS="${KEEP_DAYS:-14}"
 STAMP="${BACKUP_STAMP:-$(date -u +%Y%m%dT%H%M%SZ)}"
 
 mkdir -p "$BACKUP_DIR"
-db_file="$BACKUP_DIR/db-$STAMP.dump"
-files_file="$BACKUP_DIR/storage-$STAMP.tar.gz"
+# Phase 413: with BACKUP_PASSPHRASE_FILE the two files are encrypted, and named .gpg. A passphrase
+# that is named but cannot be used stops the backup: better none today than one left readable.
+if ! backup_passphrase "$BACKUP_DIR"; then
+  echo "[backup] $PASSPHRASE_PROBLEM" >&2
+  exit 1
+fi
+gpg=""; encrypted=false
+if [ -n "$PASSPHRASE_FILE" ]; then gpg=".gpg"; encrypted=true; fi
+db_file="$BACKUP_DIR/db-$STAMP.dump$gpg"
+files_file="$BACKUP_DIR/storage-$STAMP.tar.gz$gpg"
 sums_file="$BACKUP_DIR/sha256-$STAMP.txt"
 # Written under new names of their own first (SEC-35): mktemp never opens a file or a link that is
 # already there, and a failed step never looks like a good backup or leaves a partial one behind.
-db_tmp=""; files_tmp=""; sums_tmp=""
-trap 'rm -f ${db_tmp:+"$db_tmp"} ${files_tmp:+"$files_tmp"} ${sums_tmp:+"$sums_tmp"}' EXIT
+db_tmp=""; files_tmp=""; sums_tmp=""; sealed_tmp=""
+trap 'rm -f ${db_tmp:+"$db_tmp"} ${files_tmp:+"$files_tmp"} ${sums_tmp:+"$sums_tmp"} ${sealed_tmp:+"$sealed_tmp"}' EXIT
 db_tmp="$(mktemp "$BACKUP_DIR/.db-$STAMP.XXXXXX")"
 files_tmp="$(mktemp "$BACKUP_DIR/.storage-$STAMP.XXXXXX")"
 sums_tmp="$(mktemp "$BACKUP_DIR/.sha256-$STAMP.XXXXXX")"
@@ -210,6 +222,20 @@ if [ -n "$problem" ]; then
   exit 1
 fi
 
+if [ "$encrypted" = true ]; then
+  # Each file is encrypted under a new name, read back, and only then takes the place of the plain
+  # one, which is removed. The checksums below are those of the encrypted files.
+  echo "[backup] encrypting"
+  for plain in "$db_tmp" "$files_tmp"; do
+    sealed_tmp="$(mktemp "$BACKUP_DIR/.sealed-$STAMP.XXXXXX")"
+    if ! seal_backup "$plain" "$sealed_tmp"; then
+      echo "[backup] the backup could not be encrypted with the passphrase in $PASSPHRASE_FILE" >&2
+      exit 1
+    fi
+    mv -fT "$sealed_tmp" "$plain"; sealed_tmp=""
+  done
+fi
+
 # SEC-35: what a restore, the drill and the off-site copy compare the files with.
 db_sha="$(file_sha256 "$db_tmp")"
 files_sha="$(file_sha256 "$files_tmp")"
@@ -219,7 +245,7 @@ printf '%s  %s\n' "$db_sha" "${db_file##*/}" "$files_sha" "${files_file##*/}" > 
 mv -fT "$sums_tmp" "$sums_file"
 mv -fT "$files_tmp" "$files_file"
 mv -fT "$db_tmp" "$db_file"
-echo "[backup] verified $(wc -c < "$db_file") bytes of database dump"
+echo "[backup] verified $(wc -c < "$db_file") bytes of database dump$([ "$encrypted" = true ] && echo ", encrypted" || true)"
 
 # Recorded in the database, so Setup > System status and its alerts know the newest backup.
 # A backup that cannot be recorded is still a good backup: say so and carry on.
@@ -231,13 +257,14 @@ folder_real="$(cd "$BACKUP_DIR" && pwd -P)"
 record() {
   echo "$1" | $COMPOSE exec -T db psql -U "$DB_USER" -d servicedesk -v ON_ERROR_STOP=1 -q \
     -v stamp="$STAMP" -v db_bytes="$db_bytes" -v files_bytes="$files_bytes" -v folder="$folder_real" \
-    -v db_sha="$db_sha" -v files_sha="$files_sha" > /dev/null
+    -v db_sha="$db_sha" -v files_sha="$files_sha" -v encrypted="$encrypted" > /dev/null
 }
-if record "INSERT INTO \"BackupRun\" (\"at\", \"name\", \"dbBytes\", \"filesBytes\", \"folder\", \"dbSha256\", \"filesSha256\") VALUES (now() AT TIME ZONE 'UTC', :'stamp', :'db_bytes', :'files_bytes', :'folder', :'db_sha', :'files_sha');" 2> /dev/null \
+if record "INSERT INTO \"BackupRun\" (\"at\", \"name\", \"dbBytes\", \"filesBytes\", \"folder\", \"dbSha256\", \"filesSha256\", \"encrypted\") VALUES (now() AT TIME ZONE 'UTC', :'stamp', :'db_bytes', :'files_bytes', :'folder', :'db_sha', :'files_sha', :'encrypted');" 2> /dev/null \
+  || record "INSERT INTO \"BackupRun\" (\"at\", \"name\", \"dbBytes\", \"filesBytes\", \"folder\", \"dbSha256\", \"filesSha256\") VALUES (now() AT TIME ZONE 'UTC', :'stamp', :'db_bytes', :'files_bytes', :'folder', :'db_sha', :'files_sha');" 2> /dev/null \
   || record "INSERT INTO \"BackupRun\" (\"at\", \"name\", \"dbBytes\", \"filesBytes\", \"folder\") VALUES (now() AT TIME ZONE 'UTC', :'stamp', :'db_bytes', :'files_bytes', :'folder');" 2> /dev/null \
   || record "INSERT INTO \"BackupRun\" (\"at\", \"name\", \"dbBytes\", \"filesBytes\") VALUES (now() AT TIME ZONE 'UTC', :'stamp', :'db_bytes', :'files_bytes');"; then
-  # (The other forms: a database from before SEC-35, with no checksum columns yet, and one from
-  # before Phase 366, with no folder column either.)
+  # (The other forms: a database from before Phase 413, with no "encrypted" column yet, one from
+  # before SEC-35, with no checksum columns, and one from before Phase 366, with no folder column.)
   echo "[backup] recorded in the database"
 else
   echo "[backup] warning: the backup could not be recorded in the database; Setup > System status will not see it" >&2
@@ -245,7 +272,7 @@ fi
 
 if [[ "$KEEP_DAYS" =~ ^[0-9]+$ ]] && [ "$KEEP_DAYS" -gt 0 ]; then
   # Only this script's own files in the backup folder, and never the two newest of each kind.
-  for pattern in 'db-*.dump' 'storage-*.tar.gz' 'sha256-*.txt'; do
+  for pattern in 'db-*.dump' 'storage-*.tar.gz' 'db-*.dump.gpg' 'storage-*.tar.gz.gpg' 'sha256-*.txt'; do
     find "$BACKUP_DIR" -maxdepth 1 -type f -name "$pattern" | sort -r | tail -n +3 | while read -r f; do
       if [ -n "$(find "$f" -maxdepth 0 -mtime +"$KEEP_DAYS")" ]; then echo "$f"; rm -f -- "$f"; fi
     done || true

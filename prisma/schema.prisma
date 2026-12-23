@@ -392,8 +392,45 @@ model User {
 
   maintenanceTasksOwned MaintenanceTask[] @relation("MaintenanceTaskOwner")
   backupJobsRequested   BackupJob[]       @relation("BackupJobRequester")
+  knownDevices          KnownDevice[]
+  accessReviews         AccessReview[]    @relation("AccessReviewer")
+  /// Phase 418: the version of the privacy notice this person acknowledged, and when. Null: none.
+  privacyAckVersion     Int?
+  privacyAckAt          DateTime?
 
   @@index([userType, isActive])
+}
+
+/// Phase 417: an administrator looked through who has access (Setup > Access review). The summary
+/// holds counts only ({ accounts, technicians, withSetupRights, flagged, byFlag }), no names.
+model AccessReview {
+  id           String   @id @default(cuid())
+  reviewedById String?
+  reviewedBy   User?    @relation("AccessReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  /// Kept beside the link, so the record still says who when the account is gone.
+  reviewerName String
+  note         String?
+  summary      Json
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+/// Phase 416: a browser a person has signed in from, so that a sign-in from another one can be
+/// told to them (src/lib/auth/devices.ts).
+model KnownDevice {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the browser and system the user agent names, without versions.
+  deviceKey   String
+  /// As the person is told: "Chrome on Windows".
+  label       String
+  firstSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+  firstIp     String?
+
+  @@unique([userId, deviceKey])
 }
 
 /// A role is a named permission set. `permissions` rows grant module actions at a scope.
@@ -5359,6 +5396,8 @@ model BackupRun {
   /// them with. Null: recorded before SEC-35.
   dbSha256    String?
   filesSha256 String?
+  /// Phase 413: its two files are encrypted with the server's passphrase (named .gpg).
+  encrypted   Boolean  @default(false)
 
   @@index([at])
 }

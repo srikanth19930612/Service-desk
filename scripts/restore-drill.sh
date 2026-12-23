@@ -55,8 +55,8 @@ if [ -z "$db_file" ]; then
   db_file="$(newest_backup "$BACKUP_DIR")"
   [ -n "$db_file" ] || { echo "[drill] no backup in $BACKUP_DIR (run scripts/backup.sh first)" >&2; exit 2; }
 fi
-stamp="$(basename "$db_file" .dump)"; stamp="${stamp#db-}"
-[ -n "$files_file" ] || files_file="$(dirname "$db_file")/storage-$stamp.tar.gz"
+stamp="$(backup_stamp "$db_file")"
+[ -n "$files_file" ] || files_file="$(storage_of "$db_file")"
 [[ "$stamp" =~ ^[A-Za-z0-9._-]{1,80}$ ]] || { echo "[drill] unexpected backup name: $stamp" >&2; exit 2; }
 for f in "$db_file" "$files_file"; do [ -s "$f" ] || { echo "[drill] missing or empty: $f" >&2; exit 2; }; done
 
@@ -64,8 +64,9 @@ env_file="$(mktemp)"
 sql_file="$(mktemp)"
 cleanup() {
   drill down --volumes --remove-orphans > /dev/null 2>&1 || true
-  rm -f "$env_file" "$sql_file" ${report_tmp:+"$report_tmp"}
+  rm -f "$env_file" "$sql_file" ${report_tmp:+"$report_tmp"} "${opened[@]}"
 }
+opened=()
 trap cleanup EXIT
 
 # The copy's settings: its own database passwords, this machine's address, and the settings key.
@@ -125,11 +126,21 @@ record() {
 
 echo "[drill] backup $stamp: checking the files"
 drill down --volumes --remove-orphans > /dev/null 2>&1 || true
-gzip -t "$files_file" || fail "the attachments archive is damaged"
 for f in "$db_file" "$files_file"; do
   check_checksum "$PROD_COMPOSE" "$f" || { echo "[drill] $CHECKSUM_PROBLEM" >&2; fail "comparing the backup with its checksums"; }
   if [ "$CHECKSUM_FOUND" = "0" ]; then echo "[drill] note: no checksum is recorded for ${f##*/}" >&2; fi
 done
+# Phase 413: an encrypted backup is opened with the passphrase, as a restore would open it. The
+# drill then proves the passphrase on this server is the one the backup was made with.
+encrypted=0
+for which in db files; do
+  if [ "$which" = db ]; then f="$db_file"; else f="$files_file"; fi
+  open_backup "$f" || { echo "[drill] $OPEN_PROBLEM" >&2; fail "opening the encrypted backup with the passphrase"; }
+  if [ "$OPENED_COPY" = 1 ]; then opened+=("$OPENED"); encrypted=1; fi
+  if [ "$which" = db ]; then db_file="$OPENED"; else files_file="$OPENED"; fi
+done
+[ "$encrypted" = 0 ] || echo "[drill] the backup is encrypted: opened with the passphrase"
+gzip -t "$files_file" || fail "the attachments archive is damaged"
 problem="$(archive_problem "$files_file")"
 [ -z "$problem" ] || { echo "[drill] the attachments archive is refused: $problem" >&2; fail "checking what the attachments archive holds"; }
 # Read from standard input: given a name like C:/backups/..., tar would take "C:" for a remote host.

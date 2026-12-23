@@ -342,7 +342,7 @@ upgrade() {
   say "backing up"
   scripts/backup.sh >> "$LOG" 2>&1 || die "THE BACKUP FAILED; nothing was changed. See $LOG."
   # shellcheck disable=SC2012
-  backup="$(ls -1t "${BACKUP_DIR:-backups}"/db-*.dump 2> /dev/null | head -n 1 || true)"
+  backup="$(ls -1t "${BACKUP_DIR:-backups}"/db-*.dump "${BACKUP_DIR:-backups}"/db-*.dump.gpg 2> /dev/null | head -n 1 || true)"
 
   # 3. What going back needs.
   ( umask 077; printf '%s\n' "$before" > "$KEEP/version"; printf '%s\n' "$backup" > "$KEEP/backup"; printf '%s\n' "${migrations:-0}" > "$KEEP/migrations"; cp -p .env.deploy "$KEEP/env" )

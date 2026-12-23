@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkEnvironment } from "@/lib/env-check";
-import { envIncoming, envOutgoing, imapOptions, smtpOptions } from "@/lib/mail/config";
+import { envIncoming, envOutgoing, imapOptions, mailSecurityError, smtpOptions } from "@/lib/mail/config";
 import { canSealSecrets, openSecret, sealSecret, SecretKeyError, secretKey } from "@/lib/secret-box";
 
 const KEY = Buffer.alloc(32, 7).toString("base64");
@@ -67,5 +67,24 @@ describe("connection options", () => {
     expect(imap("starttls")).toMatchObject({ secure: false, doSTARTTLS: true });
     expect(imap("none")).toMatchObject({ secure: false, doSTARTTLS: false });
     expect(imap("none").greetingTimeout).toBeGreaterThan(0);
+  });
+});
+
+describe("a mail server without protection (Phase 415)", () => {
+  const production = { NODE_ENV: "production" };
+
+  it("may not be signed in to in production", () => {
+    expect(mailSecurityError("none", true, production)).toMatch(/clear text/);
+  });
+
+  it("may relay without a sign-in, and any protected connection is fine", () => {
+    expect(mailSecurityError("none", false, production)).toBeNull();
+    expect(mailSecurityError("starttls", true, production)).toBeNull();
+    expect(mailSecurityError("ssl", true, production)).toBeNull();
+  });
+
+  it("is left alone outside production, for a local test server", () => {
+    expect(mailSecurityError("none", true, { NODE_ENV: "development" })).toBeNull();
+    expect(mailSecurityError("none", true, { NODE_ENV: "test" })).toBeNull();
   });
 });

@@ -9,7 +9,7 @@ const now = new Date("2026-12-11T10:00:00Z");
 
 describe("data retention", () => {
   it("keeps the periods fixed before until someone saves", () => {
-    expect(SETTINGS.retention.parse({})).toEqual({ trashDays: 30, notificationReadDays: 90, notificationUnreadDays: 365, systemLogDays: 90 });
+    expect(SETTINGS.retention.parse({})).toEqual({ trashDays: 30, notificationReadDays: 90, notificationUnreadDays: 365, systemLogDays: 180 });
   });
 
   it("refuses periods outside 1 to 3650 whole days in the stored setting", () => {

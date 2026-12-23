@@ -4,6 +4,11 @@
 #
 #   scripts/restore.sh backups/db-20261018T021500Z.dump backups/storage-20261018T021500Z.tar.gz --yes
 #
+# An encrypted backup (Phase 413: db-<time>.dump.gpg, storage-<time>.tar.gz.gpg) is opened with the
+# passphrase in the file BACKUP_PASSPHRASE_FILE names. On a new server, put your copy of the
+# passphrase in a file only you can read and name it there. BACKUP_TMP is where the opened copies
+# go while the restore runs (default /tmp): it needs room for both.
+#
 # How it stays safe:
 # - The files are compared with the SHA-256 recorded when the backup was made, and the attachments
 #   may hold only files and folders (SEC-35). A backup made before checksums only gives a warning.
@@ -29,7 +34,7 @@ APP_ROLE="servicedesk_app"
 OLD="servicedesk_old_$(date -u +%Y%m%d_%H%M%S)"
 
 if [ -z "$db_file" ] || [ -z "$files_file" ]; then
-  echo "usage: scripts/restore.sh <db-*.dump> <storage-*.tar.gz> --yes" >&2
+  echo "usage: scripts/restore.sh <db-*.dump[.gpg]> <storage-*.tar.gz[.gpg]> --yes" >&2
   exit 2
 fi
 for f in "$db_file" "$files_file"; do
@@ -54,6 +59,16 @@ for f in "$db_file" "$files_file"; do
   elif [ "$CHECKSUM_FOUND" = "0" ]; then
     echo "[restore] note: no checksum is recorded for ${f##*/}, so it cannot be compared with what was backed up" >&2
   fi
+done
+# Phase 413: an encrypted backup is opened only now, after its checksums matched; the opened copies
+# are removed when the script ends, whichever way it ends.
+opened=()
+trap 'rm -f -- "${opened[@]}"' EXIT
+for which in db files; do
+  if [ "$which" = db ]; then f="$db_file"; else f="$files_file"; fi
+  if ! open_backup "$f"; then echo "[restore] $OPEN_PROBLEM Nothing has changed." >&2; exit 2; fi
+  [ "$OPENED_COPY" = 0 ] || opened+=("$OPENED")
+  if [ "$which" = db ]; then db_file="$OPENED"; else files_file="$OPENED"; fi
 done
 $COMPOSE exec -T db pg_restore --list < "$db_file" > /dev/null
 gzip -t "$files_file"

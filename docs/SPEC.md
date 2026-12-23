@@ -9446,6 +9446,140 @@ lists' Table settings (`src/app/(console)/admin/users/user-list.tsx`):
 
 Nobody's list changes until they choose. No migration.
 
+## Phase 413 — Encrypted backups
+
+A backup holds every request, address and password hash, and so far lay readable wherever it was
+kept: the server's disk, the shared folder, Azure storage. The server's owner can now name a file
+that holds a passphrase (`BACKUP_PASSPHRASE_FILE` in `.env.deploy`); nothing in Setup can set it or
+read it.
+
+- **What is encrypted.** `scripts/backup.sh` checks the dump and the attachments as before, then
+  encrypts both with GnuPG (AES-256, with gpg's check that the file was not changed), reads each
+  back, and only then gives them their names: `db-<time>.dump.gpg`, `storage-<time>.tar.gz.gpg`.
+  The SHA-256 recorded for a backup is that of the encrypted file, so the copy on the share and in
+  Azure storage is checked, and made, without the passphrase. `scripts/wal.sh` encrypts what it
+  copies of the database's archive to the share.
+- **A passphrase that cannot be used stops the backup.** Missing, shorter than 24 characters,
+  readable by others on the server, a link, or kept in the backup folder: no backup is made, plain
+  or otherwise, and the timer marks it failed with the reason.
+- **Opening one.** `scripts/restore.sh`, the restore drill and `scripts/recover-to.sh` compare the
+  checksums first, then open the files into `BACKUP_TMP` (default `/tmp`) and remove the opened
+  copies when they end, however they end. The wrong passphrase, or a changed file, restores nothing.
+  A backup from before the passphrase still restores.
+- **What the desk shows.** `BackupRun.encrypted` (migration
+  `20270101000000_phase413_encrypted_backups`). Setup > System status has a row "Backup
+  encryption": a plain newest backup is a problem there in production but alarms nobody, like the
+  missing copy off the server. Setup > Backups says the same beside the shared folder.
+- **Not done here.** The passphrase is not rotated for backups already made, and backups made
+  before it stay readable until their days are over.
+
+Tests: `scripts/test/phase413.sh` (19 cases in a container, with a stand-in for gpg),
+`scripts/test/recover.sh` (real gpg: the archive's encrypted copy, and a recovery from it),
+`src/lib/phase413.int.test.ts`, `src/lib/monitoring/phase413.test.ts`.
+
+## Phase 414 — Logs kept 180 days, and nobody deletes them by hand
+
+Security rules ask for 180 days of logs (in India, the CERT-In Directions of 2022). Two logs fell
+short: the System log was kept 90 days and any administrator of data could empty it, and the
+proxy's access log lived in the container's own log, which docker cuts at 50 MB.
+
+- **System log.** Kept 180 days by default and never less: Setup > Data retention refuses a
+  shorter period (`SYSTEM_LOG_MIN_DAYS` in `src/lib/retention.ts`), a shorter one saved before
+  counts as 180, and the hourly clean-up keeps to that whoever calls it. "Delete ticked" and
+  "Delete all" are gone from Setup > System log, with their server actions: an entry goes when its
+  days are over, not before. The filters and the CSV export stay.
+- **Access log.** Caddy writes it to a volume of its own (`caddy_logs`, `/var/log/caddy`) as JSON,
+  in files of 50 MB, kept 180 days; the `token` query value is still left out (SEC-27).
+  `scripts/upgrade.sh` already restarts the proxy when `deploy/Caddyfile` changes.
+- The audit log was never deletable and is unchanged.
+
+No migration. Tests: `src/lib/phase414.int.test.ts`, `src/lib/phase381.int.test.ts`,
+`e2e/phase88.spec.ts`, `e2e/phase381.spec.ts`.
+
+## Phase 415 — Nothing the desk sends goes in clear text
+
+Two settings still let the desk send over a connection anyone on the way can read.
+
+- **Webhooks and custom actions call https only** (`src/lib/automation/webhook-url.ts`). A plain
+  `http://` address is refused when it is saved and again when the call is made. The exception is
+  a host the server's owner lists in `WEBHOOK_ALLOWED_HOSTS`: a system on the internal network
+  that speaks no https. Listing an internal network there does not open plain http to anyone else.
+- **No sign-in to a mail server without protection, in production** (`mailSecurityError` in
+  `src/lib/mail/config.ts`). With "None", the user name and password would cross the network as
+  typed: Setup > Mail server refuses to test or save an IMAP server so, and an SMTP server that
+  has a user name. A relay that asks for no sign-in may stay plain. Development keeps "None" for a
+  local test server. Microsoft 365 mail (Graph) was always https.
+
+No migration. Tests: `src/lib/automation/actions.test.ts`, `src/lib/mail/config.test.ts`.
+
+## Phase 416 — A sign-in from a new browser is told, and a security contact
+
+- **New browser.** `KnownDevice` (migration `20270101010000_phase416_known_devices`) keeps, per
+  person, the browser and system a sign-in came from: a hash of "Chrome on Windows", without
+  versions, so an update is no new device. `noteSignInDevice` (`src/lib/auth/devices.ts`) runs at
+  the end of every sign-in, with a password or with Microsoft. The first browser an account is
+  seen on is kept without a word. A later sign-in from another one writes "login.new_device" to
+  the audit log, puts a notice under the bell with the address it came from, and mails a
+  technician. A requester gets the notice only: what the desk mails customers is decided
+  elsewhere. The check never fails a sign-in. Anonymizing a person removes their rows.
+  A user agent proves nothing about who signs in; this only tells a person that a sign-in looked
+  different from their earlier ones.
+- **Security contact.** `SECURITY_CONTACT` in `.env.deploy` (an email address or an https page)
+  is published at `/.well-known/security.txt` (RFC 9116), public, with an expiry 180 days ahead
+  that moves with each request. Not set: the address answers 404. Anything else under
+  `/.well-known` still asks for a sign-in.
+
+Tests: `src/lib/phase416.test.ts`, `src/lib/phase416.int.test.ts`, `src/proxy.test.ts`,
+`e2e/phase416.spec.ts`.
+
+## Phase 417 — Access review
+
+An audit asks for proof that someone looks, now and then, at who has access. **Setup > Access
+review** (`/admin/access-review`, Setup > Users) is that look and its record.
+
+- **The list** (`accessRows` in `src/lib/access/review-data.ts`): every active account that can do
+  more than a requester, so the technicians and any requester holding a role besides "Requester"
+  and "Change requester". Per account: roles, the Setup areas those roles open, how it signs in
+  (password, Microsoft or both), two-factor on or off, last sign-in.
+- **What is flagged** (`accessFlags` in `src/lib/access/review.ts`, pure): Setup rights behind a
+  password with no two-factor (an account that signs in with Microsoft only is left alone); no
+  sign-in for 90 days; never signed in, 30 days after the account was made; no way to sign in.
+  Flagged accounts come first, and "Show only the N to look at" hides the rest.
+- **Record this review** writes an `AccessReview` (migration `20270101020000_phase417_access_reviews`):
+  when, who, an optional note and the counts, no names. It changes no account. Nothing is recorded
+  until the reviewer ticks that they looked. The audit log gets "access_review.recorded".
+- **Export CSV** gives the list as a file, for the reviewer's own records.
+- **System status** has a row "Access review": a problem, in production, when no review is
+  recorded or the last is over 90 days old. Like backup encryption it alarms nobody.
+- Anonymizing a reviewer puts their new name on the reviews they recorded.
+
+Tests: `src/lib/access/review.test.ts`, `src/lib/phase417.int.test.ts`, `e2e/phase417.spec.ts`.
+
+## Phase 418 — Privacy notice, acknowledged once per version
+
+What the desk tells people about the personal information it keeps on them, and proof that they
+read it. Off until an administrator writes it and switches it on (Setup > Privacy settings).
+
+- **The setting** `privacyNotice`: on or off, a title, the text (plain, up to 20,000 characters),
+  who is asked (technicians, requesters), a version and when it was published. `nextNotice`
+  (`src/lib/privacy/notice.ts`, pure) raises the version when the words change, when a first text
+  is saved, or when the administrator ticks "Ask everyone again"; changing the title, the switch
+  or who is asked leaves earlier acknowledgements standing.
+- **The page** `/privacy-notice` is public: anyone can read the notice, and the sign-in page links
+  to it while it is on. Someone who still has to acknowledge the current version gets a tick box,
+  "I have read this notice", and "Continue". Nothing is recorded without the tick.
+- **The gate.** The console's and the portal's layouts send a person who still has to acknowledge
+  it to the page first (`privacyNoticeDue`), so they meet it at their next sign-in or full page
+  load. It is a notice, not a lock: pages outside those two layouts (My account, approvals by
+  link) are not held back.
+- **The record.** `User.privacyAckVersion` and `privacyAckAt` (migration
+  `20270101030000_phase418_privacy_notice`), and "privacy.notice_acknowledged" in the audit log
+  with the version and the address. Setup shows how many of the people asked have acknowledged.
+- Switching it on for requesters is something customers see in the portal: it stays the
+  owner's decision, and the default asks nobody.
+
+Tests: `src/lib/privacy/notice.test.ts`, `src/lib/phase418.int.test.ts`, `e2e/phase418.spec.ts`.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

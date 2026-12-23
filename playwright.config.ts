@@ -30,6 +30,6 @@ export default defineConfig({
     reuseExistingServer: DEV,
     timeout: 300_000,
     // next start serves over plain HTTP locally; keep the session cookie usable.
-    env: { APP_URL: `http://localhost:${PORT}` },
+    env: { APP_URL: `http://localhost:${PORT}`, SECURITY_CONTACT: "security@e2e.test" },
   },
 });

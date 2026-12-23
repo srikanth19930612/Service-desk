@@ -57,8 +57,8 @@ command -v az > /dev/null 2>&1 || fail "the Azure CLI (az) is not installed"
 [ -z "$folder_problem" ] || fail "the newest backup is recorded in a folder that is not used: ${folder_problem%.}. Set BACKUP_DIR if it is right"
 newest="$(newest_backup "$BACKUP_DIR")"
 [ -n "$newest" ] || fail "there is no backup in $BACKUP_DIR"
-stamp="$(basename "$newest" .dump)"; stamp="${stamp#db-}"
-files="$BACKUP_DIR/storage-$stamp.tar.gz"
+stamp="$(backup_stamp "$newest")"
+files="$(storage_of "$newest")"
 { backup_file "$files" && [ -s "$files" ]; } || fail "the attachments file of backup $stamp is missing"
 for file in "$newest" "$files"; do check_checksum "$COMPOSE" "$file" || fail "$CHECKSUM_PROBLEM"; done
 
@@ -82,7 +82,7 @@ listing() {
 held="$(listing)" || fail "the container $CONTAINER in $ACCOUNT cannot be read (check the identity's role on it)"
 
 uploaded=0
-for file in "$BACKUP_DIR"/db-*.dump "$BACKUP_DIR"/storage-*.tar.gz "$BACKUP_DIR"/sha256-*.txt; do
+for file in "$BACKUP_DIR"/db-*.dump "$BACKUP_DIR"/db-*.dump.gpg "$BACKUP_DIR"/storage-*.tar.gz "$BACKUP_DIR"/storage-*.tar.gz.gpg "$BACKUP_DIR"/sha256-*.txt; do
   # Only backups, and never through a link: it could lead to any file of this server (SEC-35).
   backup_file "$file" || continue
   name="$(basename "$file")"

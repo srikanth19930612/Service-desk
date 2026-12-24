@@ -9859,6 +9859,55 @@ Seven things a review of the screens found.
   More for everyone who follows the organisation's tabs. Nothing is switched off, and the tabs form
   below moves them back.
 
+## Phase 426 — An API for other systems, opened by keys (built)
+
+Other systems (a monitoring tool, a website form, a script) can read and raise requests without a
+person signing in. The whole of it is in `docs/API.md`.
+
+- **Keys** (Setup > Users & permissions > API keys, for holders of `admin.users`). A key is
+  `sdk_` + 8 characters + `_` + 40 random characters (about 230 bits). It is shown once, when it is
+  made; the desk keeps its SHA-256 hash and its first 12 characters (`ApiKey`). A key has a name,
+  the technician it **acts as**, what it may do (Read requests; Create requests and add notes;
+  Report alarms that open requests), an optional end (30 days, 90 days, 1 year, none) and can be
+  revoked. Setup shows when and from which address each was last used. With no keys the API
+  answers no one.
+- **Acting as a technician.** Every call runs with that technician's rights as they are at that
+  moment (`requestWhereFor`, `oneRequestWhere`, the `requests` create right): a key sees and does
+  no more than they may. The technician must be active; their own sign-in may be off, so an
+  account can exist only for a key.
+- **Addresses** under `/api/v1`: `me`, `requests` (list, one, create), `requests/{number}/notes`,
+  `alarms`. The proxy lets them through without the sign-in cookie; each checks the key itself and
+  never reads the session, so a page in a browser cannot use the API as the person signed in.
+  Creating goes through `createRequest` and notes through `addComment`, so business rules, SLAs,
+  notifications and history behave as for the console.
+- **Strict input.** JSON only, at most 100,000 bytes; a field the API does not know is refused;
+  the requester must be someone the desk already knows (a key makes no people); priority,
+  category, site and group are given by name and must exist.
+- **Ceilings**, counted in memory: 120 calls a minute for one key (`API_RATE_PER_MINUTE`), 20 calls
+  a minute without a valid key from one address, on top of the proxy's own. A wrong, revoked and
+  ended key get the same 401.
+- **Recorded.** Making and revoking a key, and every request, note and alarm request made through
+  the API, are in the audit log with how the key starts and the caller's address. The key itself
+  is written nowhere.
+
+## Phase 427 — Alarms that open requests (built)
+
+`POST /api/v1/alarms` takes a monitoring system's report: `source`, `key`, `state` (problem or
+resolved), `title`, and optionally `detail` and `severity`.
+
+- An alarm is known by its source and key (`Alarm`, one row each). The first **problem** opens an
+  incident "[source] title", raised for the technician the key acts as; a business rule on the
+  subject can route it.
+- The same problem again, while its request is open, is counted and opens nothing. **Resolved**
+  adds a private note and does not close the request. A problem after resolved adds a note that
+  it is back. A problem after the request was completed opens a new one.
+- Two first reports arriving together open one request (the alarm's row is claimed first; the
+  other is answered 202).
+- One key's alarms open at most 30 requests an hour (`API_ALARM_REQUESTS_PER_HOUR`); beyond that
+  new alarms are refused with 429 until the hour passes, and repeats of open ones still answer.
+- Not built: closing a request when its alarm clears, mapping severity to priority, a Setup list
+  of alarms, and receiving alarms by email.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

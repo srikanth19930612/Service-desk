@@ -5,9 +5,11 @@ import { hashToken } from "@/lib/auth/session-token";
 import { overLimit } from "@/lib/net/rate-limit";
 
 // Optimistic check only: real session validation happens in getCurrentUser().
+// Phase 426: /api/v1 is for other systems, which carry a key and no cookie; every route there
+// checks the key itself (lib/api/caller.ts) and never reads the session.
 // The app manifest, its icons and the service worker (Phase 346) are fetched by the browser itself,
 // without the sign-in cookie; they show only the desk's name and logo, as the sign-in page does.
-const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password", "/survey", "/instance-logo", "/auth/entra", "/manifest.webmanifest", "/app-icon", "/sw.js", "/.well-known/security.txt", "/privacy-notice"];
+const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password", "/survey", "/instance-logo", "/auth/entra", "/manifest.webmanifest", "/app-icon", "/sw.js", "/.well-known/security.txt", "/privacy-notice", "/api/v1"];
 
 // Phase 360: a profile picture is a file a person uploaded. Its route answers with a stricter policy
 // of its own (nothing loads, nothing runs); the pages' policy set here would replace it on the way out.

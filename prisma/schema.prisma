@@ -292,6 +292,9 @@ enum UserType {
 }
 
 model User {
+  /// Phase 426: the API keys that act as this person, and the ones they made.
+  apiKeys                    ApiKey[]                   @relation("ApiKeyUser")
+  apiKeysCreated             ApiKey[]                   @relation("ApiKeyCreator")
   credentialsCreated         Credential[]               @relation("CredentialCreator")
   credentialSecrets          CredentialSecret[]         @relation("CredentialSecretCreator")
   credentialEvents           CredentialEvent[]          @relation("CredentialEventActor")
@@ -1288,6 +1291,8 @@ model RequestTemplate {
 }
 
 model Request {
+  /// Phase 427: the alarms that opened this request.
+  alarms                  Alarm[]
   checklists              RequestChecklist[]
   timers                  RequestTimer[]
   shares                  RequestShare[]
@@ -6411,4 +6416,58 @@ model DashboardShare {
   @@unique([dashboardId, groupId])
   @@index([userId])
   @@index([groupId])
+}
+
+/// Phase 426: a key another system signs in with (Setup > API keys). Only its hash is kept; the
+/// key itself is shown once, when it is made.
+model ApiKey {
+  id          String    @id @default(cuid())
+  name        String
+  /// The start of the key ("sdk_" and eight characters), shown so people can tell keys apart.
+  prefix      String    @unique
+  /// SHA-256 of the whole key.
+  hash        String    @unique
+  /// What the key may do: "requests.read", "requests.write", "alarms".
+  scopes      String[]
+  /// The technician the key acts as: it sees and changes only what they may.
+  userId      String
+  user        User      @relation("ApiKeyUser", fields: [userId], references: [id], onDelete: Cascade)
+  createdById String?
+  createdBy   User?     @relation("ApiKeyCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  /// Kept to the minute, with the address it came from.
+  lastUsedAt  DateTime?
+  lastUsedIp  String?
+  alarms      Alarm[]
+
+  @@index([userId])
+  @@index([createdById])
+}
+
+/// Phase 427: an alarm a monitoring system reported, and the request it opened. One row per
+/// source and key: a repeat is counted here and opens nothing new while its request is open.
+model Alarm {
+  id         String    @id @default(cuid())
+  source     String
+  key        String
+  /// "problem" or "resolved".
+  state      String    @default("problem")
+  severity   String?
+  title      String
+  count      Int       @default(1)
+  firstAt    DateTime  @default(now())
+  lastAt     DateTime  @default(now())
+  resolvedAt DateTime?
+  /// When its current request was opened (the hourly ceiling counts from here).
+  openedAt   DateTime?
+  requestId  String?
+  request    Request?  @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  apiKeyId   String?
+  apiKey     ApiKey?   @relation(fields: [apiKeyId], references: [id], onDelete: SetNull)
+
+  @@unique([source, key])
+  @@index([requestId])
+  @@index([apiKeyId, openedAt])
 }

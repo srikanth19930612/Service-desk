@@ -411,6 +411,12 @@ block. Remove the `caddy` service from the compose file and publish `web` on
   minute. `RATE_LIMIT_PER_MINUTE` changes the 600, and the other with it; 0 turns both off. This
   stops a script, not a large attack from many addresses: for that, put Azure Front Door or a
   similar service in front.
+- **The API** (`/api/v1`, see `docs/API.md`) is closed until someone makes a key in Setup > API
+  keys. One key may make 120 calls a minute (`API_RATE_PER_MINUTE`; 0 turns that off) and its
+  alarms may open 30 requests an hour (`API_ALARM_REQUESTS_PER_HOUR`). Calls without a valid key
+  are held to 20 a minute from one address. A key is not asked for a second factor: give each key
+  a technician account of its own with only the rights it needs, an end date, and revoke it when
+  the other system is retired.
 - The containers run without root rights to gain (`no-new-privileges`), without the kernel's
   privileges they do not need (`cap_drop`), and with a read-only file system, except the database's.
 - The database has no published port, and receives none of the app's secrets; attachments

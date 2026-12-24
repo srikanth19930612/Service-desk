@@ -28,6 +28,7 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
     module: "admin.users",
     links: [
       { href: "/admin/users?type=TECHNICIAN", label: "Technicians" },
+      { href: "/admin/api-keys", label: "API keys" },
       { href: "/admin/users?type=REQUESTER", label: "Requesters" },
       { href: "/admin/roles", label: "Roles" },
       { href: "/admin/technician-groups", label: "Technician groups" },

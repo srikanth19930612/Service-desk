@@ -115,17 +115,18 @@ export default async function ServiceContractsPage({ searchParams }: PageProps<"
               </Td>
               <Td>{c.customer.name}</Td>
               <Td>
-                <span className="whitespace-nowrap">
-                  {dayText(c.startDate)} to {dayText(c.endDate)}
-                </span>
+                <span className="block whitespace-nowrap">{dayText(c.startDate)}</span>
+                <span className="block whitespace-nowrap text-sd-muted">to {dayText(c.endDate)}</span>
               </Td>
               <Td>{c.value !== null ? money(c.value) : "—"}</Td>
               <Td>
                 {c.visits.length ? (
-                  <span className="whitespace-nowrap">
-                    {c.done} of {c.visits.length} done
-                    {c.missed ? <span className="ml-1 font-semibold text-red-700">, {c.missed} missed</span> : null}
-                  </span>
+                  <>
+                    <span className="block whitespace-nowrap">
+                      {c.done} of {c.visits.length} done
+                    </span>
+                    {c.missed ? <span className="block whitespace-nowrap font-semibold text-red-700">{c.missed} missed</span> : null}
+                  </>
                 ) : (
                   "—"
                 )}

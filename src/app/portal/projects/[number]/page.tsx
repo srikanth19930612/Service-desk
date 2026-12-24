@@ -83,7 +83,7 @@ export default async function PortalProject({ params }: PageProps<"/portal/proje
                 <Td>
                   {t.title}
                   {t.mine ? (
-                    <span className="ml-2 inline-flex h-5 items-center whitespace-nowrap rounded-full bg-indigo-50 px-2 text-[0.6875rem] font-bold text-indigo-700">Your task</span>
+                    <span className="ml-2 inline-flex h-5 items-center whitespace-nowrap rounded-full bg-indigo-50 px-2 text-[0.75rem] font-bold text-indigo-700">Your task</span>
                   ) : null}
                 </Td>
                 <Td className="whitespace-nowrap">{TASK_STATUS_LABEL[t.status as keyof typeof TASK_STATUS_LABEL] ?? t.status}</Td>

@@ -61,7 +61,7 @@ export function ColumnChart({ buckets, valueLabel }: { buckets: { label: string;
         return (
           <g key={t}>
             <line x1={left} x2={W - 10} y1={y} y2={y} className="stroke-slate-200" strokeWidth={1} />
-            <text x={left - 6} y={y + 4} textAnchor="end" className="fill-slate-500 text-[0.7333rem] tabular-nums">
+            <text x={left - 6} y={y + 4} textAnchor="end" className="fill-slate-500 text-[0.75rem] tabular-nums">
               {t}
             </text>
           </g>
@@ -77,7 +77,7 @@ export function ColumnChart({ buckets, valueLabel }: { buckets: { label: string;
             <rect x={left + i * step} y={top} width={step} height={plotH} fill="transparent" />
             {h > 0 ? <path d={`M${x},${top + plotH} v${-Math.max(h - 4, 0)} a4,4 0 0 1 4,-4 h${Math.max(bw - 8, 0)} a4,4 0 0 1 4,4 v${Math.max(h - 4, 0)} z`} fill={BAR} /> : null}
             {i % every === 0 ? (
-              <text x={left + i * step + step / 2} y={H - bottom + 16} textAnchor="middle" className="fill-slate-500 text-[0.7333rem]">
+              <text x={left + i * step + step / 2} y={H - bottom + 16} textAnchor="middle" className="fill-slate-500 text-[0.75rem]">
                 {b.label}
               </text>
             ) : null}

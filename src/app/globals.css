@@ -759,6 +759,10 @@ html[data-font="small"] {
 html[data-font="large"] {
   font-size: 17px;
 }
+/* Phase 425: Automatic. Normal up to a 1920 px wide window, then growing evenly to 20 px at 3840 px. */
+html[data-font="auto"] {
+  font-size: clamp(16px, calc(12px + 0.2083vw), 20px);
+}
 
 /*
  * --- Phase 359: accessibility options (My account) ---

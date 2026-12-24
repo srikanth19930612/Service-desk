@@ -156,14 +156,14 @@ export function CommentThread({
           {comments.map((c) => (
             <li key={c.id} className="rounded-md border border-sd-border bg-white p-3">
               <div className="flex gap-3">
-                <Avatar name={c.author?.name} src={pictureOf(c.author)} className="h-8 w-8 bg-slate-100 text-[0.7333rem] font-medium text-slate-600" />
+                <Avatar name={c.author?.name} src={pictureOf(c.author)} className="h-8 w-8 bg-slate-100 text-[0.75rem] font-medium text-slate-600" />
                 {entry(c, null)}
               </div>
               {c.replies?.length ? (
                 <ol className="mt-3 space-y-3 border-l-2 border-slate-100 pl-4 sm:ml-11">
                   {c.replies.map((r) => (
                     <li key={r.id} className="flex gap-3">
-                      <Avatar name={r.author?.name} src={pictureOf(r.author)} className="h-7 w-7 bg-slate-100 text-[0.7333rem] font-medium text-slate-600" />
+                      <Avatar name={r.author?.name} src={pictureOf(r.author)} className="h-7 w-7 bg-slate-100 text-[0.75rem] font-medium text-slate-600" />
                       {entry(r, c.id)}
                     </li>
                   ))}

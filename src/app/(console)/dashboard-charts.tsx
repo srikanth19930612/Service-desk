@@ -388,7 +388,7 @@ export function Columns({ label, rows, tone, href }: { label: string; rows: { ke
         return (
           <g key={t}>
             <line x1={left} x2={W - 8} y1={y} y2={y} className="stroke-sd-border" strokeWidth={1} />
-            <text x={left - 6} y={y + 4} textAnchor="end" className="fill-sd-muted text-[0.6667rem] tabular-nums">
+            <text x={left - 6} y={y + 4} textAnchor="end" className="fill-sd-muted text-[0.75rem] tabular-nums">
               {t}
             </text>
           </g>
@@ -409,11 +409,11 @@ export function Columns({ label, rows, tone, href }: { label: string; rows: { ke
             ) : h > 0 ? (
               <rect x={x} y={base - h} width={bw} height={h} className={tone === "red" ? "fill-red-500" : "fill-indigo-500"} />
             ) : null}
-            <text x={mid} y={base - h - 5} textAnchor="middle" className="fill-sd-text text-[0.7333rem] tabular-nums">
+            <text x={mid} y={base - h - 5} textAnchor="middle" className="fill-sd-text text-[0.75rem] tabular-nums">
               {r.value}
             </text>
             {i % every === 0 ? (
-              <text x={mid} y={H - 9} textAnchor="middle" className="fill-sd-muted text-[0.7333rem]">
+              <text x={mid} y={H - 9} textAnchor="middle" className="fill-sd-muted text-[0.75rem]">
                 {clip(r.label)}
               </text>
             ) : null}
@@ -498,7 +498,7 @@ export function Lines({
         {ticks.map((t) => (
           <g key={t}>
             <line x1={left} x2={W - 8} y1={y(t)} y2={y(t)} className="stroke-sd-border" strokeWidth={1} />
-            <text x={left - 6} y={y(t) + 4} textAnchor="end" className="fill-sd-muted text-[0.6667rem] tabular-nums">
+            <text x={left - 6} y={y(t) + 4} textAnchor="end" className="fill-sd-muted text-[0.75rem] tabular-nums">
               {t}
             </text>
           </g>
@@ -510,7 +510,7 @@ export function Lines({
               <title>{`${d.toFormat("cccc d LLL")}: ${series.map((s) => `${s.label} ${s.values[i]}`).join(", ")}`}</title>
             </rect>
             {i % every === 0 ? (
-              <text x={x(i)} y={H - 9} textAnchor="middle" className="fill-sd-muted text-[0.7333rem]">
+              <text x={x(i)} y={H - 9} textAnchor="middle" className="fill-sd-muted text-[0.75rem]">
                 {dayLabel(d)}
               </text>
             ) : null}

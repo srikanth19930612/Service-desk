@@ -8,7 +8,7 @@ import { menuItem } from "@/components/screens";
 import { cx } from "@/components/ui";
 import type { SortDir } from "@/lib/list-table";
 
-const heading = "px-3 pb-1 pt-2 text-[0.7333rem] font-semibold uppercase tracking-wide text-slate-400";
+const heading = "px-3 pb-1 pt-2 text-[0.75rem] font-semibold uppercase tracking-wide text-slate-400";
 const DIRECTIONS: { dir: SortDir; label: string }[] = [
   { dir: "asc", label: "Ascending" },
   { dir: "desc", label: "Descending" },

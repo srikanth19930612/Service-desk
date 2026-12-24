@@ -137,7 +137,7 @@ export default async function MaintenanceSchedulePage({ params, searchParams }: 
                 </Link>
               </span>
             </div>
-            <div className="grid grid-cols-7 gap-y-1 text-center text-[0.7333rem]">
+            <div className="grid grid-cols-7 gap-y-1 text-center text-[0.75rem]">
               {days.slice(0, 7).map((d) => (
                 <span key={`h${d.date}`} className="text-sd-muted">
                   {DateTime.fromISO(d.date).toFormat("ccc")}
@@ -159,7 +159,7 @@ export default async function MaintenanceSchedulePage({ params, searchParams }: 
                 </span>
               ))}
             </div>
-            <p className="mt-2 flex gap-3 text-[0.7333rem] text-sd-muted">
+            <p className="mt-2 flex gap-3 text-[0.75rem] text-sd-muted">
               Legend:
               <span className="flex items-center gap-1">
                 <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: "#1baf7a" }} />

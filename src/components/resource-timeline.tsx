@@ -205,7 +205,7 @@ export function ResourceTimeline({
                     {r.flags.map((f) => (
                       <span
                         key={f.left}
-                        className="absolute top-0.5 whitespace-nowrap border-l-2 pl-1 text-[0.7rem] leading-4 text-slate-700"
+                        className="absolute top-0.5 whitespace-nowrap border-l-2 pl-1 text-[0.75rem] leading-4 text-slate-700"
                         style={{ left: `${f.left}%`, borderColor: f.over ? OVER : FREE }}
                       >
                         {f.over ? `${formatDuration(f.over)} over` : `${formatDuration(f.free)} free`}

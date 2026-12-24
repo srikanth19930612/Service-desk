@@ -6,7 +6,8 @@ export const ACCENTS = { indigo: "Studio violet", blue: "Blue", teal: "Teal", vi
 export type ThemeKey = keyof typeof THEMES;
 export type AccentKey = keyof typeof ACCENTS;
 
-export const FONT_SIZES = { small: "Small", normal: "Normal", large: "Large" } as const;
+// Phase 425: "auto" grows with the width of the screen (globals.css), for large and 4K monitors.
+export const FONT_SIZES = { small: "Small", normal: "Normal", large: "Large", auto: "Automatic (grows on large screens)" } as const;
 export type FontSizeKey = keyof typeof FONT_SIZES;
 
 export const themeOf = (v: unknown): ThemeKey => (typeof v === "string" && v in THEMES ? (v as ThemeKey) : "system");

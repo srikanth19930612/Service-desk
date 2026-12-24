@@ -27,7 +27,7 @@ export function ListCloseMenu({ form, noun, closeStage, codes }: { form: string;
             Cancelled
           </label>
         </fieldset>
-        <p className="text-[0.7333rem] text-sd-muted">
+        <p className="text-[0.75rem] text-sd-muted">
           Completed closes the {noun}s already in their {closeStage} stage; Cancelled closes any open {noun} and needs a status comment.
         </p>
         <label className="block text-[0.8rem] text-sd-muted">

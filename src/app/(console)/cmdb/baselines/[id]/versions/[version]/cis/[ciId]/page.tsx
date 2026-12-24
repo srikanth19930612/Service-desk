@@ -172,7 +172,7 @@ export default async function CompareCiPage({ params, searchParams }: PageProps<
                       <th scope="row" className="px-4 py-3 text-left align-top font-medium text-sd-text">
                         {x.label}
                         {x.changed ? (
-                          <span className="ml-2 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-px text-[0.6875rem] font-semibold text-amber-800">Changed</span>
+                          <span className="ml-2 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-px text-[0.75rem] font-semibold text-amber-800">Changed</span>
                         ) : null}
                       </th>
                       <Td className="whitespace-pre-wrap">{x.before || <span className="text-slate-400">—</span>}</Td>

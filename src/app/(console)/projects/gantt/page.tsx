@@ -512,7 +512,7 @@ function Bars({ row, spans, days, px, both }: { row: Row; spans: Drawn[]; days: 
           href={row.href}
           aria-label={label}
           data-bar={both ? (actual ? "actual" : "scheduled") : "bar"}
-          className="absolute flex items-center overflow-hidden rounded-full px-1.5 text-[0.65rem] leading-none font-semibold text-white focus:outline-2 focus:outline-offset-1 focus:outline-indigo-500"
+          className="absolute flex items-center overflow-hidden rounded-full px-1.5 text-[0.75rem] leading-none font-semibold text-white focus:outline-2 focus:outline-offset-1 focus:outline-indigo-500"
           style={{ left: left + 2, width: Math.max(w - 4, 6), top, height, backgroundColor: color, opacity: actual ? 0.5 : 1 }}
         >
           {!actual && row.percent !== null && row.kind !== "task" && w >= 40 && height >= 12 ? `${row.percent}%` : null}

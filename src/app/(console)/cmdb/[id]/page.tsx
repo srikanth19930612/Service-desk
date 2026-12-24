@@ -609,7 +609,7 @@ async function MapTab({ ciId, depth, user }: { ciId: string; depth: 1 | 2; user:
             return (
               <g key={e.id}>
                 <line x1={a.x} y1={a.y} x2={ex} y2={ey} className="stroke-slate-300" strokeWidth={1.5} markerEnd="url(#arrow)" />
-                <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 4} textAnchor="middle" className="fill-slate-500 text-[0.7333rem]">
+                <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 4} textAnchor="middle" className="fill-slate-500 text-[0.75rem]">
                   {e.type.name}
                 </text>
               </g>
@@ -624,7 +624,7 @@ async function MapTab({ ciId, depth, user }: { ciId: string; depth: 1 | 2; user:
                 <text x={p.x} y={p.y - 2} textAnchor="middle" className={`text-[0.8rem] font-medium ${center ? "fill-white" : "fill-slate-800"}`}>
                   {short(n.name)}
                 </text>
-                <text x={p.x} y={p.y + 12} textAnchor="middle" className={`text-[0.6667rem] ${center ? "fill-indigo-100" : "fill-slate-500"}`}>
+                <text x={p.x} y={p.y + 12} textAnchor="middle" className={`text-[0.75rem] ${center ? "fill-indigo-100" : "fill-slate-500"}`}>
                   {short(n.ciType.name)}
                 </text>
               </a>

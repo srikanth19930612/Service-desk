@@ -3,7 +3,7 @@
 // Technicians without that right see no tab and cannot open the page.
 import { expect, test } from "@playwright/test";
 import { E2E_ADMIN_EMAIL, E2E_TECH_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { signIn, toolbarSearch } from "./helpers";
 
 test("Requesters is a main tab for those who manage users, and its list leads to a person and back", async ({ page }) => {
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
@@ -17,8 +17,7 @@ test("Requesters is a main tab for those who manage users, and its list leads to
   // The console's frame, not Setup's tree of settings.
   await expect(page.getByLabel("Search in Setup")).toHaveCount(0);
 
-  await page.getByLabel("Search users").fill("E2E Requester");
-  await page.getByLabel("Search users").press("Enter");
+  await toolbarSearch(page, "Search users", "E2E Requester");
   await expect(page).toHaveURL(/\/requesters\?q=E2E\+Requester$/);
   await page.getByRole("link", { name: "E2E Requester", exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/users\/[^/?]+\?from=requesters$/);

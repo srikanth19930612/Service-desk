@@ -6,7 +6,7 @@ import { HomeTabs } from "@/components/home-tabs";
 import { AutoSubmitSelect } from "@/components/screens-client";
 import { ButtonLink, cx, menuItem, PageHeader } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
-import { DASHBOARD_KEYS, DASHBOARDS, drawnSizes, GRID_CLASS, isDashboardKey, sizesFor, SPAN_CLASS, type DashboardKey } from "@/lib/dashboard-layout";
+import { DASHBOARD_KEYS, DASHBOARDS, drawnSizes, GRID_CLASS, isDashboardKey, newWidgets, sizesFor, SPAN_CLASS, type DashboardKey } from "@/lib/dashboard-layout";
 import { db } from "@/lib/db";
 import { appTimeZone } from "@/lib/time";
 import { layoutFor } from "@/lib/dashboard-defaults";
@@ -23,7 +23,7 @@ import { DrillDown } from "./dashboard-drill";
 import { lookClasses } from "@/lib/dashboards/look";
 import { isMark, MAX_MARKED, marksOf, stillVisible } from "@/lib/dashboards/marks";
 import { markDashboardAction } from "./dashboard/mark-actions";
-import { arrangeDashboardAction } from "./dashboard/arrange-actions";
+import { arrangeDashboardAction, newWidgetsAction } from "./dashboard/arrange-actions";
 import { dashboardScopes, widgetNodes } from "./dashboard-nodes";
 import { DashboardArranger } from "./dashboard-arranger";
 import { customiseHref, editDashboardHref, type FrameTarget } from "./dashboard-charts";
@@ -73,6 +73,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   ]);
   // Phase 369: the person's own layout, else the standard one an administrator set for them.
   const { layout } = await layoutFor(user, row?.dashboardLayout, dashboard);
+  const fresh = newWidgets(row?.dashboardLayout, dashboard);
   /** The address of a dashboard with the current filters (the group only where it applies). */
   const hrefOf = (k: DashboardKey, extra: Record<string, string> = {}) => {
     const q = new URLSearchParams({ ...(k === "helpdesk" ? {} : { dashboard: k }), ...(siteId && DASHBOARDS[k].site ? { site: siteId } : {}), ...(groupId && DASHBOARDS[k].group ? { group: groupId } : {}), ...extra });
@@ -203,13 +204,32 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
       </p>
     )
   ) : (
-    <div className={GRID_CLASS}>
-      {layout.map((w, i, all) => (
-        <div key={w.key} className={SPAN_CLASS[drawnSizes(all.map((x) => x.size))[i]]}>
-          {nodeOf(w.key)}
-        </div>
-      ))}
-    </div>
+    <>
+      {/* Phase 425: a layout the person saved hides widgets added since; say so once. */}
+      {fresh.length ? (
+        <form action={newWidgetsAction} data-new-widgets className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-white px-4 py-2.5 text-sm text-sd-text shadow-card">
+          <input type="hidden" name="dashboard" value={dashboard} />
+          <input type="hidden" name="site" value={siteId} />
+          <input type="hidden" name="group" value={groupId} />
+          <p className="min-w-0 flex-1">
+            <span className="font-medium text-sd-title">{fresh.length === 1 ? "A new widget is available" : `${fresh.length} new widgets are available`}:</span> {fresh.map((w) => w.label).join(", ")}. Your own layout does not show {fresh.length === 1 ? "it" : "them"} yet.
+          </p>
+          <button name="answer" value="add" className="h-8 rounded-md bg-indigo-600 px-3 text-[0.8125rem] font-medium text-white hover:bg-indigo-700">
+            {fresh.length === 1 ? "Add it" : "Add them"}
+          </button>
+          <button name="answer" value="skip" className="h-8 rounded-md border border-sd-input bg-white px-3 text-[0.8125rem] font-medium text-sd-text hover:bg-slate-50">
+            Not now
+          </button>
+        </form>
+      ) : null}
+      <div className={GRID_CLASS}>
+        {layout.map((w, i, all) => (
+          <div key={w.key} className={SPAN_CLASS[drawnSizes(all.map((x) => x.size))[i]]}>
+            {nodeOf(w.key)}
+          </div>
+        ))}
+      </div>
+    </>
   );
 
   // One segment of the joined Site / Group filter: an icon inside a borderless select, with a
@@ -246,7 +266,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
                 {/* Phase 379: starred dashboards first. */}
                 {favourites.length ? (
                   <div role="group" aria-label="Favourite dashboards" className="mb-1 border-b border-sd-border pb-1">
-                    <p className="px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-sd-muted">Favourites</p>
+                    <p className="px-2 py-1 text-[0.75rem] font-semibold uppercase tracking-wide text-sd-muted">Favourites</p>
                     {favourites.map((r) => (
                       <Link key={r} href={refHref(r)} aria-current={r === current ? "page" : undefined} className={cx(menuItem, "flex items-center gap-1.5", r === current && "font-medium text-indigo-700")}>
                         <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-500" aria-hidden />
@@ -263,11 +283,11 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
                 {/* Phase 374: custom dashboards: the person's own first, then those shared with them. */}
                 {customs.length ? (
                   <div role="group" aria-label="Custom dashboards" className="mt-1 border-t border-sd-border pt-1">
-                    <p className="px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-sd-muted">Custom dashboards</p>
+                    <p className="px-2 py-1 text-[0.75rem] font-semibold uppercase tracking-wide text-sd-muted">Custom dashboards</p>
                     {customs.map((d) => (
                       <Link key={d.id} href={customHref(d.id)} aria-current={custom?.id === d.id ? "page" : undefined} className={cx(menuItem, custom?.id === d.id && "font-medium text-indigo-700")}>
                         {d.name}
-                        {d.mine ? null : <span className="block text-[0.6875rem] font-normal text-sd-muted">{d.ownerName}</span>}
+                        {d.mine ? null : <span className="block text-[0.75rem] font-normal text-sd-muted">{d.ownerName}</span>}
                       </Link>
                     ))}
                   </div>

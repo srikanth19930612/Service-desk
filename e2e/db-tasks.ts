@@ -1777,6 +1777,34 @@ async function p422(what: string | undefined, a: string | undefined, b: string |
   console.log(`P422 ${JSON.stringify({ customer: customer.name, site: site.name })}`);
 }
 
+/**
+ * Phase 425: a technician (`email`, password from E2E_TMP_PASSWORD) nobody else signs in as, who may
+ * raise and see requests, with a Helpdesk layout of their own saved before widgets were tracked.
+ */
+async function p425(email: string | undefined) {
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Usage: p425 <address of the run's own domain>");
+  await db.user.deleteMany({ where: { email } });
+  const name = `E2E P425 ${email.split("@")[0].slice(-8)}`;
+  await db.role.deleteMany({ where: { name } });
+  const role = await db.role.create({ data: { name, permissions: { create: [{ module: "requests", action: "view" }, { module: "requests", action: "create" }, { module: "requests", action: "edit" }] } } });
+  await db.user.create({
+    data: {
+      email,
+      name: "E2E P425 Tech",
+      userType: "TECHNICIAN",
+      passwordHash: await bcrypt.hash(process.env.E2E_TMP_PASSWORD!, 10),
+      roles: { create: { roleId: role.id } },
+      dashboardLayout: { helpdesk: [{ key: "tiles", size: "full" }, { key: "trend", size: "half" }] },
+    },
+  });
+  // A requester with a name as long as real ones get, for the width of the request list.
+  const requester = await db.role.findUniqueOrThrow({ where: { name: "Requester" } });
+  const long = `E2E P425 Bartholomew Montgomery-Fitzgerald ${email.split("@")[0].slice(-8)}`;
+  await db.user.deleteMany({ where: { email: `long-${email}` } });
+  await db.user.create({ data: { email: `long-${email}`, name: long, userType: "REQUESTER", loginEnabled: false, roles: { create: { roleId: requester.id } } } });
+  console.log(`P425 ${JSON.stringify({ requester: long })}`);
+}
+
 async function p416(email: string | undefined) {
   if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Usage: p416 <address of the run's own domain>");
   await db.user.deleteMany({ where: { email } });
@@ -3766,6 +3794,8 @@ const task = process.argv[2];(task === "setup"
   ? p422(process.argv[3], process.argv[4], process.argv[5])
   : task === "p423"
   ? p423(process.argv[3], process.argv[4])
+  : task === "p425"
+  ? p425(process.argv[3])
   : task === "loan-day"
                                                                                                                       ? loanDay(process.argv[3], process.argv[4])
                                                                                                                       : cleanup())

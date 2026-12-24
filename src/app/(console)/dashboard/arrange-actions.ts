@@ -4,7 +4,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/session";
-import { DASHBOARDS, isDashboardKey, layoutFromJson, withLayout, type DashboardKey } from "@/lib/dashboard-layout";
+import { DASHBOARDS, isDashboardKey, layoutFromJson, withLayout, withNewWidgets, type DashboardKey } from "@/lib/dashboard-layout";
 import { db } from "@/lib/db";
 
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
@@ -36,6 +36,22 @@ export async function arrangeDashboardAction(formData: FormData) {
   if (!layout) redirect(homeOf(dashboard, formData, { arrange: "1", error: "empty" }));
   const row = await db.user.findUnique({ where: { id: user.id }, select: { dashboardLayout: true } });
   await db.user.update({ where: { id: user.id }, data: { dashboardLayout: withLayout(row?.dashboardLayout, dashboard, layout) } });
+  revalidatePath("/");
+  redirect(homeOf(dashboard, formData));
+}
+
+/**
+ * Phase 425: the answer to "new widgets are available" on a dashboard the person arranged
+ * themself: `add` puts them at the end of their layout, anything else leaves them out. Either way
+ * the notice does not come back for these widgets.
+ */
+export async function newWidgetsAction(formData: FormData) {
+  const user = await requireUser();
+  const raw = formData.get("dashboard");
+  const dashboard: DashboardKey = isDashboardKey(raw) ? raw : "helpdesk";
+  const row = await db.user.findUnique({ where: { id: user.id }, select: { dashboardLayout: true } });
+  const next = withNewWidgets(row?.dashboardLayout, dashboard, formData.get("answer") === "add");
+  if (next) await db.user.update({ where: { id: user.id }, data: { dashboardLayout: next } });
   revalidatePath("/");
   redirect(homeOf(dashboard, formData));
 }

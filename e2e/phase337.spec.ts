@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { E2E_ADMIN_EMAIL, E2E_DOMAIN } from "./fixtures";
-import { signIn } from "./helpers";
+import { signIn, toolbarSearch } from "./helpers";
 
 // Phase 337: Technicians > "Add from existing people" lists the requesters already in the desk (for
 // example staff synced from Microsoft Entra), and "Make technician" opens their page as the technician
@@ -47,8 +47,7 @@ test("a requester already in the desk is made a technician from Add from existin
 
   // They are a technician now, and no longer offered as an existing requester.
   await page.waitForURL(/type=TECHNICIAN&saved=/, { timeout: 30_000 });
-  await page.getByLabel("Search users").fill(tag);
-  await page.getByLabel("Search users").press("Enter");
+  await toolbarSearch(page, "Search users", tag);
   await page.waitForURL(/q=/);
   await expect(page.getByRole("row").filter({ hasText: email })).toContainText("Technician");
   await page.goto(`/admin/users/promote?q=${tag}`);

@@ -29,7 +29,7 @@ export function HomeWidget({ id, title, href, grow = false, children }: { id: st
 }
 
 function Band({ children }: { children: ReactNode }) {
-  return <h3 className="px-5 pb-1 pt-2 text-[0.6875rem] font-bold uppercase tracking-[0.09em] text-indigo-600">{children}</h3>;
+  return <h3 className="px-5 pb-1 pt-2 text-[0.75rem] font-bold uppercase tracking-[0.09em] text-indigo-600">{children}</h3>;
 }
 
 const cell = "m-1 flex flex-col items-center justify-center gap-0.5 rounded-[0.875rem] bg-sd-bubble py-3 hover:bg-indigo-50";

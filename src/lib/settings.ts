@@ -562,7 +562,7 @@ export const SETTINGS = {
     /** The organisation's look; people use it unless they choose their own. */
     theme: z.enum(["system", "light", "dark"]).default("light"),
     accent: z.enum(["indigo", "blue", "teal", "violet", "rose"]).default("indigo"),
-    fontSize: z.enum(["small", "normal", "large"]).default("normal"),
+    fontSize: z.enum(["small", "normal", "large", "auto"]).default("normal"),
     /** The module menu (sidebar, icons-only sidebar, or a bar along the top) and its background. */
     navStyle: z.enum(["sidebar", "lite", "topbar"]).default("sidebar"),
     navBackground: z.enum(["charcoal", "white"]).default("charcoal"),

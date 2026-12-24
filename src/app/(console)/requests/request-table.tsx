@@ -73,8 +73,15 @@ type Panel = "edit_field" | "assign" | "close" | "link" | null;
 
 const formId = "request-bulk-actions";
 const control = "h-8 rounded-md border border-sd-input bg-white px-2 text-[0.8125rem]";
-const th = "h-10 whitespace-nowrap px-3 font-medium";
-const td = "px-3 py-2.5 align-middle";
+// Phase 425: a little less padding below 1440 px wide, so the standard columns fit a laptop.
+const th = "h-10 whitespace-nowrap px-2 min-[1440px]:px-3 font-medium";
+const td = "px-2 min-[1440px]:px-3 py-2.5 align-middle";
+// Phase 425: a column the person did not choose themself makes way on a laptop (640 to 1439 px wide), so the list does not scroll sideways. On a phone the row is a card and shows it again.
+const NARROW = "sm:max-[1439px]:hidden";
+// Names and the due time stay on one line from 1440 px wide; narrower, they may take two so the list still fits.
+const ONE_LINE = "min-[1440px]:whitespace-nowrap";
+// A tick box with a 24 px target that takes no more room than the box did.
+const tickTarget = "-mx-1.5 -my-0.5 inline-flex h-6 w-6 items-center justify-center";
 const NEED_ONE = "Select at least one request.";
 const NEED_TWO = "Select at least two requests.";
 
@@ -95,6 +102,7 @@ export function RequestTable({
   trash,
   askAcknowledgement = false,
   columns,
+  narrowHide,
   columnsMenu,
   search,
   newButton,
@@ -116,6 +124,8 @@ export function RequestTable({
   /** Closure rule: ask whether the requesters accepted the fixes when closing in bulk. */
   askAcknowledgement?: boolean;
   columns: { key: ColumnKey; label: string }[];
+  /** Columns left out between 640 and 1439 px wide: the least important of the standard set, never ones the person chose. */
+  narrowHide?: ColumnKey[];
   /** The column chooser, first on the toolbar. */
   columnsMenu?: ReactNode;
   /** The toolbar search. */
@@ -153,6 +163,7 @@ export function RequestTable({
         className="h-7 w-full min-w-16 rounded border border-sd-input bg-white px-1.5 text-[0.8667rem] font-normal text-sd-text"
       />
     ) : null;
+  const narrow = (key: string) => (narrowHide?.includes(key as ColumnKey) ? NARROW : undefined);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [panel, setPanel] = useState<Panel>(null);
   const [field, setField] = useState<EditField>("priorityId");
@@ -328,7 +339,7 @@ export function RequestTable({
             <Button type="submit" disabled={pending} onClick={guard(panel === "link" ? 2 : 1)}>
               {pending ? "Working…" : "Apply to selected"}
             </Button>
-            <button type="button" onClick={() => setPanel(null)} className="text-sd-muted hover:underline">
+            <button type="button" onClick={() => setPanel(null)} className="min-h-6 px-1 text-sd-muted hover:underline">
               Cancel
             </button>
           </div>
@@ -359,7 +370,9 @@ export function RequestTable({
           <thead className="border-y border-sd-border text-left text-xs font-medium text-sd-muted">
             <tr>
               <th className={cx(th, "w-9")}>
-                <input type="checkbox" aria-label="Select all" checked={all} onChange={() => select(all ? new Set() : new Set(rows.map((r) => r.id)))} />
+                <label className={tickTarget}>
+                  <input type="checkbox" aria-label="Select all" checked={all} onChange={() => select(all ? new Set() : new Set(rows.map((r) => r.id)))} />
+                </label>
               </th>
               <th className={cx(th, "w-[8.25rem]")}>
                 <span className="sr-only">Quick actions</span>
@@ -381,7 +394,7 @@ export function RequestTable({
               </th>
               <th className={th}>Subject</th>
               {columns.map((c) => (
-                <th key={c.key} className={th}>
+                <th key={c.key} className={cx(th, narrow(c.key))}>
                   {c.key === "dueBy" ? (
                     <SortHead label={c.label} href={sort.due} arrow={arrowFor(sort, "dueBy")} />
                   ) : c.key === "created" ? (
@@ -402,7 +415,7 @@ export function RequestTable({
                       Go
                     </button>
                     {searchingNow ? (
-                      <Link href={columnSearch.clearHref} className="text-[0.8rem] font-normal text-sd-muted hover:underline">
+                      <Link href={columnSearch.clearHref} className="inline-flex min-h-6 items-center text-[0.8rem] font-normal text-sd-muted hover:underline">
                         Clear
                       </Link>
                     ) : null}
@@ -411,7 +424,7 @@ export function RequestTable({
                 <th className={th}>{searchBox("id", "ID")}</th>
                 <th className={th}>{searchBox("subject", "Subject")}</th>
                 {columns.map((c) => (
-                  <th key={c.key} className={th}>
+                  <th key={c.key} className={cx(th, narrow(c.key))}>
                     {searchBox(c.key, c.label)}
                   </th>
                 ))}
@@ -429,7 +442,9 @@ export function RequestTable({
               rows.map((r) => (
                 <tr key={r.id} data-colour={r.colour ?? undefined} className={selected.has(r.id) ? "bg-indigo-50/60" : "hover:bg-slate-50"}>
                   <td className={td} style={paint(r, "select")}>
-                    <input type="checkbox" aria-label={`Select ${r.ref}`} checked={selected.has(r.id)} onChange={() => toggle(r.id)} />
+                    <label className={tickTarget}>
+                      <input type="checkbox" aria-label={`Select ${r.ref}`} checked={selected.has(r.id)} onChange={() => toggle(r.id)} />
+                    </label>
                   </td>
                   <td className={cx(td, "whitespace-nowrap")} style={paint(r, "actions")}>
                     <div className="-my-0.5 flex items-center gap-1.5">
@@ -450,7 +465,7 @@ export function RequestTable({
                     </div>
                   </td>
                   <td className={cx(td, "whitespace-nowrap font-mono text-[0.75rem] text-sd-ref max-sm:ml-auto")} style={paint(r, "ref")}>{r.ref}</td>
-                  <td className={cx(td, "min-w-[16rem] max-w-md")} style={paint(r, "title")}>
+                  <td className={cx(td, "min-w-[12rem] min-[1440px]:min-w-[16rem] max-w-md")} style={paint(r, "title")}>
                     <div className="flex items-start gap-2">
                       {/* Outside the link, so the link's name stays the subject. */}
                       <span className="mt-px flex shrink-0">
@@ -464,7 +479,7 @@ export function RequestTable({
                     </div>
                   </td>
                   {show.has("requester") ? (
-                    <td className={cx(td, "whitespace-nowrap")} style={paint(r, "requester")}>
+                    <td className={cx(td, ONE_LINE)} style={paint(r, "requester")}>
                       <span className="inline-flex items-center gap-1.5">
                         {r.requesterVip ? (
                           <span role="img" aria-label="VIP" title="VIP" className="inline-flex">
@@ -476,7 +491,7 @@ export function RequestTable({
                     </td>
                   ) : null}
                   {show.has("technician") ? (
-                    <td className={cx(td, "whitespace-nowrap")} style={paint(r, "technician")}>
+                    <td className={cx(td, ONE_LINE)} style={paint(r, "technician")}>
                       {r.technician ? (
                         <span className="inline-flex items-center gap-1.5">
                           <span aria-hidden title={r.technicianOnline ? "Online" : "Offline"} className={cx("h-[7px] w-[7px] shrink-0 rounded-full", r.technicianOnline ? "bg-sd-ok" : "bg-slate-300")} />
@@ -487,7 +502,7 @@ export function RequestTable({
                       )}
                     </td>
                   ) : null}
-                  {show.has("group") ? <td data-blank={blank(r.group)} className={cx(td, "whitespace-nowrap")} style={paint(r, "group")}>{r.group ?? "—"}</td> : null}
+                  {show.has("group") ? <td data-blank={blank(r.group)} className={cx(td, "whitespace-nowrap", narrow("group"))} style={paint(r, "group")}>{r.group ?? "—"}</td> : null}
                   {show.has("status") ? (
                     <td className={cx(td, "whitespace-nowrap")} style={paint(r, "status")}>
                       <span className="inline-flex items-center gap-1.5">
@@ -519,8 +534,8 @@ export function RequestTable({
                       )}
                     </td>
                   ) : null}
-                  {show.has("dueBy") ? <td data-blank={blank(r.dueBy)} className={cx(td, "whitespace-nowrap")} style={paint(r, "dueBy")}>{r.dueBy ?? "—"}</td> : null}
-                  {show.has("created") ? <td className={cx(td, "whitespace-nowrap")} style={paint(r, "created")}>{r.created}</td> : null}
+                  {show.has("dueBy") ? <td data-blank={blank(r.dueBy)} className={cx(td, ONE_LINE)} style={paint(r, "dueBy")}>{r.dueBy ?? "—"}</td> : null}
+                  {show.has("created") ? <td className={cx(td, "whitespace-nowrap", narrow("created"))} style={paint(r, "created")}>{r.created}</td> : null}
                   {show.has("category") ? <td data-blank={blank(r.category)} className={td} style={paint(r, "category")}>{r.category ?? "—"}</td> : null}
                   {show.has("site") ? <td data-blank={blank(r.site)} className={td} style={paint(r, "site")}>{r.site ?? "—"}</td> : null}
                   {show.has("lastActivity") ? <td className={cx(td, "whitespace-nowrap")} style={paint(r, "lastActivity")}>{r.lastActivity}</td> : null}

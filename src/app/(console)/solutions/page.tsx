@@ -387,7 +387,7 @@ function TopicPanelHead({ canManage, ownerId, tree, inside, trashHref, inTrash }
   return (
     <div role="group" aria-label="Topic tools" className="border-b border-sd-border px-3 pb-2">
       <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
-        <p className="mr-auto px-1 text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-sd-muted">Topics</p>
+        <p className="mr-auto px-1 text-[0.75rem] font-medium uppercase tracking-[0.08em] text-sd-muted">Topics</p>
         {canManage ? (
           <Link href="/solutions/topics" className={panelLink}>
             Manage topics

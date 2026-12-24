@@ -73,14 +73,14 @@ export async function Forecast({ ctx }: { ctx: WidgetCtx }) {
         {[0, Math.round(max / 2), max].map((t) => (
           <g key={t}>
             <line x1={left} x2={W - 8} y1={y(t)} y2={y(t)} className="stroke-sd-border" strokeWidth={1} />
-            <text x={left - 6} y={y(t) + 4} textAnchor="end" className="fill-sd-muted text-[0.6667rem] tabular-nums">
+            <text x={left - 6} y={y(t) + 4} textAnchor="end" className="fill-sd-muted text-[0.75rem] tabular-nums">
               {t}
             </text>
           </g>
         ))}
         {/* Today: where the forecast starts. */}
         <line x1={mid(past.length) - step / 2} x2={mid(past.length) - step / 2} y1={top - 6} y2={base} className="stroke-slate-400" strokeWidth={1.5} strokeDasharray="6 4" />
-        <text x={mid(past.length) - step / 2 + 4} y={top + 2} className="fill-sd-muted text-[0.6667rem]">
+        <text x={mid(past.length) - step / 2 + 4} y={top + 2} className="fill-sd-muted text-[0.75rem]">
           Today
         </text>
         {past.map((p, i) => (
@@ -107,7 +107,7 @@ export async function Forecast({ ctx }: { ctx: WidgetCtx }) {
         })}
         {[...past.map((p) => p.day), ...ahead.map((a) => a.day)].map((d, i) =>
           i % 3 === 0 ? (
-            <text key={d.toISODate()} x={mid(i)} y={H - 9} textAnchor="middle" className="fill-sd-muted text-[0.7333rem]">
+            <text key={d.toISODate()} x={mid(i)} y={H - 9} textAnchor="middle" className="fill-sd-muted text-[0.75rem]">
               {d.toFormat("d LLL")}
             </text>
           ) : null,
@@ -184,12 +184,12 @@ export async function Heatmap({ ctx }: { ctx: WidgetCtx }) {
           </p>
           <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`${title}, by weekday and hour.`}>
             {[0, 3, 6, 9, 12, 15, 18, 21].map((h) => (
-              <text key={h} x={left + h * cw + cw / 2} y={top - 6} textAnchor="middle" className="fill-sd-muted text-[0.6667rem] tabular-nums">
+              <text key={h} x={left + h * cw + cw / 2} y={top - 6} textAnchor="middle" className="fill-sd-muted text-[0.75rem] tabular-nums">
                 {String(h).padStart(2, "0")}
               </text>
             ))}
             {WEEKDAYS.map((wd, r) => (
-              <text key={wd} x={left - 6} y={top + r * ch + ch / 2 + 4} textAnchor="end" className="fill-sd-muted text-[0.6667rem]">
+              <text key={wd} x={left - 6} y={top + r * ch + ch / 2 + 4} textAnchor="end" className="fill-sd-muted text-[0.75rem]">
                 {DAY_NAMES[wd - 1].slice(0, 3)}
               </text>
             ))}
@@ -310,7 +310,7 @@ export async function Workload({ ctx }: { ctx: WidgetCtx }) {
                   </span>
                   <span className="flex items-center justify-end gap-2 whitespace-nowrap">
                     {heavy ? (
-                      <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[0.6875rem] font-bold text-amber-900" title={`${r.ratio} times the team's average open load`}>
+                      <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[0.75rem] font-bold text-amber-900" title={`${r.ratio} times the team's average open load`}>
                         {r.ratio}× average
                       </span>
                     ) : null}

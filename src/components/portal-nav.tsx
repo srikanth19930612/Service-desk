@@ -29,7 +29,7 @@ export function PortalNav({ items }: { items: RailItem[] }) {
               <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden />
               {item.label}
               {count > 0 ? (
-                <span aria-hidden className="rounded-full bg-sd-coral px-2 text-[0.6875rem] font-bold leading-5 text-white tabular-nums">
+                <span aria-hidden className="rounded-full bg-sd-coral px-2 text-[0.75rem] font-bold leading-5 text-white tabular-nums">
                   {count > 99 ? "99+" : count}
                 </span>
               ) : null}

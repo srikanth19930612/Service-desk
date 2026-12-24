@@ -11,7 +11,7 @@ import type { ViewModule } from "@/lib/custom-view-fields";
 import type { CustomView } from "@/lib/custom-views";
 import type { FormState } from "@/lib/form";
 
-const heading = "px-2 pb-1 pt-1 text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-sd-muted";
+const heading = "px-2 pb-1 pt-1 text-[0.75rem] font-medium uppercase tracking-[0.08em] text-sd-muted";
 
 export function CustomViewList({
   module,

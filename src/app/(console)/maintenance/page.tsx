@@ -272,7 +272,7 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
                         <Link href={`/maintenance/${m.id}`} className={rowTitleLink}>
                           {m.name}
                         </Link>
-                        <span data-facts className="mt-1 block text-[0.7333rem] text-sd-muted">
+                        <span data-facts className="mt-1 block text-[0.75rem] text-sd-muted">
                           {facts.map(([k, v], i) => (
                             <Fragment key={k}>
                               {i ? <span className="mx-1.5 text-sd-border">|</span> : null}

@@ -242,16 +242,73 @@ export function parseLayout(json: unknown, dashboard: DashboardKey = "helpdesk")
   return ownLayout(json, dashboard) ?? DASHBOARDS[dashboard].standard;
 }
 
-/** The stored value with one dashboard's layout replaced (null: removed), the others kept. */
-export function withLayout(json: unknown, dashboard: DashboardKey, layout: LayoutItem[] | null): Record<string, LayoutItem[]> {
-  const out: Record<string, LayoutItem[]> = {};
+/**
+ * Phase 425: a saved layout shows only what it lists, so a widget added to the product later stays
+ * out of sight. Beside the layouts, under "known", the stored value keeps the widgets that existed
+ * when each layout was last saved; a widget that is neither known nor shown is new to that person.
+ * A layout saved before this was kept counts these as known: the widgets of every dashboard at
+ * that time, less the two the Helpdesk dashboard had just gained ("inflow" and "by-category").
+ */
+const KNOWN = "known";
+const AT_START: Partial<Record<DashboardKey, readonly string[]>> = {
+  helpdesk: ["kpis", "insights", "forecast", "sla-heatmap", "workload", "ageing", "tiles", "by-technician", "by-priority", "due-soon", "overdue", "reminders", "by-mode", "received", "trend", "approaching-sla", "sla-violated", "unassigned-open", "unassigned", "my-tasks", "itsm", "sla-by-technician", "completed", "online"],
+  problems: ["prb-overview", "prb-by-category", "prb-by-impact", "prb-by-urgency", "prb-by-priority", "prb-no-update", "prb-by-closure", "prb-by-technician"],
+  changes: ["chg-overview", "chg-by-impact", "chg-by-priority", "chg-by-category", "chg-by-type", "chg-approval-by-type", "chg-by-stage", "chg-upcoming"],
+  assets: ["ast-overview", "ast-by-site", "ast-by-state", "ast-by-type", "ast-warranty"],
+  projects: ["prj-overview", "prj-by-type", "prj-by-status", "prj-by-priority", "prj-over-estimate"],
+  releases: ["rel-overview", "rel-by-stage", "rel-by-status", "rel-by-type", "rel-by-priority", "rel-by-manager"],
+  purchases: ["pur-overview", "pur-by-status", "pur-by-vendor", "pur-by-cost-center", "pur-expected"],
+  contracts: ["ctr-overview", "ctr-by-type", "ctr-by-vendor", "ctr-expiring"],
+  cmdb: ["cmdb-overview", "cmdb-by-type", "cmdb-by-state", "cmdb-by-site"],
+  software: ["sw-overview", "sw-compliance", "sw-by-category"],
+};
+type Stored = Record<string, LayoutItem[] | Record<string, string[]>>;
+
+/** The widgets a person has been shown as existing for one dashboard. */
+function knownWidgets(json: unknown, dashboard: DashboardKey): Set<string> {
+  const all = json && typeof json === "object" && !Array.isArray(json) ? (json as Record<string, unknown>)[KNOWN] : null;
+  const list = all && typeof all === "object" ? (all as Record<string, unknown>)[dashboard] : null;
+  if (Array.isArray(list)) return new Set(list.filter((k): k is string => typeof k === "string"));
+  return new Set(AT_START[dashboard] ?? widgetsOf(dashboard).map((w) => w.key));
+}
+
+/** Widgets added since a person saved their own layout of a dashboard, which it therefore hides. None without an own layout. */
+export function newWidgets(json: unknown, dashboard: DashboardKey): { key: WidgetKey; label: string }[] {
+  const own = ownLayout(json, dashboard);
+  if (!own) return [];
+  const known = knownWidgets(json, dashboard);
+  const shown = new Set<string>(own.map((i) => i.key));
+  return widgetsOf(dashboard)
+    .filter((w) => !known.has(w.key) && !shown.has(w.key))
+    .map((w) => ({ key: w.key as WidgetKey, label: w.label }));
+}
+
+/** The stored value with one dashboard's layout replaced (null: removed), the others kept. Saving a layout marks every widget of that dashboard as known. */
+export function withLayout(json: unknown, dashboard: DashboardKey, layout: LayoutItem[] | null): Stored {
+  const out: Stored = {};
+  const known: Record<string, string[]> = {};
   for (const k of DASHBOARD_KEYS) {
     if (k === dashboard) continue;
     const own = ownLayout(json, k);
-    if (own) out[k] = own;
+    if (!own) continue;
+    out[k] = own;
+    known[k] = [...knownWidgets(json, k)];
   }
-  if (layout) out[dashboard] = layout;
+  if (layout) {
+    out[dashboard] = layout;
+    known[dashboard] = widgetsOf(dashboard).map((w) => w.key);
+  }
+  if (Object.keys(known).length) out[KNOWN] = known;
   return out;
+}
+
+/** The stored value after the person answered the "new widgets" notice: added at the end of their layout, or left out; either way known from now on. Null when they have no own layout. */
+export function withNewWidgets(json: unknown, dashboard: DashboardKey, add: boolean): Stored | null {
+  const own = ownLayout(json, dashboard);
+  if (!own) return null;
+  const sizes = new Map<string, WidgetSize>(widgetsOf(dashboard).map((w) => [w.key, w.size]));
+  const more = add ? newWidgets(json, dashboard).map((w) => ({ key: w.key, size: fitSize(w.key, sizes.get(w.key)) })) : [];
+  return withLayout(json, dashboard, [...own, ...more]);
 }
 
 /**

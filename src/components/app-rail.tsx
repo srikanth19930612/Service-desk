@@ -237,7 +237,7 @@ function RailLink({
       {count > 0 ? (
         <span
           aria-hidden
-          className={`ml-auto min-w-6 rounded-full px-2 text-center text-[0.6875rem] font-bold leading-5 tabular-nums ${
+          className={`ml-auto min-w-6 rounded-full px-2 text-center text-[0.75rem] font-bold leading-5 tabular-nums ${
             variant === "lite"
               ? "md:absolute md:-right-1 md:-top-1 md:ml-0 md:min-w-5 md:px-1.5 md:leading-5"
               : ""
@@ -402,7 +402,7 @@ export function AppRail({
               >
                 {g.title ? (
                   <div
-                    className={`px-2.5 pb-1 text-[0.6875rem] font-bold uppercase tracking-[0.09em] ${t.heading}`}
+                    className={`px-2.5 pb-1 text-[0.75rem] font-bold uppercase tracking-[0.09em] ${t.heading}`}
                   >
                     {g.title}
                   </div>

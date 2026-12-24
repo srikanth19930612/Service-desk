@@ -36,7 +36,7 @@ function MoveButton({ list, viewKey, label, by }: { list: FavouriteList; viewKey
   );
 }
 
-const heading = "px-2 pb-1 pt-1 text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-sd-muted";
+const heading = "px-2 pb-1 pt-1 text-[0.75rem] font-medium uppercase tracking-[0.08em] text-sd-muted";
 
 /** Phase 220: the pin on the Favourites heading (the reference's "pin-unpin-favorites"). */
 function PinButton({ list, pinned }: { list: FavouriteList; pinned: boolean }) {

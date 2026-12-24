@@ -130,7 +130,7 @@ export function RequestCards({
             <dt className="text-slate-500">Due by</dt>
             <dd>
               {r.dueBy ?? "—"}
-              {r.overdue ? <span className="ml-1 rounded bg-red-100 px-1 text-[0.7333rem] font-medium text-red-700">Overdue</span> : null}
+              {r.overdue ? <span className="ml-1 rounded bg-red-100 px-1 text-[0.75rem] font-medium text-red-700">Overdue</span> : null}
             </dd>
           </dl>
         </li>

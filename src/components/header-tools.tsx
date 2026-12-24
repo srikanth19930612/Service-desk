@@ -423,7 +423,7 @@ export function NotificationBell({ href, unread }: { href: string; unread: numbe
     <Link href={href} aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} className={cx(iconButton, "relative text-sd-muted")}>
       <Bell className="h-[1.125rem] w-[1.125rem]" strokeWidth={1.75} aria-hidden />
       {unread ? (
-        <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full border-2 border-sd-surface bg-sd-coral px-1 text-center text-[0.625rem] leading-3 font-semibold text-white tabular-nums">{unread > 99 ? "99+" : unread}</span>
+        <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full border-2 border-sd-surface bg-sd-coral px-1 text-center text-[0.75rem] leading-3 font-semibold text-white tabular-nums">{unread > 99 ? "99+" : unread}</span>
       ) : null}
     </Link>
   );

@@ -326,7 +326,7 @@ function DueBy({ item, zone }: { item: QueueItem; zone: string }) {
   return (
     <div className={cx("flex items-center gap-2", tone)} title={item.overdue ? "Overdue" : undefined}>
       <span className={cx("flex w-9 flex-col items-center rounded border leading-tight", tone)} aria-hidden>
-        <span className="text-[0.6rem] font-semibold uppercase">{d.toFormat("LLL")}</span>
+        <span className="text-[0.75rem] font-semibold uppercase">{d.toFormat("LLL")}</span>
         <span className="text-[0.9rem] font-semibold">{d.day}</span>
       </span>
       <span className="text-[0.8rem] leading-tight">

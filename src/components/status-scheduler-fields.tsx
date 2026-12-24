@@ -14,7 +14,7 @@ export function FcrBox({ suggested, id = "fcr", hint }: { suggested: boolean; id
         <input id={id} type="checkbox" name="firstCallResolved" defaultChecked={suggested} />
         First Call Resolution (FCR)
       </label>
-      {hint ? <p className="ml-6 text-[0.7333rem] text-sd-muted">{hint}</p> : null}
+      {hint ? <p className="ml-6 text-[0.75rem] text-sd-muted">{hint}</p> : null}
     </div>
   );
 }
@@ -47,7 +47,7 @@ export function StatusSchedulerFields({ statuses, idPrefix = "schedule" }: { sta
           <FieldError name="scheduleAt" />
         </label>
       </div>
-      <p className="text-[0.7333rem] text-sd-muted">The status changes to the one chosen at that time.</p>
+      <p className="text-[0.75rem] text-sd-muted">The status changes to the one chosen at that time.</p>
     </fieldset>
   );
 }

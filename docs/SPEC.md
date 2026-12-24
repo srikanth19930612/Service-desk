@@ -9828,6 +9828,37 @@ Not built in this phase: sending the monthly report to the customer (the desk wr
 customers by itself yet), a PDF made by the server, the customer's own logo on the report, and
 charts on the report.
 
+## Phase 425 — Screens: text that follows the screen, lists that fit a laptop
+
+Seven things a review of the screens found.
+
+- **Automatic text size.** Beside Small, Normal and Large, the text size (Setup > Appearance for
+  everyone, My account for one person) can be **Automatic**: Normal (16 px) while the window is up
+  to 1920 px wide, then growing evenly to 20 px at 3840 px (`html[data-font="auto"]`). The
+  organisation's default stays Normal until someone chooses otherwise.
+- **The request list on a laptop.** With the standard columns, **Group** and **Created** are left
+  out while the window is 640 to 1439 px wide, cells have a little less padding, the subject may be
+  narrower, and names and the due time may take two lines, so the list does not scroll sideways. Columns a person chose in the Columns menu are
+  never left out. On a phone each row is a card and shows every column, as before.
+- **No text under 12 px** at the Normal size: the 68 places that were smaller are 12 px now. (Small
+  scales everything down, so its smallest text is about 11 px.) Text inside drawings (charts, the
+  CMDB map) is sized by the drawing.
+- **Targets of 24 px** on the request list: the tick boxes (through a label around them), the heads
+  that sort, and the Clear and Cancel links.
+- **Requesters and Technicians** search with the same magnifier as the other lists; it looks in
+  names and emails and keeps the sort and page size.
+- **New widgets.** A layout a person saved shows only what it lists, so a widget added later stayed
+  out of sight. The stored layouts now keep, under `known`, the widgets that existed when each was
+  last saved. Home says "N new widgets are available" with **Add them** (at the end of the layout)
+  and **Not now**; either answer, or saving the layout any other way, settles it. A layout saved
+  before this was kept counts the widgets of that time as known, less the two the Helpdesk
+  dashboard had just gained (Request inflow, Open requests by category). Taking a widget off is
+  never reported as new. Standard layouts set by an administrator are not affected.
+- **Unused modules.** Setup > Appearance names the menu items whose module holds no records
+  (Problems, Changes, Releases, Solutions, Assets, CMDB) and offers one button to put them under
+  More for everyone who follows the organisation's tabs. Nothing is switched off, and the tabs form
+  below moves them back.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

@@ -165,7 +165,7 @@ export default async function SystemStatusPage() {
                 {e.stack ? (
                   <details className="mt-1">
                     <summary className="cursor-pointer text-sd-muted">Details for support</summary>
-                    <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-slate-50 p-2 font-mono text-[0.6875rem]">{`${e.name}${e.version ? ` · version ${e.version}` : ""}\n${e.stack}`}</pre>
+                    <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-slate-50 p-2 font-mono text-[0.75rem]">{`${e.name}${e.version ? ` · version ${e.version}` : ""}\n${e.stack}`}</pre>
                   </details>
                 ) : null}
               </Td>

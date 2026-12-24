@@ -131,7 +131,7 @@ export function KpiCard({ kpi, href, periodName, bucket, ended = false }: { kpi:
       <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="text-[1.75rem] font-extrabold leading-none tracking-[-0.03em] text-sd-title">{value}</span>
         {delta ? (
-          <span className={cx("inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[0.6875rem] font-bold", TONE[delta.tone])}>
+          <span className={cx("inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[0.75rem] font-bold", TONE[delta.tone])}>
             <Arrow className="h-3 w-3" strokeWidth={2.6} aria-hidden />
             {delta.text}
           </span>
@@ -139,7 +139,7 @@ export function KpiCard({ kpi, href, periodName, bucket, ended = false }: { kpi:
       </span>
       <Sparkline values={kpi.spark} label={`${kpi.label} per ${bucket}`} />
       {periodName ? (
-        <span className="mt-1 truncate text-[0.6875rem] text-sd-muted">
+        <span className="mt-1 truncate text-[0.75rem] text-sd-muted">
           {kpi.previous === null ? `Nothing to compare in ${periodName}` : `${formatNumber(kpi.previous, kpi.unit)} in ${periodName}`}
         </span>
       ) : null}

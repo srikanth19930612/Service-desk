@@ -121,7 +121,7 @@ export function ViewSelector({
         {v.label}
       </Link>
     );
-  const sectionHeading = "px-2 pb-1 pt-1 text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-sd-muted";
+  const sectionHeading = "px-2 pb-1 pt-1 text-[0.75rem] font-medium uppercase tracking-[0.08em] text-sd-muted";
   const selector = !views?.length ? (
     <div className="flex items-baseline gap-2">
       <h1 className={viewTitle}>{title}</h1>
@@ -232,7 +232,7 @@ export function Paging({ total, page, size, hrefFor, noun }: { total: number; pa
  */
 export function SortHead({ label, href, arrow }: { label: string; href: string; arrow: "down" | "up" | null }) {
   return (
-    <Link href={href} className="inline-flex items-center gap-1 hover:text-indigo-700">
+    <Link href={href} className="inline-flex min-h-6 items-center gap-1 hover:text-indigo-700">
       {label}
       {arrow === "down" ? <ArrowDown className="h-3 w-3" aria-hidden /> : arrow === "up" ? <ArrowUp className="h-3 w-3" aria-hidden /> : null}
     </Link>
@@ -620,7 +620,7 @@ export function ActionsMenu({ children }: { children: ReactNode }) {
 
 /** A group heading inside the Actions menu ("Notify", "Custom"). */
 export function MenuHeading({ children }: { children: ReactNode }) {
-  return <div className="px-2.5 pb-1 pt-2 text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-sd-muted">{children}</div>;
+  return <div className="px-2.5 pb-1 pt-2 text-[0.75rem] font-medium uppercase tracking-[0.08em] text-sd-muted">{children}</div>;
 }
 
 /** A link row of the Actions menu. Server actions use ConfirmButton variant "menu" instead. */
@@ -696,7 +696,7 @@ export function MetaField({ label, children }: { label: string; children: ReactN
 }
 
 const panelSummary =
-  "flex cursor-pointer list-none items-center gap-1 py-2 text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-sd-muted hover:text-sd-title [&::-webkit-details-marker]:hidden";
+  "flex cursor-pointer list-none items-center gap-1 py-2 text-[0.75rem] font-medium uppercase tracking-[0.08em] text-sd-muted hover:text-sd-title [&::-webkit-details-marker]:hidden";
 const panelChevron = "ml-auto h-3.5 w-3.5 text-slate-400 [details:not([open])>summary>&]:-rotate-90";
 
 /**
@@ -754,7 +754,7 @@ export function CountBox({ children }: { children: ReactNode }) {
 
 /** The small uppercase "Associations" heading of a properties card. */
 export function AssocHeading({ children }: { children: ReactNode }) {
-  return <h3 className="border-t border-sd-border pt-3 text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-sd-muted">{children}</h3>;
+  return <h3 className="border-t border-sd-border pt-3 text-[0.75rem] font-medium uppercase tracking-[0.08em] text-sd-muted">{children}</h3>;
 }
 
 /** "Associated incidents   4": a label with its count boxed on the right; a link when `href` is set. */
@@ -801,13 +801,13 @@ export function StatusBand({ status, children, empty }: { status: ReactNode; chi
   return (
     <div className="flex flex-wrap rounded-[1rem] bg-indigo-50/70">
       <div className="min-w-[8.5rem] shrink-0 rounded-l-[1rem] bg-indigo-100/70 px-4 py-3">
-        <div className="text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-sd-muted">Status</div>
+        <div className="text-[0.75rem] font-medium uppercase tracking-[0.08em] text-sd-muted">Status</div>
         <div className="mt-1.5">{status}</div>
       </div>
       <div className="min-w-0 flex-1 px-4 py-3">
         {isBlank(children) ? (
           <>
-            <div className="text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-sd-muted">Transitions</div>
+            <div className="text-[0.75rem] font-medium uppercase tracking-[0.08em] text-sd-muted">Transitions</div>
             <p className="mt-1.5 text-[0.8125rem] text-sd-muted">{empty ?? "No life cycle applies, so the status is changed by editing the record."}</p>
           </>
         ) : (
@@ -860,7 +860,7 @@ export function StageNav({
   const at = stages.findIndex((s) => s.key === current);
   return (
     <nav aria-label="Stages and sections" className="py-3 text-[0.8125rem]">
-      <div className="flex h-8 items-center gap-2 px-4 text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-sd-muted">
+      <div className="flex h-8 items-center gap-2 px-4 text-[0.75rem] font-medium uppercase tracking-[0.08em] text-sd-muted">
         <Layers className="h-3.5 w-3.5" aria-hidden />
         Stages
       </div>

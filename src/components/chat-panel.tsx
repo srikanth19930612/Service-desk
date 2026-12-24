@@ -118,7 +118,7 @@ export function ChatPanel({ chatId, initial, pollMs, maxLength, replies = [] }: 
       <ol ref={list} aria-live="polite" className="h-[22rem] space-y-2 overflow-y-auto px-4 py-3">
         {messages.map((m) => (
           <li key={m.seq} data-mine={m.mine ? "" : undefined} className={m.mine ? "ml-10 text-right" : "mr-10"}>
-            <span className="block text-[0.6875rem] text-sd-muted">
+            <span className="block text-[0.75rem] text-sd-muted">
               {m.mine ? "You" : m.author} · {new Date(m.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
             </span>
             {m.body ? (

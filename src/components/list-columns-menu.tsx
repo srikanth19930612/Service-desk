@@ -37,7 +37,7 @@ export function ListColumnsMenu({
       </summary>
       <div className={cx("absolute z-30 mt-1 w-72 rounded-md border border-sd-border bg-white p-3 text-[0.8667rem] shadow-lg", align === "right" ? "right-0" : "left-0")}>
         <ActionForm action={action ?? saveListColumnsAction.bind(null, list)} hideSubmit className="space-y-1">
-          <p className="mb-1 text-[0.7333rem] text-sd-muted">
+          <p className="mb-1 text-[0.75rem] text-sd-muted">
             {LIST_COLUMN_SETS[list].always} are always shown. {on.size}/{rows.length} chosen; drag to change their order.
           </p>
           <SortableTable

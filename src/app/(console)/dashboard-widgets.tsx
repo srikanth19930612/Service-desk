@@ -472,7 +472,7 @@ async function NextDue({ ctx }: { ctx: WidgetCtx }) {
       <AllClear>No open request reaches its target in the next 3 hours.</AllClear>
       {rows.length ? (
         <div>
-          <p className="mb-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-sd-muted">Next due</p>
+          <p className="mb-1 text-[0.75rem] font-semibold uppercase tracking-wide text-sd-muted">Next due</p>
           <RequestList rows={rows} settings={ctx.settings} empty="" />
         </div>
       ) : null}

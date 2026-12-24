@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL } from "./fixtures";
-import { openDetails, signIn } from "./helpers";
+import { openDetails, signIn, toolbarSearch } from "./helpers";
 
 // Phase 412: the lists of people have the other lists' Table settings: Compact rows kept for the
 // person and apart for requesters and technicians, a column to sort by, and rows per page.
@@ -60,8 +60,7 @@ test("requesters sort by a column and keep it, and the rows per page, through a 
   await settings(page).getByRole("button", { name: "Apply", exact: true }).click();
   await expect(page).toHaveURL(/sort=email&dir=desc&size=10/);
 
-  await page.getByLabel("Search users").fill("e2e.test");
-  await page.getByLabel("Search users").press("Enter");
+  await toolbarSearch(page, "Search users", "e2e.test");
   await expect(page).toHaveURL(/q=e2e\.test/);
   await expect(page).toHaveURL(/sort=email&dir=desc&size=10/);
   const emails = await table(page).locator("tbody tr td:nth-child(2)").allTextContents();

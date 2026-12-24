@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Prisma } from "@/generated/prisma/client";
 import { Badge, ButtonLink, PageHeader, Table, Td } from "@/components/ui";
+import { ToolbarSearch } from "@/components/screens-client";
 import { TableSettings } from "@/components/table-settings";
 import { db } from "@/lib/db";
 import { listDensityFor } from "@/lib/list-refresh-store";
@@ -97,21 +98,10 @@ export async function UserList({
           </div>
         }
       />
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <form className="flex min-w-0 gap-2">
-          {Object.entries({ ...typed, ...settings }).map(([k, v]) => (
-            <input key={k} type="hidden" name={k} value={v} />
-          ))}
-          <input
-            name="q"
-            defaultValue={q}
-            placeholder="Search name or email"
-            aria-label="Search users"
-            className="w-72 min-w-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-          />
-          <button className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm">Search</button>
-        </form>
-        <div className="ml-auto">
+      <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
+        {/* Phase 425: the same magnifier search as the other lists; it looks in names and emails. */}
+        <ToolbarSearch label="Search users" value={q} keep={{ ...typed, ...settings }} />
+        <div>
           <TableSettings
             action={from ? "/requesters" : "/admin/users"}
             sorts={sorts as Record<string, SortColumn>}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DASHBOARDS, DASHBOARD_KEYS, DEFAULT_LAYOUT, drawnSizes, fitSize, isDashboardKey, layoutFromForm, layoutFromJson, ownLayout, parseLayout, sizesFor, SPAN_CLASS, WIDGET_SIZES, withLayout } from "./dashboard-layout";
+import { DASHBOARDS, DASHBOARD_KEYS, DEFAULT_LAYOUT, drawnSizes, fitSize, isDashboardKey, layoutFromForm, layoutFromJson, newWidgets, ownLayout, parseLayout, sizesFor, SPAN_CLASS, WIDGET_SIZES, withLayout, withNewWidgets } from "./dashboard-layout";
 
 describe("dashboard layout", () => {
   it("keeps known widgets once and falls back to the standard layout", () => {
@@ -36,8 +36,13 @@ describe("dashboard layout", () => {
   it("saves and resets one dashboard, keeping the others", () => {
     const older = [{ key: "overdue", size: "full" }];
     const saved = withLayout(older, "assets", [{ key: "ast-by-site", size: "full" }]);
-    expect(saved).toEqual({ helpdesk: [{ key: "overdue", size: "full" }], assets: [{ key: "ast-by-site", size: "full" }] });
-    expect(withLayout(saved, "helpdesk", null)).toEqual({ assets: [{ key: "ast-by-site", size: "full" }] });
+    expect(saved).toMatchObject({ helpdesk: [{ key: "overdue", size: "full" }], assets: [{ key: "ast-by-site", size: "full" }] });
+    expect(Object.keys(saved).sort()).toEqual(["assets", "helpdesk", "known"]);
+    const reset = withLayout(saved, "helpdesk", null);
+    expect(reset).toMatchObject({ assets: [{ key: "ast-by-site", size: "full" }] });
+    expect(Object.keys(reset).sort()).toEqual(["assets", "known"]);
+    // With no layout left nothing is kept, the list of known widgets included.
+    expect(withLayout(reset, "assets", null)).toEqual({});
     expect(withLayout(null, "projects", null)).toEqual({});
   });
 
@@ -169,5 +174,32 @@ describe("the Helpdesk's standard layout (Phase 406)", () => {
       { key: "by-category", size: "third" },
       { key: "inflow", size: "half" },
     ]);
+  });
+
+  it("says which widgets were added since a person saved their own layout, once", () => {
+    // Nothing to say without an own layout: the standard layout already has the new widgets.
+    expect(newWidgets(null, "helpdesk")).toEqual([]);
+    // A layout saved before this was kept: the two widgets the Helpdesk dashboard had just gained are new.
+    const older = { helpdesk: [{ key: "overdue", size: "full" }] };
+    expect(newWidgets(older, "helpdesk").map((w) => w.key)).toEqual(["inflow", "by-category"]);
+    expect(newWidgets({ helpdesk: [{ key: "overdue", size: "full" }, { key: "inflow", size: "half" }] }, "helpdesk").map((w) => w.key)).toEqual(["by-category"]);
+    expect(newWidgets({ assets: [{ key: "ast-by-site", size: "full" }] }, "assets")).toEqual([]);
+    // Added: at the end of the layout, and known from now on.
+    const added = withNewWidgets(older, "helpdesk", true)!;
+    expect(ownLayout(added, "helpdesk")!.map((w) => w.key)).toEqual(["overdue", "inflow", "by-category"]);
+    expect(newWidgets(added, "helpdesk")).toEqual([]);
+    // Left out: the layout stays, and the notice does not come back.
+    const skipped = withNewWidgets(older, "helpdesk", false)!;
+    expect(ownLayout(skipped, "helpdesk")).toEqual([{ key: "overdue", size: "full" }]);
+    expect(newWidgets(skipped, "helpdesk")).toEqual([]);
+    // Saving the layout any other way also counts as having seen them; taking one off later is not "new".
+    expect(newWidgets(withLayout(older, "helpdesk", [{ key: "trend", size: "half" }]), "helpdesk")).toEqual([]);
+    // A widget made after a layout was saved is new for it, whatever was known then.
+    const known = { helpdesk: [{ key: "overdue", size: "full" }], known: { helpdesk: ["overdue", "inflow"] } };
+    expect(newWidgets(known, "helpdesk").map((w) => w.key)).toContain("kpis");
+    expect(newWidgets(known, "helpdesk").map((w) => w.key)).not.toContain("inflow");
+    expect(withNewWidgets(null, "helpdesk", true)).toBeNull();
+    // The list of what existed at the start names real widgets only, and misses just the two.
+    for (const d of DASHBOARD_KEYS) expect(newWidgets({ [d]: [DASHBOARDS[d].standard[0]] }, d).length, d).toBe(d === "helpdesk" ? 2 : 0);
   });
 });

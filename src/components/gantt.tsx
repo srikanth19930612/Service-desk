@@ -29,7 +29,7 @@ export function Gantt({ tasks, milestones, today }: { tasks: Task[]; milestones:
       {ticks.map((t) => (
         <g key={t.toISOString()}>
           <line x1={x(t.getTime())} x2={x(t.getTime())} y1={top - 6} y2={H} className="stroke-slate-200" strokeWidth={1} />
-          <text x={x(t.getTime()) + 3} y={14} className="fill-slate-500 text-[0.7333rem]">
+          <text x={x(t.getTime()) + 3} y={14} className="fill-slate-500 text-[0.75rem]">
             {t.toLocaleString("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" })}
           </text>
         </g>
@@ -68,7 +68,7 @@ export function Gantt({ tasks, milestones, today }: { tasks: Task[]; milestones:
         </text>
       ) : null}
       <line x1={x(today.getTime())} x2={x(today.getTime())} y1={top - 6} y2={H} className="stroke-red-500" strokeWidth={1.5} strokeDasharray="4 3" />
-      <text x={x(today.getTime()) + 3} y={top - 8} className="fill-red-600 text-[0.7333rem]">
+      <text x={x(today.getTime()) + 3} y={top - 8} className="fill-red-600 text-[0.75rem]">
         today
       </text>
     </svg>

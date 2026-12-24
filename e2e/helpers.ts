@@ -61,3 +61,11 @@ export async function tick(within: Page | Locator, list: string, ...choices: str
 export async function holdStill(page: Page) {
   await page.route("**/api/requests/live*", (route) => route.abort());
 }
+
+/** Phase 425: searches a list through its magnifier: opens the box when it is folded away, types and presses Enter. */
+export async function toolbarSearch(page: Page, label: string, text: string) {
+  const box = page.getByRole("searchbox", { name: label });
+  if (!(await box.isVisible())) await page.locator(`summary[aria-label="${label}"]`).click();
+  await box.fill(text);
+  await box.press("Enter");
+}

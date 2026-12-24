@@ -42,8 +42,8 @@ export async function MaintenanceTasksTab({ scheduleId, canEdit, editing }: { sc
             <Td className="text-sd-muted">{i + 1}</Td>
             <Td>
               <span className="font-medium">{t.title}</span>
-              {t.template ? <span className="ml-1 text-[0.7333rem] text-sd-muted">(from {t.template.name})</span> : null}
-              {t.description ? <p className="line-clamp-2 text-[0.7333rem] text-sd-muted">{t.description}</p> : null}
+              {t.template ? <span className="ml-1 text-[0.75rem] text-sd-muted">(from {t.template.name})</span> : null}
+              {t.description ? <p className="line-clamp-2 text-[0.75rem] text-sd-muted">{t.description}</p> : null}
             </Td>
             <Td>{t.owner?.name ?? "—"}</Td>
             <Td>{t.group?.name ?? "—"}</Td>

@@ -17,7 +17,7 @@ export function RowNoteLink({ href, reference, count }: { href: string; referenc
     >
       <StickyNote className={cx("h-4 w-4", has && "fill-amber-200")} aria-hidden />
       {has ? (
-        <span aria-hidden className="absolute right-0 top-0 min-w-[0.875rem] rounded-full bg-amber-700 px-0.5 text-center text-[0.625rem] font-bold leading-[0.875rem] text-white">
+        <span aria-hidden className="absolute right-0 top-0 min-w-[0.875rem] rounded-full bg-amber-700 px-0.5 text-center text-[0.75rem] font-bold leading-[0.875rem] text-white">
           {count > 9 ? "9+" : count}
         </span>
       ) : null}

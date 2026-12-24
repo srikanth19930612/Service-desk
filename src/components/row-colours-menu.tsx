@@ -214,7 +214,7 @@ function Editor({ prefs, fields, values, columns, onCancel }: Props & { onCancel
             />
             <span className="w-6" />
           </div>
-          <p className="text-[0.7333rem] text-sd-muted">The default colour goes on rows whose value has no colour of its own.</p>
+          <p className="text-[0.75rem] text-sd-muted">The default colour goes on rows whose value has no colour of its own.</p>
           {rules.length < MAX_COLOUR_RULES ? (
             <button
               type="button"
@@ -232,7 +232,7 @@ function Editor({ prefs, fields, values, columns, onCancel }: Props & { onCancel
         </fieldset>
         <fieldset>
           <legend className="mb-1 font-semibold">Applies to</legend>
-          <p className="mb-1 text-[0.7333rem] text-sd-muted">{picked.length ? `${picked.length} chosen` : "None ticked: all columns."}</p>
+          <p className="mb-1 text-[0.75rem] text-sd-muted">{picked.length ? `${picked.length} chosen` : "None ticked: all columns."}</p>
           <div className="grid max-h-40 grid-cols-2 gap-x-3 gap-y-1 overflow-y-auto rounded border border-sd-border p-2">
             {columns.map((c) => (
               <label key={c.key} className="flex items-center gap-1.5">
@@ -267,7 +267,7 @@ function Editor({ prefs, fields, values, columns, onCancel }: Props & { onCancel
       </div>
       <div>
         <h3 className="mb-1 font-semibold">Preview</h3>
-        <p className="mb-2 rounded bg-sky-50 px-2 py-1.5 text-[0.7333rem] text-sky-900">Saving turns row colours on. The colours are yours alone and show the same in the light and dark themes.</p>
+        <p className="mb-2 rounded bg-sky-50 px-2 py-1.5 text-[0.75rem] text-sky-900">Saving turns row colours on. The colours are yours alone and show the same in the light and dark themes.</p>
         <div className="overflow-x-auto rounded border border-sd-border">
           <table data-preview className="min-w-full text-[0.8rem]">
             <thead className="bg-sd-canvas text-left text-sd-muted">

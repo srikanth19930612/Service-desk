@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
 import { E2E_ADMIN_EMAIL } from "./fixtures";
-import { signIn } from "./helpers";
+import { fillContract, signIn } from "./helpers";
 
 // Phase 424: reports by customer and by service contract, the calendar-month periods, and the
 // monthly service report for one customer, laid out for paper.
@@ -20,8 +20,7 @@ test("requests and contracts are reported by customer, and a customer gets a mon
   await page.goto("/service-contracts/new");
   await page.getByLabel("Customer").selectOption({ label: made.customer });
   await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByLabel("Name", { exact: true }).fill(name);
-  await page.getByLabel("Visits a year").fill("2");
+  await fillContract(page, { name, visitsAYear: 2 });
   await page.getByRole("button", { name: "Add contract" }).click();
   await expect(page).toHaveURL(/\/service-contracts\/c[a-z0-9]+$/);
   const contractUrl = page.url();

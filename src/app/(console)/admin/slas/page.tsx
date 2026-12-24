@@ -11,7 +11,8 @@ export default async function SlasPage({ searchParams }: PageProps<"/admin/slas"
   const slas = await db.sla.findMany({
     where: { kind },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-    include: { site: true, _count: { select: { escalations: true } } },
+    // Phase 429: an SLA a service contract keeps for one of its priority targets says so.
+    include: { site: true, ownerContract: { select: { id: true, number: true } }, _count: { select: { escalations: true } } },
   });
   const tab = (k: string, label: string) => (
     <Link
@@ -40,7 +41,17 @@ export default async function SlasPage({ searchParams }: PageProps<"/admin/slas"
               <Link href={`/admin/slas/${s.id}`} className="font-medium text-indigo-700 hover:underline">
                 {s.name}
               </Link>
-              {s.description ? <div className="text-xs text-slate-500">{s.description}</div> : null}
+              {s.ownerContract ? (
+                <div className="text-xs text-slate-500" data-sla-owner>
+                  Kept by service contract{" "}
+                  <Link href={`/service-contracts/${s.ownerContract.id}`} className="text-indigo-700 hover:underline">
+                    SC-{s.ownerContract.number}
+                  </Link>
+                  : for requests under it only, of either kind.
+                </div>
+              ) : s.description ? (
+                <div className="text-xs text-slate-500">{s.description}</div>
+              ) : null}
             </Td>
             <Td>{s.site?.name ?? "All sites"}</Td>
             <Td>{s.responseMinutes ? formatDuration(s.responseMinutes) : "—"}</Td>

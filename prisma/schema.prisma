@@ -28,6 +28,7 @@ model Site {
   /// Phase 423: the service contracts that list this site, and the visits planned at it.
   serviceContracts   ServiceContractSite[]
   serviceVisits      ServiceVisit[]
+  serviceContractAssets ServiceContractAsset[]
   licenses           SoftwareLicense[]
   id                 String            @id @default(cuid())
   consumables        Consumable[]
@@ -153,6 +154,53 @@ model ServiceContract {
   renewedFromId    String?               @unique
   renewedFrom      ServiceContract?      @relation("ServiceContractRenewal", fields: [renewedFromId], references: [id], onDelete: SetNull)
   renewedBy        ServiceContract?      @relation("ServiceContractRenewal")
+  /// Phase 429: the six-step contract form. Everything below is optional, so a contract made before it reads as it did.
+  /// The company's own contract number, as printed on the agreement.
+  contractNo        String?
+  agreementUrl      String?
+  /// The customer's person for this contract.
+  contactName       String?
+  contactEmail      String?
+  contactPhone      String?
+  /// Scope: SPARES_COVER and LABOUR_COVER in service-contracts/terms.
+  spareParts        String?
+  labourTravel      String?
+  includedServices  String?
+  exclusions        String?
+  /// Service levels: SUPPORT_HOURS and TICKET_INTAKE in service-contracts/terms.
+  supportHours      String?
+  serviceTimeZone   String?
+  ticketIntake      String?
+  /// Promised uptime in percent. Recorded and shown; the desk does not measure it.
+  uptimeTarget      Decimal?              @db.Decimal(5, 2)
+  escalationNotes   String?
+  slaExceptions     String?
+  /// Response and resolution minutes by priority; each row is kept as an SLA of this contract.
+  targets           ServiceContractTarget[]
+  ownSlas           Sla[]                 @relation("ServiceContractOwnSlas")
+  /// Visits by cycle (VISIT_FREQUENCY in terms): from firstVisitOn, every so many months. Null: visitsPerYear, spread evenly.
+  visitFrequency    String?
+  firstVisitOn      DateTime?
+  visitTeam         String?
+  /// True: each covered site is visited in each cycle. False: one visit a cycle.
+  visitPerSite      Boolean               @default(true)
+  visitChecklist    String?
+  /// O&M staffing. Recorded and shown.
+  engineersPerShift Int?
+  shiftsPerDay      Int?
+  roster            String?
+  /// Billing: `value` is the amount for the whole term before tax.
+  gstRate           Decimal?              @db.Decimal(5, 2)
+  invoiceTiming     String?
+  paymentDays       Int?
+  billingNotes      String?
+  /// Renewal: RENEWAL_METHOD in terms. `notifyDaysBefore` is the reminder.
+  renewalMethod     String?
+  renewalOwnerId    String?
+  renewalOwner      User?                 @relation("ServiceContractRenewalOwner", fields: [renewalOwnerId], references: [id], onDelete: SetNull)
+  noticeDays        Int?
+  renewalNotes      String?
+  assets            ServiceContractAsset[]
   canceledAt       DateTime?
   cancelReason     String?
   createdById      String?
@@ -170,6 +218,9 @@ model ServiceContractSite {
   contract   ServiceContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
   siteId     String
   site       Site            @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  /// Phase 429: where the work is done at this site, and whom to ask for there.
+  address    String?
+  contact    String?
 
   @@id([contractId, siteId])
   @@index([siteId])
@@ -183,6 +234,45 @@ model ServiceContractSla {
 
   @@id([contractId, slaId])
   @@index([slaId])
+}
+
+/// Phase 429: a response and a resolution time a contract promises for one priority, in minutes
+/// from the request's creation within the contract's support hours. Kept as an SLA of the contract
+/// (`sla`), which is what gives requests their due times. On-site minutes are recorded only.
+model ServiceContractTarget {
+  contractId        String
+  contract          ServiceContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  priorityId        String
+  priority          Priority        @relation(fields: [priorityId], references: [id], onDelete: Cascade)
+  responseMinutes   Int
+  onsiteMinutes     Int?
+  resolutionMinutes Int
+  slaId             String?         @unique
+  sla               Sla?            @relation(fields: [slaId], references: [id], onDelete: SetNull)
+
+  @@id([contractId, priorityId])
+  @@index([priorityId])
+}
+
+/// Phase 429: equipment a contract covers, as a group of identical items at one site.
+model ServiceContractAsset {
+  id         String          @id @default(cuid())
+  contractId String
+  contract   ServiceContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  /// Null: at any covered site.
+  siteId     String?
+  site       Site?           @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  /// Such as CCTV, access control, network.
+  system     String
+  /// Make, model or the service covered.
+  item       String
+  quantity   Int             @default(1)
+  /// Serial numbers, or where the inventory list is kept.
+  serials    String?
+  sortOrder  Int             @default(0)
+
+  @@index([contractId, sortOrder])
+  @@index([siteId])
 }
 
 /// Phase 423: one preventive visit a service contract promises: planned for a day, then marked done.
@@ -463,6 +553,7 @@ model User {
   customer                   Customer?                  @relation("CustomerPeople", fields: [customerId], references: [id], onDelete: SetNull)
   managedCustomers           Customer[]                 @relation("CustomerManager")
   serviceContractsOwned ServiceContract[] @relation("ServiceContractOwner")
+  serviceContractsRenewalOwned ServiceContract[] @relation("ServiceContractRenewalOwner")
   serviceVisitsDone     ServiceVisit[]    @relation("ServiceVisitDoneBy")
   reportingToId              String?
   reportingTo                User?                      @relation("Reporting", fields: [reportingToId], references: [id], onDelete: SetNull)
@@ -1033,6 +1124,7 @@ model Status {
 }
 
 model Priority {
+  serviceContractTargets ServiceContractTarget[]
   announcementsP       Announcement[]        @relation("AnnouncementPriority")
   requestTasksP        RequestTask[]         @relation("RequestTaskPriority")
   workTasksP           WorkTask[]            @relation("WorkTaskPriority")
@@ -1792,9 +1884,15 @@ model Sla {
   escalations            SlaEscalation[]
   /// Phase 423: the service contracts that name this SLA. An SLA named by any is used only for requests under those contracts.
   serviceContracts       ServiceContractSla[]
+  /// Phase 429: the contract that made this SLA from one of its priority targets and keeps it. Such an SLA is for requests under that contract only, of either kind.
+  ownerContractId        String?
+  ownerContract          ServiceContract? @relation("ServiceContractOwnSlas", fields: [ownerContractId], references: [id], onDelete: Cascade)
+  contractTarget         ServiceContractTarget?
   requests               Request[]
   createdAt              DateTime        @default(now())
   updatedAt              DateTime        @updatedAt
+
+  @@index([ownerContractId])
 }
 
 enum EscalationKind {

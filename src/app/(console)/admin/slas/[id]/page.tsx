@@ -36,7 +36,7 @@ export default async function SlaEdit({ params, searchParams }: PageProps<"/admi
   const { id } = await params;
   const sp = await searchParams;
   const isNew = id === "new";
-  const sla = isNew ? null : await db.sla.findUnique({ where: { id }, include: { escalations: true } });
+  const sla = isNew ? null : await db.sla.findUnique({ where: { id }, include: { escalations: true, ownerContract: { select: { id: true, number: true } } } });
   if (!isNew && !sla) notFound();
   // Phase 290: the escalations' people and the SLA's site stay listed (marked) once switched off,
   // so a save keeps them instead of dropping the people and widening the SLA to all sites.
@@ -67,8 +67,18 @@ export default async function SlaEdit({ params, searchParams }: PageProps<"/admi
     <div>
       <PageHeader back={{ href: `/admin/slas?kind=${kind}`, label: "SLAs" }}
         title={isNew ? "New SLA" : sla!.name}
-        actions={!isNew ? <ConfirmButton action={deleteSla.bind(null, id)} label="Delete" variant="danger" confirm="Delete this SLA?" /> : null}
+        actions={!isNew && !sla?.ownerContract ? <ConfirmButton action={deleteSla.bind(null, id)} label="Delete" variant="danger" confirm="Delete this SLA?" /> : null}
       />
+      {sla?.ownerContract ? (
+        <p role="note" data-sla-owner className="mb-4 max-w-4xl rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-[0.8125rem] text-amber-900">
+          Service contract{" "}
+          <a href={`/service-contracts/${sla.ownerContract.id}`} className="font-semibold text-indigo-700 underline">
+            SC-{sla.ownerContract.number}
+          </a>{" "}
+          keeps this SLA for one of its priority targets. Its name, condition, times and hours are set on the contract and are written again whenever the contract is saved; it applies to requests under that contract only. Escalations set
+          here stay.
+        </p>
+      ) : null}
       <ActionForm action={saveSla.bind(null, isNew ? null : id)} className="max-w-4xl space-y-6">
         <input type="hidden" name="kind" value={kind} />
         <div className="grid gap-4 sm:grid-cols-2">

@@ -9921,6 +9921,56 @@ find them. Two buttons on the page now switch them (`src/components/density-swit
 
 No migration.
 
+## Phase 429 — The service contract form in six steps (built)
+
+A service contract (Phase 423) is filled in six steps, as the company's own contract guide lays
+them out: contract details, scope and assets, service levels, visits and staffing, billing and
+renewal, and a review. It is one form (`service-contracts/[id]/contract-wizard.tsx`): a step shows
+or hides its fields, **Next** does not leave a step with something it asks for missing, and the
+save is on the review (on every step once the contract exists). A saved contract opens on its
+review; someone who may only look sees the review alone. A save the server refuses goes to the
+step and the field the problem is on.
+
+- **Contract details**: the type as cards (AMC, CMC, O&M, warranty, other), name, owner, the
+  customer's contact (name, mail, number), their PO or agreement reference, the company's own
+  contract number, a link to the signed agreement, and the term. Both days of the term count.
+- **Scope and assets**: every site of the customer, or the sites ticked, each with its service
+  address and site contact; the equipment covered, as groups (site, system, make/model/service,
+  quantity, serial numbers or where the inventory is kept; `ServiceContractAsset`); and the scope:
+  spare parts, labour and travel, included services, exclusions.
+- **Service levels**: support hours, time zone, how tickets come in, the uptime promised,
+  escalation contacts, exceptions; and **priority targets**: response, on-site and resolution
+  minutes for each priority (`ServiceContractTarget`). Each target is kept as an SLA the contract
+  owns (`Sla.ownerContractId`, named "SC-12 High"): it asks for that priority, carries the
+  response and resolution minutes and runs by the support hours (24 × 7: round the clock,
+  weekends and holidays too; round the clock on working days; or the site's working hours).
+  A request under the contract, of either kind, gets the first of these that matches, before the
+  SLAs the contract only names; no other request ever gets one. The SLA is written again whenever
+  the contract is saved (escalations added to it under Setup stay), is deleted when its target is
+  cleared or its contract is deleted, and Setup marks it as kept by the contract.
+- **Visits and staffing**: no planned visits, a number a year spread evenly (as before), or a
+  cycle (monthly, every two months, quarterly, half-yearly, yearly) from the first planned visit:
+  the same day of the month each cycle, up to the last day of the term (a shorter month takes its
+  last day). A cycle's visit is at each covered site, or once a cycle. A visit already done stands
+  for the earliest planned one at its site. At most 1,500 visits are planned. An O&M contract
+  also takes engineers per shift, shifts per day and the duty roster.
+- **Billing and renewal**: the value for the whole term before tax, the GST rate, billing
+  frequency, invoice timing, payment days, the renewal method, the renewal owner (who hears with
+  the contract owner when it is about to end), the notice period and the reminder days.
+- **Worked out as typed, not stored**: the term in days, the covered sites, the planned visits and
+  their days, the GST amount and the total, the reminder day and the notice deadline (last day
+  less the days). The same functions (`service-contracts/terms.ts`) serve the server.
+- A renewal copies all of it: the terms, the site details, the equipment and the targets (as SLAs
+  of its own), with the first visit as far into the new term as it was into the old one.
+- The monthly service report names a contract's support hours and uptime target; the Service
+  contracts report data has the new columns (contract number, contact, support hours, value
+  including GST, renewal method and owner, notice deadline).
+- The form asks for what the guide stars; the server stays as lenient as before, so a caller that
+  sends only the Phase 423 terms changes only those and leaves the rest of a contract as it is.
+- Recorded and shown, not measured by the desk: the on-site time, the uptime target and the
+  staffing. Not built: a printed contract sheet, measuring on-site time (it needs field visits),
+  a covered-site city field, and a spreadsheet upload of contracts.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

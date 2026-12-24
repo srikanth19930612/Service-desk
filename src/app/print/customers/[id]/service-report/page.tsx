@@ -100,6 +100,7 @@ export default async function CustomerServiceReportPage({ params, searchParams }
                 <tr key={c.ref}>
                   <td className={td}>
                     {c.ref} {c.name}
+                    {c.terms ? <div className="text-[0.9em] text-slate-600">{c.terms}</div> : null}
                   </td>
                   <td className={td}>{c.kind}</td>
                   <td className={td}>{dayText(c.startDate)}</td>

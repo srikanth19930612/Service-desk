@@ -118,6 +118,8 @@ export async function saveSla(id: string | null, _: FormState, formData: FormDat
 
 export async function deleteSla(id: string): Promise<FormState> {
   const admin = await requireAdmin("admin.automation");
+  // Phase 429: an SLA a service contract keeps goes when its target is cleared on the contract.
+  if (await db.sla.findFirst({ where: { id, ownerContractId: { not: null } }, select: { id: true } })) return { error: "A service contract keeps this SLA. Clear the priority target on the contract instead." };
   // Requests keep their due dates; their slaId becomes empty.
   await db.sla.delete({ where: { id } });
   await audit({ actorId: admin.id, action: "delete", entityType: "Sla", entityId: id });

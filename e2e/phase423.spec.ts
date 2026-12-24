@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
 import { E2E_ADMIN_EMAIL } from "./fixtures";
-import { signIn, tick } from "./helpers";
+import { fillContract, signIn } from "./helpers";
 
 // Phase 423: service contracts held with customers. A contract names its customer, the sites it
 // covers, its SLAs and its visits a year; a request of that customer at a covered site falls under
@@ -28,15 +28,30 @@ test("a service contract covers a customer's requests, plans its visits and is r
   await page.getByLabel("Customer").selectOption({ label: made.customer });
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: `New service contract with ${made.customer}` })).toBeVisible();
-  await page.getByLabel("Name", { exact: true }).fill(name);
-  await page.getByLabel("Visits a year").fill("4");
-  // "Only these sites" with no site ticked is refused; what was typed stays.
-  await page.getByLabel(`Every site of ${made.customer}`).uncheck();
-  await page.getByRole("button", { name: "Add contract" }).click();
-  await expect(page.getByText("Tick the sites it covers, or choose every site.")).toBeVisible();
-  await expect(page.getByLabel("Name", { exact: true })).toHaveValue(name);
-  await tick(page, "Only these sites", made.plant);
-  await tick(page, "SLAs", `${made.sla} (incidents)`);
+  // Phase 429: the terms are filled in six steps. "Only these sites" with no site ticked does not
+  // get past its step; what was typed stays.
+  await fillContract(page, {
+    name,
+    visitsAYear: 4,
+    otherSlas: [`${made.sla} (incidents)`],
+    onlySites: [made.plant],
+    at: {
+      1: async () => {
+        // Before the step is left: with the name taken out, Next stays on it.
+        await page.getByLabel("Name", { exact: true }).fill("");
+        await page.getByRole("button", { name: "Next", exact: true }).click();
+        await expect(page.locator(`[data-step-tab="1"]`)).toHaveAttribute("aria-current", "step");
+        await page.getByLabel("Name", { exact: true }).fill(name);
+      },
+      2: async () => {
+        await page.getByRole("group", { name: "Only these sites" }).getByRole("checkbox", { name: made.plant }).uncheck();
+        await page.getByRole("button", { name: "Next", exact: true }).click();
+        await expect(page.getByText("Tick the sites it covers, or choose every site.")).toBeVisible();
+        await expect(page.getByLabel("Name", { exact: true })).toHaveValue(name);
+        await page.getByRole("group", { name: "Only these sites" }).getByRole("checkbox", { name: made.plant }).check();
+      },
+    },
+  });
   await page.getByRole("button", { name: "Add contract" }).click();
   await expect(page).toHaveURL(/\/service-contracts\/c[a-z0-9]+$/);
   await expect(page.getByRole("heading", { name: new RegExp(`^SC-\\d+ ${name}$`) })).toBeVisible();

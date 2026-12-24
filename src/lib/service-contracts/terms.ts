@@ -1,6 +1,7 @@
 // Phase 423: service contracts held with customers. The parts that need no database: the words
 // for a contract's kind and billing, its status from its dates, whether it is in force at a
-// moment, and the days its preventive visits are planned for. Pure.
+// moment, and the days its preventive visits are planned for. Pure: the contract form in the
+// browser reads this file too.
 
 export const SERVICE_CONTRACT_KINDS = {
   AMC: "AMC (annual maintenance)",
@@ -94,3 +95,104 @@ export const VISIT_STATE_LABEL: Record<VisitState, { label: string; color: strin
 
 /** A day as text (2027-04-01), as the forms and mails show it. */
 export const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+
+// Phase 429: the contract form in six steps. The choices its steps offer and what follows from
+// its numbers: the visit cycles, the tax and the total, the reminder day and the notice deadline.
+
+export const SPARES_COVER = {
+  INCLUDED: "Included",
+  CONSUMABLES: "Consumables only",
+  CAPPED: "Included up to a limit",
+  EXCLUDED: "Excluded: billed at actuals",
+} as const;
+export type SparesCover = keyof typeof SPARES_COVER;
+
+export const LABOUR_COVER = {
+  BOTH: "Labour and travel included",
+  LABOUR: "Labour included, travel billed",
+  NONE: "Both billed at actuals",
+} as const;
+export type LabourCover = keyof typeof LABOUR_COVER;
+
+export const SUPPORT_HOURS = {
+  "24X7": "24 × 7",
+  "24X5": "Round the clock on working days",
+  BUSINESS: "The site's working hours",
+} as const;
+export type SupportHours = keyof typeof SUPPORT_HOURS;
+
+/** How the clock of a contract's SLAs runs for its support hours (the fields of an SLA). */
+export function supportClock(hours: SupportHours | null | undefined) {
+  if (hours === "24X7") return { ignoreOperationalHours: true, includeHolidays: true, includeWeekends: true };
+  if (hours === "24X5") return { ignoreOperationalHours: true, includeHolidays: false, includeWeekends: false };
+  return { ignoreOperationalHours: false, includeHolidays: false, includeWeekends: false };
+}
+
+export const TICKET_INTAKE = {
+  DESK: "Service desk (portal, email and phone)",
+  PORTAL: "Customer portal",
+  EMAIL: "Email",
+  PHONE: "Phone",
+} as const;
+export type TicketIntake = keyof typeof TICKET_INTAKE;
+
+/** Visit cycles: a visit every so many months from the first planned visit. */
+export const VISIT_FREQUENCY = {
+  MONTHLY: { label: "Monthly", months: 1 },
+  BI_MONTHLY: { label: "Every two months", months: 2 },
+  QUARTERLY: { label: "Quarterly", months: 3 },
+  HALF_YEARLY: { label: "Half-yearly", months: 6 },
+  YEARLY: { label: "Yearly", months: 12 },
+} as const;
+export type VisitFrequency = keyof typeof VISIT_FREQUENCY;
+
+export const INVOICE_TIMING = { ADVANCE: "In advance", ARREARS: "In arrears" } as const;
+export type InvoiceTiming = keyof typeof INVOICE_TIMING;
+
+export const RENEWAL_METHOD = {
+  MANUAL: "Manual review",
+  AUTO: "Renews automatically unless notice is given",
+  NONE: "Ends with the term",
+} as const;
+export type RenewalMethod = keyof typeof RENEWAL_METHOD;
+
+/** The most visits one contract plans by cycle (cycles by sites). */
+export const MAX_PLANNED_VISITS = 1500;
+
+/**
+ * The days of the visit cycles: the first planned visit, then the same day of the month every
+ * `months` months up to the term's last day. A month too short for that day takes its last day.
+ */
+export function cycleDates(first: Date, end: Date, months: number): Date[] {
+  if (!(months >= 1) || end.getTime() < first.getTime()) return [];
+  const day = first.getUTCDate();
+  const out: Date[] = [];
+  for (let k = 0; k < 5000; k++) {
+    const month = first.getUTCMonth() + k * months;
+    const last = new Date(Date.UTC(first.getUTCFullYear(), month + 1, 0)).getUTCDate();
+    const at = new Date(Date.UTC(first.getUTCFullYear(), month, Math.min(day, last)));
+    if (at.getTime() > end.getTime()) break;
+    out.push(at);
+  }
+  return out;
+}
+
+/** The tax on a value at a rate in percent, and the total with it, to the paisa. Null without a value. */
+export function withTax(value: number | null | undefined, ratePercent: number | null | undefined): { tax: number; total: number } | null {
+  if (value === null || value === undefined || !Number.isFinite(value)) return null;
+  const rate = ratePercent !== null && ratePercent !== undefined && Number.isFinite(ratePercent) ? ratePercent : 0;
+  const tax = Math.round(value * rate) / 100;
+  return { tax, total: Math.round((value + tax) * 100) / 100 };
+}
+
+/** The day so many days before a term's last day: the reminder day, or the last day to give notice. */
+export const daysBeforeEnd = (end: Date, days: number) => new Date(end.getTime() - Math.max(0, days) * DAY_MS);
+
+/** 90 as "1 h 30 min", 2880 as "2 d": a target's minutes in words. */
+export function minutesText(minutes: number | null | undefined): string {
+  if (minutes === null || minutes === undefined || !(minutes > 0)) return "—";
+  const d = Math.floor(minutes / 1440);
+  const h = Math.floor((minutes % 1440) / 60);
+  const m = minutes % 60;
+  return [d ? `${d} d` : "", h ? `${h} h` : "", m ? `${m} min` : ""].filter(Boolean).join(" ");
+}

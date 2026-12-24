@@ -81,13 +81,14 @@ export function serviceSla<T extends { id: string }>(mode: "CONDITION" | "USER" 
 /** An active service request SLA the person may pick (any site's, or the request's site's). */
 export async function pickableSla(tx: Tx, id: string | null | undefined, siteId: string | null) {
   if (!id) return null;
-  return tx.sla.findFirst({ where: { id, isActive: true, kind: "SERVICE_REQUEST", OR: [{ siteId: null }, ...(siteId ? [{ siteId }] : [])] } });
+  return tx.sla.findFirst({ where: { id, isActive: true, kind: "SERVICE_REQUEST", ownerContractId: null, OR: [{ siteId: null }, ...(siteId ? [{ siteId }] : [])] } });
 }
 
 /**
  * First active SLA whose criteria match, by sortOrder. Phase 423: a request under a service
  * contract looks first among the SLAs its contract names; an SLA named by any service contract is
- * kept for requests under those contracts, so it never matches anything else.
+ * kept for requests under those contracts, so it never matches anything else. Phase 429: so is
+ * an SLA a contract made from its own priority targets (`ownerContractId`).
  */
 export async function matchSla(
   tx: Tx,
@@ -99,10 +100,15 @@ export async function matchSla(
   const applies = { isActive: true, kind, OR: [{ siteId: null }, ...(siteId ? [{ siteId }] : [])] };
   const orderBy = [{ sortOrder: "asc" as const }, { createdAt: "asc" as const }];
   if (serviceContractId) {
-    const named = await tx.sla.findMany({ where: { ...applies, serviceContracts: { some: { contractId: serviceContractId } } }, orderBy });
+    // Phase 429: the SLAs the contract keeps for its priority targets come first, for a request of
+    // either kind; then the ones it names.
+    const own = await tx.sla.findMany({ where: { isActive: true, ownerContractId: serviceContractId, OR: applies.OR }, orderBy });
+    for (const sla of own) if (storedCriteriaMatch(sla.criteria, subject)) return sla;
+    const named = await tx.sla.findMany({ where: { ...applies, ownerContractId: null, serviceContracts: { some: { contractId: serviceContractId } } }, orderBy });
     for (const sla of named) if (storedCriteriaMatch(sla.criteria, subject)) return sla;
   }
-  const slas = await tx.sla.findMany({ where: { ...applies, serviceContracts: { none: {} } }, orderBy });
+  // An SLA a contract keeps or names is never for a request outside that contract.
+  const slas = await tx.sla.findMany({ where: { ...applies, ownerContractId: null, serviceContracts: { none: {} } }, orderBy });
   for (const sla of slas) {
     // Phase 289: an SLA whose conditions cannot be read matches nothing (not every request).
     if (storedCriteriaMatch(sla.criteria, subject)) return sla;

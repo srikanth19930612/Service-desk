@@ -6,7 +6,20 @@ import type { CurrentUser } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { contractWhereFor } from "@/lib/contracts/service";
 import { serviceContractWhereFor } from "@/lib/service-contracts/service";
-import { DAY_MS, KIND_SHORT, SERVICE_CONTRACT_STATE_LABEL, VISIT_STATE_LABEL, serviceContractRef, serviceContractState, visitState } from "@/lib/service-contracts/terms";
+import {
+  DAY_MS,
+  KIND_SHORT,
+  RENEWAL_METHOD,
+  SERVICE_BILLING,
+  SERVICE_CONTRACT_STATE_LABEL,
+  SUPPORT_HOURS,
+  VISIT_STATE_LABEL,
+  daysBeforeEnd,
+  serviceContractRef,
+  serviceContractState,
+  visitState,
+  withTax,
+} from "@/lib/service-contracts/terms";
 import { CHANGE_STAGE_LABEL } from "@/lib/changes/stages";
 import { totalCost } from "@/lib/costs";
 import { db } from "@/lib/db";
@@ -610,6 +623,18 @@ const serviceContracts: Dataset = {
       },
     },
     { key: "owner", label: "Owner", select: { owner: { select: { name: true } } }, read: (r) => name(r.owner) },
+    // Phase 429: what the six-step form adds.
+    { key: "contractNo", label: "Contract number", select: { contractNo: true }, read: (r) => (r.contractNo as string | null) ?? null },
+    { key: "customerRef", label: "PO or agreement reference", select: { customerRef: true }, read: (r) => (r.customerRef as string | null) ?? null },
+    { key: "contact", label: "Customer contact", select: { contactName: true, contactEmail: true }, read: (r) => [r.contactName, r.contactEmail].filter(Boolean).join(", ") || null },
+    { key: "supportHours", label: "Support hours", select: { supportHours: true }, read: (r) => SUPPORT_HOURS[r.supportHours as keyof typeof SUPPORT_HOURS] ?? null },
+    { key: "uptimeTarget", label: "Uptime target (%)", select: { uptimeTarget: true }, read: (r) => (r.uptimeTarget == null ? null : Number(r.uptimeTarget)) },
+    { key: "gstRate", label: "GST rate (%)", select: { gstRate: true }, read: (r) => (r.gstRate == null ? null : Number(r.gstRate)) },
+    { key: "total", label: "Value including GST", select: { value: true, gstRate: true }, read: (r) => withTax(r.value == null ? null : Number(r.value), r.gstRate == null ? null : Number(r.gstRate))?.total ?? null },
+    { key: "billing", label: "Billing", select: { billing: true }, read: (r) => SERVICE_BILLING[r.billing as keyof typeof SERVICE_BILLING] ?? null },
+    { key: "renewalMethod", label: "Renewal method", select: { renewalMethod: true }, read: (r) => RENEWAL_METHOD[r.renewalMethod as keyof typeof RENEWAL_METHOD] ?? null },
+    { key: "renewalOwner", label: "Renewal owner", select: { renewalOwner: { select: { name: true } } }, read: (r) => name(r.renewalOwner) },
+    { key: "noticeBy", label: "Notice deadline", select: { endDate: true, noticeDays: true }, read: (r) => (r.noticeDays == null ? null : daysBeforeEnd(r.endDate as Date, r.noticeDays as number)) },
   ],
   defaultColumns: ["ref", "name", "customer", "kind", "endDate", "value", "state", "visits"],
   filters: [

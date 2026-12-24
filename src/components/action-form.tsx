@@ -77,6 +77,9 @@ export function ActionForm({
   );
 }
 
+/** Phase 429: the action's last answer, for a child that lays the form out in steps and goes to the step a problem is on. */
+export const useActionFormState = () => use(FormStateContext);
+
 /** The form's error or success message (placed by ActionForm unless hideMessages is set). */
 export function FormMessages() {
   const state = use(FormStateContext);

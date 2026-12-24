@@ -7,7 +7,7 @@ import { monthRange, namedMonth } from "@/lib/reports/period";
 import { requestWhereFor } from "@/lib/requests/scope";
 import { appTimeZone } from "@/lib/time";
 import { serviceContractWhereFor } from "./service";
-import { DAY_MS, KIND_SHORT, serviceContractRef } from "./terms";
+import { DAY_MS, KIND_SHORT, SUPPORT_HOURS, serviceContractRef } from "./terms";
 
 export type Kept = { met: number; missed: number };
 type RequestLine = { number: number; kind: "INCIDENT" | "SERVICE_REQUEST"; subject: string; status: string; priority: string | null; createdAt: Date; resolvedAt: Date | null };
@@ -29,7 +29,8 @@ export type MonthlyServiceReport = {
   byPriority: { name: string; raised: number }[];
   byCategory: { name: string; raised: number }[];
   /** Null: the reader may not see contracts. */
-  contracts: { ref: string; name: string; kind: string; startDate: Date; endDate: Date }[] | null;
+  /** `terms` (Phase 429): the support hours and the uptime promised, when the contract says. */
+  contracts: { ref: string; name: string; kind: string; startDate: Date; endDate: Date; terms: string | null }[] | null;
   visitsDone: VisitLine[];
   visitsMissed: VisitLine[];
   visitsNext: VisitLine[];
@@ -100,9 +101,17 @@ export async function monthlyServiceReport(user: CurrentUser, customerId: string
     const held = await db.serviceContract.findMany({
       where: { AND: [contractScope, { customerId, startDate: { lt: m.until }, endDate: { gte: new Date(m.since.getTime() - DAY_MS) }, OR: [{ canceledAt: null }, { canceledAt: { gte: m.since } }] }] },
       orderBy: { number: "asc" },
-      select: { number: true, name: true, kind: true, startDate: true, endDate: true },
+      select: { number: true, name: true, kind: true, startDate: true, endDate: true, supportHours: true, uptimeTarget: true },
     });
-    contracts = held.map((c) => ({ ref: serviceContractRef(c.number), name: c.name, kind: KIND_SHORT[c.kind], startDate: c.startDate, endDate: c.endDate }));
+    contracts = held.map((c) => ({
+      ref: serviceContractRef(c.number),
+      name: c.name,
+      kind: KIND_SHORT[c.kind],
+      startDate: c.startDate,
+      endDate: c.endDate,
+      terms:
+        [c.supportHours && c.supportHours in SUPPORT_HOURS ? `support ${SUPPORT_HOURS[c.supportHours as keyof typeof SUPPORT_HOURS]}` : "", c.uptimeTarget ? `uptime target ${Number(c.uptimeTarget)}%` : ""].filter(Boolean).join(", ") || null,
+    }));
     const nextUntil = monthRange("thisMonth", zone, new Date(m.until.getTime() + DAY_MS)).until;
     const rows = await db.serviceVisit.findMany({
       where: { contract: { AND: [contractScope, { customerId }] }, OR: [{ doneOn: inMonth }, { doneOn: null, plannedFor: { gte: new Date(m.since.getTime() - DAY_MS), lt: nextUntil } }] },

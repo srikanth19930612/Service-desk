@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inForce, isoDay, planVisits, serviceContractState, visitCount, visitState } from "./terms";
+import { cycleDates, daysBeforeEnd, inForce, isoDay, minutesText, planVisits, serviceContractState, supportClock, visitCount, visitState, withTax } from "./terms";
 
 const day = (s: string) => new Date(`${s}T00:00:00Z`);
 const term = { startDate: day("2027-04-01"), endDate: day("2028-03-31"), canceledAt: null, notifyDaysBefore: 60 };
@@ -52,5 +52,51 @@ describe("planned visits", () => {
     expect(visitState(v, new Date("2027-05-16T20:00:00Z"))).toBe("DUE");
     expect(visitState(v, day("2027-05-18"))).toBe("MISSED");
     expect(visitState({ ...v, doneOn: day("2027-05-20") }, day("2027-06-01"))).toBe("DONE");
+  });
+});
+
+// Phase 429: what the six-step form works out.
+describe("the visit cycles of a contract", () => {
+  const days = (first: string, end: string, months: number) => cycleDates(day(first), day(end), months).map(isoDay);
+  it("are the first planned visit and the same day every so many months, up to the last day of the term", () => {
+    expect(days("2027-04-10", "2028-03-31", 3)).toEqual(["2027-04-10", "2027-07-10", "2027-10-10", "2028-01-10"]);
+    expect(days("2027-04-01", "2028-03-31", 6)).toEqual(["2027-04-01", "2027-10-01"]);
+    expect(days("2027-04-01", "2028-04-01", 12)).toEqual(["2027-04-01", "2028-04-01"]);
+    expect(days("2027-04-10", "2028-03-31", 1)).toHaveLength(12);
+  });
+  it("take the last day of a month too short for the day, without drifting", () => {
+    expect(days("2027-10-31", "2028-03-31", 1)).toEqual(["2027-10-31", "2027-11-30", "2027-12-31", "2028-01-31", "2028-02-29", "2028-03-31"]);
+  });
+  it("are none when the first visit is after the term, or the cycle makes no sense", () => {
+    expect(days("2028-04-01", "2028-03-31", 3)).toEqual([]);
+    expect(days("2027-04-10", "2028-03-31", 0)).toEqual([]);
+  });
+});
+
+describe("the sums of a contract", () => {
+  it("add the tax to the value, to the paisa", () => {
+    expect(withTax(480000, 18)).toEqual({ tax: 86400, total: 566400 });
+    expect(withTax(1234.56, 18)).toEqual({ tax: 222.22, total: 1456.78 });
+    expect(withTax(1000, null)).toEqual({ tax: 0, total: 1000 });
+    expect(withTax(null, 18)).toBeNull();
+  });
+  it("count the reminder day and the notice deadline back from the last day", () => {
+    expect(isoDay(daysBeforeEnd(day("2028-03-31"), 90))).toBe("2028-01-01");
+    expect(isoDay(daysBeforeEnd(day("2028-03-31"), 30))).toBe("2028-03-01");
+    expect(isoDay(daysBeforeEnd(day("2028-03-31"), 0))).toBe("2028-03-31");
+  });
+  it("say a target's minutes in words", () => {
+    expect([15, 90, 240, 1440, 2880, 1500].map(minutesText)).toEqual(["15 min", "1 h 30 min", "4 h", "1 d", "2 d", "1 d 1 h"]);
+    expect([null, 0].map(minutesText)).toEqual(["—", "—"]);
+  });
+});
+
+describe("the clock of a contract's SLAs", () => {
+  it("follows its support hours", () => {
+    expect(supportClock("24X7")).toEqual({ ignoreOperationalHours: true, includeHolidays: true, includeWeekends: true });
+    expect(supportClock("24X5")).toEqual({ ignoreOperationalHours: true, includeHolidays: false, includeWeekends: false });
+    // The site's working hours, also when nothing is chosen.
+    expect(supportClock("BUSINESS")).toEqual(supportClock(null));
+    expect(supportClock(null).ignoreOperationalHours).toBe(false);
   });
 });

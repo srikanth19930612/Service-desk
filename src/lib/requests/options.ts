@@ -103,7 +103,7 @@ export async function loadRequesterOptions(
 export async function serviceSlaOptions(siteId: string | null = null) {
   if ((await getSetting("requests")).srSlaMode === "CONDITION") return undefined;
   const slas = await db.sla.findMany({
-    where: { isActive: true, kind: "SERVICE_REQUEST", OR: [{ siteId: null }, ...(siteId ? [{ siteId }] : [])] },
+    where: { isActive: true, kind: "SERVICE_REQUEST", ownerContractId: null, OR: [{ siteId: null }, ...(siteId ? [{ siteId }] : [])] },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     select: { id: true, name: true },
   });

@@ -1,18 +1,17 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
-import { CheckList } from "@/components/check-list";
-import { Badge, Button, Card, Checkbox, Field, Input, PageHeader, Select, Table, Td, Textarea } from "@/components/ui";
+import { Badge, Button, Card, Field, Input, PageHeader, Select, Table, Td, Textarea } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { dayText } from "@/lib/history-values";
 import { choiceLabel } from "@/lib/kept-choices";
 import { moneyFormatter } from "@/lib/money";
+import { getSetting } from "@/lib/settings";
+import { appTimeZone } from "@/lib/time";
 import { serviceContractWhereFor } from "@/lib/service-contracts/service";
 import {
   DAY_MS,
-  SERVICE_BILLING,
-  SERVICE_CONTRACT_KINDS,
   SERVICE_CONTRACT_STATE_LABEL,
   VISIT_STATE_LABEL,
   isoDay,
@@ -31,13 +30,20 @@ import {
   saveServiceContractAction,
   saveVisitAction,
 } from "../actions";
+import { ContractWizard } from "./contract-wizard";
 
 const BACK = { href: "/service-contracts", label: "Service contracts" };
 const summary = "cursor-pointer text-[0.8125rem] font-medium text-indigo-700 hover:underline";
 /** The same day a year on (the last day of a one-year term that starts the day after `from`). */
 const yearOn = (from: Date) => new Date(Date.UTC(from.getUTCFullYear() + 1, from.getUTCMonth(), from.getUTCDate()));
+/** A stored value as the text a box holds. */
+const text = (v: { toString(): string } | null | undefined) => (v === null || v === undefined ? "" : v.toString());
 
-/** Phase 423: one service contract: its terms, the sites and SLAs it names, its visits and its requests. */
+/**
+ * Phase 423: one service contract: its terms, the sites and SLAs it names, its visits and its
+ * requests. Phase 429: the terms are filled in six steps (./contract-wizard) and a saved contract
+ * opens on their review.
+ */
 export default async function ServiceContractPage({ params, searchParams }: PageProps<"/service-contracts/[id]">) {
   const user = await requireUser();
   const scope = serviceContractWhereFor(user, "view");
@@ -51,8 +57,10 @@ export default async function ServiceContractPage({ params, searchParams }: Page
     : await db.serviceContract.findFirst({
         where: { AND: [scope, { id }] },
         include: {
-          sites: { select: { siteId: true } },
+          sites: { select: { siteId: true, address: true, contact: true } },
           slas: { select: { slaId: true } },
+          targets: { select: { priorityId: true, responseMinutes: true, onsiteMinutes: true, resolutionMinutes: true } },
+          assets: { orderBy: { sortOrder: "asc" }, select: { siteId: true, system: true, item: true, quantity: true, serials: true } },
           renewedFrom: { select: { id: true, number: true } },
           renewedBy: { select: { id: true, number: true } },
           visits: { orderBy: [{ plannedFor: "asc" }, { createdAt: "asc" }], include: { site: { select: { name: true } }, doneBy: { select: { name: true } }, request: { select: { number: true } } } },
@@ -63,7 +71,7 @@ export default async function ServiceContractPage({ params, searchParams }: Page
 
   const customerId = contract?.customerId ?? (typeof sp.customer === "string" ? sp.customer : "");
   const customer = customerId
-    ? await db.customer.findUnique({ where: { id: customerId }, select: { id: true, name: true, sites: { orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } } } })
+    ? await db.customer.findUnique({ where: { id: customerId }, select: { id: true, name: true, accountManagerId: true, sites: { orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } } } })
     : null;
 
   // A new contract starts with its customer: the sites to tick are that customer's.
@@ -94,24 +102,77 @@ export default async function ServiceContractPage({ params, searchParams }: Page
   const now = new Date();
   const editScope = serviceContractWhereFor(user, "edit");
   const deleteScope = serviceContractWhereFor(user, "delete");
-  const [canEdit, canDelete, technicians, slas, money, requests, openRequests] = await Promise.all([
+  const kept = [contract?.ownerId, contract?.renewalOwnerId].filter((x): x is string => Boolean(x));
+  const [canEdit, canDelete, technicians, slas, money, requests, openRequests, priorities, operations] = await Promise.all([
     isNew ? true : editScope ? db.serviceContract.count({ where: { AND: [editScope, { id }] } }).then(Boolean) : false,
     !isNew && deleteScope ? db.serviceContract.count({ where: { AND: [deleteScope, { id }] } }).then(Boolean) : false,
-    db.user.findMany({ where: { userType: "TECHNICIAN", OR: [{ isActive: true }, ...(contract?.ownerId ? [{ id: contract.ownerId }] : [])] }, orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } }),
+    db.user.findMany({ where: { userType: "TECHNICIAN", OR: [{ isActive: true }, { id: { in: kept } }] }, orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } }),
     db.sla.findMany({
-      where: { OR: [{ isActive: true }, ...(contract ? [{ id: { in: contract.slas.map((s) => s.slaId) } }] : [])] },
+      // Not the SLAs a contract keeps for its own priority targets: those are set as targets.
+      where: { ownerContractId: null, OR: [{ isActive: true }, ...(contract ? [{ id: { in: contract.slas.map((s) => s.slaId) } }] : [])] },
       orderBy: [{ kind: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
       select: { id: true, name: true, kind: true, isActive: true },
     }),
     moneyFormatter(),
     contract ? db.request.findMany({ where: { serviceContractId: contract.id, isDeleted: false }, orderBy: { createdAt: "desc" }, take: 8, select: { number: true, subject: true, createdAt: true, status: { select: { name: true } } } }) : [],
     contract ? db.request.count({ where: { serviceContractId: contract.id, isDeleted: false, status: { statusType: { not: "COMPLETED" } } } }) : 0,
+    db.priority.findMany({ where: { OR: [{ isActive: true }, ...(contract ? [{ id: { in: contract.targets.map((t) => t.priorityId) } }] : [])] }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, isActive: true } }),
+    getSetting("operations"),
   ]);
+  const currency = operations.currency;
   const state = contract ? serviceContractState(contract, now) : null;
   const covered = contract && !contract.allSites ? customer.sites.filter((s) => contract.sites.some((x) => x.siteId === s.id)) : customer.sites;
   const siteOptions = covered.map((s) => ({ value: s.id, label: choiceLabel(s.name, s.isActive) }));
   const start = contract?.startDate ?? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const end = contract?.endDate ?? new Date(yearOn(start).getTime() - DAY_MS);
+  // Whoever would look after a new contract when nobody is chosen: the account manager, else the person adding it.
+  const firstOwner = [customer.accountManagerId, user.id].find((x) => x && technicians.some((t) => t.id === x)) ?? "";
+  const c = contract;
+  const wizardValues: Record<string, string> = {
+    kind: c?.kind ?? "AMC",
+    name: c?.name ?? "",
+    ownerId: c ? (c.ownerId ?? "") : firstOwner,
+    contactName: c?.contactName ?? "",
+    contactEmail: c?.contactEmail ?? "",
+    contactPhone: c?.contactPhone ?? "",
+    customerRef: c?.customerRef ?? "",
+    contractNo: c?.contractNo ?? "",
+    agreementUrl: c?.agreementUrl ?? "",
+    startDate: isoDay(start),
+    endDate: isoDay(end),
+    spareParts: c?.spareParts ?? "",
+    labourTravel: c?.labourTravel ?? "",
+    includedServices: c?.includedServices ?? "",
+    exclusions: c?.exclusions ?? "",
+    description: c?.description ?? "",
+    supportHours: c?.supportHours ?? "",
+    serviceTimeZone: c ? (c.serviceTimeZone ?? "") : appTimeZone(),
+    ticketIntake: c ? (c.ticketIntake ?? "") : "DESK",
+    uptimeTarget: text(c?.uptimeTarget),
+    escalationNotes: c?.escalationNotes ?? "",
+    slaExceptions: c?.slaExceptions ?? "",
+    // By cycle, a number a year spread evenly, or none.
+    visitPlan: c?.visitFrequency && c.firstVisitOn ? c.visitFrequency : c && c.visitsPerYear > 0 ? "EVEN" : "",
+    visitsPerYear: String(c?.visitsPerYear ?? 0),
+    firstVisitOn: c?.firstVisitOn ? isoDay(c.firstVisitOn) : "",
+    visitPerSite: c && !c.visitPerSite ? "cycle" : "site",
+    visitTeam: c?.visitTeam ?? "",
+    visitChecklist: c?.visitChecklist ?? "",
+    engineersPerShift: text(c?.engineersPerShift),
+    shiftsPerDay: text(c?.shiftsPerDay),
+    roster: c?.roster ?? "",
+    value: text(c?.value),
+    gstRate: c ? text(c.gstRate) : "18",
+    billing: c?.billing ?? "",
+    invoiceTiming: c?.invoiceTiming ?? "",
+    paymentDays: c ? text(c.paymentDays) : "30",
+    billingNotes: c?.billingNotes ?? "",
+    renewalMethod: c ? (c.renewalMethod ?? "") : "MANUAL",
+    renewalOwnerId: c ? (c.renewalOwnerId ?? "") : firstOwner,
+    noticeDays: c ? text(c.noticeDays) : "30",
+    notifyDaysBefore: String(c?.notifyDaysBefore ?? 90),
+    renewalNotes: c?.renewalNotes ?? "",
+  };
   const visits = contract?.visits.map((v) => ({ ...v, state: visitState(v, now) })) ?? [];
   const count = (s: string) => visits.filter((v) => v.state === s).length;
 
@@ -130,86 +191,30 @@ export default async function ServiceContractPage({ params, searchParams }: Page
       ) : null}
 
       <fieldset disabled={!canEdit} className="min-w-0">
-        <ActionForm action={saveServiceContractAction.bind(null, isNew ? null : id)} submitLabel={isNew ? "Add contract" : "Save"} hideSubmit={!canEdit}>
+        {/* Drawn afresh after a save: it shows what was saved, opens on the review, and the messages of an earlier refused save are gone. */}
+        <ActionForm key={contract?.updatedAt.toISOString() ?? "new"} action={saveServiceContractAction.bind(null, isNew ? null : id)} className="max-w-5xl" hideSubmit hideMessages>
           <input type="hidden" name="customerId" value={customer.id} />
-          <Field label="Customer" name="customerName" hint={isNew ? undefined : "A contract stays with its customer."}>
-            <Input name="customerName" value={customer.name} readOnly />
-            <FieldError name="customerId" />
-          </Field>
-          <Field label="Name" name="name" hint="What you call it, such as AMC 2027-28, head office.">
-            <Input name="name" defaultValue={contract?.name} required maxLength={200} />
-            <FieldError name="name" />
-          </Field>
-          <Field label="Kind" name="kind">
-            <Select name="kind" options={Object.entries(SERVICE_CONTRACT_KINDS).map(([value, label]) => ({ value, label }))} defaultValue={contract?.kind ?? "AMC"} />
-            <FieldError name="kind" />
-          </Field>
-          <Field label="Customer's reference" name="customerRef" hint="Optional. Their order or agreement number.">
-            <Input name="customerRef" defaultValue={contract?.customerRef ?? undefined} maxLength={100} />
-            <FieldError name="customerRef" />
-          </Field>
-          <Field label="Starts" name="startDate">
-            <Input name="startDate" type="date" defaultValue={isoDay(start)} required />
-            <FieldError name="startDate" />
-          </Field>
-          <Field label="Ends" name="endDate" hint="Its last day.">
-            <Input name="endDate" type="date" defaultValue={isoDay(end)} required />
-            <FieldError name="endDate" />
-          </Field>
-          <Field label="Value" name="value" hint="Optional. The amount for the whole term.">
-            <Input name="value" inputMode="decimal" defaultValue={contract?.value?.toString()} />
-            <FieldError name="value" />
-          </Field>
-          <Field label="Billed" name="billing">
-            <Select name="billing" options={Object.entries(SERVICE_BILLING).map(([value, label]) => ({ value, label }))} placeholder="— Not set —" defaultValue={contract?.billing ?? ""} />
-            <FieldError name="billing" />
-          </Field>
-          <Field label="Visits a year" name="visitsPerYear" hint="Preventive visits promised each year; 0 for none. They are planned evenly over the term. Changing this or the dates plans the visits not yet done again.">
-            <Input name="visitsPerYear" type="number" min={0} max={52} defaultValue={contract?.visitsPerYear ?? 0} required />
-            <FieldError name="visitsPerYear" />
-          </Field>
-          <Field label="Covers" name="allSites" id="contract-all-sites">
-            <Checkbox id="contract-all-sites" name="allSites" label={`Every site of ${customer.name}`} defaultChecked={contract?.allSites ?? true} />
-          </Field>
-          <Field label="Only these sites" name="siteIds" id="contract-sites" hint="Used when the box above is not ticked.">
-            <CheckList
-              id="contract-sites"
-              name="siteIds"
-              label="Only these sites"
-              options={customer.sites.map((s) => ({ value: s.id, label: choiceLabel(s.name, s.isActive) }))}
-              defaultValue={contract?.sites.map((s) => s.siteId) ?? []}
-              empty="This customer has no sites yet."
-            />
-            <FieldError name="siteIds" />
-          </Field>
-          <Field
-            label="SLAs"
-            name="slaIds"
-            id="contract-slas"
-            hint="The response and resolution times promised. A request under this contract gets the first of these whose conditions match (so one per priority works). An SLA ticked on any service contract is kept for requests under those contracts. None ticked: SLAs match as for any other request."
-          >
-            <CheckList
-              id="contract-slas"
-              name="slaIds"
-              label="SLAs"
-              options={slas.map((s) => ({ value: s.id, label: choiceLabel(`${s.name} (${s.kind === "INCIDENT" ? "incidents" : "service requests"})`, s.isActive) }))}
-              defaultValue={contract?.slas.map((s) => s.slaId) ?? []}
-              empty="No SLAs yet. They are made under Setup."
-            />
-            <FieldError name="slaIds" />
-          </Field>
-          <Field label="Owner" name="ownerId" hint="The technician who looks after it and hears when it is about to end. Left empty on a new contract: the customer's account manager.">
-            <Select name="ownerId" options={technicians.map((t) => ({ value: t.id, label: choiceLabel(t.name, t.isActive) }))} placeholder="— None —" defaultValue={contract?.ownerId ?? ""} />
-            <FieldError name="ownerId" />
-          </Field>
-          <Field label="Remind before it ends" name="notifyDaysBefore" hint="Days. From then on it shows as Ending soon, and its owner is told once.">
-            <Input name="notifyDaysBefore" type="number" min={0} max={365} defaultValue={contract?.notifyDaysBefore ?? 60} required />
-            <FieldError name="notifyDaysBefore" />
-          </Field>
-          <Field label="Scope and notes" name="description" hint="What is covered and what is not, in your own words.">
-            <Textarea name="description" rows={4} defaultValue={contract?.description ?? undefined} />
-            <FieldError name="description" />
-          </Field>
+          <ContractWizard
+            isNew={isNew}
+            canEdit={canEdit}
+            customerName={customer.name}
+            currency={currency}
+            values={wizardValues}
+            allSites={contract?.allSites ?? true}
+            sites={customer.sites.map((s) => {
+              const listed = contract?.sites.find((x) => x.siteId === s.id);
+              return { id: s.id, name: s.name, isActive: s.isActive, checked: Boolean(listed), address: listed?.address ?? "", contact: listed?.contact ?? "" };
+            })}
+            assets={(contract?.assets ?? []).map((a) => ({ siteId: a.siteId ?? "", system: a.system, item: a.item, quantity: String(a.quantity), serials: a.serials ?? "" }))}
+            targets={priorities.map((p) => {
+              const t = contract?.targets.find((x) => x.priorityId === p.id);
+              return { priorityId: p.id, name: choiceLabel(p.name, p.isActive), response: text(t?.responseMinutes), onsite: text(t?.onsiteMinutes), resolution: text(t?.resolutionMinutes) };
+            })}
+            slaOptions={slas.map((s) => ({ value: s.id, label: choiceLabel(`${s.name} (${s.kind === "INCIDENT" ? "incidents" : "service requests"})`, s.isActive) }))}
+            slaChosen={contract?.slas.map((s) => s.slaId) ?? []}
+            technicians={technicians.map((t) => ({ value: t.id, label: choiceLabel(t.name, t.isActive) }))}
+            startStep={isNew ? 1 : 6}
+          />
         </ActionForm>
       </fieldset>
 

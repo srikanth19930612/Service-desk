@@ -28,6 +28,7 @@ import { firstWeekday } from "@/lib/instance";
 import { CREATED_LAST_24_HOURS } from "@/lib/dashboards/inflow";
 import { isRequestComputedSort, REQUEST_SORTS } from "@/lib/requests/sort";
 import { columnSearchIds, requestFieldDefs, requestFieldSortIds, requestSortIds } from "@/lib/requests/sort-ids";
+import { DensitySwitch } from "@/components/density-switch";
 import { TableSettings } from "@/components/table-settings";
 import { inIdOrder } from "@/lib/list-table";
 import { listDensityFor, listRefreshFor } from "@/lib/list-refresh-store";
@@ -501,6 +502,8 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
           {boardData ? <RequestBoardTools board={boardData} hrefFor={(by) => `/requests${qs({ by, page: 1 })}`} /> : null}
           {timeRange}
           {sortMenu}
+          {/* Phase 428: Compact and Comfort rows; the other layouts have no rows, and a phone shows cards. */}
+          {list ? <DensitySwitch list="requests" density={density} className="max-sm:hidden" /> : null}
           <nav aria-label="Layout"className="inline-flex h-[2rem] overflow-hidden rounded border border-sd-input bg-white">
             <Link href={`/requests${qs({ layout: "list", page: 1 })}`} aria-current={p.layout === "list" ? "page" : undefined} title="List view" className={layoutLink(p.layout === "list", false)}>
               <List className="h-4 w-4" aria-hidden />

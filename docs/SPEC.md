@@ -9913,8 +9913,9 @@ resolved), `title`, and optionally `detail` and `severity`.
 Compact rows were there (Phases 356 and 412) but only inside Table settings, where people did not
 find them. Two buttons on the page now switch them (`src/components/density-switch.tsx`):
 
-- **Where**: the console's Requesters tab and Setup > Users > Requesters, and the portal's request
-  list. Not on a phone in the portal, where the rows are cards.
+- **Where**: the console's Requesters tab and Setup > Users > Requesters, the portal's request list,
+  and the console's Requests page in its list layout (the other layouts have no rows). Not on a phone
+  on the two request lists, where the rows are cards.
 - **The same choice** as Table settings' Display density, each person's own per list; the panel shows
   what the button saved. The search, sort and page in the address stay.
 - Comfort stays the default, and the other lists keep the setting in Table settings alone.

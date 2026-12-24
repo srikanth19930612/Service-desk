@@ -2,6 +2,7 @@
 // checked by their own bytes, stored as files, and tied to the text once their attachments exist.
 // The rules themselves are in ./pictures (pure). Server only.
 import { randomBytes } from "node:crypto";
+import { refusalOf, scanItems } from "@/lib/scan/service";
 import { removeFiles, saveBuffer, type MailFile, type StoredFile } from "@/lib/storage";
 import { pictureCid } from "./mail-html";
 import { inlineIndexes, pictureFileName, pictureIds, picturesFieldName, picturesRefusal, placePictures, sniffPicture } from "./pictures";
@@ -37,9 +38,12 @@ export async function takePictures(formData: FormData, name: string, cleanHtml: 
   const read = await Promise.all((files as File[]).map(async (f) => Buffer.from(await f.arrayBuffer())));
   const types = read.map((data) => sniffPicture(data));
   if (types.some((t) => !t)) return { error: NOT_A_PICTURE };
+  // Phase 432: a picture is a file from outside like any other. Scanned here, once, before any is stored.
+  const malware = refusalOf(await scanItems(read.map((data, i) => ({ name: pictureFileName(used[i], types[i]!), data }))));
+  if (malware) return { error: malware };
   const pictures: PostedPicture[] = [];
   try {
-    for (const [i, index] of used.entries()) pictures.push({ index, id: newPictureId(), file: await saveBuffer(pictureFileName(index, types[i]!), types[i]!, read[i]) });
+    for (const [i, index] of used.entries()) pictures.push({ index, id: newPictureId(), file: await saveBuffer(pictureFileName(index, types[i]!), types[i]!, read[i], { scan: false }) });
   } catch (err) {
     await removeFiles(pictures.map((p) => p.file));
     throw err;

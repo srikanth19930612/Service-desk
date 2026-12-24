@@ -4,7 +4,7 @@ import { badSetupAddresses } from "@/lib/auth/setup-address";
 import { validMinKeepDays } from "@/lib/backups/schedule";
 import { validRateLimit } from "@/lib/net/rate-limit";
 import { secretKey } from "@/lib/secret-box";
-import { vaultKey } from "@/lib/vault/box";
+import { previousVaultKey, vaultKey } from "@/lib/vault/box";
 
 export type EnvReport = { errors: string[]; warnings: string[] };
 
@@ -92,6 +92,8 @@ export function checkEnvironment(env: Record<string, string | undefined> = proce
   // time, is a mistake to stop on.
   try {
     vaultKey(env.VAULT_KEY ?? "", env.SETTINGS_SECRET_KEY ?? "");
+    // Phase 431: the key before a change of key. It may stand only beside VAULT_KEY, and differ from it.
+    previousVaultKey(env.VAULT_KEY_PREVIOUS ?? "", env.VAULT_KEY ?? "", env.SETTINGS_SECRET_KEY ?? "");
   } catch (err) {
     errors.push(err instanceof Error ? err.message : String(err));
   }

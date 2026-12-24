@@ -46,6 +46,12 @@ describe("checkEnvironment", () => {
     expect(checkEnvironment({ ...good, VAULT_KEY: other })).toEqual({ errors: [], warnings: [] });
     expect(checkEnvironment({ ...good, VAULT_KEY: "c2hvcnQ=" }).errors).toEqual([expect.stringMatching(/VAULT_KEY/)]);
     expect(checkEnvironment({ ...good, VAULT_KEY: good.SETTINGS_SECRET_KEY }).errors).toEqual([expect.stringMatching(/VAULT_KEY/)]);
+    // Phase 431: the key before a change of key stands only beside a different key in use.
+    const older = Buffer.alloc(32, 9).toString("base64");
+    expect(checkEnvironment({ ...good, VAULT_KEY: other, VAULT_KEY_PREVIOUS: older })).toEqual({ errors: [], warnings: [] });
+    expect(checkEnvironment({ ...good, VAULT_KEY: other, VAULT_KEY_PREVIOUS: other }).errors).toEqual([expect.stringMatching(/same as VAULT_KEY/)]);
+    expect(checkEnvironment({ ...good, VAULT_KEY_PREVIOUS: older }).errors).toEqual([expect.stringMatching(/VAULT_KEY is not/)]);
+    expect(checkEnvironment({ ...good, VAULT_KEY: other, VAULT_KEY_PREVIOUS: "c2hvcnQ=" }).errors).toEqual([expect.stringMatching(/VAULT_KEY_PREVIOUS/)]);
   });
 
   it("reminds production to drop the first administrator's password, and says where unsent mail goes", () => {

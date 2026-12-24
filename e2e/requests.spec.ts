@@ -173,6 +173,8 @@ const ADMIN_PAGES = [
   ["/admin/import-history", "Import history"],
   ["/admin/backups", "Backups"],
   ["/admin/retention", "Data retention"],
+  ["/admin/malware-scan", "Malware scan"],
+  ["/admin/evidence", "Evidence pack"],
   ["/admin/dashboards/alerts", "Dashboard alert levels"],
   ["/admin/users/import", "Import users"],
   ["/admin/lookups/announcement-types", "Announcement types"],

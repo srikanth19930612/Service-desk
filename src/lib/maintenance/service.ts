@@ -355,7 +355,7 @@ async function copyFiles(files: StoredFile[]) {
   const copies: StoredFile[] = [];
   for (const f of files) {
     try {
-      copies.push(await saveBuffer(f.fileName, f.mimeType, await readStoredFile(f.storageKey)));
+      copies.push(await saveBuffer(f.fileName, f.mimeType, await readStoredFile(f.storageKey), { scan: false }));
     } catch {
       // A file gone from storage (cleaned up, a restore without files): say which, keep nothing.
       await removeFiles(copies);

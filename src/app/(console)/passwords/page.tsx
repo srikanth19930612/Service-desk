@@ -14,7 +14,7 @@ const LIST_LIMIT = 500;
 
 /** Phase 422: the logins kept for customers' systems. What and where is listed; a password only on Show or Copy. */
 export default async function PasswordsPage({ searchParams }: PageProps<"/passwords">) {
-  const { actor, scope, canReveal, canEdit } = await requireVault("view");
+  const { actor, scope, canReveal, canEdit, siteIds } = await requireVault("view");
   const sp = await searchParams;
   const q = one(sp.q);
   const customerId = one(sp.customer);
@@ -27,6 +27,11 @@ export default async function PasswordsPage({ searchParams }: PageProps<"/passwo
       actions={
         canEdit && vaultReady() ? (
           <>
+            {siteIds === null ? (
+              <ButtonLink href="/passwords/key" variant="secondary">
+                Vault key
+              </ButtonLink>
+            ) : null}
             <ButtonLink href="/passwords/log" variant="secondary">
               Log
             </ButtonLink>

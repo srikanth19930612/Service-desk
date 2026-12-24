@@ -15,7 +15,7 @@ import { enqueueEmail } from "@/lib/mail/outbox";
 import { clearMailServer, MailServerError, ownAddresses, saveIncomingServer, saveOutgoingServer, testIncomingServer, testOutgoingServer } from "@/lib/mail/server";
 import { processInboundEmails } from "@/lib/requests/inbound";
 import { getSetting, saveSetting } from "@/lib/settings";
-import { saveBuffer } from "@/lib/storage";
+import { removeFiles, saveBuffer, type StoredFile } from "@/lib/storage";
 
 const MARK = "@p160.int.test";
 const P = "INTP160 ";
@@ -226,6 +226,33 @@ describe("reading through Microsoft 365", () => {
     expect(printer.entityId).toBeTruthy();
     // Mail from the desk's own mailbox never becomes a request.
     expect([own.status, own.entityId]).toEqual(["IGNORED", null]);
+  });
+
+  it("leaves a mail whose files wait for the malware scanner unread, and reads the mails after it", async () => {
+    await saveIncomingServer(graphIn, adminId);
+    const stamp = `w${Date.now().toString(36)}`;
+    const withFile = (id: string) =>
+      [`From: P160 Person <person${MARK}>`, `To: ${MAILBOX}`, `Subject: ${P}With a file ${id}`, `Message-ID: <${id}-${stamp}@p160.test>`, "MIME-Version: 1.0", 'Content-Type: multipart/mixed; boundary="b160"', "", "--b160", "Content-Type: text/plain", "", "See the file.", "--b160", "Content-Type: application/octet-stream", 'Content-Disposition: attachment; filename="scan.txt"', "Content-Transfer-Encoding: base64", "", Buffer.from("a file").toString("base64"), "--b160--", ""].join("\r\n");
+    inbox = [
+      { id: "w1", mime: withFile("w1"), read: false },
+      { id: "w2", mime: mime(`${P}No file ${stamp}`, `person${MARK}`, `w2-${stamp}`), read: false },
+      { id: "w3", mime: withFile("w3"), read: false },
+    ];
+    markedRead.length = 0;
+    // A scanner that is not there (nothing listens on port 1), and files are to be refused then.
+    const away = { enabled: true, host: "127.0.0.1", port: 1, whenDown: "refuse" as const };
+    expect(await pollMailbox(50, away)).toEqual({ stored: 1, waiting: 2 });
+    expect(markedRead).toEqual(["w2"]);
+    expect(await db.emailMessage.count({ where: { messageId: { in: [`<w1-${stamp}@p160.test>`, `<w3-${stamp}@p160.test>`] } } })).toBe(0);
+    // The scanner is back (here: switched off): the next reading takes both, whole.
+    expect(await pollMailbox(50, { ...away, enabled: false })).toEqual({ stored: 2 });
+    expect(markedRead).toEqual(["w2", "w1", "w3"]);
+    const first = await db.emailMessage.findUniqueOrThrow({ where: { messageId: `<w1-${stamp}@p160.test>` } });
+    const files = (first.headers as { attachments: StoredFile[] }).attachments;
+    expect(files.map((f) => f.fileName)).toEqual(["scan.txt"]);
+    const third = await db.emailMessage.findUniqueOrThrow({ where: { messageId: `<w3-${stamp}@p160.test>` } });
+    await removeFiles([...files, ...(third.headers as { attachments: StoredFile[] }).attachments]);
+    await db.emailMessage.deleteMany({ where: { messageId: { endsWith: `-${stamp}@p160.test>` } } });
   });
 
   it("leaves the rest for the next run when Microsoft asks to slow down", async () => {

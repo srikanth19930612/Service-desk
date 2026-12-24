@@ -6,7 +6,7 @@ import * as z from "zod";
 import { db } from "@/lib/db";
 import { parseForm, zOptionalId, zOptionalText, zText, type FormState } from "@/lib/form";
 import { MAX_NOTES_LENGTH, MAX_PASSWORD_LENGTH } from "@/lib/vault/kinds";
-import { changePassword, createCredential, lockVault, reveal, setArchived, setNotes, unlockVault, updateCredential, VaultError } from "@/lib/vault/service";
+import { changePassword, createCredential, lockVault, resealVault, reveal, setArchived, setNotes, unlockVault, updateCredential, VaultError } from "@/lib/vault/service";
 import { requireVault } from "@/lib/vault/session";
 
 const zOptionalInt = z
@@ -137,5 +137,24 @@ export async function revealAction(id: string, what: "password" | "notes", versi
   } catch (err) {
     if (err instanceof VaultError) return { ok: false, error: err.message, locked: err.reason === "locked" || err.reason === "refused" };
     throw err;
+  }
+}
+
+/**
+ * Phase 431: seals with the key in use everything another key sealed, the middle step of a change of key. For
+ * someone whose right reaches every login, with the vault unlocked. It shows no password and changes none.
+ */
+export async function resealAction(): Promise<FormState> {
+  const { actor, siteIds } = await requireVault("edit");
+  if (siteIds !== null) return { error: "Only someone who may change every login can do this." };
+  try {
+    const done = await resealVault(actor);
+    revalidatePath("/passwords/key");
+    const said = [`${done.resealed} ${done.resealed === 1 ? "value is" : "values are"} now sealed with the key in use.`];
+    if (done.changedMeanwhile) said.push(`${done.changedMeanwhile} changed while this ran and ${done.changedMeanwhile === 1 ? "was" : "were"} left alone: press the button again.`);
+    if (done.unreadable) said.push(`${done.unreadable} could not be opened with any key this server holds and ${done.unreadable === 1 ? "was" : "were"} left as ${done.unreadable === 1 ? "it was" : "they were"}.`);
+    return done.unreadable ? { error: said.join(" ") } : { ok: true, message: said.join(" ") };
+  } catch (err) {
+    return refused(err);
   }
 }

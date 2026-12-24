@@ -71,7 +71,19 @@ export const JOBS: ScheduledJob[] = [
   {
     name: "mail.poll-and-process",
     cron: "* * * * *",
-    run: async () => ({ poll: await pollMailbox(), process: await processInboundEmails() }),
+    // Mail already kept becomes requests even when the reading of the mailbox fails: the failure is passed on after.
+    run: async () => {
+      let poll: Awaited<ReturnType<typeof pollMailbox>> | undefined;
+      let failed: { error: unknown } | null = null;
+      try {
+        poll = await pollMailbox();
+      } catch (error) {
+        failed = { error };
+      }
+      const process = await processInboundEmails();
+      if (failed) throw failed.error;
+      return { poll, process };
+    },
     failedOf: mailboxFailure,
   },
   {

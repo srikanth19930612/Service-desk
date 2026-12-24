@@ -20,7 +20,7 @@ import { stageRights } from "@/lib/stage-roles";
 import { taskContext } from "@/lib/tasks/context";
 import { taskRights } from "@/lib/tasks/operations";
 import { rm } from "node:fs/promises";
-import { removeFiles, saveFiles, storagePath, validateFiles, type StoredFile } from "@/lib/storage";
+import { removeFiles, saveFiles, storagePath, checkFiles, type StoredFile } from "@/lib/storage";
 import { fileCapProblem, MAX_RECORD_FILES } from "@/lib/form-files";
 import { boxName, isBoxKind, stageFileBox, type BoxKind } from "@/lib/stage-file-boxes";
 
@@ -261,7 +261,7 @@ export async function attachToRecord(user: AttachmentUser, kind: AttachmentKind,
   if (!may) return { error: "You cannot attach files to this record." };
   const real = files.filter((f) => f.size > 0);
   if (!real.length) return { error: "Choose a file to attach." };
-  const problem = validateFiles(real);
+  const problem = await checkFiles(real);
   if (problem) return { error: problem };
   const column = KINDS[kind].column;
   const already = await db.attachment.count({ where: { [column]: id } });
@@ -306,7 +306,7 @@ export async function checkFormFiles(user: AttachmentUser, kind: AttachmentKind,
     // Phase 203: the form holds the record's own files only, never one in a release's stage box.
     if (rows.length !== removals.length || !rows.every((a) => ownedHere(a, kind, id!) && a.slot === null)) return "That file is not one of this record's.";
   }
-  const problem = validateFiles(files);
+  const problem = await checkFiles(files);
   if (problem) return problem;
   const kept = id ? (await db.attachment.count({ where: { [KINDS[kind].column]: id } })) - removals.length : 0;
   return fileCapProblem(kept, files.length);

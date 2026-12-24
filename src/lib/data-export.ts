@@ -90,7 +90,7 @@ export async function runExport(user: CurrentUser, input: ExportInput) {
       const pii = await piiRequestFieldsIn(tables.find((t) => t.key === "requests")!.columnKeys);
       if (pii.length) await logPii({ message: `${counts.requests} ${counts.requests === 1 ? "request" : "requests"} exported in Export data with PII fields: ${listOf(pii)}.`, module: "Admin", subModule: "Export data", action: "Export", actorId: user.id });
     }
-    const stored = await saveBuffer(file.name, file.type, Buffer.from(file.data));
+    const stored = await saveBuffer(file.name, file.type, Buffer.from(file.data), { scan: false });
     const done = await db.dataExport.update({
       where: { id: job.id },
       data: { status: "DONE", storageKey: stored.storageKey, fileName: file.name, counts, finishedAt: new Date() },

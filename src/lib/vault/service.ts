@@ -12,7 +12,7 @@ import { checkCode } from "@/lib/auth/two-factor";
 import { looksLikeRecoveryCode } from "@/lib/auth/totp";
 import { db } from "@/lib/db";
 import type { Scope } from "@/lib/permissions";
-import { notesPlace, openVault, passwordPlace, sealVault, VaultKeyError, vaultReady } from "./box";
+import { notesPlace, openVault, passwordPlace, sealedPrefix, sealVault, vaultKeyId, VaultKeyError, vaultReady } from "./box";
 import { isCredentialKind, KEPT_EARLIER_PASSWORDS, kindLabel, MAX_NOTES_LENGTH, MAX_PASSWORD_LENGTH } from "./kinds";
 
 type Tx = Prisma.TransactionClient;
@@ -420,4 +420,92 @@ export async function setArchived(actor: VaultActor, id: string, isArchived: boo
 export function changeDue(c: { rotateEveryDays: number | null; passwordChangedAt: Date | null }, now = new Date()): boolean {
   if (!c.rotateEveryDays || !c.passwordChangedAt) return false;
   return now.getTime() - c.passwordChangedAt.getTime() > c.rotateEveryDays * 86_400_000;
+}
+// Phase 431: changing the vault key -----------------------------------------------------------
+
+export type ResealResult = {
+  /** Values now sealed with the key in use that another key had sealed. */
+  resealed: number;
+  /** Values no key this server holds can open: left exactly as they were. */
+  unreadable: number;
+  /** Values someone changed, or removed, while this ran: left untouched. Running it again takes what is still to do. */
+  changedMeanwhile: number;
+};
+
+const RESEAL_BATCH = 200;
+
+/**
+ * Seals again, with the key in use, every kept value that another key sealed: each version of each password and
+ * each login's notes, archived logins too. This is the middle step of a change of key (docs/DEPLOYMENT.md,
+ * Passwords): the server holds the new key and the previous one, and after this nothing needs the previous one.
+ *
+ * Safe to stop and to run again: each value is one small write, and one already sealed with the key in use is
+ * skipped. A value is written only after the key in use, alone, has opened the new text back to the same
+ * password, and only if the row still holds what was read, so a change made meanwhile is never overwritten.
+ * A value that cannot be opened is counted and left alone. No password changes, so the logins' own logs get no
+ * entry; the audit trail gets one, with the counts, also when a run breaks off part-way.
+ */
+export async function resealVault(actor: VaultActor): Promise<ResealResult> {
+  await assertUnlocked(actor);
+  const keyId = vaultKeyId()!;
+  const mine = sealedPrefix(keyId);
+  // Named, so the check below cannot fall back on the previous key.
+  const keyInUse = process.env.VAULT_KEY ?? "";
+  const result: ResealResult = { resealed: 0, unreadable: 0, changedMeanwhile: 0 };
+
+  const again = (sealed: string, place: string): string | null => {
+    let plain: string;
+    try {
+      plain = openVault(sealed, place);
+    } catch (err) {
+      if (err instanceof VaultKeyError) return null;
+      throw err;
+    }
+    const fresh = sealVault(plain, place);
+    if (!fresh.startsWith(mine) || openVault(fresh, place, keyInUse) !== plain) throw new Error("The vault could not read back what it had just sealed. Nothing more was changed.");
+    return fresh;
+  };
+
+  let complete = false;
+  try {
+    for (let after = ""; ; ) {
+      const rows = await db.credentialSecret.findMany({
+        where: { id: { gt: after }, NOT: { sealed: { startsWith: mine } } },
+        orderBy: { id: "asc" },
+        take: RESEAL_BATCH,
+        select: { id: true, credentialId: true, version: true, sealed: true },
+      });
+      if (!rows.length) break;
+      for (const row of rows) {
+        const fresh = again(row.sealed, passwordPlace(row.credentialId, row.version));
+        if (!fresh) result.unreadable += 1;
+        else if ((await db.credentialSecret.updateMany({ where: { id: row.id, sealed: row.sealed }, data: { sealed: fresh } })).count) result.resealed += 1;
+        else result.changedMeanwhile += 1;
+      }
+      after = rows[rows.length - 1].id;
+    }
+
+    for (let after = ""; ; ) {
+      const rows = await db.credential.findMany({
+        where: { id: { gt: after }, notesSealed: { not: null }, NOT: { notesSealed: { startsWith: mine } } },
+        orderBy: { id: "asc" },
+        take: RESEAL_BATCH,
+        select: { id: true, notesSealed: true, updatedAt: true },
+      });
+      if (!rows.length) break;
+      for (const row of rows) {
+        const fresh = again(row.notesSealed!, notesPlace(row.id));
+        if (!fresh) result.unreadable += 1;
+        // "Last changed" stays what it was: nobody changed this login. The row must be exactly the one read (its
+        // notes and its date): had anything on it changed since, putting the old date back would hide that change.
+        else if ((await db.credential.updateMany({ where: { id: row.id, notesSealed: row.notesSealed, updatedAt: row.updatedAt }, data: { notesSealed: fresh, updatedAt: row.updatedAt } })).count) result.resealed += 1;
+        else result.changedMeanwhile += 1;
+      }
+      after = rows[rows.length - 1].id;
+    }
+    complete = true;
+  } finally {
+    await audit({ actorId: actor.id, action: "vault.resealed", entityType: "Vault", ipAddress: actor.ip, changes: { ...result, keyId, complete } });
+  }
+  return result;
 }

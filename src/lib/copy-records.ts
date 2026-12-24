@@ -114,7 +114,7 @@ export async function storeReleaseCopyFiles(sourceId: string, pick?: { own: bool
   const copies: (StoredFile & { slot: string | null })[] = [];
   for (const f of await releaseOwnFiles(sourceId, pick)) {
     try {
-      copies.push({ ...(await saveBuffer(f.fileName, f.mimeType, await readStoredFile(f.storageKey))), slot: f.slot });
+      copies.push({ ...(await saveBuffer(f.fileName, f.mimeType, await readStoredFile(f.storageKey), { scan: false })), slot: f.slot });
     } catch {
       await removeFiles(copies);
       throw new ReleaseError(`The file ${f.fileName} of the release being copied is missing from storage. Untick Attachments to copy the rest.`);

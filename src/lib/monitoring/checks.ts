@@ -285,6 +285,84 @@ export function accessReviewCheck(f: AccessReviewFacts, now: Date): CheckResult 
   return { ...base, state: "ok", detail: `Reviewed ${when} by ${f.last.by}. The next one is due in ${f.everyDays - days} ${f.everyDays - days === 1 ? "day" : "days"}.` };
 }
 
+/** Phase 432: what Setup > Malware scan is set to, and what the scanner said of itself just now. */
+export type MalwareScanFacts = {
+  enabled: boolean;
+  whenDown: "refuse" | "accept";
+  /** The scanner's own name and version; null when it did not answer. */
+  version: string | null;
+  /** When its signatures were made; null when it did not say. */
+  signatures: Date | null;
+  error: string | null;
+};
+
+/** Signatures come several times a day: a scanner whose newest are this old is not being updated. */
+export const SIGNATURES_MAX_DAYS = 7;
+
+/**
+ * Phase 432: the malware scanner. A problem when scanning is on and the scanner does not answer
+ * (files are then refused, or stored unscanned, as Setup says), and when its signatures have gone
+ * old: a scanner that is not updated misses what is new.
+ */
+export function malwareScanCheck(f: MalwareScanFacts, now: Date): CheckResult {
+  const base = { key: "malwareScan", label: "Malware scan", alert: "bell+mail" as const };
+  if (!f.enabled) return { ...base, state: "off", detail: "Files sent to the desk are not scanned for malware. Setup > Malware scan switches it on once a scanner runs." };
+  if (!f.version) {
+    const meanwhile = f.whenDown === "refuse" ? "Until it does, files are refused and incoming mails that carry files wait in the mailbox." : "Until it does, files are stored without a scan.";
+    return { ...base, state: "problem", detail: `The malware scanner does not answer. ${meanwhile} ${f.error ?? ""}`.trim() };
+  }
+  if (!f.signatures) return { ...base, state: "ok", detail: `${f.version} looks at every file before it is stored. It did not say how old its signatures are.` };
+  const age = Math.max(0, Math.floor((now.getTime() - f.signatures.getTime()) / DAY));
+  if (age > SIGNATURES_MAX_DAYS) {
+    return { ...base, state: "problem", detail: `The malware scanner's signatures are ${age} days old: its updates have stopped, so it misses what is new. Look at the scanner's log on the server.` };
+  }
+  return { ...base, state: "ok", detail: `${f.version} looks at every file before it is stored. Its signatures are ${age === 0 ? "from today" : age === 1 ? "1 day old" : `${age} days old`}.` };
+}
+
+export type VaultKeyFacts = {
+  on: boolean;
+  previousHeld: boolean;
+  /** Sealed with the previous key the server holds. */
+  waiting: number;
+  /** Kept before values named their key: whether a held key opens them is not known until they are sealed again. */
+  unverified: number;
+  /** Name a key the server does not hold. */
+  unreadable: number;
+  /** Values the last "seal again" could not open, while some are still to seal. */
+  sealFailed: number;
+};
+
+/**
+ * Phase 431: whether every kept password can be opened with a key this server holds. One that cannot (a restore
+ * under another key, a key changed without the step in between) is told at once: until the missing key is back,
+ * changing such a password in the desk replaces what nobody could read. A change of key under way is not a
+ * problem; the row only says what the next step is. Values kept before a value named its key are "not known" until
+ * they have been sealed again once: until then nothing shows that the key in use opens them, and the row does not say so.
+ */
+export function vaultKeyCheck(f: VaultKeyFacts): CheckResult {
+  const base = { key: "vaultKey", label: "Password vault key", alert: "bell+mail" as const };
+  const page = "Passwords > Vault key";
+  if (!f.on) return { ...base, state: "off", detail: "The password vault is not switched on." };
+  if (f.unreadable) {
+    return { ...base, state: "problem", detail: `${f.unreadable} kept ${f.unreadable === 1 ? "value was" : "values were"} sealed with a key this server does not hold and cannot be opened. ${page} names the missing key.` };
+  }
+  const toSeal = f.waiting + f.unverified;
+  if (f.sealFailed && toSeal) {
+    return { ...base, state: "problem", detail: `Sealing again could not open ${f.sealFailed} kept ${f.sealFailed === 1 ? "value" : "values"}: the ${f.previousHeld ? "keys this server holds" : "key in use"} did not seal ${f.sealFailed === 1 ? "it" : "them"}. Put the key that did in VAULT_KEY_PREVIOUS and seal again (${page}).` };
+  }
+  if (f.previousHeld) {
+    return toSeal
+      ? { ...base, state: "ok", detail: `A change of key is under way: ${toSeal} kept ${toSeal === 1 ? "value still needs" : "values still need"} sealing again. ${page} does it.` }
+      : { ...base, state: "ok", detail: "Nothing needs the previous key any more: finish the change of key on the server (scripts/vault-key.sh finish)." };
+  }
+  // Nothing says which key sealed these, so "every value opens" cannot be claimed until they have been sealed again.
+  // Not known is not an alarm: a sealing that then fails to open them is (above).
+  if (f.unverified) {
+    return { ...base, state: "unknown", detail: `${f.unverified} kept ${f.unverified === 1 ? "value was" : "values were"} stored before values named their key, so the desk cannot tell whether the key in use opens ${f.unverified === 1 ? "it" : "them"}. ${page}: unlock and seal everything again (no password changes).` };
+  }
+  return { ...base, state: "ok", detail: "Every kept value opens with the key in use." };
+}
+
 export type ArchiveFacts = { on: boolean; failing: boolean; lastAt: Date | null };
 
 /**

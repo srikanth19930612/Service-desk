@@ -1761,14 +1761,33 @@ async function p422(what: string | undefined, a: string | undefined, b: string |
     const needles: string[] = JSON.parse(process.env.E2E_P422_NEEDLES || "[]");
     console.log(
       `P422 ${JSON.stringify({
-        logins: rows.map((r) => [r.systemName, r.username, r.currentVersion, r.secrets.length, r.secrets.every((s) => s.sealed.startsWith("vk1:")), r.notesSealed ? r.notesSealed.startsWith("vk1:") : null]),
+        logins: rows.map((r) => [r.systemName, r.username, r.currentVersion, r.secrets.length, r.secrets.every((s) => s.sealed.startsWith("vk2:")), r.notesSealed ? r.notesSealed.startsWith("vk2:") : null]),
         actions: events.map((e) => e.action),
         leaks: needles.filter((n) => n && dump.includes(n)).length,
       })}`,
     );
     return;
   }
-  if (what !== "make" || !a?.endsWith(E2E_DOMAIN) || !b || !/^[a-z0-9]{4,12}$/.test(b)) throw new Error("Usage: p422 make <address of the run's own domain> <run> | read <run>");
+  if (what === "older") {
+    // Phase 431: puts the run's sealed values back into the form kept before a value named its key ("vk1:").
+    if (!a || !/^[a-z0-9]{4,12}$/.test(a)) throw new Error("Usage: p422 older <run>");
+    const rows = await db.credential.findMany({ where: { systemName: { startsWith: `E2E P422 ${a}` } }, include: { secrets: true } });
+    const older = (sealed: string) => sealed.replace(/^vk2:[0-9a-f]{8}:/, "vk1:");
+    let changed = 0;
+    for (const r of rows) {
+      for (const s of r.secrets) {
+        await db.credentialSecret.update({ where: { id: s.id }, data: { sealed: older(s.sealed) } });
+        changed += 1;
+      }
+      if (r.notesSealed) {
+        await db.credential.update({ where: { id: r.id }, data: { notesSealed: older(r.notesSealed) } });
+        changed += 1;
+      }
+    }
+    console.log(`P422 ${JSON.stringify({ changed })}`);
+    return;
+  }
+  if (what !== "make" || !a?.endsWith(E2E_DOMAIN) || !b || !/^[a-z0-9]{4,12}$/.test(b)) throw new Error("Usage: p422 make <address of the run's own domain> <run> | read <run> | older <run>");
   await db.user.deleteMany({ where: { email: a } });
   const role = await db.role.findUniqueOrThrow({ where: { name: "Password keeper" } });
   await db.user.create({ data: { email: a, name: "E2E P422 Keeper", userType: "TECHNICIAN", passwordHash: await bcrypt.hash(process.env.E2E_TMP_PASSWORD!, 10), roles: { create: { roleId: role.id } } } });
@@ -2900,6 +2919,33 @@ async function p367(what: string | undefined, run: string | undefined) {
 }
 
 /**
+ * Phase 432's malware scan. "off": scanning is off again (the stored setting removed, and what
+ * System status remembers of it). "read RUN": what was written down about that run's files, and
+ * which of them are attached to anything.
+ */
+async function p432(what: string | undefined, run: string | undefined) {
+  if (what === "off") {
+    await db.setting.deleteMany({ where: { key: "malwareScan" } });
+    await db.monitorState.deleteMany({ where: { check: "malwareScan" } });
+    return;
+  }
+  if (what !== "read" || !run || !/^[a-z0-9]{4,12}$/.test(run)) throw new Error("Usage: p432 off | read <run>");
+  const prefix = `e2e-p432-${run}-`;
+  const found = await db.auditLog.findMany({ where: { action: "malware.found", changes: { path: ["fileName"], string_starts_with: prefix } }, orderBy: { createdAt: "asc" } });
+  const logged = await db.systemLog.count({ where: { subModule: "Malware scan", action: "Found", message: { contains: prefix } } });
+  const told = await db.notification.count({ where: { entityType: "MalwareScan", body: { contains: prefix } } });
+  const kept = await db.attachment.findMany({ where: { fileName: { startsWith: prefix } }, orderBy: { fileName: "asc" }, select: { fileName: true } });
+  console.log(
+    `P432 ${JSON.stringify({
+      found: found.map((a) => [(a.changes as { fileName: string }).fileName, (a.changes as { signature: string }).signature, a.actorId !== null]),
+      logged,
+      told: told > 0,
+      kept: kept.map((k) => k.fileName),
+    })}`,
+  );
+}
+
+/**
  * Phase 381's Setup > Data retention. "on": keeps the saved periods aside, starts from the defaults
  * and adds a System log entry from the year 2000 (so a shorter System log period has something to
  * delete). "off": puts the periods back and removes the entry. Nothing is ever purged here.
@@ -3796,6 +3842,8 @@ const task = process.argv[2];(task === "setup"
   ? p423(process.argv[3], process.argv[4])
   : task === "p425"
   ? p425(process.argv[3])
+  : task === "p432"
+  ? p432(process.argv[3], process.argv[4])
   : task === "loan-day"
                                                                                                                       ? loanDay(process.argv[3], process.argv[4])
                                                                                                                       : cleanup())

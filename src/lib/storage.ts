@@ -3,6 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { lstat, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { assertStorable, assertStorableBytes, uploadRefusal } from "@/lib/scan/service";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_TOTAL_BYTES = 25 * 1024 * 1024;
@@ -44,6 +45,21 @@ export function validateFiles(files: File[]): string | null {
 }
 
 /**
+ * Phase 432: the check an upload form makes before it stores anything: the limits above, then the
+ * malware scanner when Setup > Malware scan has switched it on. Returns the message for the person,
+ * or null. A file that passed here is not sent to the scanner again when it is stored.
+ */
+export async function checkFiles(files: File[]): Promise<string | null> {
+  return validateFiles(files) ?? (await uploadRefusal(files));
+}
+
+/**
+ * `scan: false` is only for bytes the caller has had scanned in this same call, and for the desk's
+ * own bytes (a copy of a file already stored, an export it made). Everything else is scanned.
+ */
+export type SaveOptions = { scan?: boolean };
+
+/**
  * The name a file is kept and downloaded under: no folders, only plain characters, at most 150 of
  * them, and no trailing dots or spaces (Windows drops those, turning "a.exe." into "a.exe").
  */
@@ -66,8 +82,13 @@ function extensionOf(name: string): string {
 // SEC-35: names are random, so nothing has one yet; a link put there is refused, not written through.
 const NEW_FILE = { flag: "wx" } as const;
 
-/** Writes uploaded files under storage/YYYY/MM/<random>. Call validateFiles first. */
-export async function saveFiles(files: File[]): Promise<StoredFile[]> {
+/**
+ * Writes uploaded files under storage/YYYY/MM/<random>. Call checkFiles first: it gives the person
+ * a message. Here a file the malware scanner refuses (Phase 432) throws FileRefusedError, before
+ * anything is written.
+ */
+export async function saveFiles(files: File[], options: SaveOptions = {}): Promise<StoredFile[]> {
+  if (options.scan !== false) await assertStorable(files);
   const now = new Date();
   const dir = path.join(String(now.getUTCFullYear()), String(now.getUTCMonth() + 1).padStart(2, "0"));
   await mkdir(path.join(storageRoot(), dir), { recursive: true });
@@ -131,8 +152,9 @@ export const MAX_MAIL_ATTACHMENT_BYTES = 18 * 1024 * 1024;
  * attachment and live in a place of their own (profile pictures). The name is made here; nothing of
  * the uploaded file's name is kept. Returns the storage key.
  */
-export async function saveBufferIn(folder: string, data: Uint8Array): Promise<string> {
+export async function saveBufferIn(folder: string, data: Uint8Array, options: SaveOptions = {}): Promise<string> {
   if (!/^[a-z][a-z0-9-]*$/.test(folder)) throw new Error("Invalid storage folder");
+  if (options.scan !== false) await assertStorableBytes(folder, data);
   await mkdir(path.join(storageRoot(), folder), { recursive: true });
   const storageKey = path.posix.join(folder, randomBytes(16).toString("hex"));
   await writeFile(storagePath(storageKey), data, NEW_FILE);
@@ -144,7 +166,7 @@ export async function removeStoredFile(storageKey: string) {
   await rm(storagePath(storageKey), { force: true });
 }
 
-export async function saveBuffer(fileName: string, mimeType: string, data: Buffer): Promise<StoredFile> {
-  const [stored] = await saveFiles([new File([new Uint8Array(data)], fileName, { type: mimeType })]);
+export async function saveBuffer(fileName: string, mimeType: string, data: Buffer, options: SaveOptions = {}): Promise<StoredFile> {
+  const [stored] = await saveFiles([new File([new Uint8Array(data)], fileName, { type: mimeType })], options);
   return stored;
 }

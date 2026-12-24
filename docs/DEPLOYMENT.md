@@ -434,7 +434,9 @@ block. Remove the `caddy` service from the compose file and publish `web` on
   on for them when you are ready for them to see it.
 - **An access review every 90 days.** Setup > Access review lists everyone who can do more than a
   requester, with their roles, Setup rights, way of signing in and last sign-in, and flags the
-  accounts to look at. Turn off or trim what is no longer needed, then press "Record this review":
+  accounts to look at. Below them it lists the API keys that still work, and flags a key with no
+  end date, one no system has used for 90 days, and one whose person is no longer an active
+  technician. Turn off or trim what is no longer needed, then press "Record this review":
   the date, your name and the counts are kept as proof for an audit. System status shows when the
   next one is due.
 - **A security contact (optional).** `SECURITY_CONTACT` in `.env.deploy` is an email address or
@@ -554,8 +556,52 @@ docker compose --env-file .env.deploy -f docker-compose.prod.yml up -d web worke
 - **Keep the key apart from the backups.** A backup holds the sealed passwords; the key opens them.
   Someone who gets a backup but not the key reads nothing. Someone who loses the key reads nothing
   either: there is no recovery, the logins would have to be entered again.
-- **Never change the key** once logins are kept: the kept passwords would stop opening. (They can
-  still be replaced one by one on their own pages.)
+- **Changing the key.** Change it when someone who had it leaves, when it may have been seen, or
+  once a year. Never overwrite the key line by hand: the kept passwords would stop opening. It
+  is done in three steps, two on the server with `scripts/vault-key.sh` and one in the desk, and
+  the desk stays in use throughout.
+
+  ```sh
+  # 0. Take a backup first, and keep the PRESENT key with it (not on this server).
+  scripts/backup.sh
+  # 1. A new key in VAULT_KEY, the present one kept beside it as VAULT_KEY_PREVIOUS, the desk
+  #    restarted. The new key is shown ONCE: write it down as you did the first.
+  scripts/vault-key.sh change
+  ```
+
+  2. In the desk: **Passwords > Vault key**. Unlock the vault and press "Seal everything with
+     the key in use". The page counts what each key sealed. It changes no password and shows
+     none, and can be run again.
+
+  ```sh
+  # 3. Removes VAULT_KEY_PREVIOUS and restarts. It asks the desk first, and refuses while any
+  #    kept value still needs the previous key.
+  scripts/vault-key.sh finish
+  ```
+
+  `scripts/vault-key.sh status` says at any time which key sealed how much (short names of the
+  keys and counts, never a key). Between steps 1 and 3 everything opens: the new key seals what
+  is written, the previous key still opens what it sealed. The script stops before writing
+  anything when it cannot read the key line exactly, when a change is already under way, or when
+  the desk does not answer; it keeps the settings file as it was in `.env.deploy.before-vault-key`
+  until step 3.
+  - **Old backups need the old key.** A backup made before the change holds passwords sealed
+    with the old key. Keep that key with those backups for as long as they are kept. After a
+    restore from one of them, put its key in `VAULT_KEY_PREVIOUS`, restart, and do step 2 again.
+  - **Going back to an earlier version.** `scripts/upgrade.sh --back` puts back the settings
+    file as it was before the last upgrade: if the key was changed since then, set the key
+    lines again afterwards. And a version from before the key could be changed (before Phase
+    431) cannot open what a later version sealed: passwords added or changed since stay
+    unreadable there, and open again once the newer version is back.
+  - **After the upgrade that brings this in**, System status shows "Password vault key" as not
+    known on a desk that already keeps passwords: they were stored before values named their
+    key, so nothing shows which key sealed them. Do step 2 once (no change of key is needed): it
+    writes the key's name into them, and from then on a wrong key is noticed and told at once.
+  - **If the wrong key is ever in place** (after a restore, or a key line overwritten), nothing
+    is lost as long as the right key exists. System status shows "Password vault key" as a
+    problem and Passwords > Vault key says what cannot be opened. Put the right key in
+    `VAULT_KEY_PREVIOUS`, restart, and do step 2. Do not change such a password in the desk
+    before then: a change replaces what could not be read.
 - **Who may use it:** give the role *Password keeper* (Setup > Users and roles) to the people who
   keep logins. Each of them needs two-factor sign-in with an authenticator app (My account): the
   vault opens only with a fresh code from the app, for ten minutes at a time.
@@ -564,3 +610,97 @@ docker compose --env-file .env.deploy -f docker-compose.prod.yml up -d web worke
   copy of it (mail attachments, shared folders, the recycle bin).
 - **What is recorded:** every show, copy, change and import, with the person, the time and the
   address, under Passwords > Log. No password is written there or in the application log.
+
+## 12. Malware scan
+The desk can show every file that is sent to it to a malware scanner (ClamAV) before the file is
+stored: attachments in the console, the portal and chat, files of incoming mail, pasted pictures,
+the logo and profile pictures. A file the scanner names is refused, written to the Audit log and
+the System log, and told under the bell to everyone who can open System status. It is **off until
+the scanner runs and Setup > Malware scan switches it on**; file types that run as programs are
+refused either way.
+
+The scanner is a container of its own beside the desk ([`docker-compose.clamav.yml`](../docker-compose.clamav.yml)).
+It is not part of the desk's stack, so upgrades of the desk leave it running, and it opens no port
+on the server: only the desk's own containers reach it, as `clamav`.
+
+**Before you start:** it needs about 1.2 GB of memory all the time, and for a minute or two
+whenever new signatures arrive about twice that, because the new set is tried out before the old
+one is let go (3 GB is its limit). On a server with 4 GB, give the server at least 6 GB first; 8 GB
+leaves room. It fetches its signatures from
+`database.clamav.net` over HTTPS, about 300 MB at the first start and small updates every two
+hours, so the server must be allowed to reach that.
+
+On the server, in the desk's folder:
+
+```sh
+# 1. Start the scanner. The first start takes a few minutes: it fetches the signatures.
+docker compose -f docker-compose.clamav.yml up -d
+# 2. Wait until it says "healthy".
+docker compose -f docker-compose.clamav.yml ps
+```
+
+3. In the desk: **Setup > Malware scan**. Press "Test the scanner" (it sends the harmless test
+   file every scanner knows, and a clean one), then tick "Scan every file sent to the desk" and
+   save. Saving is refused while the scanner does not answer, so it cannot be switched on by
+   mistake against nothing.
+
+- **While the scanner does not answer** the page offers two ways. *Refuse* (the default):
+  uploads are refused with a plain message, and incoming mails that carry files stay unread in the
+  mailbox and are taken whole once the scanner is back. Mails without files come in as ever, also
+  those that arrived after a waiting one, and mail already taken becomes requests as ever.
+  *Store without a scan*: nothing waits, and the System log says files went in unscanned.
+- **A file the scanner cannot look at while it is there** (it answers, but fails on this one file
+  twice): an upload is refused with "try again"; in a mail the file is left out, the mail is kept,
+  and the System log has a line "Not scanned" with the scanner's own words. One odd file never
+  holds up the mailbox.
+- **A file over the scanner's limits** (larger than it reads, or archives packed inside archives
+  beyond its depth) is refused and logged as "Not scanned", not as malware: the scanner is set to
+  report such a file rather than pass what it did not look through.
+- **System status** has a row "Malware scan": a problem, told by bell and mail, when the scanner
+  does not answer or its signatures are more than 7 days old (its updates have stopped: look at
+  `docker compose -f docker-compose.clamav.yml logs --tail 50 clamav`).
+- **A newer scanner:** `docker compose -f docker-compose.clamav.yml pull`, then `up -d` again.
+  Signatures update themselves; this is only for the program.
+- **Stopping it:** switch the scan off in Setup first, then
+  `docker compose -f docker-compose.clamav.yml down`. Stopped while the scan is on, the desk
+  refuses files (or stores them unscanned, as set) and System status says so.
+- **What it does not do:** files stored before it was switched on are not scanned afterwards; a
+  scanner finds what its signatures know, not everything; and password-protected archives cannot
+  be looked into. It is one layer, beside the refused file types and downloads that never open in
+  the browser. A request made from a mail does not yet say that a file was left out: the System
+  log does.
+- **Where it sits:** the scanner reads files from outside, so treat it as the part most likely to
+  be attacked. It runs without extra privileges and opens no port, but it shares the desk's
+  network, where the database and the desk's other containers listen. The database asks for its
+  password there as everywhere. Keep the scanner's image current (the line above).
+- The network the scanner joins is the desk's own (`servicedesk-prod_default`). With another
+  project name, start it with `DESK_NETWORK=<that network>` in front of the command.
+
+## 13. Evidence for an audit
+**Setup > Evidence pack** makes one ZIP for an auditor or a customer's security review, for a
+period you choose (at most 400 days): the desk's version and sign-in rules, the System status
+checks, every account that can do more than a requester with its roles and two-factor state, what
+each role allows, the API keys that work, and for the period the access reviews, sign-ins and
+security events, changes to accounts, roles, API keys and settings, backups with their SHA-256,
+restore drills, errors and announced problems, the personal-data log, data exports and counts of
+password vault use. A note in the ZIP says what each file shows, and a list gives each file's
+SHA-256.
+
+- **Who can make one:** someone who holds both Setup rights it draws on, Data and Users.
+- **The desk keeps no copy.** It writes one entry to the Audit log with the SHA-256 of the ZIP;
+  the page lists these. A pack someone shows you later is this desk's if its SHA-256 is in that
+  list (`sha256sum evidence-….zip`, or `Get-FileHash` on Windows).
+- **Never in it:** a password or its hash, a two-factor secret or recovery code, a session or
+  reset token, an API key, a server secret, anything from the password vault but counts, or the
+  value of any setting (settings appear by the names of what was saved).
+- **It does hold personal data:** names, mail addresses, the addresses people signed in from, and
+  error texts as the desk logged them (mail addresses are taken out of those; the subject of a
+  mail may still be quoted). A saved account shows what it says about access (roles, type, whether
+  it may sign in); its other fields, such as a phone number, appear by name only. Hand the pack
+  only to someone who may see those, over a channel you trust, and delete your own copy afterwards.
+- **Changes to accounts:** every audit entry about an account is in the pack, in the sign-in file
+  or the changes file. People added or changed by an upload of a list show as one entry with its
+  counts, not one each.
+- **Not in it, because the desk does not keep them:** your written policies, the results of
+  outside security tests, and the history of upgrades (`git log` in the desk's folder and
+  `backups/backup.log` on the server have that).

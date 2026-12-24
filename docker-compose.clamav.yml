@@ -1,0 +1,61 @@
+# Phase 432: the malware scanner (ClamAV) that looks at every file sent to the desk before it is
+# stored. It runs beside the desk in a project of its own, so the desk's upgrades neither restart
+# nor remove it, and joins the desk's network under the name "clamav". It listens only there: no
+# port is opened on the server. See docs/DEPLOYMENT.md, "Malware scan".
+#
+#   docker compose -f docker-compose.clamav.yml up -d                     start it (the first start fetches the
+#                                                                         signatures: a few minutes, about 300 MB)
+#   docker compose -f docker-compose.clamav.yml ps                        "healthy" once it answers
+#   docker compose -f docker-compose.clamav.yml logs --tail 50 clamav     what it says
+#   docker compose -f docker-compose.clamav.yml pull && docker compose -f docker-compose.clamav.yml up -d
+#                                                                         a newer scanner (signatures update themselves)
+#   docker compose -f docker-compose.clamav.yml down                      stop it: switch the scan off in Setup first
+#
+# It needs about 1.2 GB of memory at all times and about twice that for a minute or two whenever
+# new signatures arrive, and the server must reach database.clamav.net (HTTPS) for the signatures.
+# Then switch it on in the desk: Setup > Malware scan.
+name: servicedesk-clamav
+
+services:
+  clamav:
+    image: clamav/clamav:1.4
+    restart: unless-stopped
+    # Three things before the image's own start.
+    # - The scanner loads new signatures in place rather than beside the old ones: scans wait some
+    #   seconds while it does, and the scanner itself never holds two sets. (The updater still
+    #   tries new signatures in memory of its own before handing them over: hence the limit below.)
+    # - A file over the scanner's limits (size, files in an archive, archives inside archives) is
+    #   reported, not passed: left alone, the scanner says "clean" of what it did not look through.
+    # - The signatures are brought up to date first, so the scanner starts with today's and not
+    #   with the ones the image was built with (a failed fetch does not stop the start).
+    entrypoint:
+      - /bin/sh
+      - -c
+      - "for line in 'ConcurrentDatabaseReload no' 'AlertExceedsMax yes'; do grep -q \"^$${line%% *} \" /etc/clamav/clamd.conf || echo \"$$line\" >> /etc/clamav/clamd.conf; done; freshclam --stdout || true; exec /init"
+    mem_limit: 3g
+    environment:
+      # Looks for new signatures every two hours (the image's own choice is once a day).
+      FRESHCLAM_CHECKS: "12"
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      desk:
+        aliases:
+          - clamav
+    volumes:
+      # The signatures, kept across restarts so a restart does not fetch them all again.
+      - signatures:/var/lib/clamav
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  # The network of the desk's own containers (project servicedesk-prod).
+  desk:
+    name: ${DESK_NETWORK:-servicedesk-prod_default}
+    external: true
+
+volumes:
+  signatures:

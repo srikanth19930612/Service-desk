@@ -5,6 +5,7 @@
 import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { getSetting, saveSetting, type SettingValue } from "@/lib/settings";
+import { bytesRefusal } from "@/lib/scan/service";
 import { removeFiles, saveBuffer } from "@/lib/storage";
 import { DATE_TIME_FORMATS, setDateTimeFormat } from "@/lib/date-format";
 
@@ -68,7 +69,10 @@ export async function saveInstance(given: z.input<typeof InstanceSchema>, logo: 
     if (logo.data.length > MAX_LOGO_BYTES) throw new InstanceError("The logo is larger than 512 KB.", { logo: ["512 KB at most."] });
     const type = sniffImage(logo.data);
     if (!type) throw new InstanceError("Use a PNG, JPEG, GIF or WebP image.", { logo: ["Use a PNG, JPEG, GIF or WebP image."] });
-    const stored = await saveBuffer(logo.name, type, Buffer.from(logo.data));
+    // Phase 432: scanned like any file from outside.
+    const refusal = await bytesRefusal(logo.name, logo.data);
+    if (refusal) throw new InstanceError(refusal, { logo: [refusal] });
+    const stored = await saveBuffer(logo.name, type, Buffer.from(logo.data), { scan: false });
     next = { storageKey: stored.storageKey, mimeType: type };
   }
   await saveSetting("instance", { ...input, logo: next });

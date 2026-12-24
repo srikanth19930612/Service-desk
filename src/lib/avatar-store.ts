@@ -5,6 +5,7 @@
 import { randomBytes } from "node:crypto";
 import { avatarRefusal, isAvatarType, sniffAvatar, type AvatarType } from "@/lib/avatar";
 import { db } from "@/lib/db";
+import { bytesRefusal } from "@/lib/scan/service";
 import { readStoredFile, removeStoredFile, saveBufferIn } from "@/lib/storage";
 
 export const AVATAR_FOLDER = "avatars";
@@ -28,7 +29,10 @@ export async function setAvatar(userId: string, data: Uint8Array): Promise<{ ver
   const refusal = avatarRefusal(data);
   if (refusal) throw new AvatarError(refusal);
   const type = sniffAvatar(data)!;
-  const key = await saveBufferIn(AVATAR_FOLDER, data);
+  // Phase 432: scanned like any file from outside.
+  const malware = await bytesRefusal("profile picture", data);
+  if (malware) throw new AvatarError(malware);
+  const key = await saveBufferIn(AVATAR_FOLDER, data, { scan: false });
   const version = randomBytes(8).toString("hex");
   let old: string | null = null;
   try {

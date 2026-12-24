@@ -11,7 +11,7 @@ import { db } from "@/lib/db";
 import { addComment, createRequest, RequestError } from "@/lib/requests/service";
 import { oneRequestWhere } from "@/lib/requests/scope";
 import { getSetting, type SettingValue } from "@/lib/settings";
-import { readStoredFile, removeFiles, saveBuffer, saveFiles, validateFiles, type StoredFile } from "@/lib/storage";
+import { readStoredFile, removeFiles, saveBuffer, saveFiles, checkFiles, type StoredFile } from "@/lib/storage";
 import { formatDateTime } from "@/lib/time";
 
 /** A representative counts as online while their chat page has checked in within this window. */
@@ -168,7 +168,7 @@ export async function postChatMessage(user: Person, id: string, text: string, fi
   const real = files.filter((f) => f.size > 0);
   if (!body && !real.length) throw new ChatError("Write a message or add a file.");
   if (body.length > CHAT_MESSAGE_MAX) throw new ChatError(`At most ${CHAT_MESSAGE_MAX} characters.`);
-  const problem = validateFiles(real);
+  const problem = await checkFiles(real);
   if (problem) throw new ChatError(problem);
   await chatFor(user, id, "write");
   const stored = await saveFiles(real);
@@ -194,7 +194,7 @@ async function copyChatFiles(id: string) {
       } catch {
         continue;
       }
-      const copy = await saveBuffer(f.fileName, f.mimeType, data);
+      const copy = await saveBuffer(f.fileName, f.mimeType, data, { scan: false });
       if (copy) copies.push(copy);
     }
   } catch (err) {

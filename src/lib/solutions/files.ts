@@ -6,7 +6,7 @@
 import { rm } from "node:fs/promises";
 import { db } from "@/lib/db";
 import { fileCapProblem } from "@/lib/form-files";
-import { storagePath, validateFiles, type StoredFile } from "@/lib/storage";
+import { storagePath, checkFiles, type StoredFile } from "@/lib/storage";
 
 /** The other owner columns a file can have; a solution's own file has none of them. */
 const OTHER_OWNERS = ["requestId", "commentId", "problemId", "changeId", "releaseId", "projectId", "milestoneId", "projectTaskId", "requestTaskId", "workTaskId"] as const;
@@ -31,7 +31,7 @@ export async function checkSolutionFiles(solutionId: string, files: File[], remo
     const rows = await db.attachment.findMany({ where: { id: { in: removals } } });
     if (rows.length !== removals.length || !rows.every((a) => isSolutionFile(a, solutionId))) return "That file is not one of this solution's.";
   }
-  const problem = validateFiles(files);
+  const problem = await checkFiles(files);
   if (problem) return problem;
   const kept = (await db.attachment.count({ where: { solutionId } })) - removals.length;
   return fileCapProblem(kept, files.length);

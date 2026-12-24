@@ -20,7 +20,7 @@ import { readRequesterFields, requesterEditable, requesterLayoutOf, requesterSho
 import { addComment, createRequest, RequestError, updateRequest, type Actor } from "@/lib/requests/service";
 import { getSetting } from "@/lib/settings";
 import { rateSolution } from "@/lib/solutions/service";
-import { removeFiles, saveFiles, validateFiles } from "@/lib/storage";
+import { removeFiles, saveFiles, checkFiles } from "@/lib/storage";
 import { takeRichText } from "@/lib/rich-text/sanitize";
 import { takePictures } from "@/lib/rich-text/picture-files";
 
@@ -62,7 +62,7 @@ export async function submitPortalRequest(templateId: string, _: FormState, form
   if (!subject) errors.subject = ["Enter a subject."];
   if (badEmails.length) errors.emailsToNotify = [`Not a valid address: ${badEmails.join(", ")}`];
   const files = requesterShown(layout).includes("attachments") ? formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0) : [];
-  const fileError = validateFiles(files);
+  const fileError = await checkFiles(files);
   if (fileError) errors.files = [fileError];
   if (Object.keys(errors).length) return { error: "Check the highlighted fields.", fieldErrors: errors };
 
@@ -130,7 +130,7 @@ export async function portalReply(id: string, _: FormState, formData: FormData):
   const request = await ownRequest(user.id, id);
   if (!request) return { error: "Request not found." };
   const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
-  const fileError = validateFiles(files);
+  const fileError = await checkFiles(files);
   if (fileError) return { fieldErrors: { files: [fileError] } };
   // People to keep informed: only within the allowed scope.
   const asked = formData.getAll("recipients").map(String).filter(Boolean);
@@ -220,7 +220,7 @@ export async function portalEdit(id: string, _: FormState, formData: FormData): 
   if (!subject) errors.subject = ["Enter a subject."];
   if (badEmails.length) errors.emailsToNotify = [`Not a valid address: ${badEmails.join(", ")}`];
   const files = requesterShown(layout).includes("attachments") ? formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0) : [];
-  const fileError = validateFiles(files);
+  const fileError = await checkFiles(files);
   if (fileError) errors.files = [fileError];
   if (Object.keys(errors).length) return { error: "Check the highlighted fields.", fieldErrors: errors };
   const stored = files.length ? await saveFiles(files) : [];

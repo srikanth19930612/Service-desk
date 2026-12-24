@@ -16,7 +16,7 @@ export async function recordAccessReview(_: FormState, formData: FormData): Prom
   const admin = await requireAdmin("admin.users");
   const parsed = parseForm(ReviewSchema, formData);
   if (!parsed.ok) return parsed.state;
-  if (!parsed.data.confirm) return { fieldErrors: { confirm: ["Tick the box once you have looked through the list."] } };
+  if (!parsed.data.confirm) return { fieldErrors: { confirm: ["Tick the box once you have looked through the lists."] } };
   await recordReview({ id: admin.id, name: admin.name }, parsed.data.note ?? null);
   revalidatePath("/admin/access-review");
   revalidatePath("/admin/system-status");

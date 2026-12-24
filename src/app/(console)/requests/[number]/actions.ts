@@ -58,7 +58,7 @@ import {
 import { linkChildren, unlinkChild } from "@/lib/requests/links";
 import { requestWhereFor } from "@/lib/requests/scope";
 import { linkSolutionToRequest, sharedWith, solutionRef } from "@/lib/solutions/service";
-import { removeFiles, saveFiles, validateFiles } from "@/lib/storage";
+import { removeFiles, saveFiles, checkFiles } from "@/lib/storage";
 import { digitsRecordNumber, trailingRecordNumber } from "@/lib/record-number";
 import { richFromHtml, takeRichText } from "@/lib/rich-text/sanitize";
 import { takePictures } from "@/lib/rich-text/picture-files";
@@ -100,7 +100,7 @@ export async function editNoteAction(commentId: string, _: FormState, formData: 
   const bodyHtml = takeRichText(formData, "body", { pictures: true });
   // Phase 321: the note's visibility and files, as on its Add form.
   const files = formFiles(formData);
-  const fileError = validateFiles(files);
+  const fileError = await checkFiles(files);
   if (fileError) return { fieldErrors: { files: [fileError] } };
   // Phase 420: pictures pasted into the text.
   const taken = await takePictures(formData, "body", bodyHtml);
@@ -238,7 +238,7 @@ export async function pickUp(id: string): Promise<FormState> {
  */
 export async function resolveRequest(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const files = formData.getAll("resolutionFiles").filter((f): f is File => f instanceof File && f.size > 0);
-  const fileError = validateFiles(files);
+  const fileError = await checkFiles(files);
   if (fileError) return { fieldErrors: { resolutionFiles: [fileError] } };
   const wl = readResolutionWorklog({
     add: formData.get("addWorklog") === "on",
@@ -368,7 +368,7 @@ export async function postComment(id: string, _: FormState, formData: FormData):
     if (!canReply || !(await db.request.findFirst({ where: canReply, select: { id: true } }))) return { error: "You cannot reply on this request." };
   }
   const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
-  const fileError = validateFiles(files);
+  const fileError = await checkFiles(files);
   if (fileError) return { fieldErrors: { files: [fileError] } };
   const cc = String(formData.get("cc") ?? "").split(/[,;\s]+/).filter(Boolean);
   const bad = cc.filter((e) => !z.email().safeParse(e).success);

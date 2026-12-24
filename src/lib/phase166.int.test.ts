@@ -125,7 +125,7 @@ describe("announcements", () => {
 describe("checks from the database", () => {
   it("lists every check and watches a recorded backup by its age", async () => {
     const keys = (await gatherChecks()).map((c) => c.key);
-    expect(keys).toEqual(["worker", "jobs", "errors", "outgoingMail", "incomingMail", "entraSync", "backups", "backupCopy", "backupEncryption", "archive", "disk", "certificate", "dates", "alertChannel", "accessReview"]);
+    expect(keys).toEqual(["worker", "jobs", "errors", "outgoingMail", "incomingMail", "entraSync", "backups", "backupCopy", "backupEncryption", "archive", "disk", "certificate", "dates", "alertChannel", "accessReview", "malwareScan", "vaultKey"]);
 
     // Far in the future, so it is the newest whatever else is recorded.
     const now = new Date(Date.now() + 400 * 86_400_000);

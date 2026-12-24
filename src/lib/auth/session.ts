@@ -1,6 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { clientIp } from "./client-ip";
+import { ABSOLUTE_MAX_MS, IDLE_TIMEOUT_MS } from "./session-limits";
 import { hashToken } from "./session-token";
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
@@ -14,8 +15,7 @@ import { setupAllowedFrom, setupLimited, withoutSetup } from "./setup-address";
 import { toCurrentUser, USER_CONTEXT_INCLUDE, type CurrentUser } from "./user-context";
 
 export const SESSION_COOKIE = "sd_session";
-const IDLE_TIMEOUT_MS = 1000 * 60 * 60 * 12; // signed out after 12 h without activity
-const ABSOLUTE_MAX_MS = 1000 * 60 * 60 * 24 * 7; // and at most 7 days after sign-in
+// Signed out after 12 h without activity, and at most 7 days after sign-in (./session-limits).
 const TOUCH_INTERVAL_MS = 1000 * 60 * 5;
 
 export { hashToken };

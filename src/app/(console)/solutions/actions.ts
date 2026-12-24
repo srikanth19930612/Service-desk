@@ -26,7 +26,7 @@ import {
   type Actor,
   type SolutionInput,
 } from "@/lib/solutions/service";
-import { removeFiles, saveFiles, validateFiles } from "@/lib/storage";
+import { removeFiles, saveFiles, checkFiles } from "@/lib/storage";
 import { formFiles, formRemovals } from "@/lib/form-files";
 import { applySolutionFiles, checkSolutionFiles } from "@/lib/solutions/files";
 import { ForwardError, forwardSolution } from "@/lib/solutions/forward";
@@ -97,7 +97,7 @@ export async function saveSolution(id: string | null, fromRequestId: string | nu
       }
     } else {
       const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
-      const fileError = validateFiles(files);
+      const fileError = await checkFiles(files);
       if (fileError) return { fieldErrors: { files: [fileError] } };
       const stored = files.length ? await saveFiles(files) : [];
       number = (await createSolution(readInput(formData), actorOf(user), { submit, canApprove, fromRequestId: fromRequestId ?? undefined, files: stored, custom: readRecordFieldInput(formData), sharedGroupIds, userGroupIds })).number;
@@ -174,7 +174,7 @@ export async function forwardSolutionAction(id: string, _: FormState, formData: 
       .map((e) => e.trim())
       .filter(Boolean);
   const uploads = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
-  const fileError = validateFiles(uploads);
+  const fileError = await checkFiles(uploads);
   if (fileError) return { fieldErrors: { files: [fileError] } };
   const stored = uploads.length ? await saveFiles(uploads) : [];
   try {

@@ -17,7 +17,7 @@ import { linkChildren } from "@/lib/requests/links";
 import { oneRequestWhere } from "@/lib/requests/scope";
 import { createRequest, RequestError, updateRequest, type Actor, type RequestFields } from "@/lib/requests/service";
 import { parseQuestions, readAnswers } from "@/lib/requests/catalog";
-import { saveFiles, validateFiles } from "@/lib/storage";
+import { saveFiles, checkFiles } from "@/lib/storage";
 import { getSetting } from "@/lib/settings";
 import { takeRichText } from "@/lib/rich-text/sanitize";
 
@@ -64,7 +64,7 @@ export async function createRequestAction(templateId: string | null, kind: "INCI
   if (notRequester) return notRequester;
 
   const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
-  const fileError = validateFiles(files);
+  const fileError = await checkFiles(files);
   if (fileError) return { fieldErrors: { files: [fileError] } };
   const template = templateId ? await db.requestTemplate.findUnique({ where: { id: templateId } }) : null;
   const { answers, errors: answerErrors } = readAnswers(parseQuestions(template?.questions), formData);

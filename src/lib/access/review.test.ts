@@ -1,6 +1,6 @@
 // Phase 417: what an access review flags, and when one is due.
 import { describe, expect, it } from "vitest";
-import { accessFlags, daysSince, readSummary, setupAreasOf, signsInWith, summarize, type AccessFacts } from "@/lib/access/review";
+import { accessFlags, daysSince, keyFlags, readSummary, setupAreasOf, signsInWith, summarize, summarizeKeys, type AccessFacts } from "@/lib/access/review";
 import { accessReviewCheck } from "@/lib/monitoring/checks";
 
 const now = new Date("2027-01-10T12:00:00Z");
@@ -64,6 +64,39 @@ describe("how an account is described", () => {
     expect(readSummary(JSON.parse(JSON.stringify(s)))).toEqual(s);
     expect(readSummary("nonsense")).toBeNull();
     expect(readSummary({ accounts: "many" })?.accounts).toBe(0);
+  });
+});
+
+describe("an API key in the review", () => {
+  const key = (over: Partial<Parameters<typeof keyFlags>[0]> = {}) => keyFlags({ createdAt: daysAgo(200), lastUsedAt: daysAgo(1), expiresAt: new Date(now.getTime() + 86_400_000), ownerCanUse: true, ...over }, now);
+
+  it("is left alone while a system uses it, it has an end and its person is active", () => {
+    expect(key()).toEqual([]);
+  });
+
+  it("is flagged when its person can no longer use it, or it has no end", () => {
+    expect(key({ ownerCanUse: false })).toEqual(["ownerOff"]);
+    expect(key({ expiresAt: null })).toEqual(["noEnd"]);
+  });
+
+  it("is flagged after 90 days without a call, from the day after", () => {
+    expect(key({ lastUsedAt: daysAgo(90) })).toEqual([]);
+    expect(key({ lastUsedAt: daysAgo(91) })).toEqual(["keyStale"]);
+  });
+
+  it("gets 30 days for its first call", () => {
+    expect(key({ lastUsedAt: null, createdAt: daysAgo(30) })).toEqual([]);
+    expect(key({ lastUsedAt: null, createdAt: daysAgo(31) })).toEqual(["keyNever"]);
+  });
+
+  it("is counted with the accounts, and an older review reads back without keys", () => {
+    const s = summarize([{ userType: "TECHNICIAN", setupAreas: [], flags: [] }], [{ flags: ["noEnd", "keyNever"] }, { flags: [] }]);
+    expect(s.keys).toEqual({ total: 2, flagged: 1, byFlag: { ownerOff: 0, noEnd: 1, keyStale: 0, keyNever: 1 } });
+    expect(readSummary(JSON.parse(JSON.stringify(s)))).toEqual(s);
+    expect(summarizeKeys([])).toEqual({ total: 0, flagged: 0, byFlag: { ownerOff: 0, noEnd: 0, keyStale: 0, keyNever: 0 } });
+    // A review recorded before Phase 430 says nothing about keys: "none" would be a claim it never made.
+    expect(readSummary({ accounts: 3, byFlag: {} })?.keys).toBeUndefined();
+    expect(readSummary({ accounts: 3, keys: { total: "x" } })?.keys?.total).toBe(0);
   });
 });
 

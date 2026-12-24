@@ -29,10 +29,14 @@ import {
   usedPercent,
   workerCheck,
   type CheckResult,
+  malwareScanCheck,
+  vaultKeyCheck,
 } from "./checks";
 import { lastWorkerBeat } from "./heartbeat";
 import { REVIEW_EVERY_DAYS } from "@/lib/access/review";
 import { lastReview } from "@/lib/access/review-data";
+import { scannerFacts } from "@/lib/scan/service";
+import { sealFailed, vaultKeyState } from "@/lib/vault/key-state";
 import { longestGapDays, type BackupSchedule } from "@/lib/backups/schedule";
 import { backupTimerSeen } from "@/lib/backups/service";
 
@@ -152,7 +156,7 @@ export async function gatherChecks(now = new Date(), env: Record<string, string 
     getSetting("watchDates"),
     channelFacts(now),
   ]);
-  const [copy, archive, review] = await Promise.all([copyFacts(backupSettings.offsite, env), archiveFacts(), lastReview()]);
+  const [copy, archive, review, vault, scanner] = await Promise.all([copyFacts(backupSettings.offsite, env), archiveFacts(), lastReview(), vaultKeyState(), scannerFacts()]);
   return [
     workerCheck(beat, now),
     jobsCheck(jobs, now),
@@ -169,6 +173,8 @@ export async function gatherChecks(now = new Date(), env: Record<string, string 
     datesCheck(dates.items, now),
     channelCheck(channel),
     accessReviewCheck({ production: env.NODE_ENV === "production", last: review ? { at: review.createdAt, by: review.reviewerName } : null, everyDays: REVIEW_EVERY_DAYS }, now),
+    malwareScanCheck({ enabled: scanner.enabled, whenDown: scanner.whenDown, version: scanner.scanner?.version ?? null, signatures: scanner.scanner?.signatures ?? null, error: scanner.error }, now),
+    vaultKeyCheck({ on: vault !== null, previousHeld: Boolean(vault?.previousId), waiting: vault?.previous ?? 0, unverified: vault?.older ?? 0, unreadable: vault?.unreadable ?? 0, sealFailed: vault ? sealFailed(vault) : 0 }),
   ];
 }
 

@@ -21,7 +21,7 @@ import {
   type MaintenanceInput,
 } from "@/lib/maintenance/service";
 import { assetWhereFor } from "@/lib/assets/scope";
-import { removeFiles, saveFiles, validateFiles } from "@/lib/storage";
+import { removeFiles, saveFiles, checkFiles } from "@/lib/storage";
 
 export async function saveMaintenanceAction(id: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
@@ -43,7 +43,7 @@ export async function saveMaintenanceAction(id: string | null, _: FormState, for
   const assetIds = pickedAssets.filter((a) => visible.includes(a) || had.includes(a));
   if (assetIds.length !== pickedAssets.length) return { fieldErrors: { assetIds: ["Pick assets you can see."] } };
   const uploads = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
-  const fileError = validateFiles(uploads);
+  const fileError = await checkFiles(uploads);
   if (fileError) return { fieldErrors: { files: [fileError] } };
   const stored = uploads.length ? await saveFiles(uploads) : [];
   let saved;

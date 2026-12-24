@@ -2,6 +2,7 @@ import { ImapFlow } from "imapflow";
 import { simpleParser, type AddressObject } from "mailparser";
 import { db } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
+import { MailWaitsError, scanConfig, scanMailFiles, type ScanConfig } from "@/lib/scan/service";
 import { MAX_FILE_BYTES, saveBuffer, validateFiles, type StoredFile } from "@/lib/storage";
 import { imapOptions, incomingConfig } from "./config";
 import { authResultsHeaders, senderAuthOf } from "./sender-auth";
@@ -18,8 +19,10 @@ const KEPT_HEADERS = ["auto-submitted", "precedence", "x-autoreply", "x-autoresp
  * EmailMessage (status RECEIVED), saving attachments to storage, then marks them seen.
  * Duplicates are skipped by Message-ID.
  * Turning them into requests happens in processInboundEmails, so a bug there never loses mail.
+ * Phase 432: a mail whose files the malware scanner cannot look at just now stays unread and is
+ * counted as waiting; the mails after it are read all the same.
  */
-export async function pollMailbox(maxMessages = 50) {
+export async function pollMailbox(maxMessages = 50, scan?: ScanConfig) {
   let config;
   try {
     config = await incomingConfig();
@@ -27,9 +30,23 @@ export async function pollMailbox(maxMessages = 50) {
     return { skipped: `Incoming server settings cannot be used: ${err instanceof Error ? err.message : String(err)}` };
   }
   if (!config) return { skipped: "IMAP not configured" };
+  // Once the scanner is known to be away, later mails with files wait without asking it again.
+  const scanner = { away: false };
+  let waiting = 0;
+  const take = async (source: Buffer, key: string): Promise<boolean | "later"> => {
+    try {
+      return await storeInbound(source, key, scan, scanner);
+    } catch (err) {
+      if (!(err instanceof MailWaitsError)) throw err;
+      scanner.away = true;
+      waiting++;
+      return "later";
+    }
+  };
+  const result = (stored: number) => (waiting ? { stored, waiting } : { stored });
   if (config.kind === "graph") {
     try {
-      return { stored: await fetchUnreadMime(config.graph, config.folder, maxMessages, (mime, id) => storeInbound(mime, `graph-${id}`)) };
+      return result(await fetchUnreadMime(config.graph, config.folder, maxMessages, (mime, id) => take(mime, `graph-${id}`)));
     } catch (err) {
       // Asked to slow down: what is left waits for the next run.
       if (err instanceof GraphThrottledError) return { skipped: err.message };
@@ -45,22 +62,27 @@ export async function pollMailbox(maxMessages = 50) {
     for (const uid of uids.slice(0, maxMessages)) {
       const msg = await client.fetchOne(String(uid), { source: true }, { uid: true });
       if (!msg || !msg.source) continue;
-      if (await storeInbound(msg.source, `uid-${uid}-${Date.now()}`)) stored++;
+      const took = await take(msg.source, `uid-${uid}-${Date.now()}`);
+      if (took === "later") continue;
+      if (took) stored++;
       await client.messageFlagsAdd(String(uid), ["\\Seen"], { uid: true });
     }
   } finally {
     lock.release();
     await client.logout();
   }
-  return { stored };
+  return result(stored);
 }
 
 /**
  * Keeps one received message (its MIME source) as an EmailMessage, with its attachments saved;
- * false when it is already kept (by Message-ID). Shared by IMAP and Microsoft 365.
+ * false when it is already kept (by Message-ID). Shared by IMAP and Microsoft 365. Throws
+ * MailWaitsError, with nothing kept, when its files have to wait for the malware scanner.
  */
-export async function storeInbound(source: Buffer, fallbackKey: string): Promise<boolean> {
-  const parsed = await simpleParser(source);
+export async function storeInbound(source: Buffer, fallbackKey: string, scan?: ScanConfig, scanner: { away: boolean } = { away: false }): Promise<boolean> {
+  // Pictures inside the text stay files of the mail: the parser would otherwise copy their bytes
+  // into the HTML that is kept, past the size limit, the file types and the malware scan.
+  const parsed = await simpleParser(source, { skipImageLinks: true });
   const messageId = parsed.messageId ?? `<${fallbackKey}@inbound>`;
   if (await db.emailMessage.findUnique({ where: { messageId } })) return false;
   const headers: Record<string, unknown> = {};
@@ -75,17 +97,38 @@ export async function storeInbound(source: Buffer, fallbackKey: string): Promise
   }
   headers.fromName = (Array.isArray(parsed.from) ? parsed.from[0] : parsed.from)?.value[0]?.name ?? null;
 
-  // Attachments within our limits are kept; the rest are listed as skipped.
+  // Attachments within our limits are kept; the rest are listed as skipped. Phase 432: so is a
+  // file the malware scanner names, or one it cannot look at while it is there. All are looked at
+  // before any is stored: when the scanner is away and files are to be refused then, the mail is
+  // not kept at all and stays unread in the mailbox, so nothing of it is lost and a later reading
+  // takes it whole.
   const files: StoredFile[] = [];
   const skipped: string[] = [];
+  const candidates: { name: string; type: string; content: Buffer }[] = [];
+  const sender = addresses(parsed.from)[0] ?? "an unknown sender";
   for (const a of parsed.attachments ?? []) {
     const name = a.filename ?? "attachment";
     const candidate = new File([new Uint8Array(a.content)], name, { type: a.contentType });
-    if (a.size > MAX_FILE_BYTES || validateFiles([candidate])) {
-      skipped.push(name);
-      continue;
+    if (a.size > MAX_FILE_BYTES || validateFiles([candidate])) skipped.push(name);
+    else candidates.push({ name, type: a.contentType, content: a.content });
+  }
+  const waits = () => new MailWaitsError("The malware scanner does not answer: a mail with files waits in the mailbox until it does.");
+  if (candidates.some((a) => a.content.length > 0)) {
+    const config = scan ?? (await scanConfig());
+    if (scanner.away && config.enabled && config.whenDown === "refuse") throw waits();
+    const verdicts = await scanMailFiles(
+      candidates.map((a) => ({ name: a.name, data: a.content })),
+      config,
+      `a mail from ${sender}`,
+    );
+    if (verdicts.state === "wait") throw waits();
+    for (const [i, a] of candidates.entries()) {
+      if (verdicts.leftOut.has(i)) skipped.push(a.name);
+      // Scanned just above.
+      else files.push(await saveBuffer(a.name, a.type, a.content, { scan: false }));
     }
-    files.push(await saveBuffer(name, a.contentType, a.content));
+  } else {
+    for (const a of candidates) files.push(await saveBuffer(a.name, a.type, a.content, { scan: false }));
   }
   headers.attachments = files;
   if (skipped.length) headers.skippedAttachments = skipped;

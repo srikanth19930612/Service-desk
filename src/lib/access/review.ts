@@ -1,6 +1,7 @@
 // Phase 417: the access review. Who can use the desk, with what rights and when they last signed
-// in, and which accounts deserve a second look. The rules here are pure; review-data.ts reads the
-// accounts and records a review.
+// in, and which accounts deserve a second look. Phase 430 adds the API keys: what other systems
+// sign in with is access too. The rules here are pure; review-data.ts reads the accounts and the
+// keys and records a review.
 
 /** A review is due this many days after the last one. */
 export const REVIEW_EVERY_DAYS = 90;
@@ -71,16 +72,64 @@ export function setupAreasOf(permissions: { module: string; action: string }[]):
     .map((m) => AREA_LABELS[m]);
 }
 
+/** A key no system used for this long is flagged. */
+export const KEY_STALE_DAYS = 90;
+/** A new key may wait this long for its first call before it is flagged. */
+export const KEY_NEW_DAYS = 30;
+
+export type KeyFacts = {
+  createdAt: Date;
+  lastUsedAt: Date | null;
+  expiresAt: Date | null;
+  /** The person it acts as is an active technician: the API refuses the key otherwise. */
+  ownerCanUse: boolean;
+};
+
+export const KEY_FLAGS = ["ownerOff", "noEnd", "keyStale", "keyNever"] as const;
+export type KeyFlag = (typeof KEY_FLAGS)[number];
+
+export const KEY_FLAG_LABELS: Record<KeyFlag, string> = {
+  ownerOff: "Its person is no longer an active technician",
+  noEnd: "No end date",
+  keyStale: `Not used for ${KEY_STALE_DAYS} days`,
+  keyNever: "Never used",
+};
+
+/** What deserves a second look on one key that still works. Pure. */
+export function keyFlags(f: KeyFacts, now: Date): KeyFlag[] {
+  const flags: KeyFlag[] = [];
+  // Refused today, and open again the day the person is switched back on: better revoked.
+  if (!f.ownerCanUse) flags.push("ownerOff");
+  if (!f.expiresAt) flags.push("noEnd");
+  if (f.lastUsedAt) {
+    if (now.getTime() - f.lastUsedAt.getTime() > KEY_STALE_DAYS * DAY_MS) flags.push("keyStale");
+  } else if (now.getTime() - f.createdAt.getTime() > KEY_NEW_DAYS * DAY_MS) {
+    flags.push("keyNever");
+  }
+  return flags;
+}
+
+export type KeySummary = { total: number; flagged: number; byFlag: Record<KeyFlag, number> };
+
 export type ReviewSummary = {
   accounts: number;
   technicians: number;
   withSetupRights: number;
   flagged: number;
   byFlag: Record<AccessFlag, number>;
+  /** The API keys that worked on the day (Phase 430); absent on a review recorded before the keys were part of it. */
+  keys?: KeySummary;
 };
 
+/** The counts kept about the keys: no names here either. Pure. */
+export function summarizeKeys(keys: { flags: KeyFlag[] }[]): KeySummary {
+  const byFlag = Object.fromEntries(KEY_FLAGS.map((f) => [f, 0])) as Record<KeyFlag, number>;
+  for (const k of keys) for (const f of k.flags) byFlag[f] += 1;
+  return { total: keys.length, flagged: keys.filter((k) => k.flags.length).length, byFlag };
+}
+
 /** The counts a recorded review keeps: no names, so nothing in it needs erasing later. Pure. */
-export function summarize(rows: { userType: string; setupAreas: string[]; flags: AccessFlag[] }[]): ReviewSummary {
+export function summarize(rows: { userType: string; setupAreas: string[]; flags: AccessFlag[] }[], keys?: { flags: KeyFlag[] }[]): ReviewSummary {
   const byFlag = Object.fromEntries(ACCESS_FLAGS.map((f) => [f, 0])) as Record<AccessFlag, number>;
   for (const r of rows) for (const f of r.flags) byFlag[f] += 1;
   return {
@@ -89,6 +138,7 @@ export function summarize(rows: { userType: string; setupAreas: string[]; flags:
     withSetupRights: rows.filter((r) => r.setupAreas.length).length,
     flagged: rows.filter((r) => r.flags.length).length,
     byFlag,
+    ...(keys ? { keys: summarizeKeys(keys) } : {}),
   };
 }
 
@@ -104,7 +154,15 @@ export function readSummary(value: unknown): ReviewSummary | null {
     withSetupRights: n(v.withSetupRights),
     flagged: n(v.flagged),
     byFlag: Object.fromEntries(ACCESS_FLAGS.map((f) => [f, n(stored[f])])) as Record<AccessFlag, number>,
+    ...(v.keys && typeof v.keys === "object" ? { keys: readKeys(v.keys) } : {}),
   };
+}
+
+function readKeys(value: object): KeySummary {
+  const v = value as Partial<KeySummary>;
+  const n = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : 0);
+  const stored = (v.byFlag ?? {}) as Partial<Record<KeyFlag, unknown>>;
+  return { total: n(v.total), flagged: n(v.flagged), byFlag: Object.fromEntries(KEY_FLAGS.map((f) => [f, n(stored[f])])) as Record<KeyFlag, number> };
 }
 
 /** Days since the last review, whole; null: none yet. Pure. */

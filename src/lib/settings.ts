@@ -675,6 +675,15 @@ export const SETTINGS = {
   watchDates: z.object({
     items: z.array(z.object({ name: z.string().min(1).max(100), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })).max(20).default([]),
   }),
+  /** Phase 432: Setup > Malware scan. A ClamAV scanner that sees every file from outside before it is stored. */
+  malwareScan: z.object({
+    enabled: z.boolean().default(false),
+    /** Where the scanner (clamd) listens; "clamav" is its name beside the desk's containers. */
+    host: z.string().max(253).default("clamav"),
+    port: z.number().int().min(1).max(65535).default(3310),
+    /** While the scanner does not answer: refuse files, or store them without a scan. */
+    whenDown: z.enum(["refuse", "accept"]).default("refuse"),
+  }),
   /** Phase 387: Setup > Dashboards > Alert levels. A level per Helpdesk number, absent for none. */
   dashboardAlerts: alertLevelsSchema,
 } as const;

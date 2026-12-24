@@ -129,8 +129,8 @@ describe("a kept login", () => {
     // Nothing readable in the database.
     expect(JSON.stringify(row)).not.toContain("First-Pass-1!");
     expect(JSON.stringify(row)).not.toContain("Zebra-42");
-    expect(row.secrets[0].sealed.startsWith("vk1:")).toBe(true);
-    expect(row.notesSealed!.startsWith("vk1:")).toBe(true);
+    expect(row.secrets[0].sealed.startsWith("vk2:")).toBe(true);
+    expect(row.notesSealed!.startsWith("vk2:")).toBe(true);
 
     expect(await reveal(k.actor, id, { what: "password" }, "SHOWN", ALL)).toBe("First-Pass-1!");
     expect(await reveal(k.actor, id, { what: "password" }, "COPIED", ALL)).toBe("First-Pass-1!");

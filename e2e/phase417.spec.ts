@@ -31,11 +31,11 @@ test("an administrator looks through who has access and records the review", asy
   const note = `E2E review ${Date.now().toString(36)}`;
   await record.getByLabel("Note (optional)").fill(note);
   await record.getByRole("button", { name: "Record this review" }).click();
-  await expect(page.getByText("Tick the box once you have looked through the list.")).toBeVisible();
+  await expect(page.getByText("Tick the box once you have looked through the lists.")).toBeVisible();
   await expect(page.getByRole("region", { name: "Earlier reviews" })).not.toContainText(note);
 
   await record.getByLabel("Note (optional)").fill(note);
-  await record.getByLabel("I have looked through every account in this list").check();
+  await record.getByLabel("I have looked through every account and API key on this page").check();
   await record.getByRole("button", { name: "Record this review" }).click();
   await expect(page.getByText("Review recorded.")).toBeVisible();
   const state = page.getByTestId("access-review-state");

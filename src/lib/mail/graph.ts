@@ -167,9 +167,10 @@ export async function graphFolderStatus(c: GraphConnection, folder: string) {
 
 /**
  * Unread mail in the folder, oldest first, as MIME. Each is handed to `store`, and marked read
- * only once it is stored, so nothing is lost when storing fails.
+ * only once it is stored, so nothing is lost when storing fails. A mail `store` answers "later"
+ * for stays unread, and the next is taken.
  */
-export async function fetchUnreadMime(c: GraphConnection, folder: string, max: number, store: (mime: Buffer, graphId: string) => Promise<boolean>) {
+export async function fetchUnreadMime(c: GraphConnection, folder: string, max: number, store: (mime: Buffer, graphId: string) => Promise<boolean | "later">) {
   const id = await folderId(c, folder);
   const list = (await (
     await graphFetch(c, `${user(c)}/mailFolders/${encodeURIComponent(id)}/messages?$filter=${encodeURIComponent("isRead eq false")}&$select=id,receivedDateTime&$top=${max}`)
@@ -178,7 +179,9 @@ export async function fetchUnreadMime(c: GraphConnection, folder: string, max: n
   let stored = 0;
   for (const m of messages) {
     const mime = Buffer.from(await (await graphFetch(c, `${user(c)}/messages/${encodeURIComponent(m.id)}/$value`)).arrayBuffer());
-    if (await store(mime, m.id)) stored++;
+    const took = await store(mime, m.id);
+    if (took === "later") continue;
+    if (took) stored++;
     await graphFetch(c, `${user(c)}/messages/${encodeURIComponent(m.id)}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ isRead: true }) });
   }
   return stored;

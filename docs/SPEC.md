@@ -9972,6 +9972,164 @@ step and the field the problem is on.
   staffing. Not built: a printed contract sheet, measuring on-site time (it needs field visits),
   a covered-site city field, and a spreadsheet upload of contracts.
 
+## Phase 430 — API keys in the access review (built)
+
+A key another system signs in with is access too, and an account whose sign-in is off (a person
+made only to carry a key) was in no list of the review. The review now has a second list.
+
+- **The list** (`accessKeys` in `src/lib/access/review-data.ts`): every API key that still works,
+  so not revoked and not past its end. Per key: name, the start of the key, the person it acts
+  as, what it may do, when and by whom it was made, last use, end. A revoked or ended key opens
+  nothing and is left out. Only the start of a key is shown: the desk never keeps the key.
+- **What is flagged** (`keyFlags` in `src/lib/access/review.ts`, pure): its person is no longer an
+  active technician (the API refuses the key today, and it would open again with the person);
+  no end date; not used for 90 days; never used, 30 days after it was made.
+- "Show only the N to look at" counts and filters both lists. **Export API keys** gives the keys
+  as a file (`/admin/access-review/export?list=keys`), with the same right as the page.
+- **Record this review** keeps the key counts beside the account counts (`summary.keys`: total,
+  flagged, per flag; no names), and the tick now reads "every account and API key on this page".
+  A review recorded before this phase shows "—" for keys: it never looked at them.
+- No migration: the counts live in the review's JSON summary.
+
+Tests: `src/lib/access/review.test.ts`, `src/lib/phase430.int.test.ts`, `e2e/phase430.spec.ts`
+(and `e2e/phase417.spec.ts` for the new wording).
+
+## Phase 431 — Changing the vault key (built)
+
+Phase 422 said "never change the key". A key that can never be changed is a key that stays
+valid after someone who knew it has left, so the vault's key can now be rotated, in steps, with
+the desk in use throughout.
+
+- **A sealed value names its key** (`src/lib/vault/box.ts`): `vk2:<key id>:<sealed>`, where the id
+  is the first 8 hex characters of a hash of the key (it opens nothing). Values kept before this
+  phase (`vk1:...`) name no key and are tried with each key the server holds. Same cipher, same
+  binding to the login and version.
+- **Two keys during a change.** `VAULT_KEY` seals everything new. `VAULT_KEY_PREVIOUS`, set only
+  while a change is under way, still opens what the old key sealed. The server refuses to start
+  when the previous key is malformed, stands without `VAULT_KEY`, or equals `VAULT_KEY` or the
+  settings key (`src/lib/env-check.ts`).
+- **Passwords > Vault key** (`/passwords/key`, for someone whose "passwords: edit" right reaches
+  every login): how many kept values each key sealed (`vaultKeyState` in
+  `src/lib/vault/key-state.ts`, which reads only the start of each value), what the next step is,
+  and **Seal everything with the key in use** (`resealVault` in `src/lib/vault/service.ts`).
+- **Sealing again** opens each value with the key that sealed it and seals it with the key in use:
+  every version of every password and every login's notes, archived logins too. A value is
+  written only after the key in use, alone, has opened the new text back to the same password,
+  and only if the row still holds what was read. It needs the vault unlocked, changes no password,
+  no version and no "last changed" date, can be stopped and run again, leaves alone what no held
+  key can open, and writes one audit entry ("vault.resealed": counts and the key's short name).
+- **On the server**, `scripts/vault-key.sh change | finish | status` does the two steps around the
+  sealing. It reads the key line exactly or stops, never starts a second change over an
+  unfinished one, asks the running desk before each step (`src/lib/vault/cli.ts`: `can-change`,
+  `can-finish`, `state`), writes the settings file in one move and reads it back, and keeps the
+  file as it was until the change is finished. `finish` is refused while any kept value still
+  needs the previous key.
+- **System status** has a row "Password vault key": a problem, told by bell and mail, when a kept
+  value names a key this server does not hold (a restore under another key, a key overwritten),
+  and when the last sealing could not open some values. While values from before this phase
+  have not been sealed again once the row reads "not known", without an alarm (nothing shows
+  which key sealed those, so "everything opens" is not claimed for them). A change under way
+  is not a problem; the row says the next step.
+- No migration. docs/DEPLOYMENT.md, "Passwords", has the steps, and what old backups and going
+  back to an earlier version mean for the key.
+- Not built: the restore drill still does not check the vault (it has no vault key), and a
+  change of key is started on the server, not from the desk.
+
+Tests: `src/lib/vault/vault.test.ts`, `src/lib/env-check.test.ts`, `src/lib/phase431.int.test.ts`
+(which also runs `scripts/test/vault-key.sh` in a container), `e2e/phase431.spec.ts`.
+
+## Phase 432 — Malware scan of files sent to the desk (built)
+Every file from outside is shown to a ClamAV scanner before it is stored. Off by default.
+- **The scanner** is the ClamAV daemon in a container beside the desk (`docker-compose.clamav.yml`,
+  a project of its own on the desk's network, no port opened, 3 GB limit; `ConcurrentDatabaseReload
+  no`, and `AlertExceedsMax yes` so a file over its limits is reported, not passed). The desk talks
+  to it over TCP with INSTREAM (`src/lib/scan/clamav.ts`): nothing is written to disk on either
+  side. Anything that is not a verdict (an error, no answer, more than 60 seconds from the first
+  byte to the verdict, an answer longer than a verdict) is "the scanner did not answer", never
+  "clean".
+- **Where files are scanned** (`src/lib/scan/service.ts`, `src/lib/storage.ts`): upload forms call
+  `checkFiles` (the limits, then the scan) and show its message; `saveFiles` and `saveBufferIn`
+  scan whatever was not scanned in the same request and throw `FileRefusedError` before anything
+  is written, so a path that forgets the check still cannot store an unscanned file. A file goes
+  to the scanner once. Incoming mail (`scanMailFiles`): all of a mail's files get their verdict
+  before any is stored or anything is reported; a named one is left out (listed in the mail's
+  skipped attachments), the mail is kept. Pictures inside a mail's text stay files of the mail
+  (the parser is told not to copy them into the kept HTML), so they pass the same limits and scan.
+  Pasted pictures, the logo and profile pictures are scanned too. Not scanned: copies of files the desk
+  already holds and exports it makes (`{ scan: false }`), and files stored before it was on.
+- **A file the scanner names** is refused with "<name>: the malware scanner found a threat in
+  this file, so nothing was stored.", written to the Audit log (`malware.found`, entity `Upload`:
+  file name, signature, size, who or which mail it came from) and the System log, and told under
+  the bell to everyone with `admin.data` manage.
+- **Setup > Malware scan** (`/admin/malware-scan`, Data group, `admin.data` manage; setting
+  `malwareScan`: enabled, host, port, whenDown): shows what the scanner says of itself, "Test the
+  scanner" (the standard test file, put together at run time so no file of the desk holds it, and
+  a clean one), and the switch. Switching on is refused unless the scanner answers. Host is a host
+  name or address only.
+- **While the scanner does not answer:** `refuse` (default): uploads are refused with "The files
+  could not be checked for malware just now…", and a mail that carries files is not kept
+  (`MailWaitsError`), so it stays unread in the mailbox and is read again later; `accept`: files
+  are stored unscanned. One System log line per ten minutes either way.
+- **One mail never holds up the mailbox:** the reading leaves a waiting mail unread and goes on
+  with the next (`pollMailbox` answers `{ stored, waiting }`); once the scanner is known to be
+  away, later mails with files wait without asking it; mails without files come in. Mail already
+  kept becomes requests even when the reading itself fails. When the scan of a mail's file fails,
+  the scanner is asked whether it is there: if not, the mail waits; if so, the file is tried once
+  more and then left out ("Not scanned" in the System log), the mail kept.
+- **A file over the scanner's limits** comes back as `Heuristics.Limits.Exceeded…`: refused with
+  "too large or too deeply packed for the malware scanner to look through", audit action
+  `malware.not_scanned`, no bell.
+- **System status** row "Malware scan": off when not switched on; a problem (bell and mail) when
+  the scanner does not answer or its signatures are more than 7 days old.
+- No migration. docs/DEPLOYMENT.md section 12 has the server steps (memory, network, commands).
+- Not built: scanning what is already stored; a note on the request when a mail's file was left
+  out; scanning on download; a network of its own for the scanner (it shares the desk's).
+- An independent review after the first version found that a mail waiting for the scanner stopped
+  the whole mailbox, that a waiting mail was reported every minute, that pictures inside a mail's
+  text reached the database unscanned, that over-limit archives passed as clean, and that the
+  memory limit was too small for signature updates. All are fixed above.
+
+Tests: `src/lib/scan/clamav.test.ts` (against a stand-in daemon, `src/lib/scan/fake-scanner.ts`),
+`src/lib/phase432.int.test.ts` (also against a real ClamAV when `CLAMD_TEST=host:port` is set),
+`e2e/phase432.spec.ts`.
+
+## Phase 433 — Evidence pack for an audit (built)
+One ZIP of records for a review of how the desk is run, made for a period and downloaded at once.
+- **Setup > Evidence pack** (`/admin/evidence`, Data group; needs both `admin.data` and
+  `admin.users` manage): two days (desk time zone, default the last 90, at most 400) and "Make the
+  pack". The download is a `POST /admin/evidence/pack` from that form (401 signed out, 403 without
+  both rights or when another site sends it, 400 with the reason for a period that is none): a
+  link cannot make a pack or leave an audit entry in someone's name.
+- **The pack** (`src/lib/evidence/pack.ts`): `00-README.txt` (the period, who made it, what each
+  file shows, what is not there), `manifest.csv` (each file's rows and SHA-256, and whether it was
+  cut), then as of now `01-system` (version, migrations, sign-in rules, what is switched on),
+  `02-system-status`, `03-accounts` (the access review's list), `04-roles` (one row per right),
+  `05-api-keys`; and for the period `06-access-reviews`, `07-sign-ins` (sign-ins, refusals,
+  password and two-factor events, vault unlocks, with the address), `08-access-and-settings-changes`
+  (accounts, roles, API keys, settings, exports, packs made, files the malware scan refused),
+  `09-backups`, `10-backup-schedule`, `11-restore-drills`, `12-problems-and-alerts`,
+  `13-personal-data-log`, `14-data-exports`, `15-password-vault-use` (counts by kind of use only).
+  CSV with a byte-order mark, times in UTC, at most 50,000 rows a file (said in the list and the
+  note when cut).
+- **Nothing secret:** every query names its columns; no password hash, two-factor secret,
+  recovery code, session or reset token, API key hash or sealed vault value is selected. An audit
+  entry about a setting shows the names of what was saved, never values. The vault appears as
+  counts only: its log stays with its keepers.
+- **Personal data kept small:** a saved account shows what it says about access (roles by name,
+  type, active, may sign in, groups) and only the names of its other fields; error texts have
+  mail addresses and web-address queries taken out. Every audit entry about an account is in file
+  07 or 08 (file 08 takes all that file 07 does not).
+- **Not stored:** the ZIP goes to the browser and nowhere else. An audit entry `evidence.made`
+  (entity `EvidencePack`) keeps the period, each file's row count, the size and the SHA-256 of
+  the ZIP; the page lists the last 20, so a pack can be matched to the desk that made it.
+- The session limits moved to `src/lib/auth/session-limits.ts` so the pack states the numbers the
+  session code uses. No migration.
+- Not built: a signed pack; packs on a schedule; who held which role on a past day (the changes
+  are in file 08); upgrade history (the server's own log has it).
+
+Tests: `src/lib/phase433.int.test.ts` (the period, the contents, the list against the files, the
+audit entry, and seeded secrets that must not appear), `e2e/phase433.spec.ts`.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

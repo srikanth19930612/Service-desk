@@ -9908,6 +9908,19 @@ resolved), `title`, and optionally `detail` and `severity`.
 - Not built: closing a request when its alarm clears, mapping severity to priority, a Setup list
   of alarms, and receiving alarms by email.
 
+## Phase 428 — Compact and Comfort buttons on the requester lists
+
+Compact rows were there (Phases 356 and 412) but only inside Table settings, where people did not
+find them. Two buttons on the page now switch them (`src/components/density-switch.tsx`):
+
+- **Where**: the console's Requesters tab and Setup > Users > Requesters, and the portal's request
+  list. Not on a phone in the portal, where the rows are cards.
+- **The same choice** as Table settings' Display density, each person's own per list; the panel shows
+  what the button saved. The search, sort and page in the address stay.
+- Comfort stays the default, and the other lists keep the setting in Table settings alone.
+
+No migration.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

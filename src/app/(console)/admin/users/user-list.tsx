@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Prisma } from "@/generated/prisma/client";
 import { Badge, ButtonLink, PageHeader, Table, Td } from "@/components/ui";
+import { DensitySwitch } from "@/components/density-switch";
 import { ToolbarSearch } from "@/components/screens-client";
 import { TableSettings } from "@/components/table-settings";
 import { db } from "@/lib/db";
@@ -32,7 +33,8 @@ async function sortedIds(where: Prisma.UserWhereInput, sort: keyof typeof REQUES
  * The list of technicians or requesters with search and pages. Setup > Users shows both; the
  * console's Requesters tab shows requesters at /requesters. `from` goes on each person's link,
  * so their page leads back to the list it was opened from. The caller checks the permission.
- * Phase 412: Table settings, with each viewer's own row spacing.
+ * Phase 412: Table settings, with each viewer's own row spacing. Phase 428: the requesters' spacing
+ * also has a switch of its own on the page.
  */
 export async function UserList({
   type,
@@ -101,6 +103,7 @@ export async function UserList({
       <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
         {/* Phase 425: the same magnifier search as the other lists; it looks in names and emails. */}
         <ToolbarSearch label="Search users" value={q} keep={{ ...typed, ...settings }} />
+        {type === "REQUESTER" ? <DensitySwitch list={densityList} density={density} /> : null}
         <div>
           <TableSettings
             action={from ? "/requesters" : "/admin/users"}

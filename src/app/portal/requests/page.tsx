@@ -6,6 +6,7 @@ import { ToolbarSearch } from "@/components/screens-client";
 import { CustomViewBuilder } from "@/components/custom-view-builder";
 import { CustomViewList } from "@/components/custom-view-list";
 import { ListColumnsMenu } from "@/components/list-columns-menu";
+import { DensitySwitch } from "@/components/density-switch";
 import { TableSettings } from "@/components/table-settings";
 import { Badge, Table, Td } from "@/components/ui";
 import type { Prisma } from "@/generated/prisma/client";
@@ -215,14 +216,18 @@ export default async function MyRequestsPage({ searchParams }: PageProps<"/porta
       }
       filter={<ToolbarSearch label="Search my requests" value={q} keep={{ ...viewKeep, ...listKeep }} />}
       right={
-        filterLabel ? (
-          <span className="inline-flex h-[1.6667rem] items-center gap-1 rounded border border-sd-input px-2 text-[0.8rem] text-sd-text">
-            {filterLabel}
-            <Link href={`/portal/requests?${new URLSearchParams({ tab, ...listKeep })}`} aria-label={`Clear the ${filterLabel} filter`} className="text-slate-500 hover:text-indigo-700">
-              <X className="h-3 w-3" aria-hidden />
-            </Link>
-          </span>
-        ) : null
+        <>
+          {filterLabel ? (
+            <span className="inline-flex h-[1.6667rem] items-center gap-1 rounded border border-sd-input px-2 text-[0.8rem] text-sd-text">
+              {filterLabel}
+              <Link href={`/portal/requests?${new URLSearchParams({ tab, ...listKeep })}`} aria-label={`Clear the ${filterLabel} filter`} className="text-slate-500 hover:text-indigo-700">
+                <X className="h-3 w-3" aria-hidden />
+              </Link>
+            </span>
+          ) : null}
+          {/* Phase 428: on a phone the rows are cards, which have no spacing to choose. */}
+          <DensitySwitch list={PORTAL_REQUEST_LIST} density={density} className="max-sm:hidden" />
+        </>
       }
       toolbar={
         <NewSplitButton href="/portal/catalog" label="Raise a request" templates={templates.map((t) => ({ id: t.id, name: t.name }))} templateHref={(id) => `/portal/new/${id}`} />

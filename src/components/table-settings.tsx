@@ -138,7 +138,8 @@ export function TableSettings({
                 <label htmlFor={`${id}-density`} className="block text-sd-muted">
                   Display density
                 </label>
-                <select id={`${id}-density`} name="density" defaultValue={density} className={field}>
+                {/* The key draws it anew when the page's own switch (Phase 428) changed the choice. */}
+                <select key={density} id={`${id}-density`} name="density" defaultValue={density} className={field}>
                   {(Object.keys(DENSITIES) as ListDensity[]).map((d) => (
                     <option key={d} value={d}>
                       {DENSITIES[d]}

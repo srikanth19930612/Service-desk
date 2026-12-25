@@ -135,7 +135,7 @@ export default async function MilestonePage({ params, searchParams }: PageProps<
         <>
           <PropertiesPanel>
             <PropRow label="Status">
-              <Badge color={m.status.color ?? "#64748b"} shape="square">
+              <Badge color={m.status.color ?? "#64748b"}>
                 {m.status.name}
               </Badge>
             </PropRow>

@@ -20,7 +20,7 @@ test("users are imported from a CSV after a check", async ({ page }) => {
 test("text size, dashboard filter, mailbox, problem print and reminders, solution templates", async ({ page }) => {
   await asAdmin(page);
   // The size of a real piece of text, not only the setting, must grow.
-  const tabSize = async () => parseFloat(await page.getByRole("link", { name: "Dashboard", exact: true }).first().evaluate((e) => getComputedStyle(e).fontSize));
+  const tabSize = async () => parseFloat(await page.getByRole("link", { name: "My work", exact: true }).first().evaluate((e) => getComputedStyle(e).fontSize));
   // Start from normal: the organisation's own default may be another size.
   await page.goto("/account");
   await page.getByLabel("Text size").selectOption("normal");
@@ -40,7 +40,7 @@ test("text size, dashboard filter, mailbox, problem print and reminders, solutio
   await page.getByRole("button", { name: "Save appearance" }).click();
   await expect(page.getByText("Appearance saved.")).toBeVisible();
 
-  await page.goto("/");
+  await page.goto("/dashboard");
   // The Site filter sends itself when it changes.
   await pickAndWait(page, page.getByLabel("Site"), "Head Office", /site=/);
   await expect(page.getByRole("link", { name: "Clear" })).toBeVisible();

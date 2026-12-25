@@ -147,7 +147,7 @@ export function CustomViewBuilder({
           if (p) e.preventDefault();
         }}
         aria-label={editing ? "Edit view" : "New custom view"}
-        className="absolute left-0 z-40 mt-1.5 w-[min(46rem,calc(100vw-2rem))] space-y-3 rounded-[0.875rem] border border-sd-border bg-white p-3 shadow-pop"
+        className="absolute left-0 z-40 mt-1.5 w-[min(46rem,calc(100vw-2rem))] space-y-3 rounded-md border border-sd-border bg-white p-3 shadow-pop"
       >
         <input type="hidden" name="criteria" value={JSON.stringify(criteria)} />
         <input type="hidden" name="keep" value={new URLSearchParams(Object.entries(keep).filter(([, v]) => v)).toString()} />

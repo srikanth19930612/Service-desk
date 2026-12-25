@@ -27,7 +27,7 @@ test("the analytics count the dashboard's requests and open exactly them", async
   const out = task("on", Date.now().toString(36));
   const run = JSON.parse(out.slice(out.indexOf("P384 ") + 5).trim().split("\n")[0]) as { site: string; name: string; tech: string };
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
-  const home = `/?site=${run.site}`;
+  const home = `/dashboard?site=${run.site}`;
   await page.goto(home);
 
   // Incoming requests: today's one so far, then the forecast, named on the widget.

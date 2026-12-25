@@ -1,8 +1,9 @@
 // Phase 379: favourite and pinned dashboards. A person stars dashboards (built-in or custom) to
-// list them first in the dashboard switcher, and pins dashboards to keep them as links on the Home
+// list them first in the dashboard switcher, and pins dashboards to keep them as links on the dashboard
 // toolbar. Kept on their user record as { favourites, pinned }, each a list of dashboard names:
 // a built-in key ("releases") or a custom one ("d:<id>"). Pure.
 import { isDashboardKey } from "@/lib/dashboard-layout";
+import { DASHBOARD_PATH } from "./href";
 import { customIdOf } from "./instances";
 
 /** Dashboards each list keeps at most. */
@@ -42,17 +43,17 @@ export function toggleMark(marks: Marks, mark: Mark, ref: string): { marks: Mark
 export const stillVisible = (list: string[], visible: ReadonlySet<string>) => list.filter((r) => visible.has(r));
 
 /**
- * Where the Home page goes back to after a mark changes: the dashboard's own address on this site,
- * or Home. Anything else (another site, another page) is not followed.
+ * Where the page goes back to after a mark changes: the dashboard's own address on this site, or the
+ * standard dashboard. Anything else (another site, another page) is not followed.
  */
 export function backTo(raw: unknown): string {
-  if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) return "/";
+  if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) return DASHBOARD_PATH;
   try {
     const url = new URL(raw, "http://home.invalid");
-    if (url.origin !== "http://home.invalid" || url.pathname !== "/") return "/";
+    if (url.origin !== "http://home.invalid" || url.pathname !== DASHBOARD_PATH) return DASHBOARD_PATH;
     url.searchParams.delete("full");
-    return `/${url.search}`;
+    return `${DASHBOARD_PATH}${url.search}`;
   } catch {
-    return "/";
+    return DASHBOARD_PATH;
   }
 }

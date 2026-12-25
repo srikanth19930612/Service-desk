@@ -3,9 +3,10 @@
 import { AlarmClock, ChevronDown, Eye, Mail, Pause, Pencil, Search, Shield, StickyNote, Timer } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useState, type MouseEvent, type ReactNode } from "react";
+import { PersonAvatar } from "@/components/avatar";
 import { ListToolbar, ModuleIcon, SortHead } from "@/components/screens";
 import { blankCell, cardTable } from "@/components/card-table";
-import { Badge, Button, compactRows, cx, listToolButton, pillStyle, rowIconLink } from "@/components/ui";
+import { Badge, Button, compactRows, cx, EmptyNote, listToolButton, pillStyle, rowIconLink } from "@/components/ui";
 import type { ColumnKey } from "@/lib/requests/list-columns";
 import type { RequestFieldSortKey, RequestSortKey } from "@/lib/requests/sort";
 import { colourApplies, colourStyle, type RowColourPrefs } from "@/lib/row-colours";
@@ -74,10 +75,10 @@ type Panel = "edit_field" | "assign" | "close" | "link" | null;
 const formId = "request-bulk-actions";
 const control = "h-8 rounded-md border border-sd-input bg-white px-2 text-[0.8125rem]";
 // Phase 425: a little less padding below 1440 px wide, so the standard columns fit a laptop.
-const th = "h-10 whitespace-nowrap px-2 min-[1440px]:px-3 font-medium";
-const td = "px-2 min-[1440px]:px-3 py-2.5 align-middle";
-// Phase 425: a column the person did not choose themself makes way on a laptop (640 to 1439 px wide), so the list does not scroll sideways. On a phone the row is a card and shows it again.
-const NARROW = "sm:max-[1439px]:hidden";
+const th = "h-10 whitespace-nowrap px-2 min-[1440px]:px-2.5 font-semibold";
+const td = "px-2 min-[1440px]:px-2.5 py-2.5 align-middle";
+// Phase 425: a column the person did not choose themself makes way below 1600 px wide (Phase 436; 1440 before), so the list does not scroll sideways. On a phone the row is a card and shows it again.
+const NARROW = "sm:max-[1599px]:hidden";
 // Names and the due time stay on one line from 1440 px wide; narrower, they may take two so the list still fits.
 const ONE_LINE = "min-[1440px]:whitespace-nowrap";
 // A tick box with a 24 px target that takes no more room than the box did.
@@ -367,14 +368,14 @@ export function RequestTable({
         ) : null}
         {/* Phase 393: on a phone each row is a card (.sd-cards). */}
         <table data-density={compact ? "compact" : undefined} {...cardTable(["", "", "ID", "Subject", ...columns.map((c) => c.label)])} className={cx("sd-cards min-w-full text-[0.8667rem] text-sd-text", compact && compactRows)}>
-          <thead className="border-y border-sd-border text-left text-xs font-medium text-sd-muted">
+          <thead className="border-y border-sd-border bg-sd-canvas text-left text-xs font-semibold text-sd-muted">
             <tr>
               <th className={cx(th, "w-9")}>
                 <label className={tickTarget}>
                   <input type="checkbox" aria-label="Select all" checked={all} onChange={() => select(all ? new Set() : new Set(rows.map((r) => r.id)))} />
                 </label>
               </th>
-              <th className={cx(th, "w-[8.25rem]")}>
+              <th className={cx(th, "w-32")}>
                 <span className="sr-only">Quick actions</span>
                 {columnSearch ? (
                   <button
@@ -435,19 +436,19 @@ export function RequestTable({
             {rows.length === 0 ? (
               <tr>
                 <td colSpan={4 + columns.length} className="px-4 py-10 text-center text-sd-muted">
-                  No requests match.
+                  <EmptyNote>No requests match.</EmptyNote>
                 </td>
               </tr>
             ) : (
               rows.map((r) => (
-                <tr key={r.id} data-colour={r.colour ?? undefined} className={selected.has(r.id) ? "bg-indigo-50/60" : "hover:bg-slate-50"}>
+                <tr key={r.id} data-row={trash ? undefined : r.number} data-colour={r.colour ?? undefined} className={cx("transition-colors", trash ? null : "sm:cursor-pointer", selected.has(r.id) ? "bg-indigo-50/60" : "hover:bg-slate-50")}>
                   <td className={td} style={paint(r, "select")}>
                     <label className={tickTarget}>
                       <input type="checkbox" aria-label={`Select ${r.ref}`} checked={selected.has(r.id)} onChange={() => toggle(r.id)} />
                     </label>
                   </td>
                   <td className={cx(td, "whitespace-nowrap")} style={paint(r, "actions")}>
-                    <div className="-my-0.5 flex items-center gap-1.5">
+                    <div className="-my-0.5 flex items-center">
                       <Link href={`/requests/${r.number}/edit`} aria-label={`Edit ${r.ref}`} title="Edit" className={rowIconLink}>
                         <Pencil className="h-4 w-4" aria-hidden />
                       </Link>
@@ -458,14 +459,14 @@ export function RequestTable({
                         <StickyNote className="h-4 w-4" aria-hidden />
                       </Link>
                       {trash ? null : (
-                        <Link href={r.quickViewHref} aria-label={`Quick view of ${r.ref}`} title="Quick view" className={rowIconLink}>
+                        <Link href={r.quickViewHref} data-peek={trash ? undefined : r.number} aria-label={`Quick view of ${r.ref}`} title="Quick view" className={rowIconLink}>
                           <Eye className="h-4 w-4" aria-hidden />
                         </Link>
                       )}
                     </div>
                   </td>
                   <td className={cx(td, "whitespace-nowrap font-mono text-[0.75rem] text-sd-ref max-sm:ml-auto")} style={paint(r, "ref")}>{r.ref}</td>
-                  <td className={cx(td, "min-w-[12rem] min-[1440px]:min-w-[16rem] max-w-md")} style={paint(r, "title")}>
+                  <td className={cx(td, "min-w-[12rem] max-w-md")} style={paint(r, "title")}>
                     <div className="flex items-start gap-2">
                       {/* Outside the link, so the link's name stays the subject. */}
                       <span className="mt-px flex shrink-0">
@@ -485,7 +486,9 @@ export function RequestTable({
                           <span role="img" aria-label="VIP" title="VIP" className="inline-flex">
                             <Shield className="h-3.5 w-3.5 fill-violet-600 text-violet-600" aria-hidden />
                           </span>
-                        ) : null}
+                        ) : (
+                          <span className="inline-flex sm:max-xl:hidden"><PersonAvatar name={r.requester} /></span>
+                        )}
                         {r.requester}
                       </span>
                     </td>
@@ -494,7 +497,10 @@ export function RequestTable({
                     <td className={cx(td, ONE_LINE)} style={paint(r, "technician")}>
                       {r.technician ? (
                         <span className="inline-flex items-center gap-1.5">
-                          <span aria-hidden title={r.technicianOnline ? "Online" : "Offline"} className={cx("h-[7px] w-[7px] shrink-0 rounded-full", r.technicianOnline ? "bg-sd-ok" : "bg-slate-300")} />
+                          <span className="relative inline-flex">
+                            <PersonAvatar name={r.technician} className="h-6 w-6 sm:max-xl:hidden" />
+                            <span aria-hidden title={r.technicianOnline ? "Online" : "Offline"} className={cx("absolute -bottom-px -right-px h-2 w-2 rounded-full ring-2 ring-white sm:max-xl:static sm:max-xl:self-center", r.technicianOnline ? "bg-sd-ok" : "bg-slate-300")} />
+                          </span>
                           {r.technician}
                         </span>
                       ) : (
@@ -516,8 +522,8 @@ export function RequestTable({
                             <Pause className="h-3 w-3" aria-hidden />
                           </span>
                         ) : null}
-                        <span className="inline-flex h-[1.375rem] items-center gap-1.5 rounded-full px-2 text-xs font-medium" style={pillStyle(r.status.color ?? "#64748b")}>
-                          <span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: r.status.color ?? "#64748b" }} />
+                        <span className="inline-flex h-[1.375rem] items-center gap-1.5 rounded-sm px-2 text-xs font-medium" style={pillStyle(r.status.color ?? "#64748b")}>
+                          <span aria-hidden className="h-2 w-2 rounded-[2px]" style={{ backgroundColor: r.status.color ?? "#64748b" }} />
                           {r.status.name}
                         </span>
                       </span>

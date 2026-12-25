@@ -30,7 +30,7 @@ export function StageScheduleBlock({
 }) {
   return (
     <section aria-label={`${label} schedule`} data-schedule={stage} className="mb-3 rounded-md border border-sd-border p-3">
-      <h4 className="mb-2 text-[0.8rem] font-semibold uppercase tracking-wide text-sd-muted">Schedule</h4>
+      <h4 className="mb-2 text-[0.8rem] font-semibold text-sd-muted">Schedule</h4>
       {canEdit ? (
         <ActionForm action={action} submitLabel="Save schedule" className="space-y-2">
           <div className="grid gap-3 sm:grid-cols-2">

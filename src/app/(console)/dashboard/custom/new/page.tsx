@@ -10,7 +10,7 @@ import { createDashboardAction } from "../actions";
 
 export default async function NewDashboardPage({ searchParams }: PageProps<"/dashboard/custom/new">) {
   const user = await requireUser();
-  if (user.userType !== "TECHNICIAN") redirect("/");
+  if (user.userType !== "TECHNICIAN") redirect("/dashboard");
   const sp = await searchParams;
   const scopes = dashboardScopes(user);
   const builtIn = DASHBOARD_KEYS.filter((k) => scopes[DASHBOARDS[k].module]);
@@ -18,7 +18,7 @@ export default async function NewDashboardPage({ searchParams }: PageProps<"/das
   const from = typeof sp.from === "string" ? sp.from : "";
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <PageHeader back={{ href: "/", label: "Home" }} title="New dashboard" description="A dashboard of your own. Only you see it until you share it. Every widget counts only what the person looking may see." />
+      <PageHeader back={{ href: "/dashboard", label: "Dashboards" }} title="New dashboard" description="A dashboard of your own. Only you see it until you share it. Every widget counts only what the person looking may see." />
       <Card className="p-5">
         <form action={createDashboardAction} className="space-y-4">
           <Field label="Name" name="name" error={sp.error === "name" ? ["Give the dashboard a name."] : undefined}>

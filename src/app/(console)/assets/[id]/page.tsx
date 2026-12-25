@@ -239,7 +239,7 @@ export default async function AssetPage({ params, searchParams }: PageProps<"/as
             </Link>
           </PropRow>
           <PropRow label="State">
-            <Badge color={asset.state.color} shape="square">
+            <Badge color={asset.state.color}>
               {asset.state.name}
             </Badge>
           </PropRow>

@@ -124,8 +124,10 @@ test("the split layout previews a request beside the list", async ({ page }) => 
   await page.getByRole("button", { name: "Create request" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "E2E p33 split me" })).toBeVisible();
   await page.goto("/requests?view=all&q=E2E%20p33%20split%20me");
-  await page.getByRole("row").filter({ hasText: "E2E p33 split me" }).getByRole("link", { name: /Quick view/ }).click();
-  await expect(page).toHaveURL(/layout=split/);
+  // Phase 436: a plain click opens the panel over the list; the link itself still leads to the split view.
+  const split = await page.getByRole("row").filter({ hasText: "E2E p33 split me" }).getByRole("link", { name: /Quick view/ }).getAttribute("href");
+  expect(split).toContain("layout=split");
+  await page.goto(split!);
   await expect(page.getByTestId("request-preview")).toContainText("E2E p33 split me");
   await page.getByRole("navigation", { name: "Layout" }).getByRole("link", { name: "Card" }).click();
   await expect(page).toHaveURL(/layout=card/);

@@ -35,7 +35,7 @@ export function RecordBoard({
               {col.cards.map((c) => (
                 <li
                   key={c.id}
-                  className="rounded-[1rem] bg-white p-3 text-sm shadow-card"
+                  className="rounded-lg bg-white p-3 text-sm shadow-card"
                   style={c.color ? { boxShadow: `inset 3px 0 0 ${c.color}` } : undefined}
                   title={c.colorLabel}
                 >

@@ -33,7 +33,7 @@ export function CheckList({
   const shows = (o: { label: string }) => words.every((w) => o.label.toLowerCase().includes(w));
   const none = words.length > 0 && !options.some(shows);
   return (
-    <div id={id ?? name} role="group" aria-label={label} data-check-list={name} className="mt-1 rounded-[0.625rem] border border-sd-input bg-white text-[0.8125rem] text-sd-title">
+    <div id={id ?? name} role="group" aria-label={label} data-check-list={name} className="mt-1 rounded border border-sd-input bg-white text-[0.8125rem] text-sd-title">
       {options.length >= FIND_FROM ? (
         <div className="flex items-center gap-2 border-b border-sd-border px-2 py-1.5">
           <input

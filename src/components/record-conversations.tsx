@@ -11,7 +11,7 @@ import { NOTIFICATION_TYPE, notifyChoices, SYSTEM_TYPE } from "@/lib/record-noti
 import { ALL_ROLES, notifyDefaults, NOUN, type NotifyKind } from "@/lib/record-notify";
 import { appUrl } from "@/lib/mail/outbox";
 
-const legend = "mb-1.5 text-[0.8rem] font-semibold uppercase tracking-wide text-sd-muted";
+const legend = "mb-1.5 text-[0.8rem] font-semibold text-sd-muted";
 
 export async function RecordConversationsTab({
   kind,

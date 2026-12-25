@@ -12,7 +12,7 @@ export function LoginForm({ next }: { next?: string }) {
     <form ref={form} action={action} className="space-y-4" noValidate>
       {next ? <input type="hidden" name="next" value={next} /> : null}
       <div>
-        <label htmlFor="email" className="block text-sm font-semibold text-sd-text">
+        <label htmlFor="email" className="block text-sm font-medium text-sd-title">
           Email
         </label>
         <input
@@ -21,14 +21,14 @@ export function LoginForm({ next }: { next?: string }) {
           type="email"
           autoComplete="username"
           required
-          className="mt-1 block w-full rounded-[0.75rem] border border-sd-input bg-white px-3.5 py-2.5 text-sm text-sd-title focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/15"
+          className="mt-1 block w-full rounded-md border border-sd-input bg-white px-3.5 py-2.5 text-sm text-sd-title focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/15"
         />
         {state?.fieldErrors?.email ? (
           <p data-field-error="email" className="mt-1 text-xs text-red-600">{state.fieldErrors.email[0]}</p>
         ) : null}
       </div>
       <div>
-        <label htmlFor="password" className="block text-sm font-semibold text-sd-text">
+        <label htmlFor="password" className="block text-sm font-medium text-sd-title">
           Password
         </label>
         <input
@@ -37,7 +37,7 @@ export function LoginForm({ next }: { next?: string }) {
           type="password"
           autoComplete="current-password"
           required
-          className="mt-1 block w-full rounded-[0.75rem] border border-sd-input bg-white px-3.5 py-2.5 text-sm text-sd-title focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/15"
+          className="mt-1 block w-full rounded-md border border-sd-input bg-white px-3.5 py-2.5 text-sm text-sd-title focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/15"
         />
         {state?.fieldErrors?.password ? (
           <p data-field-error="password" className="mt-1 text-xs text-red-600">{state.fieldErrors.password[0]}</p>
@@ -51,7 +51,7 @@ export function LoginForm({ next }: { next?: string }) {
       <button
         type="submit"
         disabled={pending}
-        className="w-full rounded-[0.75rem] bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white shadow-[0_8px_18px_-8px_var(--color-indigo-500)] hover:bg-indigo-700 disabled:opacity-60"
+        className="w-full rounded-md bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 disabled:opacity-60"
       >
         {pending ? "Signing in…" : "Sign in"}
       </button>

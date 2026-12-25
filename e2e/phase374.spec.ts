@@ -25,7 +25,7 @@ test("a custom dashboard is made, shared with a group, seen and copied by its me
 
   const admin = await (await browser.newContext()).newPage();
   await signIn(admin, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
-  await admin.goto("/?dashboard=releases");
+  await admin.goto("/dashboard?dashboard=releases");
   await admin.getByLabel("Dashboard: Releases. Switch dashboard").click();
   await switcher(admin).getByRole("link", { name: "Copy this dashboard" }).click();
   await expect(admin).toHaveURL(/\/dashboard\/custom\/new\?from=releases/);
@@ -52,7 +52,7 @@ test("a custom dashboard is made, shared with a group, seen and copied by its me
   await admin.getByLabel("Chosen technicians and groups").check();
   await admin.getByLabel(data.groupName).check();
   await admin.getByRole("button", { name: "Save and view" }).click();
-  await expect(admin).toHaveURL(/\/\?dashboard=d%3A|\/\?dashboard=d:/);
+  await expect(admin).toHaveURL(/\/dashboard\?dashboard=d%3A|\/dashboard\?dashboard=d:/);
   await expect(admin.getByRole("heading", { level: 1 })).toContainText(name);
   await expect(admin.getByRole("group", { name: "Releases overview" })).toBeVisible();
   await expect(admin.getByRole("heading", { name: "Unassigned and open requests", level: 2 })).toBeVisible();
@@ -72,7 +72,7 @@ test("a custom dashboard is made, shared with a group, seen and copied by its me
   // A technician in the group finds it, may not edit it, and copies it.
   const tech = await (await browser.newContext()).newPage();
   await signIn(tech, E2E_TECH_EMAIL, process.env.E2E_TECH_PASSWORD!);
-  await tech.goto("/");
+  await tech.goto("/dashboard");
   await tech.locator('[data-menu="dashboards"] summary').click();
   const listed = switcher(tech).getByRole("group", { name: "Custom dashboards" }).getByRole("link").filter({ hasText: name });
   await expect(listed).toContainText(data.adminName);
@@ -96,8 +96,8 @@ test("a custom dashboard is made, shared with a group, seen and copied by its me
   admin.on("dialog", (d) => d.accept());
   await admin.goto(editUrl);
   await admin.getByRole("button", { name: "Delete dashboard" }).click();
-  await expect(admin).toHaveURL(/\/\?deleted=dashboard/);
-  await tech.goto(`/?dashboard=${encodeURIComponent(dashboardParam)}`);
+  await expect(admin).toHaveURL(/\/dashboard\?deleted=dashboard/);
+  await tech.goto(`/dashboard?dashboard=${encodeURIComponent(dashboardParam)}`);
   await expect(tech.getByRole("heading", { level: 1 })).not.toContainText(name);
   await tech.locator('[data-menu="dashboards"] summary').click();
   const custom = switcher(tech).getByRole("group", { name: "Custom dashboards" });

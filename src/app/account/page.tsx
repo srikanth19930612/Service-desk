@@ -83,7 +83,8 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
     <>
       {/* First on the page, so the header bar reaches the edges of the content area. */}
       <PageHeader title="My account" />
-      <div className="max-w-3xl">
+      <div className="rounded-xl bg-white px-5 py-6 shadow-card md:px-7">
+        <div className="max-w-3xl">
         <dl className="grid grid-cols-[8rem_1fr] gap-y-1 text-sm">
           <dt className="text-slate-500">Name</dt>
           <dd>{user.name}</dd>
@@ -96,11 +97,11 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
         </h2>
         <p className="mb-3 text-sm text-slate-600">Shown in a round frame in place of your initials, at the top of every page and beside your comments. Anyone signed in can see it.</p>
         <div className="flex flex-wrap items-start gap-4">
-          <Avatar name={user.name} src={picture} className="h-20 w-20 bg-linear-to-br from-indigo-500 to-sd-coral text-2xl font-bold text-white" />
+          <Avatar name={user.name} src={picture} className="h-20 w-20 bg-indigo-600 text-2xl font-bold text-white" />
           <div className="min-w-0 space-y-3">
             <ActionForm action={saveMyPicture} submitLabel={picture ? "Replace picture" : "Upload picture"} className="max-w-md space-y-3">
               <Field label={picture ? "New picture" : "Picture"} name="picture" id="profile-picture-file" hint="PNG, JPEG or WebP, 2 MB at most. It is shown as uploaded, cropped to a circle: a square picture fits best.">
-                <input id="profile-picture-file" name="picture" type="file" accept={AVATAR_ACCEPT} className="block text-sm" />
+                <input id="profile-picture-file" name="picture" type="file" accept={AVATAR_ACCEPT} className="block w-full text-sm" />
               </Field>
             </ActionForm>
             {picture ? (
@@ -390,6 +391,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
             )}
           </>
         ) : null}
+        </div>
       </div>
     </>
   );

@@ -218,7 +218,7 @@ export default async function ContractPage({ params, searchParams }: PageProps<"
         >
           <PropRow label="Contract ID">{ref(c.number)}</PropRow>
           <PropRow label="State">
-            <Badge color={CONTRACT_STATE_LABEL[state].color} shape="square">
+            <Badge color={CONTRACT_STATE_LABEL[state].color}>
               {CONTRACT_STATE_LABEL[state].label}
             </Badge>
           </PropRow>

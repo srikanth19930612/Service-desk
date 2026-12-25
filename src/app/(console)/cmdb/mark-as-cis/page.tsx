@@ -65,7 +65,7 @@ export default async function MarkAsCisPage({ searchParams }: { searchParams: Pr
             {/* The label apart from its select, so the select is named by the label alone. */}
             <div className="flex items-center gap-2 text-[0.8125rem] font-medium text-sd-text">
               <label htmlFor="mark-ci-type">CI type</label>
-              <select id="mark-ci-type" form={FORM} name="ciTypeId" defaultValue={chosen?.id ?? ""} className="h-8 rounded-[0.625rem] border border-sd-input bg-white px-2 text-[0.8125rem] text-sd-text">
+              <select id="mark-ci-type" form={FORM} name="ciTypeId" defaultValue={chosen?.id ?? ""} className="h-8 rounded border border-sd-input bg-white px-2 text-[0.8125rem] text-sd-text">
                 <option value="">— Choose —</option>
                 {types.map((t) => (
                   <option key={t.id} value={t.id}>

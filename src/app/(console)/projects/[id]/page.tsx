@@ -259,7 +259,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
       menu={
         <>
           {/* The reference's view icons: the project in the Gantt chart, its task board, its resources, its task dependencies. */}
-          <nav aria-label="Project views" className="inline-flex h-[2rem] divide-x divide-sd-input overflow-hidden rounded-[0.625rem] border border-sd-input bg-white">
+          <nav aria-label="Project views" className="inline-flex h-[2rem] divide-x divide-sd-input overflow-hidden rounded border border-sd-input bg-white">
             {(
               [
                 [`/projects/gantt?project=${id}&open=${id}`, "Gantt view", GanttChart],
@@ -303,7 +303,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           <PropertiesPanel>
             <PropRow label="Code">{p.code}</PropRow>
             <PropRow label="Status">
-              <Badge color={p.status.color ?? "#64748b"} shape="square">
+              <Badge color={p.status.color ?? "#64748b"}>
                 {p.status.name}
               </Badge>
             </PropRow>

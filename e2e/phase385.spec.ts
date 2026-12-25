@@ -17,7 +17,7 @@ test("the key numbers follow the chosen period and comparison", async ({ page })
   const out = task("on", Date.now().toString(36));
   const run = JSON.parse(out.slice(out.indexOf("P385 ") + 5).trim().split("\n")[0]) as { site: string; name: string; start: string; end: string };
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
-  await page.goto(`/?site=${run.site}`);
+  await page.goto(`/dashboard?site=${run.site}`);
   const numbers = page.getByRole("region", { name: "Key numbers" });
 
   // The last 7 days by default: "now" in them, "ten" in the 7 days before.
@@ -69,7 +69,7 @@ test("the custom dates open clear of the module menu, wherever the filter bar wr
   const starts: number[] = [];
   for (const width of [800, 900, 1024, 1280]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto("/");
+    await page.goto("/dashboard");
     await expect(async () => {
       if (!(await dates.isVisible())) await button.click();
       await expect(dates).toBeVisible({ timeout: 2_000 });

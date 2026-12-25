@@ -37,9 +37,9 @@ describe("favourite and pinned dashboards", () => {
   });
 
   it("goes back only to a dashboard address on this site", () => {
-    expect(backTo("/?dashboard=releases&site=x")).toBe("/?dashboard=releases&site=x");
-    expect(backTo("/")).toBe("/");
-    expect(backTo("/?dashboard=releases&full=pinned")).toBe("/?dashboard=releases");
-    for (const v of ["//evil.example", "/\\evil.example", "https://evil.example/", "/requests?x=1", "javascript:alert(1)", undefined]) expect(backTo(v), String(v)).toBe("/");
+    expect(backTo("/dashboard?dashboard=releases&site=x")).toBe("/dashboard?dashboard=releases&site=x");
+    expect(backTo("/dashboard")).toBe("/dashboard");
+    expect(backTo("/dashboard?dashboard=releases&full=pinned")).toBe("/dashboard?dashboard=releases");
+    for (const v of ["//evil.example", "/\\evil.example", "https://evil.example/", "/requests?x=1", "javascript:alert(1)", undefined]) expect(backTo(v), String(v)).toBe("/dashboard");
   });
 });

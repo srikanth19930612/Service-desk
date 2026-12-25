@@ -43,7 +43,7 @@ test("a saved report on a custom dashboard, seen only by those who may open it",
   await admin.getByLabel("Every technician").check();
   await admin.getByRole("button", { name: "Save and view" }).click();
   // The editor's heading has the name too: wait for Home itself.
-  await expect(admin).toHaveURL(/\/\?dashboard=d/);
+  await expect(admin).toHaveURL(/\/dashboard\?dashboard=d/);
   await expect(admin.getByRole("heading", { level: 1 })).toContainText(board);
   const home = admin.url();
   await expect(admin.getByRole("heading", { name: data.name, level: 2 })).toBeVisible();

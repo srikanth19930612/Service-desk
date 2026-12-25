@@ -122,14 +122,14 @@ export function KpiCard({ kpi, href, periodName, bucket, ended = false }: { kpi:
   const Arrow = delta?.direction === "up" ? ArrowUpRight : delta?.direction === "down" ? ArrowDownRight : ArrowRight;
   const instant = kpi.key === "backlog" || kpi.key === "overdue";
   const label = `${kpi.label}${instant && ended ? " at the end of the period" : ""}: ${value}${delta ? `, ${delta.spoken}` : ""}`;
-  const className = "group flex min-w-0 flex-col rounded-xl bg-white px-4 pb-3 pt-3.5 shadow-card";
+  const className = "group flex min-w-0 flex-col rounded-lg bg-white px-4 pb-3 pt-3.5 shadow-card";
   const body = (
     <>
-      <span className="truncate text-[0.8125rem] font-semibold text-sd-muted" title={instant && ended ? ENDED_HINT[kpi.key as "backlog" | "overdue"] : HINT[kpi.key]}>
+      <span className="truncate text-[0.8125rem] font-medium text-sd-muted" title={instant && ended ? ENDED_HINT[kpi.key as "backlog" | "overdue"] : HINT[kpi.key]}>
         {kpi.label}
       </span>
       <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="text-[1.75rem] font-extrabold leading-none tracking-[-0.03em] text-sd-title">{value}</span>
+        <span className="text-[1.625rem] font-semibold leading-none tracking-[-0.03em] text-sd-title">{value}</span>
         {delta ? (
           <span className={cx("inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[0.75rem] font-bold", TONE[delta.tone])}>
             <Arrow className="h-3 w-3" strokeWidth={2.6} aria-hidden />
@@ -139,14 +139,14 @@ export function KpiCard({ kpi, href, periodName, bucket, ended = false }: { kpi:
       </span>
       <Sparkline values={kpi.spark} label={`${kpi.label} per ${bucket}`} />
       {periodName ? (
-        <span className="mt-1 truncate text-[0.75rem] text-sd-muted">
+        <span className="mt-1 text-[0.75rem] leading-snug text-sd-muted">
           {kpi.previous === null ? `Nothing to compare in ${periodName}` : `${formatNumber(kpi.previous, kpi.unit)} in ${periodName}`}
         </span>
       ) : null}
     </>
   );
   return href ? (
-    <Link href={href} data-kpi={kpi.key} aria-label={label} className={cx(className, "transition hover:-translate-y-0.5 hover:shadow-pop focus-visible:-translate-y-0.5")}>
+    <Link href={href} data-kpi={kpi.key} aria-label={label} className={cx(className, "transition hover:bg-indigo-50/60")}>
       {body}
     </Link>
   ) : (

@@ -1,4 +1,4 @@
-// Phase 369: arranging a standard layout in Setup, with the same arranger as on Home. The widgets
+// Phase 369: arranging a standard layout in Setup, with the same arranger as on the dashboard page. The widgets
 // show the administrator's own data as a preview; each person sees theirs.
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/ui";

@@ -28,7 +28,7 @@ test("a person switches to dark mode with another accent, and back", async ({ pa
   await page.getByRole("button", { name: "Save appearance" }).click();
   await expect(page.getByText("Appearance saved.")).toBeVisible();
 
-  for (const path of ["/", "/requests", "/assets", "/reports"]) {
+  for (const path of ["/", "/dashboard", "/requests", "/assets", "/reports"]) {
     await page.goto(path);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     const bg = await luminance(page, "body", "backgroundColor");

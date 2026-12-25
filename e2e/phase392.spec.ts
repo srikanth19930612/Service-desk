@@ -68,7 +68,7 @@ test("the main pages fit a phone, and a drop-down opens inside it", async ({ bro
   test.setTimeout(300_000);
   const page = await (await browser.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true })).newPage();
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
-  for (const path of ["/", "/search?q=E2E", "/requests", "/requests/new", "/problems", "/problems/new", "/changes", "/changes/new", "/releases", "/projects", "/projects/gantt", "/assets", "/solutions", "/contracts", "/purchases", "/admin/users"]) {
+  for (const path of ["/", "/dashboard", "/search?q=E2E", "/requests", "/requests/new", "/problems", "/problems/new", "/changes", "/changes/new", "/releases", "/projects", "/projects/gantt", "/assets", "/solutions", "/contracts", "/purchases", "/admin/users"]) {
     await page.goto(path);
     await page.waitForLoadState("load");
     expect.soft(await tooWide(page), `${path} scrolls sideways`).toEqual([]);

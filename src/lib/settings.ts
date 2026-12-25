@@ -565,7 +565,7 @@ export const SETTINGS = {
     fontSize: z.enum(["small", "normal", "large", "auto"]).default("normal"),
     /** The module menu (sidebar, icons-only sidebar, or a bar along the top) and its background. */
     navStyle: z.enum(["sidebar", "lite", "topbar"]).default("sidebar"),
-    navBackground: z.enum(["charcoal", "white"]).default("charcoal"),
+    navBackground: z.enum(["charcoal", "white"]).default("white"),
     /** When false, everyone sees the organisation's look and navigation. */
     allowPersonal: z.boolean().default(true),
   }),

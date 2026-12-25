@@ -5,8 +5,8 @@ import type { ReactNode } from "react";
 import { cx } from "@/components/ui";
 
 export const statusAction =
-  "inline-flex h-10 items-center justify-center rounded-[0.75rem] border border-sd-border bg-white px-4 text-[0.875rem] font-bold text-sd-text hover:border-sd-input hover:bg-slate-50";
-export const statusActionMain = "inline-flex h-10 items-center justify-center rounded-[0.75rem] bg-indigo-600 px-4 text-[0.875rem] font-bold text-white hover:bg-indigo-700";
+  "inline-flex h-10 items-center justify-center rounded-md border border-sd-border bg-white px-4 text-[0.875rem] font-bold text-sd-text hover:border-sd-input hover:bg-slate-50";
+export const statusActionMain = "inline-flex h-10 items-center justify-center rounded-md bg-indigo-600 px-4 text-[0.875rem] font-bold text-white hover:bg-indigo-700";
 
 export function StatusPage({ title, children, actions, full = false }: { title: string; children: ReactNode; actions?: ReactNode; /** On its own, outside the console and the portal: fills the window and is the page's main part. */ full?: boolean }) {
   const Box = full ? "main" : "div";

@@ -32,7 +32,7 @@ const FORM = "solution-bulk";
 const layoutLink = (on: boolean) => cx("flex w-[2rem] items-center justify-center", on ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-50");
 const rowTool = "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-indigo-700";
 const panelLink = "inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-[0.75rem] font-medium text-sd-text hover:bg-indigo-50 hover:text-indigo-700";
-const panelField = "mt-1 block h-[2.375rem] w-full rounded-[0.625rem] border border-sd-input bg-white px-2 text-[0.8125rem] text-sd-text focus:border-indigo-500 focus:outline-none";
+const panelField = "mt-1 block h-[2.375rem] w-full rounded border border-sd-input bg-white px-2 text-[0.8125rem] text-sd-text focus:border-indigo-500 focus:outline-none";
 
 /** Phase 408: the table layout's columns that sort the list, by the sort they stand for. */
 const COLUMN_SORT: Partial<Record<string, SolutionSortKey>> = { topic: "topic", status: "status", author: "author", views: "views", helpful: "helpful", reviewAt: "reviewAt", created: "createdAt", updated: "updatedAt" };
@@ -351,7 +351,7 @@ export default async function SolutionsPage({ searchParams }: PageProps<"/soluti
                         {
                           label: "Status",
                           value: status ? (
-                            <Badge color={status.color} shape="square">
+                            <Badge color={status.color}>
                               {status.label}
                             </Badge>
                           ) : (
@@ -387,7 +387,7 @@ function TopicPanelHead({ canManage, ownerId, tree, inside, trashHref, inTrash }
   return (
     <div role="group" aria-label="Topic tools" className="border-b border-sd-border px-3 pb-2">
       <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
-        <p className="mr-auto px-1 text-[0.75rem] font-medium uppercase tracking-[0.08em] text-sd-muted">Topics</p>
+        <p className="mr-auto px-1 text-[0.75rem] font-semibold text-sd-muted">Topics</p>
         {canManage ? (
           <Link href="/solutions/topics" className={panelLink}>
             Manage topics
@@ -495,7 +495,7 @@ function solutionCell(key: string, h: SolutionHit, more: { topic: string | undef
     case "status": {
       const status = STATUS_BADGE[h.status];
       return status ? (
-        <Badge color={status.color} shape="square">
+        <Badge color={status.color}>
           {status.label}
         </Badge>
       ) : (

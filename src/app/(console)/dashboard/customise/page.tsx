@@ -28,9 +28,9 @@ export default async function CustomiseDashboardPage({ searchParams }: PageProps
   });
   return (
     <div className="space-y-4">
-      <PageHeader back={{ href: dashboard === "helpdesk" ? "/" : `/?dashboard=${dashboard}`, label: "Home" }}
+      <PageHeader back={{ href: dashboard === "helpdesk" ? "/dashboard" : `/dashboard?dashboard=${dashboard}`, label: "Dashboards" }}
         title={dashboard === "helpdesk" ? "Customise your dashboard" : `Customise your ${def.label} dashboard`}
-        description="Choose the widgets on your Home page and their width. Only you see this layout; every widget counts only what you may see."
+        description="Choose the widgets on this dashboard and their width. Only you see this layout; every widget counts only what you may see."
         actions={<ConfirmButton action={resetDashboardAction.bind(null, dashboard)} label="Back to the standard layout" variant="ghost" confirm="Use the standard layout again?" />}
       />
       <p className="text-sm text-sd-text" data-testid="layout-source">

@@ -34,7 +34,7 @@ test("Helpdesk numbers open their lists with the site kept", async ({ page }) =>
   const out = task("on", Date.now().toString(36));
   const run = JSON.parse(out.slice(out.indexOf("P371 ") + 5).trim().split("\n")[0]) as { site: string; name: string };
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
-  const home = `/?site=${run.site}`;
+  const home = `/dashboard?site=${run.site}`;
 
   // A counter: Unassigned.
   await page.goto(home);

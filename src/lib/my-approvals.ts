@@ -53,3 +53,32 @@ export async function pendingApprovalCount(userId: string): Promise<number> {
   ]);
   return approvals + problems + releases + changes + votes + signOffs.length;
 }
+
+export type PendingDecision = { key: string; kind: "request" | "problem" | "change" | "release"; number: number; title: string; what: string; at: Date | null };
+
+/**
+ * Phase 435: the decisions waiting on this person for Home, the oldest first, with the same filters
+ * as the approvals page and the count above. A stage sign-off keeps no date, so it comes last.
+ */
+export async function pendingDecisions(userId: string, take: number): Promise<PendingDecision[]> {
+  const [ids, scope] = await Promise.all([approverIdsFor(db, userId), approvalScopeFor(db, userId)]);
+  const oldest = { orderBy: { createdAt: "asc" as const }, take };
+  const record = { select: { number: true, title: true } };
+  const [requests, problems, releases, changes, votes, signOffs] = await Promise.all([
+    db.approval.findMany({ where: pendingApprovalWhereIn(scope), ...oldest, select: { id: true, createdAt: true, stage: { select: { request: { select: { number: true, subject: true } } } } } }),
+    db.problemApproval.findMany({ where: pendingProblemApprovalWhereIn(scope), ...oldest, select: { id: true, createdAt: true, level: { select: { problem: record } } } }),
+    db.releaseApproval.findMany({ where: pendingReleaseApprovalWhereIn(scope), ...oldest, select: { id: true, createdAt: true, level: { select: { release: record } } } }),
+    db.changeApproval.findMany({ where: pendingChangeApprovalWhereIn(scope), ...oldest, select: { id: true, createdAt: true, level: { select: { change: record } } } }),
+    db.cabVote.findMany({ where: pendingCabVoteWhere(ids), orderBy: { round: { createdAt: "asc" } }, take, select: { id: true, round: { select: { createdAt: true, change: record } } } }),
+    pendingSignOffs(userId),
+  ]);
+  const all: PendingDecision[] = [
+    ...requests.map((a) => ({ key: a.id, kind: "request" as const, number: a.stage.request.number, title: a.stage.request.subject, what: "Request approval", at: a.createdAt })),
+    ...problems.map((a) => ({ key: a.id, kind: "problem" as const, ...a.level.problem, what: "Problem approval", at: a.createdAt })),
+    ...releases.map((a) => ({ key: a.id, kind: "release" as const, ...a.level.release, what: "Release approval", at: a.createdAt })),
+    ...changes.map((a) => ({ key: a.id, kind: "change" as const, ...a.level.change, what: "Change approval", at: a.createdAt })),
+    ...votes.map((v) => ({ key: v.id, kind: "change" as const, ...v.round.change, what: "CAB vote", at: v.round.createdAt })),
+    ...signOffs.map((s) => ({ key: `${s.module}-${s.id}-${s.stage}`, kind: s.module === "CHANGE" ? ("change" as const) : ("release" as const), number: s.number, title: s.title, what: `${s.stageLabel} sign-off`, at: null })),
+  ];
+  return all.sort((a, b) => (a.at?.getTime() ?? Infinity) - (b.at?.getTime() ?? Infinity)).slice(0, take);
+}

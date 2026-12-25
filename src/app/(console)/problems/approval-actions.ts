@@ -25,6 +25,7 @@ function revalidate(number?: number) {
   if (number) revalidatePath(`/problems/${number}`);
   revalidatePath("/approvals");
   revalidatePath("/");
+  revalidatePath("/dashboard");
 }
 
 /** "Save and Send": the new level is sent at once when no earlier level is waiting. */

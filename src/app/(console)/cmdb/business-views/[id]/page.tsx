@@ -15,7 +15,7 @@ const ASSOCIATIONS: [keyof ViewAssociations, string][] = [
   ["contracts", "Contracts"],
 ];
 
-const heading = "mb-1.5 text-xs font-semibold uppercase tracking-[0.06em] text-sd-muted";
+const heading = "mb-1.5 text-xs font-semibold text-sd-muted";
 
 export default async function BusinessViewPage({ params }: PageProps<"/cmdb/business-views/[id]">) {
   const user = await requireUser();

@@ -24,7 +24,7 @@ test("a Problems dashboard number opens its problems in a pop-up, with Pick up a
   test.setTimeout(240_000);
   const made = task<{ site: string; pick: string; give: string; tech: string }>("on", run);
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
-  const home = `/?dashboard=problems&site=${made.site}`;
+  const home = `/dashboard?dashboard=problems&site=${made.site}`;
   await page.goto(home);
   const tile = unassigned(page);
   await expect(tile).toHaveAccessibleName("2 Unassigned and open", { timeout: 60_000 });
@@ -34,7 +34,7 @@ test("a Problems dashboard number opens its problems in a pop-up, with Pick up a
   await tile.click();
   const dialog = page.getByRole("dialog", { name: "2 Unassigned and open" });
   await expect(dialog).toBeVisible();
-  await expect(page).toHaveURL((url) => url.pathname === "/" && url.searchParams.get("dashboard") === "problems");
+  await expect(page).toHaveURL((url) => url.pathname === "/dashboard" && url.searchParams.get("dashboard") === "problems");
   await expect(dialog.getByText(/^2 problems\.$/)).toBeVisible();
   await expect(dialog.getByRole("columnheader")).toHaveText(["Problem", "Title", "Status", "Technician", "Due by", "Actions"]);
   const row = (title: string) => dialog.getByRole("row").filter({ hasText: title });

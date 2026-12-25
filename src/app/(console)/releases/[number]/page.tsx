@@ -430,7 +430,7 @@ export default async function ReleasePage({ params, searchParams }: PageProps<"/
       band={
         <StatusBand
           status={
-            <Badge color={release.status.color} shape="square">
+            <Badge color={release.status.color}>
               {release.status.name}
             </Badge>
           }

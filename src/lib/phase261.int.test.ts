@@ -7,7 +7,7 @@ import { DateTime } from "luxon";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { actingForApproval, approvalScopeFor, delegatedByScope } from "@/lib/delegation";
-import { pendingApprovalCount, pendingApprovalWhereIn } from "@/lib/my-approvals";
+import { pendingApprovalCount as countPending, pendingDecisions, pendingApprovalWhereIn } from "@/lib/my-approvals";
 import { delegateApproval, takeBackApproval } from "@/lib/requests/approval-delegation";
 import { onOperationalDay } from "@/lib/requests/approval-reminder-time";
 import { loadCalendar } from "@/lib/requests/calendar";
@@ -15,6 +15,13 @@ import { askForInfo } from "@/lib/requests/need-info";
 import { createRequest, type Actor } from "@/lib/requests/service";
 import { decideApproval, sendApprovalReminders, submitForApproval } from "@/lib/requests/service-extras";
 import { getSetting, saveSetting } from "@/lib/settings";
+
+/** The count, with Home's list (Phase 435) checked against it each time: the same decisions, no more, no fewer. */
+const pendingApprovalCount = async (userId: string) => {
+  const [count, list] = await Promise.all([countPending(userId), pendingDecisions(userId, 500)]);
+  expect(list).toHaveLength(count);
+  return count;
+};
 
 const MARK = "@p261.int.test";
 const P = "INTP261 ";

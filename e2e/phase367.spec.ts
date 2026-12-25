@@ -28,7 +28,7 @@ test("the module dashboards count what the filter keeps and open those very reco
   const label = data.siteName;
 
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
-  await page.goto("/");
+  await page.goto("/dashboard");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Helpdesk dashboard");
 
   // Problems, narrowed to the run's site and group.
@@ -76,17 +76,17 @@ test("the module dashboards count what the filter keeps and open those very reco
   for (const n of [1, 2]) await expect(page.getByText(`${label} asset ${n}`)).toBeVisible();
 
   // Customise keeps a layout per dashboard: hiding a Projects widget leaves the Helpdesk as it was.
-  await page.goto("/");
+  await page.goto("/dashboard");
   const helpdeskWidgets = await page.getByRole("heading", { level: 2 }).allTextContents();
-  await page.goto("/?dashboard=projects");
+  await page.goto("/dashboard?dashboard=projects");
   await expect(page.getByRole("heading", { name: "Projects by status", level: 2 })).toBeVisible();
   await page.getByRole("link", { name: "Customise" }).click();
   await expect(page.getByRole("heading", { name: "Customise your Projects dashboard" })).toBeVisible();
   await page.getByRole("checkbox", { name: /Projects by status/ }).uncheck();
   await page.getByRole("button", { name: "Save dashboard" }).click();
-  await expect(page).toHaveURL(/\/\?dashboard=projects$/);
+  await expect(page).toHaveURL(/\/dashboard\?dashboard=projects$/);
   await expect(page.getByRole("heading", { name: "Pending projects by type", level: 2 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Projects by status", level: 2 })).toHaveCount(0);
-  await page.goto("/");
+  await page.goto("/dashboard");
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(helpdeskWidgets);
 });

@@ -5,6 +5,8 @@ import * as z from "zod";
 
 export const NAV_TABS = [
   { href: "/", label: "Home", module: null },
+  // Phase 435: the dashboards, on a page of their own; Home is the person's own work.
+  { href: "/dashboard", label: "Dashboards", module: null },
   { href: "/requests", label: "Requests", module: "requests" },
   { href: "/approvals", label: "Approvals", module: null },
   { href: "/activities", label: "Activities", module: null },

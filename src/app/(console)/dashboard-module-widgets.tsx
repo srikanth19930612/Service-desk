@@ -132,7 +132,7 @@ export function SliceDonut({ label, slices, emptyText = "Nothing to show.", as }
 }
 
 /** Counters in a row: each a tile opening its list. */
-export function TileRow({ tiles }: { tiles: { label: string; value: number; href: string; from: string; to: string; Icon: typeof Inbox }[] }) {
+export function TileRow({ tiles }: { tiles: { label: string; value: number; href: string; from: string; Icon: typeof Inbox }[] }) {
   return (
     <div className={cx("grid grid-cols-2 gap-3 @md:grid-cols-3", tiles.length > 5 ? "@3xl:grid-cols-6" : "@3xl:grid-cols-5")}>
       {tiles.map((t) => (
@@ -150,13 +150,13 @@ export const noAccess = (ctx: ModuleCtx, title: string) => (
 
 // Fixed hues (not the accent), as the Helpdesk counters: white text keeps 4.5:1 on every stop.
 export const HUES = {
-  blue: { from: "oklch(52% 0.2 262)", to: "oklch(62% 0.17 255)" },
-  red: { from: "oklch(52% 0.21 25)", to: "oklch(60% 0.19 32)" },
-  amber: { from: "oklch(54% 0.16 50)", to: "oklch(60% 0.15 60)" },
-  violet: { from: "oklch(48% 0.24 285)", to: "oklch(57% 0.22 295)" },
-  slate: { from: "oklch(45% 0.05 292)", to: "oklch(53% 0.05 292)" },
-  green: { from: "oklch(48% 0.13 160)", to: "oklch(55% 0.13 165)" },
-  pink: { from: "oklch(50% 0.2 350)", to: "oklch(57% 0.19 0)" },
+  blue: { from: "oklch(52% 0.2 262)" },
+  red: { from: "oklch(52% 0.21 25)" },
+  amber: { from: "oklch(54% 0.16 50)" },
+  violet: { from: "oklch(48% 0.24 285)" },
+  slate: { from: "oklch(45% 0.05 264)" },
+  green: { from: "oklch(48% 0.13 160)" },
+  pink: { from: "oklch(50% 0.2 350)" },
 };
 
 // ---------------------------------------------------------------- Problems

@@ -54,7 +54,7 @@ test("standard layouts set for everyone and for a group reach the right people",
   // The technician is in the group; the editor is not.
   const techPage = await (await browser.newContext()).newPage();
   await signIn(techPage, E2E_TECH_EMAIL, process.env.E2E_TECH_PASSWORD!);
-  await techPage.goto("/");
+  await techPage.goto("/dashboard");
   await expect(widgetHeading(techPage, "My reminders")).toBeVisible();
   await expect(widgetHeading(techPage, "Requests approaching SLA violation")).toBeVisible();
   await techPage.goto("/dashboard/customise");
@@ -63,7 +63,7 @@ test("standard layouts set for everyone and for a group reach the right people",
   const editorPage = await (await browser.newContext()).newPage();
   editorPage.on("dialog", (d) => d.accept());
   await signIn(editorPage, E2E_EDITOR_EMAIL, process.env.E2E_EDITOR_PASSWORD!);
-  await editorPage.goto("/");
+  await editorPage.goto("/dashboard");
   await expect(widgetHeading(editorPage, "My reminders")).toHaveCount(0);
   await expect(widgetHeading(editorPage, "Requests approaching SLA violation")).toHaveCount(0);
   await editorPage.goto("/dashboard/customise");
@@ -80,7 +80,7 @@ test("standard layouts set for everyone and for a group reach the right people",
   // The group's layout removed: its members get everyone's.
   await adminPage.getByRole("button", { name: `Remove the layout for Technician group: ${group.name}` }).click();
   await expect(adminPage.getByRole("cell", { name: `Technician group: ${group.name}`, exact: true })).toHaveCount(0);
-  await techPage.goto("/");
+  await techPage.goto("/dashboard");
   await expect(widgetHeading(techPage, "Requests approaching SLA violation")).toHaveCount(0);
   await expect(widgetHeading(techPage, "My reminders")).toHaveCount(0);
 });

@@ -20,7 +20,7 @@ describe("cross-filtering", () => {
     expect(crossFilterOf("/requests?priority=p1&technician=t1", { priority: "p1" })).toEqual({ key: "technician", value: "t1" });
     expect(crossFilterOf("/requests?priority=p1", { priority: "p1" })).toBeNull();
   });
-  it("reads well-formed filters from Home's address", () => {
+  it("reads well-formed filters from the address", () => {
     expect(crossFiltersIn({ priority: "p1", technician: ["a", "b"], site: "s" })).toEqual({ priority: "p1" });
     expect(crossFiltersIn({ technician: "<x>" })).toEqual({});
   });

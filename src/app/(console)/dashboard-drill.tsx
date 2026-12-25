@@ -52,9 +52,9 @@ export function DrillDown({ children }: { children: ReactNode }) {
     });
   };
 
-  // Phase 386: what the number would filter the dashboard by (Home only; none already set).
+  // Phase 386: what the number would filter the dashboard by (the dashboard page only; none already set).
   const here = typeof window === "undefined" ? null : new URL(window.location.href);
-  const cross = target && here?.pathname === "/" ? crossFilterOf(target.href, crossFiltersIn(Object.fromEntries(here.searchParams))) : null;
+  const cross = target && here?.pathname === "/dashboard" ? crossFilterOf(target.href, crossFiltersIn(Object.fromEntries(here.searchParams))) : null;
   const filterDashboard = () => {
     if (!cross || !here) return;
     here.searchParams.set(cross.key, cross.value);
@@ -89,7 +89,7 @@ export function DrillDown({ children }: { children: ReactNode }) {
   const dateTime = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
   return (
-    <div onClickCapture={onClickCapture}>
+    <div onClickCapture={onClickCapture} data-drill-links>
       {children}
       <dialog ref={dialog} onClose={close} aria-labelledby="drill-title" className="w-[min(60rem,94vw)] rounded-lg p-0 shadow-xl backdrop:bg-black/30">
         <div className="flex items-center justify-between gap-3 border-b border-sd-border px-4 py-3">

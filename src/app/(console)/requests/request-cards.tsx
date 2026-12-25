@@ -3,7 +3,7 @@
 import { Shield } from "lucide-react";
 import Link from "next/link";
 import { ModuleIcon } from "@/components/screens";
-import { Badge, cx } from "@/components/ui";
+import { Badge, cx, EmptyNote } from "@/components/ui";
 import { colourStyle } from "@/lib/row-colours";
 import type { RequestRow } from "./request-table";
 
@@ -32,7 +32,7 @@ export function RequestCards({
   /** Phase 231: the row colours' opacity, for the cards a colour applies to (row.colour). */
   opacity?: number;
 }) {
-  if (!rows.length) return <p className="px-4 py-10 text-center text-[0.8667rem] text-sd-muted">No requests match.</p>;
+  if (!rows.length) return <div className="px-4 py-10 text-center text-[0.8667rem] text-sd-muted"><EmptyNote>No requests match.</EmptyNote></div>;
   if (compact) {
     return (
       <ul className="divide-y divide-sd-border" aria-label="Requests">

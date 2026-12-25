@@ -28,15 +28,15 @@ export default async function SurveyResultsPage() {
       <PageHeader title="Survey results" description="Last 90 days." />
       <div className="grid gap-3 sm:grid-cols-3">
         <Card className="p-4">
-          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Surveys sent</div>
+          <div className="text-xs font-medium text-slate-500">Surveys sent</div>
           <div className="mt-1 text-3xl font-semibold tabular-nums">{sent}</div>
         </Card>
         <Card className="p-4">
-          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Response rate</div>
+          <div className="text-xs font-medium text-slate-500">Response rate</div>
           <div className="mt-1 text-3xl font-semibold tabular-nums">{rate}%</div>
         </Card>
         <Card className="p-4">
-          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Average score (1 to 5)</div>
+          <div className="text-xs font-medium text-slate-500">Average score (1 to 5)</div>
           <div className="mt-1 text-3xl font-semibold tabular-nums">{avg._avg.score ? avg._avg.score.toFixed(2) : "—"}</div>
         </Card>
       </div>

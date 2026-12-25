@@ -151,20 +151,18 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
   return (
     <>
       {preview ? (
-        <p role="status" className="mb-4 rounded-[0.75rem] border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[0.8125rem] font-medium text-amber-900">
+        <p role="status" className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[0.8125rem] font-medium text-amber-900">
           Preview of the home page “{preview.page!.name}”. Requesters see it only when it is switched on and shared with them. Widgets follow
           your own access, so theirs may differ.
         </p>
       ) : null}
       {layout.showBanner ? (
-      /* The welcome card: a violet-to-coral gradient with the greeting and the big search. */
-      <section className="relative overflow-hidden rounded-xl bg-linear-120 from-sd-hero-from via-indigo-500 to-sd-hero-to px-6 py-9 text-white shadow-card md:px-11 md:py-12">
-        <span aria-hidden className="pointer-events-none absolute -right-16 -top-20 h-72 w-72 rounded-full bg-white/10" />
-        <span aria-hidden className="pointer-events-none absolute -bottom-24 right-40 h-56 w-56 rounded-full bg-white/10" />
+      /* The welcome card: the accent, with the greeting and the big search. */
+      <section className="relative overflow-hidden rounded-xl bg-linear-120 from-sd-hero-from to-sd-hero-to px-6 py-8 text-white md:px-10 md:py-10">
         <div className="relative max-w-3xl">
           <h1>
-            <span className="block text-[1rem] font-bold text-white/85">Hello, {first}!</span>
-            <span className="mt-2 block max-w-[18ch] text-[2rem] font-extrabold leading-[1.08] tracking-[-0.03em] text-balance md:text-[2.625rem]">{portal.welcomeText}</span>
+            <span className="block text-[1rem] font-bold text-white">Hello, {first}!</span>
+            <span className="mt-2 block max-w-[18ch] text-[1.75rem] font-bold leading-[1.15] tracking-[-0.02em] text-balance md:text-[2.125rem]">{portal.welcomeText}</span>
           </h1>
           {searchIn.length ? (
             <form action="/portal/search" method="get" role="search" aria-label="Portal search" className="mt-7 max-w-2xl">
@@ -179,12 +177,12 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
                   type="search"
                   maxLength={200}
                   placeholder={`Search ${orList(searchIn)}`}
-                  className="h-14 w-full rounded-[1rem] border-0 bg-white pl-12 pr-28 text-[1rem] text-sd-title shadow-pop placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-white/40"
+                  className="h-12 w-full rounded-md border-0 bg-white pl-12 pr-28 text-[1rem] text-sd-title shadow-pop placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-white/40"
                 />
                 <button
                   type="submit"
                   aria-label="Search"
-                  className="absolute right-2 top-1/2 flex h-10 -translate-y-1/2 items-center rounded-[0.75rem] bg-indigo-600 px-4 text-[0.875rem] font-bold text-white hover:bg-indigo-700"
+                  className="absolute right-1.5 top-1/2 flex h-9 -translate-y-1/2 items-center rounded bg-indigo-600 px-4 text-[0.875rem] font-bold text-white hover:bg-indigo-700"
                 >
                   <span aria-hidden>Search</span>
                 </button>
@@ -206,7 +204,7 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
             >
               <span
                 aria-hidden
-                className="flex h-13 w-13 shrink-0 items-center justify-center rounded-[1rem]"
+                className="flex h-13 w-13 shrink-0 items-center justify-center rounded-lg"
                 style={{ backgroundColor: `color-mix(in oklab, ${t.tone} 15%, transparent)`, color: t.tone }}
               >
                 <t.Icon className="h-6 w-6" strokeWidth={2.1} />

@@ -45,7 +45,7 @@ export default async function CompareBaselinesPage({ params, searchParams }: Pag
       </Link>
     );
   const versionSelect = (name: string, value?: number) => (
-    <select name={name} defaultValue={value ? String(value) : undefined} className="mt-1 block h-[2.125rem] rounded-[0.625rem] border border-sd-input bg-white px-2 text-sd-title">
+    <select name={name} defaultValue={value ? String(value) : undefined} className="mt-1 block h-[2.125rem] rounded border border-sd-input bg-white px-2 text-sd-title">
       {config.baselines.map((x) => (
         <option key={x.id} value={x.version}>
           Version {x.version} · {x.name}
@@ -74,13 +74,13 @@ export default async function CompareBaselinesPage({ params, searchParams }: Pag
           with
           {versionSelect("b", after?.version ?? config.baselines[0]?.version)}
         </label>
-        <button type="submit" className="h-[2.125rem] rounded-[0.625rem] border border-sd-input bg-white px-3 font-semibold text-sd-text hover:bg-slate-50">
+        <button type="submit" className="h-[2.125rem] rounded border border-sd-input bg-white px-3 font-semibold text-sd-text hover:bg-slate-50">
           Compare
         </button>
       </form>
 
       {!result || !before || !after ? (
-        <p role="status" className="rounded-[0.75rem] border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[0.8125rem] text-amber-800">
+        <p role="status" className="rounded-md border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[0.8125rem] text-amber-800">
           {config.baselines.length < 2 ? "This configuration needs two baselines to compare." : "Select two different baselines to compare."}
         </p>
       ) : (
@@ -97,7 +97,7 @@ export default async function CompareBaselinesPage({ params, searchParams }: Pag
                 ["unchanged", "Unchanged CIs", result.unchanged],
               ] as const
             ).map(([key, label, n]) => (
-              <div key={key} className="rounded-[0.875rem] border border-sd-border bg-sd-panel px-3.5 py-2.5">
+              <div key={key} className="rounded-md border border-sd-border bg-sd-panel px-3.5 py-2.5">
                 <dt className="text-xs text-sd-muted">{label}</dt>
                 <dd className="text-[1.25rem] font-bold tabular-nums text-sd-title" data-count={key}>
                   {n}

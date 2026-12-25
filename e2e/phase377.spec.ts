@@ -24,7 +24,7 @@ test("a dashboard number opens its requests in a pop-up, with Pick up and Assign
   test.setTimeout(240_000);
   const made = task<{ pick: string; give: string; tech: string }>("on", run);
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
-  await page.goto("/?dashboard=helpdesk");
+  await page.goto("/dashboard?dashboard=helpdesk");
   const tile = unassigned(page);
   await expect(tile).toBeVisible({ timeout: 60_000 });
   const href = (await tile.getAttribute("href"))!;
@@ -34,7 +34,7 @@ test("a dashboard number opens its requests in a pop-up, with Pick up and Assign
   const dialog = page.getByRole("dialog", { name: `${count} Unassigned` });
   await expect(dialog).toBeVisible();
   // The page stays: the pop-up is over the dashboard.
-  await expect(page).toHaveURL(/\/\?dashboard=helpdesk$/);
+  await expect(page).toHaveURL(/\/dashboard\?dashboard=helpdesk$/);
   await expect(dialog.getByText(new RegExp(`^${count} requests`))).toBeVisible();
   const row = (subject: string) => dialog.getByRole("row").filter({ hasText: subject });
   await expect(row(made.pick)).toBeVisible();
@@ -69,7 +69,7 @@ test("a dashboard number opens its requests in a pop-up, with Pick up and Assign
   await expect(page).toHaveURL((url) => url.pathname + url.search === href, { timeout: 60_000 });
 
   // With Ctrl, the number opens the list itself (here in a new tab), as a link does.
-  await page.goto("/?dashboard=helpdesk");
+  await page.goto("/dashboard?dashboard=helpdesk");
   const [popup] = await Promise.all([page.context().waitForEvent("page"), unassigned(page).click({ modifiers: ["Control"] })]);
   await expect(popup).toHaveURL((url) => url.pathname === "/requests", { timeout: 60_000 });
   await expect(page.getByRole("dialog")).toBeHidden();

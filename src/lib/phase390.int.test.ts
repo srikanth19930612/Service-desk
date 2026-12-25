@@ -140,7 +140,7 @@ describe("Phase 390: moving a widget to another dashboard", () => {
     session.userId = ben;
     const before = await widgetsOf(dash.source);
     // Ben posts Ana's dashboard, moving its widget to his own.
-    expect(await save(form("move:wmode0001", { move_wmode0001: dash.bens }))).toBe("REDIRECT /");
+    expect(await save(form("move:wmode0001", { move_wmode0001: dash.bens }))).toBe("REDIRECT /dashboard");
     expect(await widgetsOf(dash.source)).toEqual(before);
     expect((await widgetsOf(dash.bens)).map((w) => w.id)).toEqual(["wben00001"]);
   });

@@ -111,7 +111,7 @@ export default async function EditDashboardPage({ params, searchParams }: PagePr
   const sp = await searchParams;
   const dashboard = await dashboardFor(user, id);
   if (!dashboard) notFound();
-  const view = `/?dashboard=${customKey(id)}`;
+  const view = `/dashboard?dashboard=${customKey(id)}`;
 
   if (!dashboard.mine) {
     return (
@@ -158,7 +158,7 @@ export default async function EditDashboardPage({ params, searchParams }: PagePr
           {movedTo ? (
             <>
               {" "}
-              <Link href={`/?dashboard=${customKey(movedTo.id)}`} className="font-medium underline">
+              <Link href={`/dashboard?dashboard=${customKey(movedTo.id)}`} className="font-medium underline">
                 Open {movedTo.name}
               </Link>
             </>

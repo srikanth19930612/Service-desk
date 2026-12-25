@@ -9,12 +9,19 @@ import { addChangeApprovalLevel, decideChangeApproval, pendingChangeApprovalWher
 import { createChange } from "@/lib/changes/service";
 import { db } from "@/lib/db";
 import { actingForApproval, approvalScopeFor, approverIdsFor, delegatedByScope, type ApprovalScope } from "@/lib/delegation";
-import { pendingApprovalCount } from "@/lib/my-approvals";
+import { pendingApprovalCount as countPending, pendingDecisions } from "@/lib/my-approvals";
 import { addApprovalLevel, decideProblemApproval, pendingProblemApprovalWhereIn } from "@/lib/problems/approvals";
 import { createProblem } from "@/lib/problems/service";
 import { addReleaseApprovalLevel, decideReleaseApproval, pendingReleaseApprovalWhereIn } from "@/lib/releases/approvals";
 import { createRelease } from "@/lib/releases/service";
 import { getSetting, saveSetting } from "@/lib/settings";
+
+/** The count, with Home's list (Phase 435) checked against it each time: the same decisions, no more, no fewer. */
+const pendingApprovalCount = async (userId: string) => {
+  const [count, list] = await Promise.all([countPending(userId), pendingDecisions(userId, 500)]);
+  expect(list).toHaveLength(count);
+  return count;
+};
 
 const MARK = "@p262.int.test";
 const P = "INTP262 ";

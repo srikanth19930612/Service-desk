@@ -59,11 +59,11 @@ function SetupSearch({ sections }: { sections: SetupGroup[] }) {
         }}
         aria-label="Search in Setup"
         placeholder="Search in Setup"
-        className="h-9 w-full rounded-[0.75rem] border border-sd-input bg-white pl-3 pr-8 text-[0.8125rem] text-sd-title placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-3 focus:ring-indigo-500/15"
+        className="h-9 w-full rounded-md border border-sd-input bg-white pl-3 pr-8 text-[0.8125rem] text-sd-title placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-3 focus:ring-indigo-500/15"
       />
       <Search className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
       {open && q.trim() ? (
-        <div className="absolute right-0 top-full z-40 mt-1.5 max-h-80 w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-[0.875rem] border border-sd-border bg-white p-1.5 shadow-pop">
+        <div className="absolute right-0 top-full z-40 mt-1.5 max-h-80 w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-md border border-sd-border bg-white p-1.5 shadow-pop">
           {hits.length ? (
             <ul>
               {hits.slice(0, 15).map((h) => (

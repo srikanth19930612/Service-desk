@@ -17,13 +17,13 @@ test("a technician arranges their dashboard by keyboard and by dragging, and it 
   // Start from the standard layout.
   await page.goto("/dashboard/customise");
   await page.getByRole("button", { name: "Back to the standard layout" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
   // Customise no longer asks for order numbers; it points to arranging instead.
   await page.goto("/dashboard/customise");
   await expect(page.getByLabel(/^Order of/)).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "arrange the widgets on the dashboard" })).toHaveAttribute("href", "/?arrange=1");
+  await expect(page.getByRole("link", { name: "arrange the widgets on the dashboard" })).toHaveAttribute("href", "/dashboard?arrange=1");
 
-  await page.goto("/");
+  await page.goto("/dashboard");
   await page.getByRole("link", { name: "Arrange widgets" }).click();
   await expect(page.getByRole("heading", { name: "Arrange your Helpdesk dashboard" })).toBeVisible();
   const start = await order(page);
@@ -73,7 +73,7 @@ test("a technician arranges their dashboard by keyboard and by dragging, and it 
   await page.getByRole("combobox", { name: `Width of ${firstName}` }).selectOption(other);
   const saved = await order(page);
   await page.getByRole("button", { name: "Save layout" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByRole("heading", { name: "Arrange your Helpdesk dashboard" })).toHaveCount(0);
   await page.getByRole("link", { name: "Arrange widgets" }).click();
   await expect(arranger(page)).toBeVisible();
@@ -83,5 +83,5 @@ test("a technician arranges their dashboard by keyboard and by dragging, and it 
   // Back to the standard layout for the other tests.
   await page.goto("/dashboard/customise");
   await page.getByRole("button", { name: "Back to the standard layout" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
 });

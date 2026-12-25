@@ -208,7 +208,7 @@ function TreeList({ items, depth, currentStyle, fold }: { items: Shown[]; depth:
 function TreeItem({ item, depth, currentStyle, fold }: { item: Shown; depth: number; currentStyle: "bold" | "bar"; fold: Fold | null }) {
   const { node } = item;
   const row = cx(
-    "mx-2 flex h-9 items-center gap-1.5 rounded-[0.75rem] pr-2 text-[0.8125rem] font-medium",
+    "mx-2 flex h-9 items-center gap-1.5 rounded-md pr-2 text-[0.8125rem] font-medium",
     !node.current
       ? "text-sd-text hover:bg-indigo-50/60"
       : currentStyle === "bold"
@@ -349,7 +349,7 @@ export function TreePanel({
                 }}
                 aria-label={searchLabel}
                 placeholder="Search"
-                className="h-9 w-full rounded-[0.75rem] border border-sd-input bg-white pl-3 pr-8 text-[0.8125rem] text-sd-title placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-3 focus:ring-indigo-500/15"
+                className="h-9 w-full rounded-md border border-sd-input bg-white pl-3 pr-8 text-[0.8125rem] text-sd-title placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-3 focus:ring-indigo-500/15"
               />
               <Search className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
             </div>

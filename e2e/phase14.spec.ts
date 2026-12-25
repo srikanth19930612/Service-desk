@@ -38,13 +38,13 @@ test("a request shared with a colleague shows in their portal, read-only", async
 test("a technician customises their dashboard and goes back to the standard one", async ({ page }) => {
   page.on("dialog", (d) => d.accept());
   await signIn(page, E2E_EDITOR_EMAIL, process.env.E2E_EDITOR_PASSWORD!);
-  await page.goto("/");
+  await page.goto("/dashboard");
   await page.getByRole("link", { name: "Customise" }).click();
   await page.getByRole("checkbox", { name: /^Requests approaching SLA violation/ }).uncheck();
   await page.getByRole("checkbox", { name: /^Open requests by mode/ }).check();
   await page.getByLabel("Width of Open requests by mode").selectOption("full");
   await page.getByRole("button", { name: "Save dashboard" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByRole("heading", { name: "Open requests by mode" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Requests approaching SLA violation", exact: true })).toHaveCount(0);
 

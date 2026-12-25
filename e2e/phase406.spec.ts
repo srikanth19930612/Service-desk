@@ -23,7 +23,7 @@ test.afterAll(() => {
   task("off");
 });
 
-const home = () => `/?site=${run.site}`;
+const home = () => `/dashboard?site=${run.site}`;
 
 /** A number opens its requests in a pop-up first; "Go to list" opens the list. */
 async function openList(page: Page, link: Locator) {
@@ -174,7 +174,7 @@ test("E2E home tabs on Tasks: every Home section shows the tabs, with its own as
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
   const tabs = page.getByRole("navigation", { name: "Home sections" });
   const sections: [string, string][] = [
-    ["/", "Dashboard"],
+    ["/", "My work"],
     ["/scheduler", "Scheduler"],
     ["/scheduler?tab=team", "Tech Availability Chart"],
     ["/activities", "Tasks"],

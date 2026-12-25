@@ -10130,6 +10130,98 @@ One ZIP of records for a review of how the desk is run, made for a period and do
 Tests: `src/lib/phase433.int.test.ts` (the period, the contents, the list against the files, the
 audit entry, and seeded secrets that must not appear), `e2e/phase433.spec.ts`.
 
+## Phase 434 — A calmer look: one frame, thin lines, shapes that mean something (built)
+
+The reference's new interface was reviewed screen by screen (colours, contrast, sizes, shapes) and
+what makes it easy to read was brought here in our own colours. It is done in the shared colours
+(`src/app/globals.css`) and components, so every screen follows; no function was added or removed.
+
+- **One frame.** The page, the header and the light menu share one tint of the person's accent
+  (`--color-sd-frame`); the content sits on it as white sheets. The dark menu stays its own panel.
+- **Thin lines, not shadows.** Sheets and cards are edged by a 1px line (`--shadow-card`); only what
+  floats (menus, dialogs) has a shadow. Row lines are solid, corners are smaller, buttons have no glow.
+- **Menu.** Plain one-colour icons; where you are is a white tile with the accent on it. A desk that
+  never saved its Appearance now starts with the light menu; a saved choice stays as it is, and both
+  menus stay on offer in Setup > Appearance and My account.
+- **Shapes.** A status has small corners and a square mark, a priority is round with a flame, on every
+  list and record, so the two are told apart without colour. A record's tabs, like Home's, are
+  underlined instead of filled.
+- **Quieter type.** 600 and 700 in place of 700 and 800, smaller page titles, and small headings in
+  sentence case instead of capitals. Table heads stand on a light grey band. The greys are cooler.
+- **Contrast.** Every visible word is at least 4.5:1 against what is behind it, in light, dark, with
+  "More contrast" and in each accent. The teal accent and the red counters were darkened for it.
+- **Left out on purpose:** bold rows for unassigned requests, strongly coloured dashboard tiles, a
+  photo banner, the reference's font and drawings, and its hint and state colours under 4.5:1.
+- Not built, as they are functions rather than looks: a record that slides over the list, and the list
+  of views always open at the left.
+- `e2e/phase434.spec.ts` reads the words of eight pages in ten theme and accent pairs, and checks the
+  frame, the shapes and that nothing scrolls sideways on a phone or a laptop.
+
+No migration.
+
+## Phase 435 — Home is your own work, the dashboards have their own page (built)
+
+Asked for on 2026-12-24 ("I need the sleek design. Please check the dashboard and home page"): Home was a
+dashboard with two rows of filters above it. The reference keeps the two apart, and so does the desk now.
+Every dashboard, widget, filter and stored layout is kept.
+
+- **Home (`/`)** is the person's own work: a slim greeting in their accent (picture or initials, what
+  needs them today, the date and their site), four numbers about their requests (overdue, open, due
+  today, awaiting their update), and four lists: pending approvals, tasks, reminders and announcements.
+  - The numbers use the counters of "My summary" (`myCounts`, `myLists`), so each equals the list it opens.
+    Someone who may not see requests gets the lists without the numbers.
+  - The approvals are those of the approvals page, those taken over for a colleague included, the oldest
+    first (`pendingDecisions` in `src/lib/my-approvals.ts`); a row opens its decision there.
+  - A reminder is ticked off in place; an announcement is followed in place. Each list shows six.
+- **Dashboards (`/dashboard`)** is its own menu item under Home. One title line holds the name with the
+  drop-down, star and pin, Live updates, the joined filters, one group of icons (wall screen, arrange,
+  customise) and New; with key numbers on it, whose period adds two choices, the filters have a line of
+  their own below. From 1536 pixels the dashboards stand in a list at the left instead.
+- **Old addresses.** Home with a dashboard's parameters (`/?dashboard=releases&site=...`) leads to the
+  same dashboard (`src/lib/dashboards/href.ts`). Going back after a star or pin accepts only `/dashboard`.
+- **Quieter widgets:** headings and figures at 600 instead of 800, 12 pixel gaps, no cards that lift.
+- A menu arranged before this phase shows Dashboards right after Home; it can be moved or put under More.
+- **Left out on purpose:** the reference's photo banner, its coloured tiles, gauges and pies.
+- Tests: `src/lib/dashboards/href.test.ts`, and `e2e/phase435.spec.ts` (the numbers against their lists,
+  ticking off a reminder, an old address, the list and the drop-down, no sideways scroll on ten pages at
+  three widths). The dashboard tests of earlier phases open `/dashboard`.
+
+No migration.
+
+## Phase 436 — A request slides over the list; quicker, clearer screens (built)
+
+Asked for on 2026-12-24 ("clean and interactive and user-friendly UI ... if anyone will see and wow"), after a
+second look at the reference. Every function is kept.
+
+- **A request slides over the list.** The eye in a row, or a press on an empty part of the row, opens the
+  request in a panel from the right (`request-peek.tsx`). The list stays in view and in use beside it with
+  the row marked, so another row can be pressed next.
+  - The panel has previous and next (also the keys K and J), Pick up, Reply, Add note, Edit, Open full
+    page and Close (also Escape, which gives the focus back to the row). On a phone it fills the screen.
+  - It shows only a request the person may see, and Pick up only when they may assign it
+    (`peekRequestAction`); Pick up is the action of the request's own page.
+  - The subject still opens the full page, and the eye opened in a new tab still leads to the split view.
+- **The request list** shows a person's initials in a colour of their own before their name, from 1280
+  pixels wide. The standard columns now fit without a sideways scroll from 1280 pixels up: Group and
+  Created show from 1600 pixels (1440 before, where Due by was cut off).
+- **Reports** stand on the white sheet as the lists do. "Find a report" narrows the ready-made reports as
+  one types (every word, in the name, the description or the folder); a new folder has its own button.
+- **Signing in** (also two-factor, forgotten and new password) has the form beside a panel in the
+  organisation's accent colour (`auth-frame.tsx`); a narrow screen shows the form alone.
+- **Feedback and motion:** a thin line at the top while the next page is on its way (`nav-progress.tsx`);
+  the panel, menus and dialogs open with 120 to 180 ms of motion, all off with Reduce motion. Empty lists
+  have a quiet drawing over their sentence.
+- **No loading screens** (`loading.tsx`): with one, an address that does not exist would answer 200, not 404.
+- **Left out on purpose:** the reference's always open list of views, which would take the width the
+  columns need; the drop-down stays.
+- **Close, Cancel, Assign and the other action boxes of a request** close each other: only one is open at a time.
+- Also put right: leaving the wall screen leads back to its dashboard, not to Home; following an
+  announcement on Home shows at once.
+- Tests: `report-match.test.ts`, and `e2e/phase436.spec.ts` (the panel with its keys and Pick up, three
+  widths, the reports library, the sign-in page).
+
+No migration.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

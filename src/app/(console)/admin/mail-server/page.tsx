@@ -36,12 +36,12 @@ export default async function MailServerPage() {
       />
       <dl className="grid gap-3 rounded border border-sd-border bg-white p-4 text-sm sm:grid-cols-3">
         <div>
-          <dt className="text-xs uppercase tracking-wide text-slate-500">Support address</dt>
+          <dt className="text-xs text-slate-500">Support address</dt>
           <dd className="break-all">{info.supportAddress}</dd>
           <dd className="text-xs text-slate-500">Mail is sent from this address.</dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-slate-500">Outgoing</dt>
+          <dt className="text-xs text-slate-500">Outgoing</dt>
           {out ? (
             <>
               {out.kind === "graph" ? (
@@ -75,7 +75,7 @@ export default async function MailServerPage() {
           )}
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-slate-500">Incoming</dt>
+          <dt className="text-xs text-slate-500">Incoming</dt>
           {inc ? (
             <>
               {inc.kind === "graph" ? (

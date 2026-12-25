@@ -29,13 +29,13 @@ export function UserMenu({
     <details data-menu="account" className="relative">
       <summary
         aria-label="Account menu"
-        className="block h-10 w-10 cursor-pointer list-none rounded-full shadow-card ring-offset-2 ring-offset-sd-canvas hover:ring-2 hover:ring-indigo-300 [&::-webkit-details-marker]:hidden"
+        className="block h-10 w-10 cursor-pointer list-none rounded-full ring-offset-2 ring-offset-sd-frame hover:ring-2 hover:ring-indigo-300 [&::-webkit-details-marker]:hidden"
       >
-        <Avatar name={name} src={picture} className="h-10 w-10 bg-linear-to-br from-indigo-500 to-sd-coral text-[0.8125rem] font-bold text-white" />
+        <Avatar name={name} src={picture} className="h-10 w-10 bg-indigo-600 text-[0.8125rem] font-bold text-white" />
       </summary>
-      <div className="absolute right-0 z-50 mt-2 w-64 rounded-[0.875rem] border border-sd-border bg-white p-2 shadow-pop">
+      <div className="absolute right-0 z-50 mt-2 w-64 rounded-md border border-sd-border bg-white p-2 shadow-pop">
         <div className="mb-2 flex items-center gap-3 border-b border-sd-border px-1 pb-3 pt-1">
-          <Avatar name={name} src={picture} className="h-10 w-10 bg-linear-to-br from-indigo-500 to-sd-coral text-sm font-bold text-white" />
+          <Avatar name={name} src={picture} className="h-10 w-10 bg-indigo-600 text-sm font-bold text-white" />
           <div className="min-w-0 leading-tight">
             <div className="truncate text-[0.875rem] font-medium text-sd-title">{name}</div>
             <div className="truncate text-xs text-sd-muted">{email}</div>

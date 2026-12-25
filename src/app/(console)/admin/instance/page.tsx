@@ -55,12 +55,12 @@ export default async function InstanceSettingsPage() {
       </ActionForm>
       <dl className="grid gap-3 rounded border border-sd-border bg-white p-4 text-sm sm:grid-cols-2">
         <div>
-          <dt className="text-xs uppercase tracking-wide text-slate-500">Time zone</dt>
+          <dt className="text-xs text-slate-500">Time zone</dt>
           <dd>{appTimeZone()}</dd>
           <dd className="text-xs text-slate-500">Set in the server configuration (APP_TIME_ZONE).</dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-slate-500">Currency</dt>
+          <dt className="text-xs text-slate-500">Currency</dt>
           <dd>
             {currencyName(ops.currency)} ({ops.currency})
           </dd>

@@ -17,6 +17,7 @@ export type ReminderRecordKind = "request" | "problem" | "change" | "release";
 function revalidateReminders() {
   revalidatePath("/reminders");
   revalidatePath("/");
+  revalidatePath("/dashboard");
   revalidatePath("/portal/reminders");
   for (const p of ["/requests/[number]", "/problems/[number]", "/changes/[number]", "/releases/[number]", "/portal/requests/[number]"]) revalidatePath(p, "page");
 }
@@ -104,6 +105,13 @@ export async function deleteReminderAction(id: string): Promise<FormState> {
   await deleteReminder(user.id, id);
   revalidateReminders();
   return { ok: true, message: "Reminder removed." };
+}
+
+/** Phase 435: the tick beside a reminder on Home. Only the person's own reminder changes. */
+export async function completeReminderAction(id: string): Promise<void> {
+  const user = await requireUser();
+  await setRemindersCompleted(user.id, [id], true);
+  revalidateReminders();
 }
 
 /** The list toolbar: Delete, or "Modify reminder state to" Completed / Open, on the ticked rows. */

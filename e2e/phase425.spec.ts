@@ -49,7 +49,7 @@ test("a saved dashboard names its new widgets, text follows the screen, and the 
   await signIn(page, email, password);
 
   // Their own layout was saved before two widgets existed: Home says so, once.
-  await page.goto("/");
+  await page.goto("/dashboard");
   const notice = page.locator("[data-new-widgets]");
   await expect(notice).toContainText("2 new widgets are available: Request inflow, Open requests by category.");
   await expect(page.getByRole("group", { name: "Request inflow" })).toHaveCount(0);
@@ -61,7 +61,7 @@ test("a saved dashboard names its new widgets, text follows the screen, and the 
   await page.goto("/dashboard/customise");
   await page.getByRole("checkbox", { name: /^Request inflow/ }).uncheck();
   await page.getByRole("button", { name: "Save dashboard" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByRole("group", { name: "Request inflow" })).toHaveCount(0);
   await expect(page.locator("[data-new-widgets]")).toHaveCount(0);
   expect(await smallText(page)).toEqual([]);

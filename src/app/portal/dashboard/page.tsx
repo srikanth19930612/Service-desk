@@ -181,7 +181,7 @@ export default async function PortalDashboardPage({ searchParams }: PageProps<"/
           <p className="text-[1.0625rem] font-extrabold text-sd-title">You have not raised any requests yet.</p>
           <p className="mt-1 text-[0.875rem] text-sd-muted">Once you do, your figures and charts show here.</p>
           {tabs.has("catalog") ? (
-            <Link href="/portal/catalog" className="mt-4 inline-flex h-10 items-center rounded-[0.75rem] bg-indigo-600 px-4 text-[0.875rem] font-bold text-white hover:bg-indigo-700">
+            <Link href="/portal/catalog" className="mt-4 inline-flex h-10 items-center rounded-md bg-indigo-600 px-4 text-[0.875rem] font-bold text-white hover:bg-indigo-700">
               Raise a request
             </Link>
           ) : null}

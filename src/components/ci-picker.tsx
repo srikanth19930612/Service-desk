@@ -132,7 +132,7 @@ export function CiPicker({
           ) : null}
           {input}
           {open && shown.length > 0 ? (
-            <ul id={listId} role="listbox" aria-label={label} className="absolute z-50 mt-1.5 max-h-64 w-full overflow-auto rounded-[0.875rem] border border-sd-border bg-white p-1 shadow-pop">
+            <ul id={listId} role="listbox" aria-label={label} className="absolute z-50 mt-1.5 max-h-64 w-full overflow-auto rounded-md border border-sd-border bg-white p-1 shadow-pop">
               {shown.map((c, i) => (
                 <li
                   key={c.id}

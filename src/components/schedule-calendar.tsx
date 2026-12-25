@@ -131,7 +131,7 @@ export function ScheduleCalendar({ period, zone, first, entries, label, empty }:
   return (
     <>
       <div className="hidden rounded-lg border border-slate-200 bg-white md:block" role="region" aria-label={`${label}, ${period.title}`}>
-        <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-xs font-medium uppercase tracking-wide text-slate-500">
+        <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
           {(week ? Array.from({ length: 7 }, (_, i) => period.gridStart.plus({ days: i }).toFormat("d ccc")) : weekFrom(first)).map((w) => (
             <div key={w} className="px-2 py-1.5">
               {w}

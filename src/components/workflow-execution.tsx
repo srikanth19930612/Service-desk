@@ -83,7 +83,7 @@ export function WorkflowExecution({
             <li key={s.key} className="flex items-center gap-3">
               <section aria-label={`Stage ${i + 1}: ${s.label}`} aria-current={s.key === current.stage ? "step" : undefined} className={cx("w-44 rounded-md border bg-white shadow-sm", s.key === current.stage ? "border-indigo-400" : "border-slate-200", faded(visited))}>
                 <div className="rounded-t-md border-b border-slate-200 bg-teal-50 px-3 py-1.5">
-                  <div className="text-[0.75rem] uppercase tracking-wide text-teal-700">Stage {i + 1}</div>
+                  <div className="text-[0.75rem] text-teal-700">Stage {i + 1}</div>
                   <div className="text-sm font-medium text-slate-900">{s.label}</div>
                 </div>
                 <ul className="divide-y divide-slate-100 text-xs">

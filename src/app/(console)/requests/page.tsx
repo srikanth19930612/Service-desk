@@ -47,6 +47,7 @@ import { loadRequestBoard } from "@/lib/requests/board-data";
 import { PAGE_SIZES } from "@/lib/list-table";
 import { RequestSortMenu } from "./request-sort-menu";
 import { RequestCards } from "./request-cards";
+import { RequestPeek } from "./request-peek";
 import { RequestPreview } from "./request-preview";
 import { RequestTemplateView } from "./request-template-view";
 import { RequestTable, type RequestRow } from "./request-table";
@@ -317,7 +318,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     <>
       {views.length ? (
         <nav aria-label="My views" data-view-section className="pb-1">
-          <div className="px-2 pb-1 pt-1 text-[0.75rem] font-semibold uppercase tracking-wide text-slate-400">My views</div>
+          <div className="px-2 pb-1 pt-1 text-[0.75rem] font-semibold text-slate-400">My views</div>
           {views.map((v) => (
             <div key={v.id} data-view-label={v.name} className="flex items-center gap-1 rounded pl-2 hover:bg-slate-50">
               <Link href={viewHref(v)} className="min-w-0 flex-1 truncate py-1 text-[0.8667rem] text-slate-700 hover:text-indigo-700">
@@ -342,7 +343,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
         </ActionForm>
       </details>
       <nav aria-label="Request type" className="mt-1 border-t border-sd-border px-2 pb-1 pt-1">
-        <div className="pb-1 text-[0.75rem] font-semibold uppercase tracking-wide text-slate-400">Request type</div>
+        <div className="pb-1 text-[0.75rem] font-semibold text-slate-400">Request type</div>
         <div className="inline-flex overflow-hidden rounded border border-sd-input">
           {kinds.map((k, i) => (
             <Link
@@ -371,7 +372,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
         {timeAll ? null : <span>{timeLabel}</span>}
       </summary>
       <div className="absolute right-0 z-30 mt-1 w-60 rounded-md border border-sd-border bg-white py-1 shadow-lg">
-        <div className="px-3 pb-1 pt-1 text-[0.75rem] font-semibold uppercase tracking-wide text-slate-400">Time filter</div>
+        <div className="px-3 pb-1 pt-1 text-[0.75rem] font-semibold text-slate-400">Time filter</div>
         <form action={setTimeFilterAction}>
           <input type="hidden" name="query" value={currentQuery} />
           {(Object.keys(TIME_FILTERS) as SavedTimeFilter[]).map((k) => (
@@ -570,6 +571,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
           <RequestPreview number={p.open} user={user} prefixes={settings} />
         </div>
       ) : (
+        <RequestPeek numbers={trash ? [] : rows.map((r) => r.number)}>
         <RequestTable
           askAcknowledgement={closureRules.request.confirmAcknowledgement}
           rows={rows}
@@ -615,6 +617,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
             created: `/requests${qs(p.sort === "created" && p.dir === "asc" ? { sort: null, page: 1 } : { sort: "created", dir: "asc", page: 1 })}`,
           }}
         />
+        </RequestPeek>
       )}
     </ListScreen>
   );

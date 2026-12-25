@@ -6,7 +6,7 @@ export function BrandMark({ name, logo }: { name: string; logo: Parameters<typeo
   return logo ? (
     <Image src={logoUrl(logo)} alt="" width={128} height={28} unoptimized className="h-7 w-auto max-w-[7rem] shrink-0 object-contain" />
   ) : (
-    <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.75rem] bg-linear-to-br from-indigo-600 to-indigo-400 text-[0.9375rem] font-extrabold text-white">
+    <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-indigo-600 text-[0.9375rem] font-extrabold text-white">
       {name.trim().charAt(0).toUpperCase() || "S"}
     </span>
   );

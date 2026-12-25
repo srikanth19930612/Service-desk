@@ -173,7 +173,7 @@ export function instanceLabel(i: Instance, reportNames: ReadonlyMap<string, stri
 }
 
 /**
- * Phase 391: the widgets of a custom dashboard, by id, for the arranger on Home. The same widget
+ * Phase 391: the widgets of a custom dashboard, by id, for the arranger. The same widget
  * twice (with two charts, say) is told apart by a number, so each handle has a name of its own.
  */
 export function arrangeItems(list: Instance[], reportNames: ReadonlyMap<string, string>) {
@@ -187,7 +187,7 @@ export function arrangeItems(list: Instance[], reportNames: ReadonlyMap<string, 
 }
 
 /**
- * Phase 391: a custom dashboard as arranged on Home. `json` is the order and widths sent, by
+ * Phase 391: a custom dashboard as arranged on its page. `json` is the order and widths sent, by
  * widget id; `known` the ids the arranger started with. Each widget keeps all it has stored but
  * its place and width (read as the widget allows). One the arranger knew and left out is
  * removed; one added since arranging began stays, at the end. Unknown ids and repeats are

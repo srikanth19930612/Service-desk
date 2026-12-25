@@ -22,6 +22,7 @@ function fail(err: unknown): FormState {
 async function refresh(kind: LevelKind, approvalId: string) {
   revalidatePath("/approvals");
   revalidatePath("/");
+  revalidatePath("/dashboard");
   const number =
     kind === "problem"
       ? (await db.problemApproval.findUnique({ where: { id: approvalId }, select: { level: { select: { problem: { select: { number: true } } } } } }))?.level.problem.number

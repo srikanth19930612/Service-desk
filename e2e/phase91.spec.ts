@@ -7,7 +7,7 @@ import { signIn } from "./helpers";
 test("the standard dashboard has the trend and SLA widgets, and the trend switches period", async ({ page }) => {
   test.setTimeout(90_000);
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
-  await page.goto("/");
+  await page.goto("/dashboard");
   for (const name of ["Requests last week", "Requests approaching SLA violation", "SLA violated requests", "Unassigned and open requests", /^Requests received in the last 20 days/]) {
     await expect(page.getByRole("heading", { name })).toBeVisible();
   }
@@ -17,7 +17,7 @@ test("the standard dashboard has the trend and SLA widgets, and the trend switch
   // The period menu keeps the dashboard's site filter.
   const site = page.getByLabel("Site");
   const firstSite = await site.locator("option").nth(1).getAttribute("value");
-  await page.goto(`/?site=${firstSite}`);
+  await page.goto(`/dashboard?site=${firstSite}`);
   await page.getByLabel("Requests last week menu").click();
   await page.getByRole("link", { name: "Requests this month" }).click();
   await expect(page).toHaveURL(new RegExp(`site=${firstSite}&trend=this-month`));
@@ -26,5 +26,5 @@ test("the standard dashboard has the trend and SLA widgets, and the trend switch
   await expect(page.getByRole("link", { name: "Requests this month" })).toHaveAttribute("aria-current", "true");
   await page.getByRole("link", { name: "Requests last week" }).click();
   await expect(page.getByRole("heading", { name: "Requests last week" })).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/\\?site=${firstSite}$`));
+  await expect(page).toHaveURL(new RegExp(`/dashboard\\?site=${firstSite}$`));
 });

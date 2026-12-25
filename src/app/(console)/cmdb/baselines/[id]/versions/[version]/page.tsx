@@ -56,8 +56,8 @@ export default async function BaselinePage({ params, searchParams }: PageProps<"
           <label htmlFor="baseline-q" className="sr-only">
             Search the CIs of this baseline
           </label>
-          <input id="baseline-q" name="q" defaultValue={q} placeholder="Search CIs" className="h-[2.125rem] w-56 rounded-[0.625rem] border border-sd-input bg-white px-3 text-[0.8125rem] text-sd-title" />
-          <button type="submit" className="h-[2.125rem] rounded-[0.625rem] border border-sd-input bg-white px-3 text-[0.8125rem] font-semibold text-sd-text hover:bg-slate-50">
+          <input id="baseline-q" name="q" defaultValue={q} placeholder="Search CIs" className="h-[2.125rem] w-56 rounded border border-sd-input bg-white px-3 text-[0.8125rem] text-sd-title" />
+          <button type="submit" className="h-[2.125rem] rounded border border-sd-input bg-white px-3 text-[0.8125rem] font-semibold text-sd-text hover:bg-slate-50">
             Search
           </button>
         </form>

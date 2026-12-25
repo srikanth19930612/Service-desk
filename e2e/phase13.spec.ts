@@ -60,6 +60,7 @@ test("saved reports are filed in folders", async ({ page }) => {
   await page.getByRole("button", { name: "Save report" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "E2E Filed report" })).toBeVisible();
   await page.goto("/reports");
+  await page.getByText("New folder", { exact: true }).click();
   await page.getByLabel("New folder name").fill("E2E Monthly");
   await page.getByRole("button", { name: "Add folder" }).click();
   await expect(page.getByRole("heading", { name: "E2E Monthly" })).toBeVisible();

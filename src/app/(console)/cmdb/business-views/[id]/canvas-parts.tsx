@@ -146,7 +146,7 @@ export function CiPanelBody({
       </dl>
       {data.description ? <p className="line-clamp-4 whitespace-pre-wrap text-sd-text">{data.description}</p> : null}
       <div>
-        <h3 className="mb-1 text-xs font-semibold uppercase tracking-[0.06em] text-sd-muted">Open records</h3>
+        <h3 className="mb-1 text-xs font-semibold text-sd-muted">Open records</h3>
         <ul className="space-y-0.5 text-sd-text">
           <li>Problems: {data.problems}</li>
           <li>Changes: {data.changes}</li>
@@ -154,7 +154,7 @@ export function CiPanelBody({
         </ul>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Link href={`/cmdb/${data.id}`} className="inline-flex h-8 items-center rounded-[0.625rem] bg-indigo-600 px-3 text-[0.8125rem] font-semibold text-white hover:bg-indigo-700">
+        <Link href={`/cmdb/${data.id}`} className="inline-flex h-8 items-center rounded bg-indigo-600 px-3 text-[0.8125rem] font-semibold text-white hover:bg-indigo-700">
           Open the CI
         </Link>
         {!isBase && onToggle ? (

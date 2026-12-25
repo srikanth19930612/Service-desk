@@ -137,7 +137,7 @@ export async function HistoryTab({ requestId, number, timeZone, filter }: { requ
   const group = (legend: string, name: "hop" | "hfield", list: { value: string; label: string }[], on: string[]) =>
     list.length ? (
       <fieldset className="mb-2">
-        <legend className="px-1 pb-1 text-[0.75rem] font-medium uppercase tracking-[0.08em] text-sd-muted">{legend}</legend>
+        <legend className="px-1 pb-1 text-[0.75rem] font-semibold text-sd-muted">{legend}</legend>
         {list.map((c) => (
           <label key={c.value} className="flex items-center gap-2 rounded px-1 py-1 text-[0.8125rem] text-sd-text hover:bg-slate-50">
             <input type="checkbox" name={name} value={c.value} defaultChecked={on.includes(c.value)} />

@@ -8,7 +8,7 @@ import { isDashboardKey, layoutFromForm, withLayout, type DashboardKey } from "@
 import { db } from "@/lib/db";
 import type { FormState } from "@/lib/form";
 
-const homeOf = (dashboard: DashboardKey) => (dashboard === "helpdesk" ? "/" : `/?dashboard=${dashboard}`);
+const homeOf = (dashboard: DashboardKey) => (dashboard === "helpdesk" ? "/dashboard" : `/dashboard?dashboard=${dashboard}`);
 
 /** Saves one dashboard's layout; the person's layouts of the other dashboards are kept (Phase 367). */
 export async function saveDashboardAction(_: FormState, formData: FormData): Promise<FormState> {
@@ -21,7 +21,7 @@ export async function saveDashboardAction(_: FormState, formData: FormData): Pro
   if (!layout.length) return { error: "Choose at least one widget." };
   const row = await db.user.findUnique({ where: { id: user.id }, select: { dashboardLayout: true } });
   await db.user.update({ where: { id: user.id }, data: { dashboardLayout: withLayout(row?.dashboardLayout, dashboard, layout) } });
-  revalidatePath("/");
+  revalidatePath("/dashboard");
   redirect(homeOf(dashboard));
 }
 
@@ -32,6 +32,6 @@ export async function resetDashboardAction(raw: string): Promise<FormState> {
   const row = await db.user.findUnique({ where: { id: user.id }, select: { dashboardLayout: true } });
   const rest = withLayout(row?.dashboardLayout, dashboard, null);
   await db.user.update({ where: { id: user.id }, data: { dashboardLayout: Object.keys(rest).length ? rest : Prisma.DbNull } });
-  revalidatePath("/");
+  revalidatePath("/dashboard");
   redirect(homeOf(dashboard));
 }

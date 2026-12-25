@@ -14,6 +14,12 @@ const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.
 /** Phase 421: every run's customer mail domain ends with this. */
 const P421_DOMAIN = ".p421.e2e.test";
 
+/** Phase 435: a reminder of the test admin long past its time (the desk itself takes only future ones). */
+async function p435(note: string) {
+  const admin = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL }, select: { id: true } });
+  await db.reminder.create({ data: { userId: admin.id, note, remindAt: new Date("2020-01-02T09:00:00Z"), sentAt: new Date() } });
+}
+
 async function cleanup() {
   // Phase 418: a privacy notice a failed run left on would send every later sign-in to it.
   await db.setting.deleteMany({ where: { key: "privacyNotice" } });
@@ -3840,6 +3846,8 @@ const task = process.argv[2];(task === "setup"
   ? p422(process.argv[3], process.argv[4], process.argv[5])
   : task === "p423"
   ? p423(process.argv[3], process.argv[4])
+  : task === "p435"
+  ? p435(process.argv[3])
   : task === "p425"
   ? p425(process.argv[3])
   : task === "p432"

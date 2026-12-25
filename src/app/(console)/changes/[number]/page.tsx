@@ -562,7 +562,7 @@ export default async function ChangePage({ params, searchParams }: PageProps<"/c
       band={
         <StatusBand
           status={
-            <Badge color={change.status.color} shape="square">
+            <Badge color={change.status.color}>
               {change.status.name}
             </Badge>
           }

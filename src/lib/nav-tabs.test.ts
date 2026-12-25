@@ -26,7 +26,7 @@ describe("navigation tabs", () => {
     // Saved before Requesters existed, with Reports moved to the front.
     const saved = { order: ["/reports", "/", "/requests", "/approvals", "/activities", "/problems", "/changes", "/releases", "/solutions", "/assets", "/cmdb", "/operations"], more: [] };
     const hrefs = arrangeTabs(NAV_TABS, saved).main.map((t) => t.href);
-    expect(hrefs.slice(0, 7)).toEqual(["/reports", "/", "/requests", "/approvals", "/activities", "/requesters", "/problems"]);
+    expect(hrefs.slice(0, 7)).toEqual(["/reports", "/", "/dashboard", "/requests", "/approvals", "/activities", "/requesters"]);
   });
 
   it("reads the arrangement form and ignores empty layouts", () => {
@@ -48,7 +48,7 @@ describe("navigation tabs", () => {
     const requesters = tab("/requesters");
     expect(requesters.label).toBe("Requesters");
     // In the main row by default, after Activities.
-    expect(arrangeTabs(NAV_TABS, null).main.map((t) => t.href).slice(0, 5)).toEqual(["/", "/requests", "/approvals", "/activities", "/requesters"]);
+    expect(arrangeTabs(NAV_TABS, null).main.map((t) => t.href).slice(0, 6)).toEqual(["/", "/dashboard", "/requests", "/approvals", "/activities", "/requesters"]);
     const grants = (list: string[]) => (module: string, action: string) => list.includes(`${module}:${action}`);
     expect(canOpenTab(requesters, grants(["admin.users:manage"]))).toBe(true);
     // Viewing requests, or a "view" right on users, is not enough: the list lets people be changed.

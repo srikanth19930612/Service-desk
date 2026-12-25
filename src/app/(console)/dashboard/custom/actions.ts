@@ -28,7 +28,7 @@ const nameOf = (raw: FormDataEntryValue | null) => String(raw ?? "").trim().repl
  */
 export async function createDashboardAction(formData: FormData) {
   const user = await requireUser();
-  if (user.userType !== "TECHNICIAN") redirect("/");
+  if (user.userType !== "TECHNICIAN") redirect("/dashboard");
   const name = nameOf(formData.get("name"));
   const from = String(formData.get("from") ?? "");
   if (!name) redirect(`/dashboard/custom/new?error=name${from ? `&from=${encodeURIComponent(from)}` : ""}`);
@@ -36,18 +36,18 @@ export async function createDashboardAction(formData: FormData) {
   let description: string | null = null;
   let look = {};
   if (isDashboardKey(from)) {
-    if (!dashboardScopes(user)[DASHBOARDS[from].module]) redirect("/");
+    if (!dashboardScopes(user)[DASHBOARDS[from].module]) redirect("/dashboard");
     const row = await db.user.findUnique({ where: { id: user.id }, select: { dashboardLayout: true } });
     widgets = instancesFromLayout((await layoutFor(user, row?.dashboardLayout, from)).layout);
   } else if (customIdOf(from)) {
     const source = await dashboardFor(user, customIdOf(from)!);
-    if (!source) redirect("/");
+    if (!source) redirect("/dashboard");
     widgets = source.widgets;
     description = source.description;
     look = { width: source.width, background: source.background };
   }
   const created = await db.dashboard.create({ data: { name, description, ownerId: user.id, widgets, ...look } });
-  revalidatePath("/");
+  revalidatePath("/dashboard");
   redirect(`/dashboard/custom/${created.id}?saved=created`);
 }
 
@@ -65,7 +65,7 @@ export async function saveDashboardAction(formData: FormData) {
   const user = await requireUser();
   const id = String(formData.get("id") ?? "");
   const own = ID.test(id) ? await ownDashboard(user.id, id) : null;
-  if (!own) redirect("/");
+  if (!own) redirect("/dashboard");
   const op = String(formData.get("op") ?? "save");
   const name = nameOf(formData.get("name"));
   const description = String(formData.get("description") ?? "").trim().slice(0, 500) || null;
@@ -108,9 +108,9 @@ export async function saveDashboardAction(formData: FormData) {
     await tx.dashboardShare.createMany({ data: [...people.map((p) => ({ dashboardId: id, userId: p.id })), ...groups.map((g) => ({ dashboardId: id, groupId: g.id }))] });
   });
   if (refusal) redirect(`/dashboard/custom/${id}?error=${refusal}`);
-  revalidatePath("/");
+  revalidatePath("/dashboard");
   if (error) redirect(`/dashboard/custom/${id}?error=${error}`);
-  if (op === "view") redirect(`/?dashboard=${customKey(id)}`);
+  if (op === "view") redirect(`/dashboard?dashboard=${customKey(id)}`);
   if (moving) redirect(`/dashboard/custom/${id}?saved=moved&to=${moving.to}`);
   redirect(`/dashboard/custom/${id}?saved=${op === "save" ? "1" : "widgets"}`);
 }
@@ -124,7 +124,7 @@ function moveRefusal(stored: unknown, widget: Instance): string | null {
 }
 
 /**
- * Phase 391: the order and widths of the owner's dashboard, arranged on Home (JSON in `layout`,
+ * Phase 391: the order and widths of the owner's dashboard, arranged on its page (JSON in `layout`,
  * by widget id). Everything else each widget has is kept; see `arrangedInstances`. Someone
  * else's dashboard is not changed; a layout left with no widget is not stored.
  */
@@ -132,11 +132,11 @@ export async function arrangeCustomDashboardAction(formData: FormData) {
   const user = await requireUser();
   const id = String(formData.get("id") ?? "");
   const own = ID.test(id) ? await ownDashboard(user.id, id) : null;
-  if (!own) redirect("/");
+  if (!own) redirect("/dashboard");
   const site = String(formData.get("site") ?? "");
   const group = String(formData.get("group") ?? "");
   const back = (extra: Record<string, string> = {}) =>
-    `/?${new URLSearchParams({ dashboard: customKey(id), ...(ID.test(site) ? { site } : {}), ...(ID.test(group) ? { group } : {}), ...extra })}`;
+    `/dashboard?${new URLSearchParams({ dashboard: customKey(id), ...(ID.test(site) ? { site } : {}), ...(ID.test(group) ? { group } : {}), ...extra })}`;
   const known = new Set(String(formData.get("known") ?? "").split(",").filter((v) => v.length > 0));
   const saved = await db.$transaction(async (tx) => {
     const row = await tx.dashboard.findFirst({ where: { id, ownerId: user.id }, select: { widgets: true } });
@@ -145,7 +145,7 @@ export async function arrangeCustomDashboardAction(formData: FormData) {
     return widgets !== null;
   });
   if (!saved) redirect(back({ arrange: "1", error: "empty" }));
-  revalidatePath("/");
+  revalidatePath("/dashboard");
   redirect(back());
 }
 
@@ -153,8 +153,8 @@ export async function arrangeCustomDashboardAction(formData: FormData) {
 export async function deleteDashboardAction(id: string) {
   const user = await requireUser();
   const own = ID.test(id) ? await ownDashboard(user.id, id) : null;
-  if (!own) redirect("/");
+  if (!own) redirect("/dashboard");
   await db.dashboard.delete({ where: { id } });
-  revalidatePath("/");
-  redirect("/?deleted=dashboard");
+  revalidatePath("/dashboard");
+  redirect("/dashboard?deleted=dashboard");
 }

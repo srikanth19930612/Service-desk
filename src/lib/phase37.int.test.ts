@@ -3,13 +3,20 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Prisma } from "@/generated/prisma/client";
 import { createChange } from "@/lib/changes/service";
 import { db } from "@/lib/db";
-import { pendingApprovalCount } from "@/lib/my-approvals";
+import { pendingApprovalCount as countPending, pendingDecisions } from "@/lib/my-approvals";
 import { ownTabWhere, parseSummaryFilter, portalRequestWhere, requesterMaySeeSolution, SUMMARY_FILTERS, type SummaryFilter } from "@/lib/portal";
 import { reopensOnReply } from "@/lib/requests/reopen";
 import { addComment, createRequest, updateRequest } from "@/lib/requests/service";
 import { decideApproval, submitForApproval } from "@/lib/requests/service-extras";
 import { getSetting } from "@/lib/settings";
 import { createSolution } from "@/lib/solutions/service";
+
+/** The count, with Home's list (Phase 435) checked against it each time: the same decisions, no more, no fewer. */
+const pendingApprovalCount = async (userId: string) => {
+  const [count, list] = await Promise.all([countPending(userId), pendingDecisions(userId, 500)]);
+  expect(list).toHaveLength(count);
+  return count;
+};
 
 const MARK = "@p37.int.test";
 const P = "INTP37 ";

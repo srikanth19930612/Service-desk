@@ -154,7 +154,7 @@ export default async function SolutionPage({ params, searchParams }: PageProps<"
         <PropertiesPanel>
           <PropRow label="Solution ID">{solutionRef(solution.number, solPrefix)}</PropRow>
           <PropRow label="Status">
-            <Badge color={badge.color} shape="square">
+            <Badge color={badge.color}>
               {badge.label}
             </Badge>
           </PropRow>

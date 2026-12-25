@@ -13,6 +13,7 @@ import { parseForm, type FormState } from "@/lib/form";
 const pathsFor = (id: string) => {
   revalidatePath(`/announcements/${id}`);
   revalidatePath(`/portal/announcements/${id}`);
+  revalidatePath("/");
   revalidatePath("/announcements");
   revalidatePath("/portal/announcements");
   // Phase 351: the portal home's Announcements widget has the button too.

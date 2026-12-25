@@ -199,7 +199,8 @@ const ADMIN_PAGES = [
   ["/admin/leave", "Technician leave"],
   ["/admin/system-status", "System status"],
   ["/approvals", "My pending approvals"],
-  ["/", "Helpdesk Dashboard"],
+  ["/", "Good "],
+  ["/dashboard", "Helpdesk Dashboard"],
 ] as const;
 
 for (const [path, heading] of ADMIN_PAGES) {

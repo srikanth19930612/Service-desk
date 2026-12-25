@@ -116,7 +116,7 @@ test("banner announcements show across the console and count views", async ({ pa
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page).toHaveURL(/admin\/announcements$/);
   await page.goto("/");
-  const banner = page.getByRole("region", { name: "Announcements" });
+  const banner = page.getByRole("region", { name: "Announcements", exact: true });
   await banner.getByRole("link", { name: "E2E p35 network maintenance" }).click();
   await expect(page.getByText("1 view")).toBeVisible();
 });

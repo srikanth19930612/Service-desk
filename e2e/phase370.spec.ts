@@ -10,7 +10,7 @@ test("a wall screen shows the dashboard alone, refreshes itself and survives a s
   test.setTimeout(180_000);
   await page.clock.install();
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
-  await page.goto("/?dashboard=problems&site=none");
+  await page.goto("/dashboard?dashboard=problems&site=none");
   await page.getByRole("link", { name: "Wall screen" }).click();
   await expect(page).toHaveURL(/\/wall\?dashboard=problems&site=none$/);
   await expect(page.getByRole("heading", { name: "Problems dashboard", level: 1 })).toBeVisible();
@@ -47,5 +47,5 @@ test("a wall screen shows the dashboard alone, refreshes itself and survives a s
   await expect(page.getByLabel("Refresh")).toHaveValue("30");
 
   await page.getByRole("link", { name: "Leave the wall screen" }).click();
-  await expect(page).toHaveURL(/\/\?dashboard=problems&site=none$/);
+  await expect(page).toHaveURL(/\/dashboard\?dashboard=problems&site=none$/);
 });

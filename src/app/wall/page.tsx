@@ -1,6 +1,6 @@
 // Phase 370: the wall screen. A dashboard without the console's menus and header, for a team's TV:
 // the dashboard's name and filter, the time it was last read, and its widgets, refreshed on the
-// interval chosen (in the address). Counts are the signed-in person's, as on Home; each refresh
+// interval chosen (in the address). Counts are the signed-in person's, as on the dashboard page; each refresh
 // reads them again within their scope. A session that has ended sends the screen to sign in and
 // back here afterwards.
 import type { Metadata } from "next";
@@ -59,7 +59,7 @@ export default async function WallPage({ searchParams }: PageProps<"/wall">) {
   ]);
   const now = DateTime.now().setZone(appTimeZone());
   const filter = [siteF === "none" ? "No site" : site?.name, groupId === "none" ? "No group" : group?.name].filter(Boolean).join(" · ") || "All sites";
-  const home = `/${new URLSearchParams({ ...(current === "helpdesk" ? {} : { dashboard: current }), ...(siteId ? { site: siteId } : {}), ...(groupId ? { group: groupId } : {}) }).toString().replace(/^(?=.)/, "?")}`;
+  const home = `/dashboard${new URLSearchParams({ ...(current === "helpdesk" ? {} : { dashboard: current }), ...(siteId ? { site: siteId } : {}), ...(groupId ? { group: groupId } : {}) }).toString().replace(/^(?=.)/, "?")}`;
 
   return (
     // Phase 383: dark unless the person chose their own theme for this screen.

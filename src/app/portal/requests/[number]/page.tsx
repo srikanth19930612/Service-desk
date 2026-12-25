@@ -279,7 +279,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
                 </Link>
               ) : null}
               {canCancel ? (
-                <details className="relative">
+                <details name="record-actions" className="relative">
                   <summary className={groupItem}>{portal.cancelMode === "request" ? "Ask to cancel" : "Cancel"}</summary>
                   <div className={groupPopover}>
                     <ActionForm
@@ -295,7 +295,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
                 </details>
               ) : null}
               {reopenable ? (
-                <details className="relative">
+                <details name="record-actions" className="relative">
                   <summary className={groupItem}>Reopen</summary>
                   <div className={groupPopover}>
                     <ActionForm action={portalReply.bind(null, request.id)} submitLabel="Reopen request" className="space-y-3">

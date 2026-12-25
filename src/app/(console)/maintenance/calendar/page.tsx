@@ -69,7 +69,7 @@ export default async function MaintenanceCalendar({ searchParams }: PageProps<"/
       />
 
       <div className="hidden overflow-hidden rounded-lg border border-slate-200 bg-white md:block">
-        <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-xs font-medium uppercase tracking-wide text-slate-500">
+        <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
           {weekFrom(first).map((w) => (
             <div key={w} className="px-2 py-1.5">
               {w}

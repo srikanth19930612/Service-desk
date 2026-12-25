@@ -1,4 +1,4 @@
-// The Home dashboards (Helpdesk, Problems, Changes, Releases, Assets, Software, CMDB, Projects,
+// The dashboards (Helpdesk, Problems, Changes, Releases, Assets, Software, CMDB, Projects,
 // Purchases, Contracts), their widgets and each
 // person's layout of each (which widgets, in what order, how wide). Pure: no database access, so
 // the page, the save action and the tests share it.
@@ -16,7 +16,7 @@ const OF_SPAN: Record<number, WidgetSize> = { 2: "third", 3: "half", 4: "twothir
  * them). Each place is a container: rows of tiles inside a widget lay out by the widget's own width
  * (`@lg:`, `@3xl:`), not the screen's, so they fit at a third or half as at full width.
  */
-export const GRID_CLASS = "grid gap-4 lg:grid-cols-6";
+export const GRID_CLASS = "grid gap-3 lg:grid-cols-6";
 export const SPAN_CLASS: Record<WidgetSize, string> = {
   third: "@container min-w-0 lg:col-span-2",
   half: "@container min-w-0 lg:col-span-3",

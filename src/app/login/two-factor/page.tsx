@@ -1,3 +1,4 @@
+import { AuthFrame } from "@/components/auth-frame";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
@@ -26,42 +27,40 @@ export default async function TwoFactorPage() {
   if (stage === "enrol" && !setup && !mailStep) redirect("/login");
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-sd-canvas bg-[radial-gradient(50rem_28rem_at_15%_0%,var(--color-indigo-100),transparent),radial-gradient(40rem_24rem_at_100%_100%,color-mix(in_oklab,var(--color-sd-coral)_18%,transparent),transparent)] px-4 py-8">
-      <div className="w-full max-w-sm rounded-xl bg-white p-8 shadow-pop">
-        <h1 className="text-[1.5rem] font-extrabold tracking-[-0.025em] text-sd-title">Two-factor sign-in</h1>
-        {stage === "verify" ? (
-          <p className="mt-1 mb-6 text-[0.875rem] text-sd-muted">Open the authenticator app on your phone and enter the code it shows for {instance.name}.</p>
-        ) : mailStep ? (
-          <div className="mt-1 mb-6 space-y-3 text-sm text-slate-600">
-            <p>Your organisation asks you to use two-factor sign-in. Before setting it up, prove this is your account: we have emailed a code to {user.email}.</p>
-            <p>Enter it below, in this browser, within {PENDING_MINUTES} minutes. It may take a minute to arrive.</p>
-          </div>
-        ) : setup ? (
-          <div className="mt-1 mb-6 space-y-3 text-sm text-slate-600">
-            <p>Your organisation asks you to use two-factor sign-in. Set it up now: it takes a minute.</p>
-            <ol className="list-decimal space-y-2 pl-5">
-              <li>Install an authenticator app on your phone, such as Microsoft Authenticator or Google Authenticator, if you have none.</li>
-              {setup.qr ? (
-                <li>
-                  In the app, add an account and scan this code.
-                  {/* eslint-disable-next-line @next/next/no-img-element -- a data: address made here */}
-                  <img src={setup.qr} alt="QR code for your authenticator app" width={176} height={176} className="mx-auto mt-2 block" />
-                </li>
-              ) : null}
+    <AuthFrame>
+      <h1 className="text-[1.625rem] font-semibold tracking-[-0.03em] text-sd-title">Two-factor sign-in</h1>
+      {stage === "verify" ? (
+        <p className="mt-1 mb-6 text-[0.875rem] text-sd-muted">Open the authenticator app on your phone and enter the code it shows for {instance.name}.</p>
+      ) : mailStep ? (
+        <div className="mt-1 mb-6 space-y-3 text-sm text-slate-600">
+          <p>Your organisation asks you to use two-factor sign-in. Before setting it up, prove this is your account: we have emailed a code to {user.email}.</p>
+          <p>Enter it below, in this browser, within {PENDING_MINUTES} minutes. It may take a minute to arrive.</p>
+        </div>
+      ) : setup ? (
+        <div className="mt-1 mb-6 space-y-3 text-sm text-slate-600">
+          <p>Your organisation asks you to use two-factor sign-in. Set it up now: it takes a minute.</p>
+          <ol className="list-decimal space-y-2 pl-5">
+            <li>Install an authenticator app on your phone, such as Microsoft Authenticator or Google Authenticator, if you have none.</li>
+            {setup.qr ? (
               <li>
-                {setup.qr ? "Cannot scan? Type this key instead" : "In the app, add an account and type this key"}: <code className="font-mono text-slate-900 break-all" data-testid="setup-key">{setup.key}</code>
+                In the app, add an account and scan this code.
+                {/* eslint-disable-next-line @next/next/no-img-element -- a data: address made here */}
+                <img src={setup.qr} alt="QR code for your authenticator app" width={176} height={176} className="mx-auto mt-2 block" />
               </li>
-              <li>Enter the six-digit code the app now shows.</li>
-            </ol>
-          </div>
-        ) : (
-          <p className="mt-1 mb-6 text-[0.875rem] text-sd-muted">No code is needed for your account any more.</p>
-        )}
-        <CodeForm stage={mailStep ? "mail" : setup ? "enrol" : stage === "verify" ? "verify" : "none"} />
-        <Link href="/login" className="mt-5 block text-center text-[0.8125rem] font-medium text-indigo-700 hover:underline">
-          Sign in as someone else
-        </Link>
-      </div>
-    </main>
+            ) : null}
+            <li>
+              {setup.qr ? "Cannot scan? Type this key instead" : "In the app, add an account and type this key"}: <code className="font-mono text-slate-900 break-all" data-testid="setup-key">{setup.key}</code>
+            </li>
+            <li>Enter the six-digit code the app now shows.</li>
+          </ol>
+        </div>
+      ) : (
+        <p className="mt-1 mb-6 text-[0.875rem] text-sd-muted">No code is needed for your account any more.</p>
+      )}
+      <CodeForm stage={mailStep ? "mail" : setup ? "enrol" : stage === "verify" ? "verify" : "none"} />
+      <Link href="/login" className="mt-5 block text-center text-[0.8125rem] font-medium text-indigo-700 hover:underline">
+        Sign in as someone else
+      </Link>
+    </AuthFrame>
   );
 }

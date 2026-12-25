@@ -29,7 +29,7 @@ export default async function DashboardDefaultsPage({ searchParams }: PageProps<
     <div className="space-y-4">
       <PageHeader
         title="Dashboards"
-        description="The standard layout of each dashboard on Home, for everyone, a role or a technician group. People who have not arranged a dashboard themselves get the first that applies to them: their technician group's, else their role's, else everyone's, else the built-in one. They can still arrange or customise it for themselves."
+        description="The standard layout of each dashboard, for everyone, a role or a technician group. People who have not arranged a dashboard themselves get the first that applies to them: their technician group's, else their role's, else everyone's, else the built-in one. They can still arrange or customise it for themselves."
       />
       <nav aria-label="Dashboards" className="flex flex-wrap gap-1">
         {DASHBOARD_KEYS.map((k) => (

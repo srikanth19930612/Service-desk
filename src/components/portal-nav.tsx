@@ -24,7 +24,7 @@ export function PortalNav({ items }: { items: RailItem[] }) {
               aria-current={on ? "page" : undefined}
               // relative: the screen-reader count (sr-only, absolutely placed) stays inside the
               // scrolling row instead of widening the page on a phone.
-              className={`relative flex h-10 shrink-0 items-center gap-2 rounded-[0.75rem] px-3.5 text-[0.875rem] font-semibold ${on ? "bg-sd-title text-sd-canvas" : "bg-white text-sd-text shadow-card hover:text-indigo-700"}`}
+              className={`relative flex h-9 shrink-0 items-center gap-2 rounded-md px-3 text-[0.875rem] ${on ? "bg-sd-nav-current font-semibold text-indigo-700" : "font-medium text-sd-nav-fg hover:bg-sd-nav-hover"}`}
             >
               <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden />
               {item.label}

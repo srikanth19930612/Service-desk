@@ -209,7 +209,7 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
         >
           <PropRow label="PO ID">{`${settings.purchasePrefix}${po.number}`}</PropRow>
           <PropRow label="Status">
-            <Badge color={status.color} shape="square">
+            <Badge color={status.color}>
               {status.label}
             </Badge>
           </PropRow>

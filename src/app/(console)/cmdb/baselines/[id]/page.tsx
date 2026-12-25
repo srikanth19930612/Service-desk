@@ -18,7 +18,7 @@ const TABS = [
 ] as const;
 
 /** The action group's popover, narrowed to fit beside the back button on a phone. */
-const popover = "absolute left-0 top-full z-30 mt-1.5 w-[min(20rem,calc(100vw-5.5rem))] rounded-[0.875rem] border border-sd-border bg-white p-3 shadow-pop";
+const popover = "absolute left-0 top-full z-30 mt-1.5 w-[min(20rem,calc(100vw-5.5rem))] rounded-md border border-sd-border bg-white p-3 shadow-pop";
 
 export default async function BaselineConfigPage({ params, searchParams }: PageProps<"/cmdb/baselines/[id]">) {
   const user = await requireUser();
@@ -161,7 +161,7 @@ export default async function BaselineConfigPage({ params, searchParams }: PageP
               <form method="get" action={`/cmdb/baselines/${id}/compare`} aria-label="Compare two baselines" className="flex flex-wrap items-end gap-3 text-[0.8125rem]">
                 <label className="block font-semibold text-sd-text">
                   Compare
-                  <select name="a" defaultValue={String(baselines[1].version)} className="mt-1 block h-[2.125rem] rounded-[0.625rem] border border-sd-input bg-white px-2 text-sd-title">
+                  <select name="a" defaultValue={String(baselines[1].version)} className="mt-1 block h-[2.125rem] rounded border border-sd-input bg-white px-2 text-sd-title">
                     {baselines.map((b) => (
                       <option key={b.id} value={b.version}>
                         Version {b.version} · {b.name}
@@ -171,7 +171,7 @@ export default async function BaselineConfigPage({ params, searchParams }: PageP
                 </label>
                 <label className="block font-semibold text-sd-text">
                   with
-                  <select name="b" defaultValue={String(baselines[0].version)} className="mt-1 block h-[2.125rem] rounded-[0.625rem] border border-sd-input bg-white px-2 text-sd-title">
+                  <select name="b" defaultValue={String(baselines[0].version)} className="mt-1 block h-[2.125rem] rounded border border-sd-input bg-white px-2 text-sd-title">
                     {baselines.map((b) => (
                       <option key={b.id} value={b.version}>
                         Version {b.version} · {b.name}
@@ -179,7 +179,7 @@ export default async function BaselineConfigPage({ params, searchParams }: PageP
                     ))}
                   </select>
                 </label>
-                <button type="submit" className="h-[2.125rem] rounded-[0.625rem] border border-sd-input bg-white px-3 font-semibold text-sd-text hover:bg-slate-50">
+                <button type="submit" className="h-[2.125rem] rounded border border-sd-input bg-white px-3 font-semibold text-sd-text hover:bg-slate-50">
                   Compare
                 </button>
               </form>

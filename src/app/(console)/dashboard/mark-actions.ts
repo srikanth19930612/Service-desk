@@ -1,5 +1,5 @@
 "use server";
-// Phase 379: star or pin a dashboard (or take the star or pin off), from the Home page.
+// Phase 379: star or pin a dashboard (or take the star or pin off), from the dashboard page.
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/session";
@@ -18,8 +18,8 @@ export async function markDashboardAction(formData: FormData) {
   const { marks, full } = toggleMark(marksOf(row?.dashboardMarks), mark, ref);
   if (full) redirect(`${back}${back.includes("?") ? "&" : "?"}full=${mark}`);
   await db.user.update({ where: { id: user.id }, data: { dashboardMarks: marks } });
-  // Every Home address shows the marks (the switcher and the pinned links), so none of the copies
+  // Every dashboard address shows the marks (the switcher and the pinned links), so none of the copies
   // the browser keeps may be shown again unchanged.
-  revalidatePath("/");
+  revalidatePath("/dashboard");
   redirect(back);
 }

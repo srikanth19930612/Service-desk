@@ -265,7 +265,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
               </Link>
             ) : null}
             {canEdit && completable ? (
-              <details className="relative">
+              <details name="record-actions" className="relative">
                 <summary className={groupItem}>Close</summary>
                 <div className={groupPopover}>
                   <ActionForm action={quickUpdate.bind(null, request.id)} submitLabel="Close request" className="space-y-2">
@@ -287,7 +287,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
               </details>
             ) : null}
             {canEdit && completable ? (
-              <details className="relative">
+              <details name="record-actions" className="relative">
                 <summary className={groupItem}>Cancel</summary>
                 <div className={groupPopover}>
                   <ActionForm action={quickUpdate.bind(null, request.id)} submitLabel="Cancel request" className="space-y-2">
@@ -304,7 +304,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
             ) : null}
             {offersPickUp(request.technicianId) && !request.archivedAt && can(user, "requests", "assign") ? <ConfirmButton action={pickUp.bind(null, request.id)} label="Pick up" variant="group" /> : null}
             {canEdit && can(user, "requests", "assign") ? (
-              <details className="relative">
+              <details name="record-actions" className="relative">
                 <summary className={groupItem}>Assign</summary>
                 <div className={groupPopover}>
                   <ActionForm action={quickUpdate.bind(null, request.id)} submitLabel="Assign" className="space-y-2">
@@ -326,7 +326,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
               </details>
             ) : null}
             {canEscalate ? (
-              <details className="relative" data-escalate>
+              <details name="record-actions" className="relative" data-escalate>
                 <summary className={groupItem}>Escalate</summary>
                 <div className={cx(groupPopover, "w-[22rem]")}>
                   <ActionForm action={escalateAction.bind(null, request.id)} submitLabel="Escalate" className="space-y-2">
@@ -400,7 +400,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
       titleRight={
         canEdit ? (
           <>
-            <Link href={`/requests/${number}?compose=reply#composer`} className="inline-flex h-9 items-center gap-1.5 rounded-[0.75rem] bg-indigo-600 px-4 text-[0.8125rem] font-bold text-white shadow-[0_8px_18px_-8px_var(--color-indigo-500)] hover:bg-indigo-700">
+            <Link href={`/requests/${number}?compose=reply#composer`} className="inline-flex h-9 items-center gap-1.5 rounded-md bg-indigo-600 px-4 text-[0.8125rem] font-bold text-white hover:bg-indigo-700">
               <ReplyAll className="h-4 w-4" aria-hidden />
               Reply all
             </Link>
@@ -408,7 +408,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
               href={`/requests/${number}?compose=note#composer`}
               aria-label="Add note"
               title="Add note"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-[0.75rem] bg-amber-50 text-amber-700 hover:bg-amber-100"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md bg-amber-50 text-amber-700 hover:bg-amber-100"
             >
               <StickyNote className="h-4 w-4" aria-hidden />
             </Link>
@@ -453,7 +453,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
       }
       band={
         (request.cancelRequestedAt && request.status.statusType !== "COMPLETED") || escalationOpen || editorWaiting || request.archivedAt || request.mergedInto || request.statusSchedule ? (
-          <div className="space-y-1 rounded-[1rem] bg-amber-50 px-4 py-3 text-[0.8125rem] text-amber-900">
+          <div className="space-y-1 rounded-lg bg-amber-50 px-4 py-3 text-[0.8125rem] text-amber-900">
             {request.statusSchedule ? (
               <div className="flex flex-wrap items-center gap-2" data-band="status-schedule">
                 <span>
@@ -477,7 +477,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
                   <span className="font-medium">Waiting for the editor:</span> {request.editor?.name ?? "nobody"} is to fill in the details (since {formatDateTime(request.editorWaitingSince!, tz)}).
                 </span>
                 {canEdit ? (
-                  <details className="relative">
+                  <details name="record-actions" className="relative">
                     <summary className={cx(groupItem, "rounded border border-sd-input")}>Change editor</summary>
                     <div className={groupPopover}>
                       <ActionForm action={changeEditorAction.bind(null, request.id)} submitLabel="Change editor" className="space-y-2">
@@ -499,7 +499,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
                 </span>
                 {canEdit && can(user, "requests", "close") ? <ConfirmButton action={acceptCancelFlagAction.bind(null, request.id)} label="Accept and cancel" variant="secondary" confirm="Cancel this request as the requester asked?" /> : null}
                 {canEdit ? (
-                  <details className="relative">
+                  <details name="record-actions" className="relative">
                     <summary className={cx(groupItem, "rounded border border-sd-input")}>Reject</summary>
                     <div className={groupPopover}>
                       <ActionForm action={rejectCancelFlagAction.bind(null, request.id)} submitLabel="Keep it open" className="space-y-2">
@@ -526,7 +526,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
                   ({escalationTo ? `sent to ${escalationTo}` : "nobody was told"}).
                 </span>
                 {canHandleEscalation ? (
-                  <details className="relative">
+                  <details name="record-actions" className="relative">
                     <summary className={cx(groupItem, "rounded border border-sd-input")}>Mark handled</summary>
                     <div className={groupPopover}>
                       <ActionForm action={handleEscalationAction.bind(null, request.id)} submitLabel="Mark handled" className="space-y-2">

@@ -30,6 +30,7 @@ function revalidate(number?: number) {
   if (number) revalidatePath(`/changes/${number}`);
   revalidatePath("/approvals");
   revalidatePath("/");
+  revalidatePath("/dashboard");
 }
 
 /** "Save and Send" on a stage's Approvals. */

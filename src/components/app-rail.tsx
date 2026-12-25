@@ -18,6 +18,7 @@ import {
   Ellipsis,
   House,
   KeyRound,
+  LayoutDashboard,
   Link2,
   ListChecks,
   Megaphone,
@@ -38,6 +39,7 @@ import {
 type Icon = ComponentType<LucideProps>;
 const ICONS: Record<string, Icon> = {
   "/": House,
+  "/dashboard": LayoutDashboard,
   "/requests": Ticket,
   "/approvals": CircleCheck,
   "/activities": ListChecks,
@@ -56,6 +58,7 @@ const ICONS: Record<string, Icon> = {
 /** The sidebar's groups, by module. Modules outside these (and any custom order that splits a group) show without headings. */
 const GROUP_OF: Record<string, string> = {
   "/": "Service desk",
+  "/dashboard": "Service desk",
   "/requests": "Service desk",
   "/approvals": "Service desk",
   "/activities": "Service desk",
@@ -122,56 +125,28 @@ export function isCurrent(pathname: string, item: RailItem) {
 export const railIcon = (item: RailItem): Icon =>
   (item.icon && RAIL_ICON[item.icon]) ?? ICONS[item.href] ?? Ticket;
 
-/** Each module's colour: its icon sits on a tile of that colour, so the menu reads at a glance. */
-const MODULE_COLOUR: Record<string, string> = {
-  "/": "oklch(55% 0.25 285)",
-  "/requests": "oklch(60% 0.19 258)",
-  "/approvals": "oklch(64% 0.16 155)",
-  "/activities": "oklch(72% 0.17 65)",
-  "/requesters": "oklch(60% 0.12 205)",
-  "/problems": "oklch(62% 0.22 25)",
-  "/changes": "oklch(58% 0.23 300)",
-  "/releases": "oklch(66% 0.2 350)",
-  "/solutions": "oklch(73% 0.16 85)",
-  "/assets": "oklch(65% 0.13 185)",
-  "/cmdb": "oklch(62% 0.13 220)",
-  "/passwords": "oklch(56% 0.12 160)",
-  "/reports": "oklch(58% 0.2 270)",
-  "/operations": "oklch(60% 0.14 45)",
-  house: "oklch(55% 0.25 285)",
-  ticket: "oklch(60% 0.19 258)",
-  cart: "oklch(64% 0.16 155)",
-  book: "oklch(73% 0.16 85)",
-  monitor: "oklch(65% 0.13 185)",
-  check: "oklch(64% 0.16 155)",
-  megaphone: "oklch(66% 0.2 350)",
-  alarm: "oklch(72% 0.17 65)",
-  repeat: "oklch(58% 0.23 300)",
-  briefcase: "oklch(60% 0.14 45)",
-  link: "oklch(56% 0.03 292)",
-};
-export const railColour = (item: RailItem) =>
-  (item.icon && MODULE_COLOUR[item.icon]) ??
-  MODULE_COLOUR[item.href] ??
-  "oklch(56% 0.03 292)";
-
 /** The menu's shape (Sidebar, Compact sidebar, Top navigation) and background (Dark menu, Light menu). */
 export type RailVariant = "sidebar" | "lite" | "topbar";
 export type RailTone = "charcoal" | "white";
 
-/** Colours of the menu, its entries and the current entry, per background. */
+/**
+ * Colours of the menu, its entries and the current entry, per background. Phase 434: the light menu
+ * is part of the page's frame, its current entry a white tile; icons are plain and one colour.
+ */
 const TONE = {
   charcoal: {
-    bar: "bg-sd-ink text-sd-ink-fg border-sd-ink-line",
+    bar: "bg-sd-ink text-sd-ink-fg",
     item: "text-sd-ink-fg/85 hover:bg-sd-ink-hover hover:text-sd-ink-fg",
-    current: "bg-sd-ink-current text-sd-ink-fg font-bold",
+    current: "bg-sd-ink-current text-sd-ink-fg font-semibold",
+    icon: "",
     heading: "text-sd-ink-muted",
     count: "bg-sd-coral text-white",
   },
   white: {
-    bar: "bg-sd-nav text-sd-nav-fg border-sd-nav-line",
+    bar: "bg-sd-nav text-sd-nav-fg",
     item: "text-sd-nav-fg hover:bg-sd-nav-hover",
-    current: "bg-sd-nav-current text-sd-title font-bold",
+    current: "bg-sd-nav-current text-sd-title font-semibold",
+    icon: "text-indigo-700",
     heading: "text-sd-nav-muted",
     count: "bg-sd-coral text-white",
   },
@@ -180,20 +155,20 @@ const TONE = {
 /**
  * An entry's box per shape. In the phone drawer every shape is a full-width row; from the md
  * breakpoint the sidebar shows icon and label in a row, the compact one only the icon (the
- * label is its name and tooltip) and the top navigation an underlined tab. The label needs a line
+ * label is its name and tooltip) and the top navigation a row of them. The label needs a line
  * of its own height: it clips what is too long, and would clip the tails of g, p and q as well.
  */
 const SHAPE = {
   sidebar: {
-    link: "h-11 gap-3 rounded-[0.875rem] px-2 text-[0.875rem] font-medium",
+    link: "h-11 gap-3 rounded-md px-2.5 text-[0.875rem] font-medium md:h-9",
     label: "truncate leading-5",
   },
   lite: {
-    link: "h-11 gap-3 rounded-[0.875rem] px-2 text-[0.875rem] font-medium md:h-11 md:w-11 md:justify-center md:px-0",
+    link: "h-11 gap-3 rounded-md px-2.5 text-[0.875rem] font-medium md:h-10 md:w-10 md:justify-center md:px-0",
     label: "truncate leading-5 md:sr-only",
   },
   topbar: {
-    link: "h-11 gap-3 rounded-[0.875rem] px-2 text-[0.875rem] font-medium md:h-9 md:gap-2 md:rounded-[0.75rem] md:pl-1 md:pr-3",
+    link: "h-11 gap-3 rounded-md px-2.5 text-[0.875rem] font-medium md:h-9 md:gap-2 md:px-3",
     label: "truncate leading-5",
   },
 } as const;
@@ -212,27 +187,18 @@ function RailLink({
   const Icon =
     (item.icon && RAIL_ICON[item.icon]) ?? ICONS[item.href] ?? Ticket;
   const count = item.count ?? 0;
-  const colour = railColour(item);
   return (
     <Link
       href={item.href}
       aria-current={current ? "page" : undefined}
       title={variant === "lite" ? item.label : undefined}
-      className={`relative flex shrink-0 items-center leading-none ${SHAPE[variant].link} ${TONE[tone].item} ${current ? TONE[tone].current : ""}`}
+      className={`relative flex shrink-0 items-center leading-none ${SHAPE[variant].link} ${current ? TONE[tone].current : TONE[tone].item}`}
     >
-      <span
+      <Icon
+        className={`h-5 w-5 shrink-0 ${current ? TONE[tone].icon : ""}`}
+        strokeWidth={1.75}
         aria-hidden
-        className={`flex shrink-0 items-center justify-center rounded-[0.625rem] ${variant === "topbar" ? "h-7 w-7 md:h-7 md:w-7" : "h-8 w-8"}`}
-        style={{
-          backgroundColor: `color-mix(in oklab, ${colour} ${tone === "charcoal" ? 28 : 15}%, transparent)`,
-          color:
-            tone === "charcoal"
-              ? `color-mix(in oklab, ${colour} 55%, white)`
-              : colour,
-        }}
-      >
-        <Icon className="h-[1.0625rem] w-[1.0625rem]" strokeWidth={2.1} />
-      </span>
+      />
       <span className={SHAPE[variant].label}>{item.label}</span>
       {count > 0 ? (
         <span
@@ -328,13 +294,16 @@ export function AppRail({
   const top = variant === "topbar";
   const lite = variant === "lite";
   const t = TONE[tone];
-  // Phones: a drawer from the left. Wide screens: a floating card down the left, a narrow one of
-  // icons, or a floating bar under the top bar.
+  // Phones: a drawer from the left. Wide screens: a column down the left, a narrow one of icons, or a
+  // bar under the top bar. The light bar runs from edge to edge: it is the frame, and the page
+  // scrolls under it.
+  // With no panel of its own, the light menu's name stands level with the search box.
+  const level = tone === "white" ? "md:pt-0.5" : "";
   const panel = top
-    ? "md:left-4 md:right-4 md:top-16 md:bottom-auto md:h-14 md:w-auto md:flex-row md:items-center md:rounded-[1.125rem] md:px-2 md:py-0"
+    ? `${tone === "white" ? "md:left-0 md:right-0 md:rounded-none md:px-4" : "md:left-4 md:right-4 md:rounded-lg md:px-2"} md:top-16 md:bottom-auto md:h-14 md:w-auto md:flex-row md:items-center md:py-0`
     : lite
-      ? "md:left-3 md:top-3 md:bottom-3 md:w-[4.25rem] md:items-center md:rounded-[1.375rem] md:px-2"
-      : "md:left-3 md:top-3 md:bottom-3 md:w-60 md:rounded-[1.375rem]";
+      ? `md:left-3 md:top-3 md:bottom-3 md:w-[4.25rem] md:items-center md:rounded-xl md:px-2 ${level}`
+      : `md:left-3 md:top-3 md:bottom-3 md:w-60 md:rounded-xl ${level}`;
   const groups = top || lite ? [{ title: null, items: main }] : grouped(main);
   return (
     <>
@@ -344,7 +313,7 @@ export function AppRail({
         aria-expanded={open}
         aria-controls="module-menu"
         aria-label={open ? "Close menu" : "Open menu"}
-        className="fixed left-2 top-2.5 z-50 flex h-10 w-10 items-center justify-center rounded-[0.75rem] bg-white text-sd-muted shadow-card hover:text-sd-title md:hidden"
+        className="fixed left-2 top-2.5 z-50 flex h-10 w-10 items-center justify-center rounded-md bg-white text-sd-muted shadow-card hover:text-sd-title md:hidden"
       >
         {open ? (
           <X className="h-5 w-5" aria-hidden />
@@ -362,7 +331,7 @@ export function AppRail({
       <div
         id="module-menu"
         data-open={open ? "" : undefined}
-        className={`fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] flex-col rounded-r-[1.375rem] px-3 py-4 shadow-pop ${open ? "flex" : "hidden"} md:flex md:z-40 md:shadow-card ${t.bar} ${panel}`}
+        className={`fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] md:max-w-none flex-col rounded-r-xl px-3 py-4 shadow-pop ${open ? "flex" : "hidden"} md:flex md:z-40 md:shadow-none ${t.bar} ${panel}`}
       >
         {brand && !top ? (
           <div
@@ -375,7 +344,7 @@ export function AppRail({
           <Link
             href={cta.href}
             title={lite ? cta.label : undefined}
-            className={`mb-4 flex h-11 shrink-0 items-center justify-center gap-2 rounded-[0.875rem] bg-indigo-600 text-[0.875rem] font-bold text-white shadow-[0_8px_18px_-8px_var(--color-indigo-500)] hover:bg-indigo-700 ${lite ? "md:w-11" : ""}`}
+            className={`mb-4 flex h-10 shrink-0 items-center justify-center gap-2 rounded-md bg-indigo-600 text-[0.875rem] font-semibold text-white hover:bg-indigo-700 ${lite ? "md:w-10" : ""}`}
           >
             <Plus
               className="h-[1.125rem] w-[1.125rem] shrink-0"
@@ -402,7 +371,7 @@ export function AppRail({
               >
                 {g.title ? (
                   <div
-                    className={`px-2.5 pb-1 text-[0.75rem] font-bold uppercase tracking-[0.09em] ${t.heading}`}
+                    className={`px-2.5 pb-1 text-[0.75rem] font-semibold ${t.heading}`}
                   >
                     {g.title}
                   </div>
@@ -429,20 +398,16 @@ export function AppRail({
                 title={lite ? "More" : undefined}
                 className={`flex cursor-pointer list-none items-center leading-none [&::-webkit-details-marker]:hidden ${SHAPE[variant].link} ${t.item}`}
               >
-                <span
+                <Ellipsis
+                  className="h-5 w-5 shrink-0"
+                  strokeWidth={1.75}
                   aria-hidden
-                  className={`flex shrink-0 items-center justify-center rounded-[0.625rem] ${tone === "charcoal" ? "bg-white/10" : "bg-slate-100"} ${top ? "h-7 w-7" : "h-8 w-8"}`}
-                >
-                  <Ellipsis
-                    className="h-[1.0625rem] w-[1.0625rem]"
-                    strokeWidth={2.1}
-                  />
-                </span>
+                />
                 <span className={SHAPE[variant].label}>More</span>
               </summary>
               <div
                 data-more-menu
-                className={`z-50 mt-1 max-h-[calc(100dvh-4.5rem)] min-w-52 overflow-y-auto rounded-[0.875rem] border border-sd-border bg-white p-1.5 text-sd-text shadow-pop md:absolute md:mt-0 ${
+                className={`z-50 mt-1 max-h-[calc(100dvh-4.5rem)] min-w-52 overflow-y-auto rounded-md border border-sd-border bg-white p-1.5 text-sd-text shadow-pop md:absolute md:mt-0 ${
                   top
                     ? "md:right-0 md:top-12"
                     : `md:top-[var(--more-shift,0px)] md:max-h-[calc(100dvh-1rem)] ${lite ? "md:left-14" : "md:left-[calc(100%+0.75rem)]"}`
@@ -452,7 +417,7 @@ export function AppRail({
                   <Link
                     key={`${i}-${item.href}`}
                     href={item.href}
-                    className="flex items-center gap-2 rounded-[0.625rem] px-3 py-2 text-[0.8125rem] font-medium text-sd-text hover:bg-indigo-50 hover:text-indigo-700"
+                    className="flex items-center gap-2 rounded px-3 py-2 text-[0.8125rem] font-medium text-sd-text hover:bg-indigo-50 hover:text-indigo-700"
                   >
                     {item.label}
                   </Link>

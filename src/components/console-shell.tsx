@@ -5,6 +5,7 @@ import { AnnouncementBanner } from "@/components/announcement-banner";
 import { AppRail } from "@/components/app-rail";
 import { HeaderTools, NotificationBell, SetupGear } from "@/components/header-tools";
 import { MenuCloser } from "@/components/menu-closer";
+import { NavProgress } from "@/components/nav-progress";
 import { MultiSelectClicks } from "@/components/multi-select-clicks";
 import { RecentMenu } from "@/components/recent-menu";
 import { UserMenu } from "@/components/user-menu";
@@ -27,9 +28,9 @@ import { instanceSettings } from "@/lib/instance";
 import { BrandMark } from "@/components/brand-mark";
 
 /**
- * The technician console shell: the module menu (a floating sidebar card by default; a compact
- * card of icons or a floating bar along the top by choice) and a top row with search, New and
- * the person's tools. Pages sit on the canvas as white cards. The caller checks who may see it.
+ * The technician console shell: the module menu (a sidebar by default; a compact column of icons
+ * or a bar along the top by choice) and a top row with search, New and the person's tools. Phase 434:
+ * the two are one tinted frame, and pages lie on it as white sheets. The caller checks who may see it.
  */
 export async function ConsoleShell({ user, children }: { user: CurrentUser; children: ReactNode }) {
   const isAdmin = user.grants.some((g) => g.module.startsWith("admin."));
@@ -68,7 +69,7 @@ export async function ConsoleShell({ user, children }: { user: CurrentUser; chil
   const createItems = quickCreateItems(user);
   const cta = createItems.some((i) => i.href === "/requests/new") ? { href: "/requests/new", label: "Raise a request" } : undefined;
   const brand = (
-    <Link href="/" className="flex min-w-0 items-center gap-2.5 rounded-[0.75rem] text-[1rem] font-extrabold tracking-[-0.015em]" title={nav.style === "lite" ? instance.name : undefined}>
+    <Link href="/" className="flex min-w-0 items-center gap-2.5 rounded-md text-[1rem] font-extrabold tracking-[-0.015em]" title={nav.style === "lite" ? instance.name : undefined}>
       <BrandMark name={instance.name} logo={instance.logo} />
       <span className={`truncate ${nav.style === "lite" ? "md:sr-only" : ""}`}>{instance.name}</span>
     </Link>
@@ -78,7 +79,7 @@ export async function ConsoleShell({ user, children }: { user: CurrentUser; chil
     <div className="min-h-screen">
       <AppRail main={tabs.main.map(item)} more={tabs.more.map(item)} variant={nav.style} tone={nav.background} brand={brand} cta={cta} />
       <div className={`flex min-h-screen flex-col ${room}`}>
-        <header className="sticky top-0 z-30 flex h-16 items-center gap-2 bg-sd-canvas/85 pl-14 pr-3 backdrop-blur-md md:px-6">
+        <header className="sticky top-0 z-30 flex h-16 items-center gap-2 bg-sd-frame pl-14 pr-3 md:px-6">
           {/* The name of the desk: on phones beside the menu button, and on wide screens when the menu has no room for it. */}
           <Link href="/" className={`mr-1 flex min-w-0 shrink items-center gap-2.5 text-[1rem] font-extrabold tracking-[-0.015em] text-sd-title ${nav.style === "sidebar" ? "md:hidden" : ""}`}>
             {nav.style === "topbar" ? <BrandMark name={instance.name} logo={instance.logo} /> : null}
@@ -92,7 +93,7 @@ export async function ConsoleShell({ user, children }: { user: CurrentUser; chil
             </div>
             <Link
               href="/team"
-              className="hidden h-10 items-center gap-1.5 rounded-[0.75rem] bg-white px-3 text-[0.8125rem] font-semibold text-sd-muted shadow-card hover:text-sd-title sm:flex"
+              className="hidden h-10 items-center gap-1.5 rounded-md px-2.5 text-[0.8125rem] font-semibold text-sd-muted hover:bg-sd-nav-hover hover:text-sd-title sm:flex"
               aria-label={`Team, ${online} technician${online === 1 ? "" : "s"} online`}
             >
               <Users className="h-[1.125rem] w-[1.125rem]" strokeWidth={1.75} aria-hidden />
@@ -102,7 +103,7 @@ export async function ConsoleShell({ user, children }: { user: CurrentUser; chil
             {chatWaiting !== null ? (
               <Link
                 href="/chats"
-                className="flex h-10 items-center gap-1.5 rounded-[0.75rem] bg-white px-3 text-[0.8125rem] font-semibold text-sd-muted shadow-card hover:text-sd-title"
+                className="flex h-10 items-center gap-1.5 rounded-md px-2.5 text-[0.8125rem] font-semibold text-sd-muted hover:bg-sd-nav-hover hover:text-sd-title"
                 aria-label={`Live chat, ${chatWaiting} waiting`}
               >
                 <MessageCircle className="h-[1.125rem] w-[1.125rem]" strokeWidth={1.75} aria-hidden />
@@ -121,6 +122,7 @@ export async function ConsoleShell({ user, children }: { user: CurrentUser; chil
       {/* Closes the <details data-menu> drop-downs on a choice, Escape, a click outside or a navigation. */}
       <Suspense fallback={null}>
         <MenuCloser />
+        <NavProgress />
         <MultiSelectClicks />
       </Suspense>
     </div>

@@ -156,9 +156,9 @@ async function Inflow({ ctx }: { ctx: WidgetCtx }) {
   const counts = await Promise.all(windows.map((w) => db.request.count({ where: { AND: [ctx.scope, { createdAt: w.createdAt }] } })));
   // Fixed hues, as the counters: the colour only tells the three apart, the words say which is which.
   const look = {
-    "24h": { Icon: Clock, from: "oklch(52% 0.2 262)", to: "oklch(62% 0.17 255)" },
-    "7d": { Icon: CalendarDays, from: "oklch(48% 0.24 285)", to: "oklch(57% 0.22 295)" },
-    "30d": { Icon: CalendarRange, from: "oklch(48% 0.13 160)", to: "oklch(55% 0.13 165)" },
+    "24h": { Icon: Clock, from: "oklch(52% 0.2 262)" },
+    "7d": { Icon: CalendarDays, from: "oklch(48% 0.24 285)" },
+    "30d": { Icon: CalendarRange, from: "oklch(48% 0.13 160)" },
   } as const;
   return (
     <div role="group" aria-label="Request inflow" className="grid grid-cols-1 gap-3 @lg:grid-cols-3">
@@ -189,29 +189,47 @@ async function ByCategory({ ctx }: { ctx: WidgetCtx }) {
   );
 }
 
-async function Tiles({ ctx }: { ctx: WidgetCtx }) {
+/** The person's own open requests, counted with the same filters as the lists they open. */
+export async function myCounts(ctx: WidgetCtx) {
   const { user, open, overdue } = ctx;
   const start = DateTime.fromJSDate(ctx.now, { zone: appTimeZone() }).startOf("day");
-  const [mine, myOverdue, today, unassigned, onHold, approvals, awaiting] = await Promise.all([
+  const [mine, myOverdue, today, awaiting] = await Promise.all([
     db.request.count({ where: { AND: [open, { technicianId: user.id }] } }),
     db.request.count({ where: { AND: [open, { technicianId: user.id }, overdue] } }),
     db.request.count({ where: { AND: [open, { technicianId: user.id }, { resolutionDueAt: { gte: start.toJSDate(), lt: start.plus({ days: 1 }).toJSDate() } }] } }),
+    db.request.count({ where: { AND: [open, { technicianId: user.id, awaitingSince: { not: null } }] } }),
+  ]);
+  return { mine, myOverdue, today, awaiting };
+}
+
+/** The lists those counts open. */
+export const myLists = (ctx: WidgetCtx) => ({
+  mine: listHref(ctx, { view: "mine" }),
+  myOverdue: listHref(ctx, { view: "overdue", technician: ctx.user.id }),
+  today: listHref(ctx, { view: "due_today", technician: ctx.user.id }),
+  awaiting: listHref(ctx, { view: "awaiting", technician: ctx.user.id }),
+});
+
+async function Tiles({ ctx }: { ctx: WidgetCtx }) {
+  const { user, open } = ctx;
+  const [{ mine, myOverdue, today, awaiting }, unassigned, onHold, approvals] = await Promise.all([
+    myCounts(ctx),
     db.request.count({ where: { AND: [open, { technicianId: null }] } }),
     db.request.count({ where: { AND: [open, { status: { stopTimer: true } }] } }),
     pendingApprovalCount(user.id),
-    db.request.count({ where: { AND: [open, { technicianId: user.id, awaitingSince: { not: null } }] } }),
   ]);
+  const lists = myLists(ctx);
   return (
     // Fixed hues (not the accent): white text keeps 4.5:1 or better on every stop. My approvals
     // opens the approvals page, which has no site or group: it counts every pending approval.
     <div className="grid grid-cols-2 gap-3 @xl:grid-cols-4 @3xl:grid-cols-7">
-      <Tile label="My open" value={mine} href={listHref(ctx, { view: "mine" })} from="oklch(52% 0.2 262)" to="oklch(62% 0.17 255)" Icon={Ticket} />
-      <Tile label="My overdue" value={myOverdue} href={listHref(ctx, { view: "overdue", technician: user.id })} from="oklch(52% 0.21 25)" to="oklch(60% 0.19 32)" Icon={AlarmClock} />
-      <Tile label="My due today" value={today} href={listHref(ctx, { view: "due_today", technician: user.id })} from="oklch(54% 0.16 50)" to="oklch(60% 0.15 60)" Icon={CalendarClock} />
-      <Tile label="Unassigned" value={unassigned} href={listHref(ctx, { view: "unassigned" })} from="oklch(48% 0.24 285)" to="oklch(57% 0.22 295)" Icon={Inbox} />
-      <Tile label="On hold" value={onHold} href={listHref(ctx, { view: "on_hold" })} from="oklch(45% 0.05 292)" to="oklch(53% 0.05 292)" Icon={CirclePause} />
-      <Tile label="My approvals" value={approvals} href="/approvals" from="oklch(48% 0.13 160)" to="oklch(55% 0.13 165)" Icon={CircleCheck} />
-      <Tile label="Awaiting my update" value={awaiting} href={listHref(ctx, { view: "awaiting", technician: user.id })} from="oklch(50% 0.2 350)" to="oklch(57% 0.19 0)" Icon={MessageSquareReply} />
+      <Tile label="My open" value={mine} href={lists.mine} from="oklch(52% 0.2 262)" Icon={Ticket} />
+      <Tile label="My overdue" value={myOverdue} href={lists.myOverdue} from="oklch(52% 0.21 25)" Icon={AlarmClock} />
+      <Tile label="My due today" value={today} href={lists.today} from="oklch(54% 0.16 50)" Icon={CalendarClock} />
+      <Tile label="Unassigned" value={unassigned} href={listHref(ctx, { view: "unassigned" })} from="oklch(48% 0.24 285)" Icon={Inbox} />
+      <Tile label="On hold" value={onHold} href={listHref(ctx, { view: "on_hold" })} from="oklch(45% 0.05 264)" Icon={CirclePause} />
+      <Tile label="My approvals" value={approvals} href="/approvals" from="oklch(48% 0.13 160)" Icon={CircleCheck} />
+      <Tile label="Awaiting my update" value={awaiting} href={lists.awaiting} from="oklch(50% 0.2 350)" Icon={MessageSquareReply} />
     </div>
   );
 }
@@ -399,7 +417,7 @@ async function Completed({ ctx }: { ctx: WidgetCtx }) {
 export const dashboardHref = (ctx: Pick<WidgetCtx, "filters" | "range">, extra: Record<string, string>) => {
   // Phase 385: the chosen period stays (it is not in `filters`, which the request list reads).
   const q = new URLSearchParams({ ...ctx.filters, ...ctx.range.params, ...extra }).toString();
-  return q ? `/?${q}` : "/";
+  return q ? `/dashboard?${q}` : "/dashboard";
 };
 
 async function Trend({ ctx }: { ctx: WidgetCtx }) {
@@ -472,7 +490,7 @@ async function NextDue({ ctx }: { ctx: WidgetCtx }) {
       <AllClear>No open request reaches its target in the next 3 hours.</AllClear>
       {rows.length ? (
         <div>
-          <p className="mb-1 text-[0.75rem] font-semibold uppercase tracking-wide text-sd-muted">Next due</p>
+          <p className="mb-1 text-[0.75rem] font-semibold text-sd-muted">Next due</p>
           <RequestList rows={rows} settings={ctx.settings} empty="" />
         </div>
       ) : null}
@@ -694,7 +712,7 @@ async function Itsm({ ctx }: { ctx: WidgetCtx }) {
       <ul className="grid grid-cols-2 gap-3 text-sm">
         {items.map((i) => (
           <li key={i.label}>
-            <Link href={i.href} className="block rounded-[0.875rem] bg-sd-bubble p-3 hover:bg-indigo-50">
+            <Link href={i.href} className="block rounded-md bg-sd-bubble p-3 hover:bg-indigo-50">
               <span className="block text-xs text-slate-500">{i.label}</span>
               <span className="block text-2xl font-semibold tabular-nums">{i.value}</span>
             </Link>

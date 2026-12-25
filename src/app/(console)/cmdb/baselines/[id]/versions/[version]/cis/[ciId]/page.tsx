@@ -102,7 +102,7 @@ export default async function CompareCiPage({ params, searchParams }: PageProps<
         {modifiedOnly ? <input type="hidden" name="fields" value="modified" /> : null}
         <label className="block font-semibold text-sd-text">
           Compare version {baseline.version} with
-          <select name="with" defaultValue={other ? String(other.version) : ""} className="mt-1 block h-[2.125rem] rounded-[0.625rem] border border-sd-input bg-white px-2 text-sd-title">
+          <select name="with" defaultValue={other ? String(other.version) : ""} className="mt-1 block h-[2.125rem] rounded border border-sd-input bg-white px-2 text-sd-title">
             <option value="">Current values</option>
             {config.baselines
               .filter((b) => b.version !== baseline.version)
@@ -113,22 +113,22 @@ export default async function CompareCiPage({ params, searchParams }: PageProps<
               ))}
           </select>
         </label>
-        <button type="submit" className="h-[2.125rem] rounded-[0.625rem] border border-sd-input bg-white px-3 font-semibold text-sd-text hover:bg-slate-50">
+        <button type="submit" className="h-[2.125rem] rounded border border-sd-input bg-white px-3 font-semibold text-sd-text hover:bg-slate-50">
           Compare
         </button>
       </form>
 
       <dl className="grid gap-3 sm:grid-cols-2" data-item="sides">
         {[leftSide, rightSide].map((s, i) => (
-          <div key={i} className="rounded-[0.875rem] border border-sd-border bg-sd-panel px-3.5 py-2.5">
-            <dt className="text-xs font-semibold uppercase tracking-[0.06em] text-sd-muted">{i === 0 ? "Before" : "After"}</dt>
+          <div key={i} className="rounded-md border border-sd-border bg-sd-panel px-3.5 py-2.5">
+            <dt className="text-xs font-semibold text-sd-muted">{i === 0 ? "Before" : "After"}</dt>
             <dd className="mt-0.5 font-semibold text-sd-title">{s.title}</dd>
             <dd className="text-xs text-sd-muted">{s.detail}</dd>
           </div>
         ))}
       </dl>
       {missing ? (
-        <p role="status" className="rounded-[0.75rem] border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[0.8125rem] text-amber-800">
+        <p role="status" className="rounded-md border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[0.8125rem] text-amber-800">
           {missing}
         </p>
       ) : null}
@@ -161,7 +161,7 @@ export default async function CompareCiPage({ params, searchParams }: PageProps<
             {[...new Set(shownRows.map((x) => x.section))].map((section) => (
               <Fragment key={section}>
                 <tr className="bg-sd-panel">
-                  <th colSpan={3} scope="colgroup" className="px-4 py-2 text-left text-xs font-semibold uppercase tracking-[0.06em] text-sd-muted">
+                  <th colSpan={3} scope="colgroup" className="px-4 py-2 text-left text-xs font-semibold text-sd-muted">
                     {section}
                   </th>
                 </tr>

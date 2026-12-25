@@ -311,7 +311,7 @@ async function CmdbOverview({ ctx }: { ctx: ModuleCtx }) {
   const counts = await Promise.all(sets.map((s) => db.ci.count({ where: ciWhere(ctx, s.where) })));
   return (
     <div role="group" aria-label={title}>
-      <TileRow tiles={sets.map((s, i) => ({ label: s.label, value: counts[i], href: s.href, from: s.hue.from, to: s.hue.to, Icon: s.Icon }))} />
+      <TileRow tiles={sets.map((s, i) => ({ label: s.label, value: counts[i], href: s.href, from: s.hue.from, Icon: s.Icon }))} />
     </div>
   );
 }

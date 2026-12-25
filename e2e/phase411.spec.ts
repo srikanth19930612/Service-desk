@@ -55,7 +55,7 @@ test("a project task is on time through its due day, and has no clock time, in I
   await page.goto("/dashboard/customise");
   await page.getByRole("checkbox", { name: /^My open tasks/ }).check();
   await page.getByRole("button", { name: "Save dashboard" }).click();
-  await expect(page).toHaveURL(/\/$/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
 
   try {
     for (const [name, zone] of [["India", ""], ["New York", "America/New_York"]]) {
@@ -92,7 +92,7 @@ test("a project task is on time through its due day, and has no clock time, in I
       }
 
       // The dashboard's open tasks.
-      await page.goto("/");
+      await page.goto("/dashboard");
       for (const t of tasks) {
         const item = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: t.title, exact: true }) });
         const due = item.getByText(t.on.toFormat("d LLL yyyy"), { exact: true });
@@ -154,6 +154,6 @@ test("a project task is on time through its due day, and has no clock time, in I
     await expect(page.getByText("Scheduled End Time :")).toHaveCount(0);
     await page.goto("/dashboard/customise");
     await page.getByRole("button", { name: "Back to the standard layout" }).click();
-    await expect(page).toHaveURL(/\/$/, { timeout: 30_000 });
+    await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
   }
 });

@@ -16,3 +16,25 @@ export function Avatar({ name, src, className }: { name: string | null | undefin
     </span>
   );
 }
+
+/** A hue that stays the same for a name, so a person is told apart at a glance in a list. Pure. */
+export const hueOf = (name: string) => [...name].reduce((h, c) => (h * 31 + c.codePointAt(0)!) % 360, 7);
+
+/**
+ * Phase 436: a person's initials in a small round of their own colour, before their name in lists.
+ * Decoration beside a name that is written out. The colours are mixed from the surface and the title
+ * colour, so the initials keep their contrast in light and dark.
+ */
+export function PersonAvatar({ name, className }: { name: string; className?: string }) {
+  const own = `oklch(58% 0.15 ${hueOf(name)})`;
+  return (
+    <span
+      aria-hidden
+      data-avatar="initials"
+      className={cx("inline-flex shrink-0 items-center justify-center rounded-full font-semibold leading-none", "text-[0.75rem] tracking-[-0.04em]", className ?? "h-6 w-6")}
+      style={{ backgroundColor: `color-mix(in oklab, ${own} 18%, var(--color-sd-surface))`, color: `color-mix(in oklab, ${own} 40%, var(--color-sd-title))` }}
+    >
+      {initialsOf(name)}
+    </span>
+  );
+}

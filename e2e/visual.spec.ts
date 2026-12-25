@@ -47,6 +47,8 @@ test("console screens", async ({ page }) => {
   await defaultLook(page);
   await page.goto("/");
   await shot(page, "home");
+  await page.goto("/dashboard");
+  await shot(page, "dashboard");
   await page.goto("/requests/new");
   await shot(page, "request-new-empty");
   await page.getByRole("combobox", { name: "Requester" }).fill("E2E Requester");

@@ -6,6 +6,7 @@ import { BrandMark } from "@/components/brand-mark";
 import type { RailItem } from "@/components/app-rail";
 import { HeaderTools, NotificationBell } from "@/components/header-tools";
 import { MenuCloser } from "@/components/menu-closer";
+import { NavProgress } from "@/components/nav-progress";
 import { MultiSelectClicks } from "@/components/multi-select-clicks";
 import { PortalNav } from "@/components/portal-nav";
 import { UserMenu } from "@/components/user-menu";
@@ -60,7 +61,7 @@ export async function PortalShell({ user, children }: { user: CurrentUser; child
 
   return (
     <div className="flex min-h-screen flex-col">
-      <div className="sticky top-0 z-30 bg-sd-canvas/85 backdrop-blur-md">
+      <div className="sticky top-0 z-30 bg-sd-frame">
         <header className="flex h-16 items-center gap-3 px-3 md:px-6">
           <Link href="/portal" className="mr-2 flex min-w-0 shrink items-center gap-2.5 text-[1rem] font-extrabold tracking-[-0.015em] text-sd-title">
             <BrandMark name={title} logo={instance.logo} />
@@ -111,6 +112,7 @@ export async function PortalShell({ user, children }: { user: CurrentUser; child
       {/* Closes the <details data-menu> drop-downs on a choice, Escape, a click outside or a navigation. */}
       <Suspense fallback={null}>
         <MenuCloser />
+        <NavProgress />
         <MultiSelectClicks />
       </Suspense>
     </div>

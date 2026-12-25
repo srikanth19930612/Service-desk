@@ -58,7 +58,7 @@ const isBlank = (v: ReactNode) => v === null || v === undefined || v === "" || v
 export type ViewLink = { key: string; label: string; href: string };
 export type Crumb = { label: string; href: string };
 
-const viewTitle = "text-[1.375rem] font-semibold leading-8 tracking-[-0.015em] text-sd-title";
+const viewTitle = "text-[1.25rem] font-semibold leading-8 tracking-[-0.015em] text-sd-title";
 
 /** The current view as the page title, with the other views in a drop-down. */
 export function ViewSelector({
@@ -121,7 +121,7 @@ export function ViewSelector({
         {v.label}
       </Link>
     );
-  const sectionHeading = "px-2 pb-1 pt-1 text-[0.75rem] font-medium uppercase tracking-[0.08em] text-sd-muted";
+  const sectionHeading = "px-2 pb-1 pt-1 text-[0.75rem] font-semibold text-sd-muted";
   const selector = !views?.length ? (
     <div className="flex items-baseline gap-2">
       <h1 className={viewTitle}>{title}</h1>
@@ -136,7 +136,7 @@ export function ViewSelector({
         </span>
         {count ? <span className="ml-1 text-[0.875rem] font-normal tabular-nums text-sd-muted">{count}</span> : null}
       </summary>
-      <nav data-view-menu className="absolute left-0 z-40 mt-1.5 max-h-[min(36rem,80vh)] w-[min(20rem,calc(100vw-2rem))] overflow-y-auto rounded-[0.875rem] border border-sd-border bg-white p-1.5 shadow-pop" aria-label={label}>
+      <nav data-view-menu className="absolute left-0 z-40 mt-1.5 max-h-[min(36rem,80vh)] w-[min(20rem,calc(100vw-2rem))] overflow-y-auto rounded-md border border-sd-border bg-white p-1.5 shadow-pop" aria-label={label}>
         {search}
         {favourites}
         {sections ? (
@@ -257,7 +257,7 @@ export function FilterPanel({ active, children, label = "Filter" }: { active: bo
         <ListFilterPlus className="h-4 w-4" aria-hidden />
         {active ? <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border-2 border-sd-surface bg-indigo-600" aria-hidden /> : null}
       </summary>
-      <div className="absolute left-0 z-30 mt-1.5 w-[min(60rem,calc(100vw-6rem))] rounded-[0.875rem] border border-sd-border bg-white p-4 shadow-pop">{children}</div>
+      <div className="absolute left-0 z-30 mt-1.5 w-[min(60rem,calc(100vw-6rem))] rounded-md border border-sd-border bg-white p-4 shadow-pop">{children}</div>
     </details>
   );
 }
@@ -365,16 +365,16 @@ export function NewSplitButton({
   const menu = templates?.length && templateHref ? templates : null;
   const caretLabel = templatesLabel ?? `${label} from a template`;
   return (
-    <div className="relative inline-flex h-8 items-stretch rounded-[0.625rem] bg-indigo-600 text-[0.8125rem] font-bold text-white shadow-[0_6px_16px_-6px_var(--color-indigo-500)]">
-      <Link href={href} className={cx("inline-flex items-center whitespace-nowrap px-3 hover:bg-indigo-700", menu ? "rounded-l-[0.625rem]" : "rounded-[0.625rem]")}>
+    <div className="relative inline-flex h-8 items-stretch rounded bg-indigo-600 text-[0.8125rem] font-semibold text-white">
+      <Link href={href} className={cx("inline-flex items-center whitespace-nowrap px-3 hover:bg-indigo-700", menu ? "rounded-l" : "rounded")}>
         {label}
       </Link>
       {menu && templateHref ? (
         <details data-menu="new-templates" className="border-l border-white/25">
-          <summary title={caretLabel} aria-label={caretLabel} className="flex h-full cursor-pointer list-none items-center rounded-r-[0.625rem] px-2 hover:bg-indigo-700 [&::-webkit-details-marker]:hidden">
+          <summary title={caretLabel} aria-label={caretLabel} className="flex h-full cursor-pointer list-none items-center rounded-r px-2 hover:bg-indigo-700 [&::-webkit-details-marker]:hidden">
             <ChevronDown className="h-3.5 w-3.5" aria-hidden />
           </summary>
-          <div className="absolute left-0 top-full z-30 mt-1 w-56 rounded-[0.875rem] border border-sd-border bg-white p-1 font-normal text-sd-text shadow-pop">
+          <div className="absolute left-0 top-full z-30 mt-1 w-56 rounded-md border border-sd-border bg-white p-1 font-normal text-sd-text shadow-pop">
             {menu.map((t) => (
               <Link key={t.id} href={templateHref(t.id)} className={menuItem}>
                 {t.name}
@@ -419,7 +419,7 @@ export type ModuleKind = "incident" | "service" | "problem" | "change" | "releas
 export function ModuleIcon({ module, size = "sm", decorative = size === "lg" }: { module: ModuleKind; size?: "sm" | "lg"; decorative?: boolean }) {
   const m = MODULE_ICON[module];
   const a11y = decorative ? { "aria-hidden": true as const } : { role: "img", "aria-label": m.label };
-  const box = size === "lg" ? "h-12 w-12 rounded-[0.875rem]" : "h-6 w-6 rounded-[0.5rem]";
+  const box = size === "lg" ? "h-12 w-12 rounded-md" : "h-6 w-6 rounded-[0.5rem]";
   return (
     <span
       {...a11y}
@@ -527,17 +527,22 @@ export function TaskRing({ done, total, percent }: { done: number; total: number
 
 export type RecordTab = { key: string; label: string; href: string; badge?: string };
 
-/** A record's tabs: a pill switcher, the current one lifted onto a white pill (and marked as the current page). */
+// Phase 434: a tab on a line. Its own line covers the row's, so the current one shows in the accent.
+const tabLink = "-mb-px border-b-2 px-3 py-2 text-[0.8125rem] font-medium";
+const tabOn = "border-indigo-600 font-semibold text-indigo-700";
+const tabOff = "border-transparent text-sd-muted hover:border-sd-input hover:text-sd-title";
+
+/** A record's tabs, on a line; the current one underlined in the accent (and marked as the current page). */
 export function RecordTabs({ tabs, current, label = "Sections", more = [], extra }: { tabs: RecordTab[]; current?: string; label?: string; /** Tabs folded under a More menu (a layout setting). */ more?: RecordTab[]; /** After the tabs, such as a link to arrange them. */ extra?: ReactNode }) {
   const inMore = more.find((t) => t.key === current);
   return (
-    <nav aria-label={label} className="flex flex-wrap items-center gap-1 rounded-[0.875rem] bg-sd-bubble p-1">
+    <nav aria-label={label} className="flex flex-wrap items-center gap-x-1 border-b border-sd-border">
       {tabs.map((t) => (
         <Link
           key={t.key}
           href={t.href}
           aria-current={t.key === current ? "page" : undefined}
-          className={cx("rounded-[0.625rem] px-3 py-1.5 text-[0.8125rem] font-semibold", t.key === current ? "bg-white text-indigo-700 shadow-card" : "text-sd-muted hover:text-sd-title")}
+          className={cx(tabLink, t.key === current ? tabOn : tabOff)}
         >
           {t.label}
           {t.badge ? <span className="ml-1.5 text-[0.75rem] tabular-nums text-sd-muted">{t.badge}</span> : null}
@@ -548,12 +553,12 @@ export function RecordTabs({ tabs, current, label = "Sections", more = [], extra
         <details data-menu="more-tabs" className="relative">
           <summary
             aria-label="More tabs"
-            className={cx("flex cursor-pointer list-none items-center gap-1 rounded-[0.625rem] px-3 py-1.5 text-[0.8125rem] font-semibold [&::-webkit-details-marker]:hidden", inMore ? "bg-white text-indigo-700 shadow-card" : "text-sd-muted hover:text-sd-title")}
+            className={cx(tabLink, "flex cursor-pointer list-none items-center gap-1 [&::-webkit-details-marker]:hidden", inMore ? tabOn : tabOff)}
           >
             {inMore ? inMore.label : "More"}
             <ChevronDown className="h-4 w-4" aria-hidden />
           </summary>
-          <div className="absolute left-0 top-full z-30 mt-1 min-w-48 rounded-[0.875rem] border border-sd-border bg-white p-1 shadow-pop">
+          <div className="absolute left-0 top-full z-30 mt-1 min-w-48 rounded-md border border-sd-border bg-white p-1 shadow-pop">
             {more.map((t) => (
               <Link key={t.key} href={t.href} aria-current={t.key === current ? "page" : undefined} className={cx(menuItem, t.key === current && "font-medium text-indigo-700")}>
                 {t.label}
@@ -585,14 +590,15 @@ export function BackButton({ href, label }: { href: string; label: string }) {
 /**
  * The record's joined action buttons: one outline with dividers between the items. Items use
  * the groupItem class (ConfirmButton variant "group" for server actions); a <details> item
- * needs `relative` and its panel the groupPopover class.
+ * needs `relative` and its panel the groupPopover class. Phase 436: such items share the name
+ * "record-actions", so opening one closes the other and no panel covers another.
  */
 export function ActionGroup({ children }: { children: ReactNode }) {
   return (
     <div
       role="group"
       aria-label="Record actions"
-      className="inline-flex flex-wrap items-stretch gap-1.5 [&>a]:rounded-md [&>a]:border [&>a]:border-sd-input [&>button]:rounded-md [&>button]:border [&>button]:border-sd-input [&>details>summary]:rounded-md [&>details>summary]:border [&>details>summary]:border-sd-input [&>form>button]:rounded-md [&>form>button]:border [&>form>button]:border-sd-input"
+      className="inline-flex flex-wrap items-stretch gap-1.5 [&>a]:rounded [&>a]:border [&>a]:border-sd-input [&>button]:rounded [&>button]:border [&>button]:border-sd-input [&>details>summary]:rounded [&>details>summary]:border [&>details>summary]:border-sd-input [&>form>button]:rounded [&>form>button]:border [&>form>button]:border-sd-input"
     >
       {children}
     </div>
@@ -600,27 +606,27 @@ export function ActionGroup({ children }: { children: ReactNode }) {
 }
 
 /** The panel of a <details> in the action group (Close, Cancel, Assign), opening to the right. */
-export const groupPopover = "absolute left-0 top-full z-30 mt-1.5 w-80 rounded-[0.875rem] border border-sd-border bg-white p-3 shadow-pop";
+export const groupPopover = "absolute left-0 top-full z-30 mt-1.5 w-80 rounded-md border border-sd-border bg-white p-3 shadow-pop";
 
 /** The same panel opening to the left, for the association links at the right edge of the properties card. */
-export const assocPopover = "absolute right-0 top-full z-30 mt-1.5 w-80 rounded-[0.875rem] border border-sd-border bg-white p-3 shadow-pop";
+export const assocPopover = "absolute right-0 top-full z-30 mt-1.5 w-80 rounded-md border border-sd-border bg-white p-3 shadow-pop";
 
 /** The "Actions" drop-down at the right of a record's action bar. */
 export function ActionsMenu({ children }: { children: ReactNode }) {
   return (
     <details data-menu="actions" className="relative">
-      <summary className={cx(groupItem, "rounded-md border border-sd-input")}>
+      <summary className={cx(groupItem, "rounded border border-sd-input")}>
         Actions
         <ChevronDown className="h-3.5 w-3.5 text-sd-muted" aria-hidden />
       </summary>
-      <div className="absolute right-0 z-30 mt-1.5 w-max min-w-[13.5rem] max-w-[min(22rem,calc(100vw-2rem))] rounded-[0.875rem] border border-sd-border bg-white p-1 shadow-pop">{children}</div>
+      <div className="absolute right-0 z-30 mt-1.5 w-max min-w-[13.5rem] max-w-[min(22rem,calc(100vw-2rem))] rounded-md border border-sd-border bg-white p-1 shadow-pop">{children}</div>
     </details>
   );
 }
 
 /** A group heading inside the Actions menu ("Notify", "Custom"). */
 export function MenuHeading({ children }: { children: ReactNode }) {
-  return <div className="px-2.5 pb-1 pt-2 text-[0.75rem] font-medium uppercase tracking-[0.08em] text-sd-muted">{children}</div>;
+  return <div className="px-2.5 pb-1 pt-2 text-[0.75rem] font-semibold text-sd-muted">{children}</div>;
 }
 
 /** A link row of the Actions menu. Server actions use ConfirmButton variant "menu" instead. */
@@ -696,7 +702,7 @@ export function MetaField({ label, children }: { label: string; children: ReactN
 }
 
 const panelSummary =
-  "flex cursor-pointer list-none items-center gap-1 py-2 text-[0.75rem] font-medium uppercase tracking-[0.08em] text-sd-muted hover:text-sd-title [&::-webkit-details-marker]:hidden";
+  "flex cursor-pointer list-none items-center gap-1 py-2 text-[0.875rem] font-semibold text-sd-title hover:text-indigo-700 [&::-webkit-details-marker]:hidden";
 const panelChevron = "ml-auto h-3.5 w-3.5 text-slate-400 [details:not([open])>summary>&]:-rotate-90";
 
 /**
@@ -706,7 +712,7 @@ const panelChevron = "ml-auto h-3.5 w-3.5 text-slate-400 [details:not([open])>su
  */
 export function PropertiesPanel({ title = "Properties", children, sections }: { title?: string; children: ReactNode; sections?: ReactNode }) {
   return (
-    <div className="divide-y divide-dashed divide-sd-border rounded-xl bg-white px-4 py-1 shadow-card">
+    <div className="divide-y divide-sd-border rounded-xl bg-white px-4 py-1 shadow-card">
       <details open>
         <summary className={panelSummary}>
           {title}
@@ -752,9 +758,9 @@ export function CountBox({ children }: { children: ReactNode }) {
   return <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-slate-100 px-1.5 text-[0.75rem] font-medium tabular-nums text-sd-text">{children}</span>;
 }
 
-/** The small uppercase "Associations" heading of a properties card. */
+/** The small "Associations" heading of a properties card. */
 export function AssocHeading({ children }: { children: ReactNode }) {
-  return <h3 className="border-t border-sd-border pt-3 text-[0.75rem] font-medium uppercase tracking-[0.08em] text-sd-muted">{children}</h3>;
+  return <h3 className="border-t border-sd-border pt-3 text-[0.75rem] font-semibold text-sd-muted">{children}</h3>;
 }
 
 /** "Associated incidents   4": a label with its count boxed on the right; a link when `href` is set. */
@@ -799,15 +805,15 @@ export function AssocRow({ label, actions, children }: { label: ReactNode; actio
  */
 export function StatusBand({ status, children, empty }: { status: ReactNode; children?: ReactNode; empty?: ReactNode }) {
   return (
-    <div className="flex flex-wrap rounded-[1rem] bg-indigo-50/70">
-      <div className="min-w-[8.5rem] shrink-0 rounded-l-[1rem] bg-indigo-100/70 px-4 py-3">
-        <div className="text-[0.75rem] font-medium uppercase tracking-[0.08em] text-sd-muted">Status</div>
+    <div className="flex flex-wrap rounded-lg bg-indigo-50/70">
+      <div className="min-w-[8.5rem] shrink-0 rounded-l-lg bg-indigo-100/70 px-4 py-3">
+        <div className="text-[0.75rem] font-semibold text-sd-muted">Status</div>
         <div className="mt-1.5">{status}</div>
       </div>
       <div className="min-w-0 flex-1 px-4 py-3">
         {isBlank(children) ? (
           <>
-            <div className="text-[0.75rem] font-medium uppercase tracking-[0.08em] text-sd-muted">Transitions</div>
+            <div className="text-[0.75rem] font-semibold text-sd-muted">Transitions</div>
             <p className="mt-1.5 text-[0.8125rem] text-sd-muted">{empty ?? "No life cycle applies, so the status is changed by editing the record."}</p>
           </>
         ) : (
@@ -860,7 +866,7 @@ export function StageNav({
   const at = stages.findIndex((s) => s.key === current);
   return (
     <nav aria-label="Stages and sections" className="py-3 text-[0.8125rem]">
-      <div className="flex h-8 items-center gap-2 px-4 text-[0.75rem] font-medium uppercase tracking-[0.08em] text-sd-muted">
+      <div className="flex h-8 items-center gap-2 px-4 text-[0.75rem] font-semibold text-sd-muted">
         <Layers className="h-3.5 w-3.5" aria-hidden />
         Stages
       </div>
@@ -1006,7 +1012,7 @@ export function TimelineEntry({
     <div
       className={cx(
         "px-4 py-3",
-        note ? "rounded-[1.125rem] border border-amber-200 bg-amber-50" : mine ? "rounded-[1.125rem] rounded-tr-[0.375rem] bg-indigo-50" : "rounded-[1.125rem] rounded-tl-[0.375rem] bg-sd-bubble",
+        note ? "rounded-lg border border-amber-200 bg-amber-50" : mine ? "rounded-lg rounded-tr-[0.375rem] bg-indigo-50" : "rounded-lg rounded-tl-[0.375rem] bg-sd-bubble",
       )}
     >
       <div className="text-[0.875rem] leading-relaxed whitespace-pre-wrap text-sd-text">{children}</div>
@@ -1042,7 +1048,7 @@ export function TimelineEntry({
 }
 
 /**
- * The reference's record page: the action bar on the grey canvas, then a white record card
+ * The reference's record page: the action bar on the frame, then a white record card
  * (title block, band, tabs, content; an optional stage navigator on its left) with the
  * properties beside it.
  */
@@ -1095,7 +1101,7 @@ export function RecordScreen({
 }) {
   return (
     <div className="flex flex-col gap-4">
-      {/* The action bar on the canvas: back, the record's actions, then its menu and previous / next. */}
+      {/* The action bar on the frame: back, the record's actions, then its menu and previous / next. */}
       <div className="flex flex-wrap items-center gap-2">
         {actions}
         {menu || prevNext ? (
@@ -1116,7 +1122,7 @@ export function RecordScreen({
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                   {reference ? <span className="font-mono text-[0.875rem] leading-8 text-sd-ref">{reference}</span> : null}
-                  <h1 className="text-[1.625rem] font-extrabold leading-9 tracking-[-0.025em] text-sd-title">{title}</h1>
+                  <h1 className="text-[1.375rem] font-semibold leading-8 tracking-[-0.015em] text-sd-title">{title}</h1>
                   {badges}
                   {titleRight ? <div className="ml-auto flex items-center gap-2">{titleRight}</div> : null}
                 </div>
@@ -1188,7 +1194,7 @@ export function FormScreen({
           </Link>
         ) : null}
         <div className="min-w-0">
-          <h1 className="text-[1.375rem] font-extrabold leading-8 tracking-[-0.02em] text-sd-title">{title}</h1>
+          <h1 className="text-[1.25rem] font-semibold leading-8 tracking-[-0.015em] text-sd-title">{title}</h1>
           {subtitle ? <p className="text-[0.8125rem] text-sd-muted">{subtitle}</p> : null}
         </div>
         {picker || right ? (

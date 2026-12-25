@@ -1,11 +1,18 @@
 // Phase 44: problem approvals (levels, rules, delegation) and the problem's conversations.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { pendingApprovalCount } from "@/lib/my-approvals";
+import { pendingApprovalCount as countPending, pendingDecisions } from "@/lib/my-approvals";
 import { addApprovalLevel, decideProblemApproval, deleteApprovalLevel } from "@/lib/problems/approvals";
 import { problemConversations } from "@/lib/problems/conversations";
 import { sendProblemNotification } from "@/lib/problems/notify";
 import { createProblem, restoreProblem, trashProblem, updateProblem, type ProblemActor } from "@/lib/problems/service";
+
+/** The count, with Home's list (Phase 435) checked against it each time: the same decisions, no more, no fewer. */
+const pendingApprovalCount = async (userId: string) => {
+  const [count, list] = await Promise.all([countPending(userId), pendingDecisions(userId, 500)]);
+  expect(list).toHaveLength(count);
+  return count;
+};
 
 const MARK = "@p44.int.test";
 const P = "INTP44 ";

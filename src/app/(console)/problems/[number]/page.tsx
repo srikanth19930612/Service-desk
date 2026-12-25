@@ -171,7 +171,7 @@ export default async function ProblemPage({ params, searchParams }: PageProps<"/
   const isOnline = problem.technicianId ? online.has(problem.technicianId) : false;
   const tabHref = (key: string) => `/problems/${number}?tab=${key}`;
   const statusBadge = (
-    <Badge color={status.color} shape="square">
+    <Badge color={status.color}>
       {status.label}
     </Badge>
   );

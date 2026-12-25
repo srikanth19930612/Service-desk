@@ -3,9 +3,16 @@
 // the stage cannot be left while a level waits, delegates may decide, and My approvals counts them.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { pendingApprovalCount } from "@/lib/my-approvals";
+import { pendingApprovalCount as countPending, pendingDecisions } from "@/lib/my-approvals";
 import { addReleaseApprovalLevel, decideReleaseApproval, deleteReleaseApprovalLevel } from "@/lib/releases/approvals";
 import { advanceRelease, createRelease, type ReleaseActor } from "@/lib/releases/service";
+
+/** The count, with Home's list (Phase 435) checked against it each time: the same decisions, no more, no fewer. */
+const pendingApprovalCount = async (userId: string) => {
+  const [count, list] = await Promise.all([countPending(userId), pendingDecisions(userId, 500)]);
+  expect(list).toHaveLength(count);
+  return count;
+};
 
 const MARK = "@p134.int.test";
 const P = "INTP134 ";

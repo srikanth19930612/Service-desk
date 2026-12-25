@@ -1,7 +1,7 @@
 // Phase 386: cross-filtering. A number on the dashboard that counts one priority or one
 // technician's requests can narrow the whole dashboard to them ("Filter the dashboard by this" in
 // its pop-up). These are the two filters every Helpdesk number and the request list share, so the
-// dashboard's links keep exactly what they count. Pure, for the pop-up, Home and tests.
+// dashboard's links keep exactly what they count. Pure, for the pop-up, the dashboard page and tests.
 
 /** The dashboard filters a number can set, with the request list's own parameter names. */
 export const CROSS_KEYS = ["priority", "technician"] as const;
@@ -35,7 +35,7 @@ export function crossFilterOf(href: string, already: Partial<Record<CrossKey, st
   return found.length === 1 ? found[0] : null;
 }
 
-/** The cross-filters in Home's address, well-formed only. */
+/** The cross-filters in the dashboard address, well-formed only. */
 export function crossFiltersIn(sp: Record<string, unknown>): Partial<Record<CrossKey, string>> {
   const out: Partial<Record<CrossKey, string>> = {};
   for (const k of CROSS_KEYS) {

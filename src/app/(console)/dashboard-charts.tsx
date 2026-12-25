@@ -19,20 +19,20 @@ export const editDashboardHref = (dashboard: `d:${string}`) => `/dashboard/custo
 export const customiseHref = (dashboard: DashboardKey = "helpdesk") => (dashboard === "helpdesk" ? "/dashboard/customise" : `/dashboard/customise?dashboard=${dashboard}`);
 
 /** Phase 368: the dashboard in arrange mode. */
-export const arrangeHref = (dashboard: DashboardKey = "helpdesk") => (dashboard === "helpdesk" ? "/?arrange=1" : `/?dashboard=${dashboard}&arrange=1`);
+export const arrangeHref = (dashboard: DashboardKey = "helpdesk") => (dashboard === "helpdesk" ? "/dashboard?arrange=1" : `/dashboard?dashboard=${dashboard}&arrange=1`);
 
 export function Frame({ title, action, menu, children, dashboard }: { title: string; action?: React.ReactNode; menu?: React.ReactNode; children: React.ReactNode; dashboard?: FrameTarget }) {
   return (
     <Card className="flex h-full flex-col">
-      <div className="flex min-h-14 items-center gap-1 px-5 pt-1">
-        <h2 className="text-[1rem] font-extrabold tracking-[-0.01em] text-sd-title">{title}</h2>
+      <div className="flex min-h-12 items-center gap-1 px-4 pt-1">
+        <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-sd-title">{title}</h2>
         {/* The widget's menu sits after the heading, so the heading's name stays the title alone.
             Keyed by the title, so choosing a period (which changes the title) closes it. */}
         <details key={title} className="relative">
           <summary aria-label={`${title} menu`} title="Widget menu" className="flex h-6 w-6 cursor-pointer list-none items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-sd-title [&::-webkit-details-marker]:hidden">
             <ChevronDown className="h-4 w-4" aria-hidden />
           </summary>
-          <div className="absolute left-0 top-full z-30 mt-1 w-48 rounded-[0.875rem] border border-sd-border bg-white p-1.5 shadow-pop">
+          <div className="absolute left-0 top-full z-30 mt-1 w-48 rounded-md border border-sd-border bg-white p-1.5 shadow-pop">
             {menu}
             {dashboard?.startsWith("d:") ? (
               <Link href={editDashboardHref(dashboard as `d:${string}`)} className={menuItem}>
@@ -52,28 +52,29 @@ export function Frame({ title, action, menu, children, dashboard }: { title: str
         </details>
         {action ? <div className="ml-auto">{action}</div> : null}
       </div>
-      <div className="max-h-72 flex-1 overflow-y-auto px-5 pb-5">{children}</div>
+      <div className="max-h-72 flex-1 overflow-y-auto px-4 pb-4">{children}</div>
     </Card>
   );
 }
 
 /**
- * A counter: a white card with its icon on a coloured tile, the number and what it counts.
+ * A counter: a white card with its icon on a tinted tile, the number and what it counts.
  * Phase 383: the colour moved from the whole card to the icon, so a row of counters reads calmly
- * and a zero recedes. The link is named "<value> <label>", as before.
+ * and a zero recedes. Phase 434: the tile is a light tint of that colour. The link is named
+ * "<value> <label>", as before.
  */
-export function Tile({ label, value, href, from, to, Icon }: { label: string; value: number; href: string; from: string; to: string; Icon: LucideIcon }) {
+export function Tile({ label, value, href, from, Icon }: { label: string; value: number; href: string; from: string; Icon: LucideIcon }) {
   return (
     <Link
       href={href}
       aria-label={`${value} ${label}`}
-      className="group flex min-w-0 items-center gap-3 rounded-xl bg-white px-3.5 py-3 shadow-card transition hover:-translate-y-0.5 hover:shadow-pop focus-visible:-translate-y-0.5"
+      className="group flex min-w-0 items-center gap-3 rounded-lg bg-white px-3.5 py-3 shadow-card transition hover:bg-indigo-50/60"
     >
-      <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[0.75rem] text-white" style={{ backgroundImage: `linear-gradient(135deg, ${from}, ${to})` }}>
-        <Icon className="h-[1.125rem] w-[1.125rem]" strokeWidth={2.2} />
+      <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md" style={{ backgroundColor: `color-mix(in oklab, ${from} 14%, transparent)`, color: `color-mix(in oklab, ${from} 75%, var(--color-sd-title))` }}>
+        <Icon className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
       </span>
       <span className="min-w-0">
-        <span className={cx("block text-[1.5rem] font-extrabold leading-none tracking-[-0.03em]", value ? "text-sd-title" : "text-slate-400")}>{value}</span>
+        <span className={cx("block text-[1.5rem] font-semibold leading-none tracking-[-0.03em]", value ? "text-sd-title" : "text-slate-400")}>{value}</span>
         <span className="mt-1 block text-[0.75rem] font-semibold leading-tight text-sd-muted">{label}</span>
       </span>
     </Link>
@@ -91,7 +92,7 @@ export function Share({ part, whole, partLabel, wholeLabel, sentence, partHref, 
   return (
     <div className="flex h-full flex-col justify-center gap-3 py-2">
       <p className="flex items-baseline gap-2">
-        <Link href={partHref} aria-label={`${partLabel}: ${part}`} className="text-[2.5rem] font-extrabold leading-none tracking-[-0.03em] text-sd-title hover:text-indigo-700 hover:underline">
+        <Link href={partHref} aria-label={`${partLabel}: ${part}`} className="text-[2.25rem] font-semibold leading-none tracking-[-0.03em] text-sd-title hover:text-indigo-700 hover:underline">
           {part}
         </Link>
         <span className="text-[0.9375rem] font-semibold text-sd-muted">
@@ -130,7 +131,7 @@ export const VIZ_DARK = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", 
 const vizVars = (hexes: string[]) => hexes.map((h, i) => `--viz-${i + 1}:${h}`).join(";");
 /** The card's own colour, for the ring that keeps overlapping marks apart. */
 const RING_LIGHT = "--viz-ring:#fff";
-const RING_DARK = "--viz-ring:oklch(21% 0.02 292)";
+const RING_DARK = "--viz-ring:oklch(21% 0.02 264)";
 export const VIZ_CSS = `.viz-cat{${vizVars(VIZ_LIGHT)};${RING_LIGHT}}:root[data-theme=dark] .viz-cat,[data-wall-theme=dark] .viz-cat{${vizVars(VIZ_DARK)};${RING_DARK}}@media (prefers-color-scheme:dark){:root[data-theme=system] .viz-cat{${vizVars(VIZ_DARK)};${RING_DARK}}}`;
 
 /** A donut with its legend underneath; each legend entry can link to the matching list. */

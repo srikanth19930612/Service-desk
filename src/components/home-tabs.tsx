@@ -1,6 +1,6 @@
 "use client";
 
-// The Home module's tabs across the top of the dashboard, scheduler, tasks, reminders and
+// The Home module's tabs across the top of My work, the scheduler, tasks, reminders and
 // announcements pages.
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -18,7 +18,7 @@ export const homeTabsBleed = "mb-5 block";
 type Tab = { key: string; label: string; href: string };
 
 const TABS: Tab[] = [
-  { key: "dashboard", label: "Dashboard", href: "/" },
+  { key: "work", label: "My work", href: "/" },
   { key: "scheduler", label: "Scheduler", href: "/scheduler" },
   { key: "team", label: "Tech Availability Chart", href: "/scheduler?tab=team" },
   { key: "tasks", label: "Tasks", href: "/activities" },
@@ -30,7 +30,7 @@ const under = (path: string, base: string) => path === base || path.startsWith(`
 
 /** The current tab from the path alone; on /scheduler the ?tab= decides between two tabs. */
 function currentTab(pathname: string, tab: string | null) {
-  if (pathname === "/") return "dashboard";
+  if (pathname === "/") return "work";
   if (under(pathname, "/scheduler")) return tab === "team" ? "team" : "scheduler";
   if (under(pathname, "/activities") || under(pathname, "/tasks")) return "tasks";
   if (under(pathname, "/reminders")) return "reminders";
@@ -39,18 +39,19 @@ function currentTab(pathname: string, tab: string | null) {
 }
 
 function Tabs({ current, padded }: { current: string | null; padded: boolean }) {
-  // A pill switcher; inside a list sheet it gets the sheet's padding, on its own it sits flush.
+  // Tabs on a line, the current one underlined (as a record's); inside a list sheet they get the
+  // sheet's padding, on their own they sit flush. The line is each tab's own, so it scrolls with them.
   return (
-    <div className={padded ? "px-4 pt-4 md:px-6" : undefined}>
-      <nav aria-label="Home sections" className="sd-scroll inline-flex max-w-full gap-1 overflow-x-auto rounded-[0.875rem] bg-white p-1 shadow-card">
+    <div className={cx("border-b", padded ? "border-sd-border px-4 pt-2 md:px-6" : "border-sd-input")}>
+      <nav aria-label="Home sections" className="sd-scroll flex max-w-full gap-1 overflow-x-auto">
         {TABS.map((t) => (
           <Link
             key={t.key}
             href={t.href}
             aria-current={t.key === current ? "page" : undefined}
             className={cx(
-              "whitespace-nowrap rounded-[0.625rem] px-3.5 py-2 text-[0.8125rem] font-semibold",
-              t.key === current ? "bg-indigo-600 text-white shadow-[0_6px_14px_-6px_var(--color-indigo-500)]" : "text-sd-muted hover:bg-indigo-50 hover:text-indigo-700",
+              "whitespace-nowrap border-b-2 px-3 py-2.5 text-[0.8125rem]",
+              t.key === current ? "border-indigo-600 font-semibold text-indigo-700" : "border-transparent font-medium text-sd-muted hover:border-sd-input hover:text-sd-title",
             )}
           >
             {t.label}
@@ -66,7 +67,7 @@ function TabsWithQuery({ pathname, padded }: { pathname: string; padded: boolean
   return <Tabs current={currentTab(pathname, tab)} padded={padded} />;
 }
 
-/** Dashboard, Scheduler, Tech Availability Chart, Tasks, Reminders and Announcements. */
+/** My work, Scheduler, Tech Availability Chart, Tasks, Reminders and Announcements. */
 export function HomeTabs({ bleed = false }: { bleed?: boolean }) {
   const pathname = usePathname();
   // Only the scheduler's two tabs need the query; until it is known the path decides.

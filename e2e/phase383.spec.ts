@@ -17,7 +17,7 @@ test("key numbers compare with the week before and open their requests; the wall
   const out = task("on", Date.now().toString(36));
   const run = JSON.parse(out.slice(out.indexOf("P383 ") + 5).trim().split("\n")[0]) as { site: string; name: string };
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
-  await page.goto(`/?site=${run.site}`);
+  await page.goto(`/dashboard?site=${run.site}`);
 
   // Six numbers, each saying how it moved against the 7 days before.
   const numbers = page.getByRole("region", { name: "Key numbers" });

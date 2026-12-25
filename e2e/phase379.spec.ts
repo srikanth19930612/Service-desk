@@ -32,7 +32,7 @@ test("favourite and pinned dashboards", async ({ page }) => {
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
 
   // Star Helpdesk.
-  await page.goto("/");
+  await page.goto("/dashboard");
   await expect(star(page)).toHaveAttribute("aria-pressed", "false");
   await expect(pins(page)).toHaveCount(0);
   await star(page).click();
@@ -40,10 +40,10 @@ test("favourite and pinned dashboards", async ({ page }) => {
   expect(await favourites(page)).toEqual(["Helpdesk"]);
 
   // Pin Releases: it stays on Releases.
-  await page.goto("/?dashboard=releases");
+  await page.goto("/dashboard?dashboard=releases");
   await pin(page).click();
   await expect(pin(page)).toHaveAttribute("aria-pressed", "true");
-  await expect(page).toHaveURL(/\/\?dashboard=releases$/);
+  await expect(page).toHaveURL(/\/dashboard\?dashboard=releases$/);
   await expect(pins(page)).toHaveText(["Releases"]);
   await expect(pins(page).first()).toHaveAttribute("aria-current", "page");
 
@@ -63,7 +63,7 @@ test("favourite and pinned dashboards", async ({ page }) => {
   expect(await favourites(page)).toEqual(["Helpdesk", name]);
 
   // A pin switches dashboards.
-  await page.goto("/");
+  await page.goto("/dashboard");
   await pins(page).filter({ hasText: "Releases" }).click();
   await expect(page).toHaveURL(/dashboard=releases/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Releases dashboard");
@@ -72,16 +72,16 @@ test("favourite and pinned dashboards", async ({ page }) => {
   page.on("dialog", (d) => d.accept());
   await page.goto(editUrl);
   await page.getByRole("button", { name: "Delete dashboard" }).click();
-  await expect(page).toHaveURL(/\/\?deleted=dashboard/);
+  await expect(page).toHaveURL(/\/dashboard\?deleted=dashboard/);
   await expect(pins(page)).toHaveText(["Releases"]);
   expect(await favourites(page)).toEqual(["Helpdesk"]);
 
   // The pin and the star come off again.
-  await page.goto("/?dashboard=releases");
+  await page.goto("/dashboard?dashboard=releases");
   await pin(page).click();
   await expect(pin(page)).toHaveAttribute("aria-pressed", "false");
   await expect(pins(page)).toHaveCount(0);
-  await page.goto("/");
+  await page.goto("/dashboard");
   await star(page).click();
   await expect(star(page)).toHaveAttribute("aria-pressed", "false");
   await page.locator('[data-menu="dashboards"] summary').click();

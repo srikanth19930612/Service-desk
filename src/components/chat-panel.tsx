@@ -122,7 +122,7 @@ export function ChatPanel({ chatId, initial, pollMs, maxLength, replies = [] }: 
               {m.mine ? "You" : m.author} · {new Date(m.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
             </span>
             {m.body ? (
-              <span className={`inline-block whitespace-pre-wrap rounded-[0.875rem] px-3 py-1.5 text-left text-[0.875rem] ${m.mine ? "bg-indigo-600 text-white" : "bg-sd-bubble text-sd-title"}`}>{m.body}</span>
+              <span className={`inline-block whitespace-pre-wrap rounded-md px-3 py-1.5 text-left text-[0.875rem] ${m.mine ? "bg-indigo-600 text-white" : "bg-sd-bubble text-sd-title"}`}>{m.body}</span>
             ) : null}
             {m.files.length ? (
               <ul aria-label="Files" className={`mt-1 flex flex-wrap gap-1.5 ${m.mine ? "justify-end" : ""}`}>

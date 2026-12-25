@@ -58,12 +58,12 @@ export default async function AuditPage({ params, searchParams }: PageProps<"/as
       <div className="grid gap-3 sm:grid-cols-4">
         {(["PENDING", "FOUND", "MISSING"] as const).map((s) => (
           <Link key={s} href={`/assets/audits/${id}?show=${s}`} aria-current={s === show && !byHolder ? "page" : undefined} className={`rounded-lg border bg-white p-3 ${s === show ? "border-indigo-400" : "border-slate-200 hover:border-indigo-300"}`}>
-            <div className="text-xs uppercase tracking-wide text-slate-500">{LABEL[s]}</div>
+            <div className="text-xs text-slate-500">{LABEL[s]}</div>
             <div className="text-2xl font-semibold tabular-nums">{counts[s.toLowerCase() as "pending" | "found" | "missing"]}</div>
           </Link>
         ))}
         <div className="rounded-lg border border-slate-200 bg-white p-3">
-          <div className="text-xs uppercase tracking-wide text-slate-500">Progress</div>
+          <div className="text-xs text-slate-500">Progress</div>
           <div className="text-2xl font-semibold tabular-nums">{counts.total ? Math.round(((counts.found + counts.missing) / counts.total) * 100) : 0}%</div>
         </div>
       </div>

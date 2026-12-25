@@ -14,7 +14,7 @@ export async function saveAlertLevelsAction(_: FormState, formData: FormData): P
     return typeof v === "string" ? v : null;
   }, admin);
   if (!result.ok) return { error: result.error };
-  revalidatePath("/");
+  revalidatePath("/dashboard");
   revalidatePath("/admin/dashboards/alerts");
   return { ok: true, message: "Alert levels saved. The Helpdesk dashboard shows a number past its level as an alert." };
 }

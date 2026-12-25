@@ -183,7 +183,7 @@ export async function RequestBoard({
                     const overdue = isOverdueNow(r, now);
                     const ref = formatRef(r, settings);
                     return (
-                      <li key={r.id} className="rounded-[1rem] bg-white p-3 text-sm shadow-card" style={r.priority?.color ? { boxShadow: `inset 3px 0 0 ${r.priority.color}` } : undefined}>
+                      <li key={r.id} className="rounded-lg bg-white p-3 text-sm shadow-card" style={r.priority?.color ? { boxShadow: `inset 3px 0 0 ${r.priority.color}, var(--shadow-card)` } : undefined}>
                         <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
                           <span>{ref}</span>
                           {r.priority ? <span title="Priority">{r.priority.name}</span> : null}

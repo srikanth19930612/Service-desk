@@ -30,7 +30,7 @@ test("the release, purchase, contract, CMDB and software dashboards open the ver
   const label = data.siteName;
 
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
-  await page.goto("/");
+  await page.goto("/dashboard");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Helpdesk dashboard");
 
   // Releases, narrowed to the run's site and group: Open counts the open release, not the completed one.
@@ -71,7 +71,7 @@ test("the release, purchase, contract, CMDB and software dashboards open the ver
   await expect(page.getByRole("link", { name: "Clear the site filter" })).toContainText(label);
 
   // CMDB: the site's configuration items.
-  await page.goto(`/?dashboard=cmdb&site=${data.site}`);
+  await page.goto(`/dashboard?dashboard=cmdb&site=${data.site}`);
   const cis = tile(page, "CMDB overview", "Configuration items");
   await expect(cis).toContainText("1");
   await cis.click();
@@ -81,7 +81,7 @@ test("the release, purchase, contract, CMDB and software dashboards open the ver
   await expect(page).toHaveURL(/\/cmdb$/);
 
   // Software counts across every site, so it has no site filter; the expiring tile opens those licences.
-  await page.goto(`/?dashboard=software&site=${data.site}`);
+  await page.goto(`/dashboard?dashboard=software&site=${data.site}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Software dashboard");
   await expect(filter(page).getByLabel("Site", { exact: true })).toHaveCount(0);
   const expiring = tile(page, "Software overview", "Licences expiring in 30 days");
@@ -93,7 +93,7 @@ test("the release, purchase, contract, CMDB and software dashboards open the ver
   // Customise, arranging on Home and Setup > Dashboards list the new dashboards' widgets.
   await page.goto("/dashboard/customise?dashboard=contracts");
   await expect(page.getByText("Contracts expiring in the next 30 days").first()).toBeVisible();
-  await page.goto("/?dashboard=releases&arrange=1");
+  await page.goto("/dashboard?dashboard=releases&arrange=1");
   await expect(page.getByText("Arrange your Releases dashboard")).toBeVisible();
   await page.goto("/admin/dashboards/edit?dashboard=cmdb&target=everyone");
   await expect(page.getByRole("heading", { name: "CMDB dashboard for everyone" })).toBeVisible();

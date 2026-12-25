@@ -122,7 +122,7 @@ export function DashboardArranger({
         <input key={name} type="hidden" name={name} value={v} />
       ))}
       <input type="hidden" name="layout" value={value} />
-      <div className="sticky top-2 z-20 mb-4 flex flex-wrap items-center gap-3 rounded-[0.875rem] border border-indigo-200 bg-indigo-50/95 px-4 py-3 shadow-card backdrop-blur">
+      <div className="sticky top-2 z-20 mb-4 flex flex-wrap items-center gap-3 rounded-md border border-indigo-200 bg-indigo-50/95 px-4 py-3 shadow-card backdrop-blur">
         <div className="min-w-0 flex-1">
           <h2 className="text-[0.9375rem] font-bold text-sd-title">{title}</h2>
           <p className="text-[0.8125rem] text-sd-muted">Drag a widget by its handle, or focus the handle and use the arrow keys. Nothing is kept until you save.</p>
@@ -139,7 +139,7 @@ export function DashboardArranger({
             <div
               key={key}
               data-widget={key}
-              className={cx("rounded-[1rem] border-2 border-dashed p-2 transition-colors", SPAN_CLASS[drawn[i]], over === key ? "border-indigo-500 bg-indigo-50" : "border-indigo-200")}
+              className={cx("rounded-lg border-2 border-dashed p-2 transition-colors", SPAN_CLASS[drawn[i]], over === key ? "border-indigo-500 bg-indigo-50" : "border-indigo-200")}
               onDragOver={(e) => {
                 e.preventDefault();
                 if (over !== key) setOver(key);
@@ -212,7 +212,7 @@ export function DashboardArranger({
         })}
       </div>
       {missing.length ? (
-        <div className="mt-4 flex flex-wrap items-end gap-2 rounded-[0.875rem] bg-white p-4 shadow-card">
+        <div className="mt-4 flex flex-wrap items-end gap-2 rounded-md bg-white p-4 shadow-card">
           <label className="text-[0.8125rem] text-sd-muted">
             <span className="mb-1 block">Add a widget</span>
             <select ref={picker} value={adding} onChange={(e) => setAdding(e.target.value)} className="h-9 rounded-md border border-sd-input bg-white px-2 text-sm text-sd-text">

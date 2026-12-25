@@ -18,7 +18,7 @@ test("call-outs and alert levels show what stands out, each opening its requests
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
 
   // No alert level set: only the call-out on requests waiting for a technician.
-  await page.goto(`/?site=${run.site}`);
+  await page.goto(`/dashboard?site=${run.site}`);
   const outs = page.getByRole("list", { name: "Call-outs" });
   await expect(outs.getByText("4 requests raised before today still have no technician.")).toBeVisible();
   await expect(page.getByRole("list", { name: "Alerts" })).toHaveCount(0);
@@ -36,7 +36,7 @@ test("call-outs and alert levels show what stands out, each opening its requests
   await expect(page.getByLabel("Overdue requests")).toHaveValue("3");
 
   // The dashboard shows the one reached, and it opens exactly those requests.
-  await page.goto(`/?site=${run.site}`);
+  await page.goto(`/dashboard?site=${run.site}`);
   const alerts = page.getByRole("list", { name: "Alerts" });
   await expect(alerts.getByRole("listitem")).toHaveCount(1);
   await expect(alerts).toContainText("Overdue requests: 4, at or above the alert level of 3.");
@@ -54,6 +54,6 @@ test("call-outs and alert levels show what stands out, each opening its requests
   await page.getByLabel("Unassigned open requests").fill("");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("status")).toContainText("Alert levels saved.");
-  await page.goto(`/?site=${run.site}`);
+  await page.goto(`/dashboard?site=${run.site}`);
   await expect(page.getByRole("list", { name: "Alerts" })).toHaveCount(0);
 });

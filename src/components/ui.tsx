@@ -1,7 +1,7 @@
-// Shared presentational components (server-safe: no hooks). The "Studio" look: Plus Jakarta
-// Sans on a 16px root, 34px controls with 10px corners, white cards with a soft shadow on a
-// lavender canvas, and statuses and priorities as tinted pills.
-import { ChevronLeft, Flame } from "lucide-react";
+// Shared presentational components (server-safe: no hooks). The "Studio" look (Phase 434): Plus
+// Jakarta Sans on a 16px root, controls with 6px corners and a thin line, white cards edged with a
+// thin line on a lightly tinted frame, statuses and priorities as tinted pills.
+import { ChevronLeft, Flame, Inbox } from "lucide-react";
 import Link from "next/link";
 import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import { blankCell, cardTable } from "./card-table";
@@ -13,27 +13,27 @@ export function cx(...classes: (string | false | null | undefined)[]) {
 // Class strings shared by the list and record kits (screens.tsx re-exports them). They live
 // here so client components such as action-form.tsx can use them without an import cycle.
 
-/** A list toolbar button: 30px tall, 13px medium text, a light border. */
+/** A list toolbar button: 32px tall, 13px medium text, a thin border. */
 export const listToolButton =
-  "inline-flex h-8 items-center gap-1.5 rounded-[0.625rem] border border-sd-border bg-white px-3 text-[0.8125rem] font-semibold text-sd-text shadow-[0_1px_2px_rgb(60_40_140/0.05)] hover:border-sd-input hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex h-8 items-center gap-1.5 rounded border border-sd-input bg-white px-3 text-[0.8125rem] font-medium text-sd-text hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50";
 
 /** An item of a record's action bar; works on a Link, a button or a summary. */
 export const groupItem =
-  "inline-flex h-9 cursor-pointer list-none items-center gap-1.5 whitespace-nowrap bg-white px-3.5 text-[0.8125rem] font-semibold text-sd-text hover:bg-slate-50 [&::-webkit-details-marker]:hidden";
+  "inline-flex h-8 cursor-pointer list-none items-center gap-1.5 whitespace-nowrap bg-white px-3 text-[0.8125rem] font-medium text-sd-text hover:bg-slate-100 [&::-webkit-details-marker]:hidden";
 
 /** A row of the Actions menu. */
 export const menuItem =
-  "flex min-h-9 w-full cursor-pointer list-none items-center gap-2 rounded-[0.625rem] px-3 py-1 text-left text-[0.8125rem] font-medium text-sd-title hover:bg-indigo-50 hover:text-indigo-700 [&::-webkit-details-marker]:hidden";
+  "flex min-h-9 w-full cursor-pointer list-none items-center gap-2 rounded px-3 py-1 text-left text-[0.8125rem] font-medium text-sd-title hover:bg-indigo-50 hover:text-indigo-700 [&::-webkit-details-marker]:hidden";
 
 /** A list title: dark and medium weight, the accent on hover. */
-export const rowTitleLink = "text-[0.875rem] font-semibold text-sd-title hover:text-indigo-700";
+export const rowTitleLink = "text-[0.875rem] font-medium text-sd-title hover:text-indigo-700";
 
 /** A 16px icon link in a list row (edit, reply, note). */
-export const rowIconLink = "inline-flex h-8 w-8 items-center justify-center rounded-[0.625rem] text-slate-500 hover:bg-indigo-50 hover:text-indigo-700";
+export const rowIconLink = "inline-flex h-8 w-8 items-center justify-center rounded text-slate-500 hover:bg-indigo-50 hover:text-indigo-700";
 
 /**
  * A page title block: an optional back link above the title, a short description under it and
- * the actions on the right. It sits on the canvas with no bar behind it.
+ * the actions on the right. It sits on the frame with no bar behind it.
  */
 export function PageHeader({ title, description, actions, back }: { title: string; description?: string; actions?: ReactNode; back?: { href: string; label: string } }) {
   return (
@@ -45,7 +45,7 @@ export function PageHeader({ title, description, actions, back }: { title: strin
             {back.label}
           </Link>
         ) : null}
-        <h1 className="text-[1.625rem] font-extrabold leading-9 tracking-[-0.025em] text-sd-title">{title}</h1>
+        <h1 className="text-[1.375rem] font-semibold leading-8 tracking-[-0.015em] text-sd-title">{title}</h1>
         {description ? <p className="mt-0.5 text-[0.875rem] text-sd-muted">{description}</p> : null}
       </div>
       {actions ? <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div> : null}
@@ -54,10 +54,10 @@ export function PageHeader({ title, description, actions, back }: { title: strin
 }
 
 const buttonBase =
-  "inline-flex h-9 items-center justify-center gap-1.5 rounded-[0.75rem] px-4 text-[0.8125rem] font-bold whitespace-nowrap transition-colors disabled:opacity-60 disabled:cursor-not-allowed";
+  "inline-flex h-9 items-center justify-center gap-1.5 rounded px-4 text-[0.8125rem] font-semibold whitespace-nowrap transition-colors disabled:opacity-60 disabled:cursor-not-allowed";
 const buttonVariants = {
-  primary: "bg-indigo-600 text-white shadow-[0_6px_16px_-6px_var(--color-indigo-500)] hover:bg-indigo-700",
-  secondary: "border border-sd-border bg-white text-sd-text shadow-[0_1px_2px_rgb(60_40_140/0.05)] hover:border-sd-input hover:bg-slate-50",
+  primary: "bg-indigo-600 text-white hover:bg-indigo-700",
+  secondary: "border border-sd-input bg-white text-sd-text hover:bg-slate-100",
   danger: "bg-red-600 text-white hover:bg-red-700",
   ghost: "text-sd-muted hover:bg-slate-100 hover:text-sd-title",
 } as const;
@@ -88,17 +88,18 @@ export function Card({ className, ...props }: ComponentProps<"div">) {
 export function pillStyle(color: string): CSSProperties {
   return {
     backgroundColor: `color-mix(in oklab, ${color} 15%, transparent)`,
-    color: `color-mix(in oklab, ${color} 55%, var(--color-sd-title))`,
+    color: `color-mix(in oklab, ${color} 48%, var(--color-sd-title))`,
   };
 }
 
 /**
- * A status or priority with its configured colour, as a tinted pill: statuses ("dot", and
- * "flag" in lists) lead with a dot, priorities ("square") with a small flame.
+ * A status or priority with its configured colour, as a tinted pill. Phase 434: the two read apart by
+ * their shape alone: statuses ("dot", and "flag" in lists) have small corners and a square mark,
+ * priorities ("square") are round and lead with a small flame.
  */
 export function Badge({ color, children, shape = "dot" }: { color?: string | null; children: ReactNode; shape?: "dot" | "square" | "flag" }) {
   if (!color) {
-    return <span className="inline-flex h-6 items-center whitespace-nowrap rounded-full bg-slate-100 px-2.5 text-xs font-semibold text-slate-600">{children}</span>;
+    return <span className="inline-flex h-6 items-center whitespace-nowrap rounded-sm bg-slate-100 px-2 text-xs font-semibold text-slate-600">{children}</span>;
   }
   if (shape === "square") {
     return (
@@ -109,8 +110,8 @@ export function Badge({ color, children, shape = "dot" }: { color?: string | nul
     );
   }
   return (
-    <span className="inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-bold" style={pillStyle(color)}>
-      <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden />
+    <span className="inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-sm px-2 text-xs font-semibold" style={pillStyle(color)}>
+      <span className="h-2 w-2 shrink-0 rounded-[2px]" style={{ backgroundColor: color }} aria-hidden />
       {children}
     </span>
   );
@@ -143,22 +144,22 @@ export function Table({
   return (
     <Wrap className="overflow-x-auto">
       <table data-density={compact ? "compact" : undefined} {...(flush ? cardTable(head) : {})} className={cx("min-w-full text-[0.8125rem]", flush && "sd-cards", compact && compactRows)}>
-        <thead className={cx("border-b border-sd-border text-left text-xs font-semibold text-sd-muted", flush && "border-t")}>
+        <thead className={cx("border-b border-sd-border bg-sd-canvas text-left text-xs font-semibold text-sd-muted", flush && "border-t")}>
           <tr>
             {head.map((h, i) => (
-              <th key={i} aria-sort={sorted?.[i]} className="h-11 whitespace-nowrap px-4 font-semibold">
+              <th key={i} aria-sort={sorted?.[i]} className="h-10 whitespace-nowrap px-4 font-semibold">
                 {h}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-dashed divide-sd-border [&>tr:hover]:bg-indigo-50/40">
+        <tbody className="divide-y divide-sd-border [&>tr:hover]:bg-indigo-50/40">
           {rows.length ? (
             children
           ) : (
             <tr>
               <td colSpan={head.length} className="px-4 py-10 text-center text-sd-muted">
-                {empty ?? "Nothing here yet."}
+                <EmptyNote>{empty ?? "Nothing here yet."}</EmptyNote>
               </td>
             </tr>
           )}
@@ -168,12 +169,24 @@ export function Table({
   );
 }
 
+/** Phase 436: what an empty list says, under a quiet drawing of an empty tray. */
+export function EmptyNote({ children }: { children: ReactNode }) {
+  return (
+    <span className="flex flex-col items-center gap-3">
+      <span aria-hidden className="flex h-12 w-12 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
+        <Inbox className="h-[1.375rem] w-[1.375rem]" strokeWidth={1.6} />
+      </span>
+      <span className="max-w-md">{children}</span>
+    </span>
+  );
+}
+
 export function Td({ className, ...props }: ComponentProps<"td">) {
   return <td data-blank={blankCell(props.children) ? "" : undefined} {...props} className={cx("px-4 py-3 align-top", className)} />;
 }
 
 const inputClass =
-  "mt-1 block w-full rounded-[0.625rem] border border-sd-input bg-white px-3 py-1 text-[0.875rem] leading-5 text-sd-title placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/15";
+  "mt-1 block w-full rounded border border-sd-input bg-white px-3 py-1 text-[0.875rem] leading-5 text-sd-title placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/15";
 
 /**
  * A labelled control. Inside an element with the `sd-form` class the label sits to the left of
@@ -263,7 +276,7 @@ export function Checkbox({ label, ...props }: ComponentProps<"input"> & { label:
 
 export function FormError({ message }: { message?: string }) {
   return message ? (
-    <p role="alert" className="rounded-[0.75rem] border border-red-200 bg-red-50 px-3.5 py-2.5 text-[0.8125rem] font-medium text-red-700">
+    <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-[0.8125rem] font-medium text-red-700">
       {message}
     </p>
   ) : null;

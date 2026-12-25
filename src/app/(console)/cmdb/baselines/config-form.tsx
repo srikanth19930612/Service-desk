@@ -93,8 +93,8 @@ export function BaselineConfigForm({
           {blocks.map((b, i) => {
             const id = (f: string) => `${uid}-cond-${b.key}-${f}`;
             return (
-              <fieldset key={b.key} className="relative rounded-[0.875rem] border border-sd-border bg-sd-panel p-3 pr-11">
-                <legend className="px-1 text-xs font-semibold uppercase tracking-[0.06em] text-sd-muted">Applies to {blocks.length > 1 ? `(${i + 1})` : ""}</legend>
+              <fieldset key={b.key} className="relative rounded-md border border-sd-border bg-sd-panel p-3 pr-11">
+                <legend className="px-1 text-xs font-semibold text-sd-muted">Applies to {blocks.length > 1 ? `(${i + 1})` : ""}</legend>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
                     <label className={blockLabel} htmlFor={id("type")}>
@@ -161,8 +161,8 @@ export function BaselineConfigForm({
           "error" in preview ? (
             <p className="text-[0.8125rem] text-amber-700">{preview.error}</p>
           ) : (
-            <div className="max-w-md rounded-[0.875rem] border border-sd-border p-3 text-[0.8125rem]">
-              <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-[0.06em] text-sd-muted">Preview CIs</h3>
+            <div className="max-w-md rounded-md border border-sd-border p-3 text-[0.8125rem]">
+              <h3 className="mb-1.5 text-xs font-semibold text-sd-muted">Preview CIs</h3>
               {preview.rows.length ? (
                 <table className="w-full">
                   <thead className="sr-only">

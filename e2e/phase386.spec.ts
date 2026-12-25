@@ -17,7 +17,7 @@ test("a number filters the dashboard, and the numbers update on their own", asyn
   const out = task("on", key);
   const run = JSON.parse(out.slice(out.indexOf("P386 ") + 5).trim().split("\n")[0]) as { site: string; name: string; tech: string };
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
-  await page.goto(`/?site=${run.site}`);
+  await page.goto(`/dashboard?site=${run.site}`);
   const numbers = page.getByRole("region", { name: "Key numbers" });
   await expect(numbers.getByRole("link", { name: /^Open backlog: 3,/ })).toBeVisible();
 
@@ -53,7 +53,7 @@ test("a number filters the dashboard, and the numbers update on their own", asyn
   await expect(numbers.getByRole("link", { name: /^Open backlog: 2,/ })).toBeVisible();
 
   // Live updates: a request raised elsewhere shows within a minute, without reloading.
-  await page.goto(`/?site=${run.site}`);
+  await page.goto(`/dashboard?site=${run.site}`);
   const live = page.getByRole("button", { name: "Live updates" });
   await expect(live).toHaveAttribute("aria-pressed", "true");
   await expect(numbers.getByRole("link", { name: /^Open backlog: 3,/ })).toBeVisible();

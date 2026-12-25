@@ -1,6 +1,6 @@
 "use client";
 
-// Phase 386: Home's numbers update on their own. Once a minute, while the page is in view, the
+// Phase 386: The dashboard's numbers update on their own. Once a minute, while the page is in view, the
 // dashboard is drawn again on the server (router.refresh: the same queries, the same scope) and
 // the new figures replace the old in place, keeping scroll and focus. It waits while a menu, the
 // drill-down pop-up or a form is in use, and when the tab comes back into view after a minute
@@ -79,13 +79,13 @@ export function LiveRefresh({ zone, drawnAt, seconds = LIVE_SECONDS }: { zone: s
         onClick={toggle}
         aria-pressed={on}
         title={on ? `The numbers update every ${seconds === 60 ? "minute" : `${seconds} seconds`} while this page is in view. Select to pause.` : "Select to update the numbers on their own again."}
-        className="inline-flex h-7 items-center gap-1 rounded-full bg-white px-2.5 font-semibold text-sd-text shadow-card hover:text-indigo-700"
+        aria-label="Live updates"
+        className="inline-flex h-7 items-center gap-1.5 rounded px-1.5 hover:bg-sd-canvas hover:text-indigo-700"
       >
         {on ? <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-green-500 motion-reduce:animate-none" /> : null}
         {on ? <Pause className="h-3 w-3" aria-hidden /> : <Play className="h-3 w-3" aria-hidden />}
-        Live updates
+        <span>Updated {time}</span>
       </button>
-      <span>Updated {time}</span>
     </span>
   );
 }

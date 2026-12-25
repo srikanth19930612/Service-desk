@@ -1,4 +1,4 @@
-// Phase 369: what a dashboard needs to draw its widgets for one person, shared by Home and the
+// Phase 369: what a dashboard needs to draw its widgets for one person, shared by the dashboard page and the
 // editor of the standard layouts in Setup (which shows them with the administrator's own data).
 import type { ChartKind } from "@/lib/dashboards/look";
 import type { CurrentUser } from "@/lib/auth/session";

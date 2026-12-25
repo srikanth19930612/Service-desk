@@ -19,7 +19,7 @@ function homeOf(dashboard: DashboardKey, formData: FormData, extra: Record<strin
     ...(DASHBOARDS[dashboard].group && ID.test(group) ? { group } : {}),
     ...extra,
   }).toString();
-  return q ? `/?${q}` : "/";
+  return q ? `/dashboard?${q}` : "/dashboard";
 }
 
 /**
@@ -30,13 +30,13 @@ export async function arrangeDashboardAction(formData: FormData) {
   const user = await requireUser();
   const raw = formData.get("dashboard");
   // Phase 374: only built-in dashboards keep a layout here; a custom one is changed on its own page.
-  if (raw !== null && raw !== "" && !isDashboardKey(raw)) redirect("/");
+  if (raw !== null && raw !== "" && !isDashboardKey(raw)) redirect("/dashboard");
   const dashboard: DashboardKey = isDashboardKey(raw) ? raw : "helpdesk";
   const layout = layoutFromJson(String(formData.get("layout") ?? ""), dashboard);
   if (!layout) redirect(homeOf(dashboard, formData, { arrange: "1", error: "empty" }));
   const row = await db.user.findUnique({ where: { id: user.id }, select: { dashboardLayout: true } });
   await db.user.update({ where: { id: user.id }, data: { dashboardLayout: withLayout(row?.dashboardLayout, dashboard, layout) } });
-  revalidatePath("/");
+  revalidatePath("/dashboard");
   redirect(homeOf(dashboard, formData));
 }
 
@@ -52,6 +52,6 @@ export async function newWidgetsAction(formData: FormData) {
   const row = await db.user.findUnique({ where: { id: user.id }, select: { dashboardLayout: true } });
   const next = withNewWidgets(row?.dashboardLayout, dashboard, formData.get("answer") === "add");
   if (next) await db.user.update({ where: { id: user.id }, data: { dashboardLayout: next } });
-  revalidatePath("/");
+  revalidatePath("/dashboard");
   redirect(homeOf(dashboard, formData));
 }

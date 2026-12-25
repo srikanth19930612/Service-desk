@@ -80,7 +80,7 @@ export async function Forecast({ ctx }: { ctx: WidgetCtx }) {
         ))}
         {/* Today: where the forecast starts. */}
         <line x1={mid(past.length) - step / 2} x2={mid(past.length) - step / 2} y1={top - 6} y2={base} className="stroke-slate-400" strokeWidth={1.5} strokeDasharray="6 4" />
-        <text x={mid(past.length) - step / 2 + 4} y={top + 2} className="fill-sd-muted text-[0.75rem]">
+        <text x={mid(past.length) - step / 2 - 5} y={top - 5} textAnchor="end" className="fill-sd-muted text-[0.75rem]">
           Today
         </text>
         {past.map((p, i) => (

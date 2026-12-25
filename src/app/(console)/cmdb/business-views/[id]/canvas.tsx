@@ -338,7 +338,7 @@ export function BusinessViewCanvas({
             <ChevronDown className="h-4 w-4 text-slate-500" aria-hidden />
             <span className="sr-only">Other business views</span>
           </summary>
-          <nav aria-label="Business views" className="absolute left-0 z-40 mt-1.5 max-h-80 w-72 overflow-auto rounded-[0.875rem] border border-sd-border bg-white p-1.5 shadow-pop">
+          <nav aria-label="Business views" className="absolute left-0 z-40 mt-1.5 max-h-80 w-72 overflow-auto rounded-md border border-sd-border bg-white p-1.5 shadow-pop">
             {views.map((v) => (
               <Link key={v.id} href={`/cmdb/business-views/${v.id}`} onClick={guard} aria-current={v.id === view.id ? "page" : undefined} className={cx(menuItem, v.id === view.id && "bg-indigo-50 text-indigo-700")}>
                 {v.name}
@@ -347,7 +347,7 @@ export function BusinessViewCanvas({
           </nav>
         </details>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <div role="radiogroup" aria-label="Layout" className="inline-flex h-8 overflow-hidden rounded-[0.625rem] border border-sd-border bg-white text-[0.8125rem] font-semibold">
+          <div role="radiogroup" aria-label="Layout" className="inline-flex h-8 overflow-hidden rounded border border-sd-border bg-white text-[0.8125rem] font-semibold">
             {VIEW_LAYOUTS.map((l, i) => (
               <button
                 key={l.value}
@@ -379,7 +379,7 @@ export function BusinessViewCanvas({
             <summary aria-label="More actions" title="More actions" className={cx(listToolButton, "cursor-pointer list-none px-2 [&::-webkit-details-marker]:hidden")}>
               <MoreVertical className="h-4 w-4" aria-hidden />
             </summary>
-            <div className="absolute right-0 z-40 mt-1.5 w-60 rounded-[0.875rem] border border-sd-border bg-white p-1.5 shadow-pop">
+            <div className="absolute right-0 z-40 mt-1.5 w-60 rounded-md border border-sd-border bg-white p-1.5 shadow-pop">
               <button
                 type="button"
                 className={menuItem}

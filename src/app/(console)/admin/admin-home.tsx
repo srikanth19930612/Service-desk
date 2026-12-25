@@ -46,7 +46,7 @@ export function AdminHome({ groups, action }: { groups: AdminGroup[]; action?: R
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search in Setup"
             aria-label="Search in Setup"
-            className="h-11 w-full rounded-[0.875rem] border border-transparent bg-white pl-9 pr-3 text-[0.875rem] text-sd-title shadow-card placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none focus:ring-4 focus:ring-indigo-500/15"
+            className="h-11 w-full rounded-md border border-transparent bg-white pl-9 pr-3 text-[0.875rem] text-sd-title shadow-card placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none focus:ring-4 focus:ring-indigo-500/15"
           />
         </div>
         {action ? <div className="flex justify-end">{action}</div> : null}
@@ -58,7 +58,7 @@ export function AdminHome({ groups, action }: { groups: AdminGroup[]; action?: R
           return (
             <section key={g.title} aria-labelledby={headingId(g.title)} className="min-w-0 rounded-xl bg-white p-5 shadow-card">
               <div className="mb-3 flex items-center gap-2.5">
-                <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[0.75rem] bg-indigo-50 text-indigo-600">
+                <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-indigo-50 text-indigo-600">
                   <Icon className="h-[1.125rem] w-[1.125rem]" strokeWidth={1.75} />
                 </span>
                 <h2 id={headingId(g.title)} className="text-[1rem] font-extrabold text-sd-title">
@@ -68,7 +68,7 @@ export function AdminHome({ groups, action }: { groups: AdminGroup[]; action?: R
               <ul className="grid gap-0.5 text-[0.8125rem]">
                 {g.links.map((l) => (
                   <li key={l.href}>
-                    <Link href={l.href} title={l.short ? l.label : undefined} className="-mx-2 block truncate rounded-[0.625rem] px-2 py-1.5 font-medium text-sd-text hover:bg-indigo-50 hover:text-indigo-700">
+                    <Link href={l.href} title={l.short ? l.label : undefined} className="-mx-2 block truncate rounded px-2 py-1.5 font-medium text-sd-text hover:bg-indigo-50 hover:text-indigo-700">
                       {l.short ?? l.label}
                     </Link>
                   </li>

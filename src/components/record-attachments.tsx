@@ -42,7 +42,7 @@ export async function RecordAttachments({ kind, recordId, canEdit }: { kind: Att
   const [files, total] = await Promise.all([recordAttachments(kind, recordId), countRecordFiles(kind, recordId)]);
   return (
     <section aria-labelledby={`att-${recordId}`} className="rounded-xl bg-white p-4 shadow-card">
-      <h2 id={`att-${recordId}`} className="mb-2 flex items-center gap-1.5 text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-sd-muted">
+      <h2 id={`att-${recordId}`} className="mb-2 flex items-center gap-1.5 text-[0.75rem] font-semibold text-sd-muted">
         <Paperclip className="h-3.5 w-3.5" aria-hidden />
         Attachments <span className="tabular-nums">({files.length})</span>
       </h2>

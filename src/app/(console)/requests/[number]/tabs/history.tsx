@@ -50,6 +50,8 @@ const ACTION_LABELS: Record<string, string> = {
   "request.contract_linked": "Contract linked",
   "request.contract_unlinked": "Contract link removed",
   "request.merged_in": "Request merged in",
+  "request.follow_up_of": "Raised by a late reply to a closed request",
+  "request.follow_up_raised": "A late reply raised a new request",
   "request.trashed": "Moved to trash",
   "automation.ran": "Automation ran",
   "automation.failed": "Automation failed",

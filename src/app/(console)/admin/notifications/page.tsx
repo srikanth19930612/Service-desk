@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Badge, Card, PageHeader, Table, Td } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { NOTIFICATION_EVENTS, NOTIFICATION_MODULES, pickedFor, type NotificationModule } from "@/lib/requests/notification-events";
+import { NOTIFICATION_EVENTS, NOTIFICATION_MODULES, pickedFor, ruleText, type NotificationModule } from "@/lib/requests/notification-events";
 import { saveJunkFilter } from "./actions";
 import { getSetting } from "@/lib/settings";
 import { loadRequestOptions } from "@/lib/requests/options";
@@ -42,7 +42,7 @@ export default async function NotificationsPage({ searchParams }: PageProps<"/ad
                 {e.audience}
                 {e.pick && !pickedFor(e, row ?? null).length ? <span className="ml-1 text-[0.8rem] text-amber-700">(nobody picked yet)</span> : null}
               </Td>
-              <Td className="text-slate-600">{row?.subject ?? e.subject}</Td>
+              <Td className="text-slate-600">{ruleText(e, row ?? null).subject}</Td>
               <Td>
                 {e.compose ? (
                   <Badge color="#2563eb">Template</Badge>

@@ -13,14 +13,32 @@ export function senderListed(address: string, list: readonly string[]) {
   });
 }
 
+type Received = Pick<EmailMessage, "fromAddress" | "headers"> & Partial<Pick<EmailMessage, "subject" | "inReplyTo" | "references">>;
+
+const headersOf = (msg: Pick<EmailMessage, "headers">) => (msg.headers ?? {}) as Record<string, string | undefined>;
+
+/** Subjects a mail program writes for its owner: always followed by the subject answered. */
+const AUTOMATIC_SUBJECT = /^\s*(automatic reply|auto(matic)?[ -]?(reply|response))\s*:/i;
+/** The same, and the wordings of absences and bounces that a person could also write about: only on an answer to our mail. */
+const AUTOMATIC_ANSWER = /^\s*(automatic reply|auto(matic)?[ -]?(reply|response)|out of (the )?office|undeliverable|undelivered mail|delivery (status notification|failure|has failed)|mail delivery (failed|failure)|returned mail|failure notice)\b/i;
+
+/** Whether an email answers another: it names one, or its subject carries a request's tag. */
+const isAnswer = (msg: Received) => Boolean(msg.inReplyTo || msg.references) || /\[\S*\d+\]/.test(msg.subject ?? "");
+
+/** A bounce has no sender to return to: Return-Path is there and empty (kept as text or, by the parser, as JSON). */
+function emptyReturnPath(value: string | undefined): boolean {
+  if (value === undefined) return false;
+  return !/[^\s<>"']+@[^\s<>"']+/.test(value);
+}
+
 /**
  * Why an email must not create or update a request (auto-replies, bounces, loops), or null.
  * Senders on `automatedSenders` (Setup > Mail server settings) pass the automatic-mail checks:
  * their alerts are wanted as requests. Mail from the desk's own addresses never does.
  */
-export function loopReason(msg: Pick<EmailMessage, "fromAddress" | "headers">, ownAddresses: string[], automatedSenders: readonly string[] = []): string | null {
+export function loopReason(msg: Received, ownAddresses: string[], automatedSenders: readonly string[] = []): string | null {
   const from = msg.fromAddress.toLowerCase();
-  const h = (msg.headers ?? {}) as Record<string, string | undefined>;
+  const h = headersOf(msg);
   if (ownAddresses.includes(from)) return "Sent from the service desk's own address";
   if (senderListed(from, automatedSenders)) return null;
   if (AUTOMATED_ADDRESS.test(from)) return "Automated sender";
@@ -28,8 +46,23 @@ export function loopReason(msg: Pick<EmailMessage, "fromAddress" | "headers">, o
   if (autoSubmitted && autoSubmitted !== "no") return "Auto-submitted message";
   if (/^(bulk|junk|list|auto_reply)$/i.test((h.precedence ?? "").trim())) return "Bulk or auto-reply precedence";
   if (h["x-autoreply"] || h["x-autorespond"]) return "Auto-reply header";
+  // Phase 439: bounces, delivery and read reports, and absence notes that name themselves only here.
+  if (/multipart\/report/i.test(h["content-type"] ?? "")) return "Delivery or read report";
+  if (emptyReturnPath(h["return-path"])) return "Bounce or automatic answer (no return address)";
+  const subject = msg.subject ?? "";
+  if (AUTOMATIC_SUBJECT.test(subject) || (isAnswer(msg) && AUTOMATIC_ANSWER.test(subject))) return "Automatic answer";
   return null;
 }
+
+/**
+ * Phase 439: an answer that asks for no automatic answers was written by a program, though perhaps
+ * with a person's words in it (another company's desk answers so). Its words are kept on the
+ * request, but it never reopens one, never raises one and is never answered.
+ */
+export const programAnswer = (msg: Pick<EmailMessage, "headers">) => {
+  const value = (headersOf(msg)["x-auto-response-suppress"] ?? "").trim();
+  return value !== "" && !/^none$/i.test(value);
+};
 
 /** Removes quoted history below common reply separators. */
 const QUOTE_START = (l: string) =>

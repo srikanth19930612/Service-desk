@@ -2,7 +2,7 @@
 
 import { AlarmClock, ChevronDown, Eye, Mail, Pause, Pencil, Search, Shield, StickyNote, Timer } from "lucide-react";
 import Link from "next/link";
-import { useActionState, useState, type MouseEvent, type ReactNode } from "react";
+import { startTransition, useActionState, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { PersonAvatar } from "@/components/avatar";
 import { ListToolbar, ModuleIcon, SortHead } from "@/components/screens";
 import { blankCell, cardTable } from "@/components/card-table";
@@ -10,6 +10,7 @@ import { Badge, Button, compactRows, cx, EmptyNote, listToolButton, pillStyle, r
 import type { ColumnKey } from "@/lib/requests/list-columns";
 import type { RequestFieldSortKey, RequestSortKey } from "@/lib/requests/sort";
 import { colourApplies, colourStyle, type RowColourPrefs } from "@/lib/row-colours";
+import type { FormState } from "@/lib/form";
 import { bulkAction } from "./actions";
 import { RequestExportMenu } from "./export-menu";
 
@@ -170,7 +171,20 @@ export function RequestTable({
   const [field, setField] = useState<EditField>("priorityId");
   // A note shown in the message line instead of submitting (nothing or too little selected).
   const [hint, setHint] = useState<string | null>(null);
-  const [state, action, pending] = useActionState(bulkAction, undefined);
+  const form = useRef<HTMLFormElement>(null);
+  const [state, action, pending] = useActionState(async (before: FormState, formData: FormData) => {
+    const r = await bulkAction(before, formData);
+    // Emptied once it is done, so a resolution is never given to the next requests by accident.
+    if (r?.ok) form.current?.reset();
+    return r;
+  }, undefined);
+  /** Phase 440: closing is often refused at first (a rule asks for more), and must keep what was typed; as the form's `action` it would be emptied. */
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    if (panel !== "close") return;
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
+    startTransition(() => action(formData));
+  };
   const all = rows.length > 0 && selected.size === rows.length;
   const select = (next: Set<string>) => {
     setSelected(next);
@@ -252,7 +266,7 @@ export function RequestTable({
         {selected.size > 0 ? <span className="ml-1 text-[0.8rem] text-sd-muted">{selected.size} selected</span> : null}
       </ListToolbar>
 
-      <form id={formId} action={action}>
+      <form ref={form} id={formId} action={action} onSubmit={submit}>
         {[...selected].map((id) => (
           <input key={id} type="hidden" name="ids" value={id} />
         ))}
@@ -323,7 +337,8 @@ export function RequestTable({
                     </option>
                   ))}
                 </select>
-                <input name="comments" aria-label="Closure comments" placeholder="Closure comments" className={`${control} min-w-64`} />
+                <input name="resolution" maxLength={20000} aria-label="Resolution (for requests that have none yet)" placeholder="Resolution, where there is none yet" className={`${control} min-w-72`} />
+                <input name="comments" maxLength={5000} aria-label="Closure comments" placeholder="Closure comments" className={`${control} min-w-64`} />
                 {askAcknowledgement ? (
                   <label className="flex items-center gap-1 text-[0.8rem] text-slate-700">
                     <input type="checkbox" name="acknowledged" /> The requesters accepted the fixes

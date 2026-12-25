@@ -4,7 +4,8 @@ import { Card, Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/co
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { choiceLabel } from "@/lib/kept-choices";
-import { APPROVAL_PARTIES, CI_PEOPLE, MODULE_PLACEHOLDERS, NOTIFICATION_EVENTS, PLACEHOLDERS, pickedFor } from "@/lib/requests/notification-events";
+import { APPROVAL_PARTIES, CI_PEOPLE, MODULE_PLACEHOLDERS, NOTIFICATION_EVENTS, PLACEHOLDERS, pickedFor, ruleText } from "@/lib/requests/notification-events";
+import { isCustomerMail } from "@/lib/requests/customer-mail";
 import { resetTemplate, saveTemplate } from "../actions";
 
 export default async function NotificationEdit({ params }: PageProps<"/admin/notifications/[event]">) {
@@ -13,6 +14,7 @@ export default async function NotificationEdit({ params }: PageProps<"/admin/not
   const def = NOTIFICATION_EVENTS.find((e) => e.event === event);
   if (!def) notFound();
   const row = await db.notificationTemplate.findUnique({ where: { event } });
+  const text = ruleText(def, row);
   const picked = pickedFor(def, row);
   // Phase 288: the people and roles already picked stay listed (marked when switched off), even past
   // the first 500 technicians, so saving the rule keeps them.
@@ -114,11 +116,15 @@ export default async function NotificationEdit({ params }: PageProps<"/admin/not
             </Field>
           ) : null}
           <Field label="Subject" name="subject">
-            <Input name="subject" defaultValue={row?.subject ?? def.subject} />
+            <Input name="subject" defaultValue={text.subject} />
             <FieldError name="subject" />
           </Field>
-          <Field label="Message" name="body">
-            <Textarea name="body" rows={14} defaultValue={row?.body ?? def.body} className="font-mono text-xs" />
+          <Field
+            label="Message"
+            name="body"
+            hint={isCustomerMail(def.event) ? "A first line starting with # is the heading. A blank line starts a new paragraph." : undefined}
+          >
+            <Textarea name="body" rows={14} defaultValue={text.body} className="font-mono text-xs" />
             <FieldError name="body" />
           </Field>
         </ActionForm>

@@ -81,7 +81,7 @@ const idsOf = async (where: Prisma.RequestWhereInput) => (await db.request.findM
 describe("a requester's reply that reopens a request", () => {
   const now = new Date("2026-10-20T12:00:00Z");
   const ago = (days: number) => new Date(now.getTime() - days * DAY);
-  const settings = { reopenWithinDays: 10, reopenFromStatusIds: [] as string[] };
+  const settings = { reopenWithinHours: 240, reopenFromStatusIds: [] as string[] };
   const resolved = (over: Partial<Parameters<typeof reopensOnReply>[0]> = {}): Parameters<typeof reopensOnReply>[0] => ({
     statusId: "resolved-id",
     status: { statusType: "COMPLETED", systemKey: "resolved", stopTimer: true },
@@ -92,17 +92,22 @@ describe("a requester's reply that reopens a request", () => {
     ...over,
   });
 
+  const closed = (over: Partial<Parameters<typeof reopensOnReply>[0]> = {}) => resolved({ statusId: "closed-id", status: { statusType: "COMPLETED", systemKey: "closed", stopTimer: true }, closedAt: ago(3), ...over });
+
   it("reopens within the window and not after it", () => {
     expect(reopensOnReply(resolved(), settings, now)).toBe(true);
-    expect(reopensOnReply(resolved({ resolvedAt: ago(10) }), settings, now)).toBe(true);
-    expect(reopensOnReply(resolved({ resolvedAt: ago(11) }), settings, now)).toBe(false);
-    expect(reopensOnReply(resolved(), { ...settings, reopenWithinDays: 0 }, now)).toBe(false);
+    expect(reopensOnReply(closed({ closedAt: ago(10) }), settings, now)).toBe(true);
+    expect(reopensOnReply(closed({ closedAt: ago(11) }), settings, now)).toBe(false);
+    expect(reopensOnReply(closed(), { ...settings, reopenWithinHours: 0 }, now)).toBe(false);
+    // Phase 439: resolved and not closed yet: the requester is still asked, however late they answer.
+    expect(reopensOnReply(resolved({ resolvedAt: ago(60) }), settings, now)).toBe(true);
   });
 
   it("counts from closing, else resolving, else the last update", () => {
-    expect(reopensOnReply(resolved({ closedAt: ago(20), resolvedAt: ago(2) }), settings, now)).toBe(false);
-    expect(reopensOnReply(resolved({ resolvedAt: null, updatedAt: ago(2) }), settings, now)).toBe(true);
-    expect(reopensOnReply(resolved({ resolvedAt: null, updatedAt: ago(30) }), settings, now)).toBe(false);
+    expect(reopensOnReply(closed({ closedAt: ago(20), resolvedAt: ago(2) }), settings, now)).toBe(false);
+    expect(reopensOnReply(closed({ closedAt: ago(2), resolvedAt: ago(20) }), settings, now)).toBe(true);
+    expect(reopensOnReply(closed({ closedAt: null, resolvedAt: null, updatedAt: ago(2) }), settings, now)).toBe(true);
+    expect(reopensOnReply(closed({ closedAt: null, resolvedAt: null, updatedAt: ago(30) }), settings, now)).toBe(false);
   });
 
   it("leaves canceled requests alone unless the list names Canceled", () => {
@@ -112,9 +117,8 @@ describe("a requester's reply that reopens a request", () => {
   });
 
   it("reopens only from the statuses listed, when there is a list", () => {
-    const closed = resolved({ statusId: "closed-id", status: { statusType: "COMPLETED", systemKey: "closed", stopTimer: true }, closedAt: ago(1) });
     const onlyResolved = { ...settings, reopenFromStatusIds: ["resolved-id"] };
-    expect(reopensOnReply(closed, onlyResolved, now)).toBe(false);
+    expect(reopensOnReply(closed({ closedAt: ago(1) }), onlyResolved, now)).toBe(false);
     expect(reopensOnReply(resolved(), onlyResolved, now)).toBe(true);
   });
 

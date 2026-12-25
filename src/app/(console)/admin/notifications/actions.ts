@@ -16,7 +16,13 @@ import { CriteriaSchema } from "@/lib/requests/criteria";
 const TemplateSchema = z.object({
   enabled: zCheckbox,
   subject: z.string().trim().min(1, { error: "Required." }).max(300),
-  body: z.string().trim().min(1, { error: "Required." }).max(10_000),
+  // Kept with plain line ends: a browser posts its own.
+  body: z
+    .string()
+    .trim()
+    .min(1, { error: "Required." })
+    .max(10_000)
+    .transform((s) => s.replace(/\r\n?/g, "\n")),
 });
 
 export async function saveTemplate(event: string, _: FormState, formData: FormData): Promise<FormState> {
@@ -84,7 +90,8 @@ export async function resetTemplate(event: string): Promise<FormState> {
   await db.notificationTemplate.upsert({
     where: { event },
     update: { subject: def.subject, body: def.body },
-    create: { event, subject: def.subject, body: def.body },
+    // A rule that is off until switched on stays off: only its text is asked for.
+    create: { event, subject: def.subject, body: def.body, enabled: def.defaultEnabled !== false },
   });
   await audit({ actorId: admin.id, action: "reset", entityType: "NotificationTemplate", entityId: event });
   revalidatePath(`/admin/notifications/${encodeURIComponent(event)}`);

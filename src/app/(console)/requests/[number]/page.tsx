@@ -452,7 +452,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
         </>
       }
       band={
-        (request.cancelRequestedAt && request.status.statusType !== "COMPLETED") || escalationOpen || editorWaiting || request.archivedAt || request.mergedInto || request.statusSchedule ? (
+        (request.cancelRequestedAt && request.status.statusType !== "COMPLETED") || escalationOpen || editorWaiting || request.archivedAt || request.mergedInto || request.followUpOf || request.followUps.length || request.statusSchedule ? (
           <div className="space-y-1 rounded-lg bg-amber-50 px-4 py-3 text-[0.8125rem] text-amber-900">
             {request.statusSchedule ? (
               <div className="flex flex-wrap items-center gap-2" data-band="status-schedule">
@@ -552,6 +552,29 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
                 <Link href={`/requests/${request.mergedInto.number}`} className="underline">
                   {formatRef(request.mergedInto, settings)}
                 </Link>
+              </div>
+            ) : null}
+            {request.followUpOf ? (
+              <div data-band="follow-up-of">
+                Raised by a late reply to{" "}
+                <Link href={`/requests/${request.followUpOf.number}`} className="underline">
+                  {formatRef(request.followUpOf, settings)}
+                </Link>
+                , which was closed.
+              </div>
+            ) : null}
+            {request.followUps.length ? (
+              <div data-band="follow-ups">
+                A later reply raised a new request:{" "}
+                {request.followUps.map((f, i) => (
+                  <span key={f.id}>
+                    {i ? ", " : null}
+                    <Link href={`/requests/${f.number}`} className="underline">
+                      {formatRef(f, settings)}
+                    </Link>
+                  </span>
+                ))}
+                .{request.status.statusType === "COMPLETED" ? " Further replies go there." : null}
               </div>
             ) : null}
           </div>

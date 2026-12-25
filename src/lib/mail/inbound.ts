@@ -12,7 +12,7 @@ const addresses = (a: AddressObject | AddressObject[] | undefined) =>
   (Array.isArray(a) ? a : a ? [a] : []).flatMap((x) => x.value.map((v) => v.address?.toLowerCase() ?? "")).filter(Boolean);
 
 /** Headers kept for loop detection and display. */
-const KEPT_HEADERS = ["auto-submitted", "precedence", "x-autoreply", "x-autorespond", "x-auto-response-suppress", "list-id", "return-path"];
+const KEPT_HEADERS = ["auto-submitted", "precedence", "x-autoreply", "x-autorespond", "x-auto-response-suppress", "list-id", "return-path", "content-type"];
 
 /**
  * Fetches unseen messages from the support mailbox (IMAP, or Microsoft 365 through Graph) into

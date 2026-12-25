@@ -27,8 +27,8 @@ export type OutgoingEmail = {
   sendAfter?: Date;
   /** Message-ID to use; generated when omitted so replies can be threaded even before sending. */
   messageId?: string;
-  /** An automatic answer (a receipt, a rejection): sent with Auto-Submitted so other systems do not answer it. */
-  autoReply?: boolean;
+  /** An automatic answer (a receipt, a rejection), or "generated": an automatic notice. Sent with Auto-Submitted so other systems do not answer it. */
+  autoReply?: boolean | "generated";
   /** Phase 239: the notification rule sending it (Setup > Notification templates); none for mail sent by hand. */
   notificationEvent?: string;
 };
@@ -138,7 +138,7 @@ export async function enqueueEmail(email: OutgoingEmail, tx: Tx = db) {
       references: email.references ?? null,
       sendAfter: email.sendAfter ?? new Date(),
       notificationEvent: email.notificationEvent ?? null,
-      ...(email.autoReply ? { headers: { "auto-submitted": "auto-replied" } } : {}),
+      ...(email.autoReply ? { headers: { "auto-submitted": email.autoReply === "generated" ? "auto-generated" : "auto-replied" } } : {}),
     },
   });
 }

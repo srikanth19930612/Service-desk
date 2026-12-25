@@ -89,11 +89,13 @@ export const SETTINGS = {
     onHoldTechnicianReply: z.boolean().default(false),
     /**
      * A reply to a completed request in one of `reopenFromStatusIds`: reopen it always, reopen
-     * it within `reopenWithinDays` (later replies raise a new request), keep it as a
-     * conversation (the technician is told), or raise a new request.
+     * it within `reopenWithinHours` of its closing (a later reply raises a new request linked to
+     * it), keep it as a conversation (the technician is told), or raise a new request. The stored
+     * word stays WITHIN_DAYS, so settings saved before Phase 439 still read.
      */
     reopenMode: z.enum(["ALWAYS", "WITHIN_DAYS", "CONVERSATION", "NEW_REQUEST"]).default("WITHIN_DAYS"),
-    reopenWithinDays: z.number().int().min(0).max(90).default(10),
+    /** Phase 439: hours, counted from the closing. Settings saved in days are read as hours (see upgraded). */
+    reopenWithinHours: z.number().int().min(0).max(2160).default(24),
     reopenStatus: statusKey.default("open"),
     /** Completed statuses the reopen mode covers (ids; empty = any completed status but Canceled). */
     reopenFromStatusIds: idList,
@@ -693,9 +695,20 @@ export type SettingValue<K extends SettingKey> = z.infer<(typeof SETTINGS)[K]>;
 
 type Tx = Prisma.TransactionClient | typeof db;
 
+/**
+ * A stored value as today's schema reads it. Phase 439: the reopen window was kept in days; a row
+ * saved then keeps its own length, in hours, until someone saves the page.
+ */
+export function upgraded(key: SettingKey, value: unknown): unknown {
+  if (key !== "requests" || !value || typeof value !== "object" || Array.isArray(value)) return value;
+  const { reopenWithinDays: days, ...rest } = value as Record<string, unknown>;
+  if (typeof days !== "number" || !Number.isFinite(days) || rest.reopenWithinHours !== undefined) return rest;
+  return { ...rest, reopenWithinHours: Math.min(2160, Math.max(0, Math.round(days * 24))) };
+}
+
 export async function getSetting<K extends SettingKey>(key: K, tx: Tx = db): Promise<SettingValue<K>> {
   const row = await tx.setting.findUnique({ where: { key } });
-  const parsed = SETTINGS[key].safeParse(row?.value ?? {});
+  const parsed = SETTINGS[key].safeParse(upgraded(key, row?.value ?? {}));
   // A corrupt row falls back to defaults rather than breaking every request.
   return (parsed.success ? parsed.data : SETTINGS[key].parse({})) as SettingValue<K>;
 }

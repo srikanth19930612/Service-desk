@@ -1,4 +1,5 @@
 import type { Prisma } from "@/generated/prisma/client";
+import { FOLLOW_UP_INCLUDE } from "@/lib/requests/follow-up-view";
 
 export const REQUEST_DETAIL_INCLUDE = {
   requester: {
@@ -44,6 +45,8 @@ export const REQUEST_DETAIL_INCLUDE = {
   closureCode: true,
   mergedInto: { select: { number: true, kind: true } },
   mergedRequests: { select: { number: true, kind: true, subject: true } },
+  // Phase 439: the closed request a late reply was written to, and the ones raised from this.
+  ...FOLLOW_UP_INCLUDE,
   followers: { select: { userId: true, user: { select: { name: true } } } },
   attachments: { where: { commentId: null }, orderBy: { createdAt: "asc" as const } },
   // Parent and child requests: this request's parent, or its children (one level).

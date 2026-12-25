@@ -17,6 +17,7 @@ import { zoneOf } from "@/lib/time";
 import { readAnswers, parseQuestions, withUnaskedAnswers } from "@/lib/requests/catalog";
 import { readCustomInput } from "@/lib/requests/custom-fields";
 import { readRequesterFields, requesterEditable, requesterLayoutOf, requesterShown } from "@/lib/requests/form-layout";
+import { takeReply, type ReplyResult } from "@/lib/requests/follow-up";
 import { addComment, createRequest, RequestError, updateRequest, type Actor } from "@/lib/requests/service";
 import { getSetting } from "@/lib/settings";
 import { rateSolution } from "@/lib/solutions/service";
@@ -145,16 +146,22 @@ export async function portalReply(id: string, _: FormState, formData: FormData):
   // Phase 420: pictures pasted into the text.
   const taken = await takePictures(formData, "body", bodyHtml);
   if ("error" in taken) return { fieldErrors: { body: [taken.error] } };
+  let landed: ReplyResult | null = null;
   try {
     const stored = files.length ? await saveFiles(files) : [];
     const actor: Actor = { id: user.id, name: user.name, type: "user" };
-    await addComment(id, { kind: "REQUESTER_MESSAGE", body: String(formData.get("body") ?? ""), bodyHtml }, actor, stored, taken.pictures);
-    const merged = [...new Set([...request.emailsToNotify, ...added])];
-    if (merged.length !== request.emailsToNotify.length) await updateRequest(id, { emailsToNotify: merged }, actor, { reason: "Requester added people to keep informed", freeMove: true });
+    // Phase 439: the reply goes where it belongs now, which may be a new request (see follow-up.ts).
+    const reply = await takeReply({ requestId: id, actor, email: user.email, body: String(formData.get("body") ?? ""), bodyHtml, files: stored, pictures: taken.pictures, channel: "portal", copyTo: added });
+    const people = reply.requestId === id ? request : await db.request.findUniqueOrThrow({ where: { id: reply.requestId }, select: { emailsToNotify: true } });
+    if (reply.requestId !== id && (await ownRequest(user.id, reply.requestId))) landed = reply;
+    const merged = [...new Set([...people.emailsToNotify, ...added])];
+    if (merged.length !== people.emailsToNotify.length) await updateRequest(reply.requestId, { emailsToNotify: merged }, actor, { reason: "Requester added people to keep informed", freeMove: true });
   } catch (err) {
     return fail(err);
   }
   revalidatePath(`/portal/requests/${request.number}`);
+  // The message is on another request: the page of that one, which says how it came to be.
+  if (landed) redirect(`/portal/requests/${landed.number}?${landed.did === "CREATED" ? "created" : "added"}=1`);
   return { ok: true, message: added.length ? `Message sent. ${added.length} more ${added.length === 1 ? "person is" : "people are"} kept informed.` : "Message sent." };
 }
 

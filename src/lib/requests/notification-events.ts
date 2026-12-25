@@ -1,5 +1,8 @@
 // Notification events and their default email templates.
-// Placeholders use {{name}}; see PLACEHOLDERS for what each event can use.
+// Placeholders use {{name}}; see PLACEHOLDERS for what each event can use. Mails to customers
+// (a request's requester and those kept informed) may start with a "# Heading" line and have
+// blocks of their own: see ./customer-mail.
+import { PREVIOUS_TEXTS } from "./notification-previous";
 
 export const PLACEHOLDERS: Record<string, string> = {
   "request.ref": "Request reference, e.g. INC-42",
@@ -10,6 +13,12 @@ export const PLACEHOLDERS: Record<string, string> = {
   "request.dueBy": "Resolution due date",
   "request.link": "Link to the request (technician console)",
   "request.portalLink": "Link to the request in the self-service portal",
+  "request.details": "On its own line, in mails to customers: a card with the number, subject and status (and the priority and technician where the portal shows them)",
+  "request.button": "On its own line, in mails to customers: a button that opens the request on the portal (left out for people who cannot sign in)",
+  "request.replyNote": "In mails to customers: what a reply does, from the reopen settings",
+  "reply.whose": "In the mail for a late reply: \"your reply\", or \"a reply from\" and the name",
+  "request.earlierRef": "The closed request a late reply was written to",
+  "desk.name": "This desk's name (Instance settings)",
   "survey.link": "Link to the satisfaction survey (survey email only)",
   "approvals.link": "Link to the approver's pending approvals page",
   "request.resolution": "Resolution text",
@@ -249,7 +258,7 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     label: "Request received",
     audience: "Requester",
     subject: "[{{request.ref}}] We received your request: {{request.subject}}",
-    body: "Hello {{requester.name}},\n\nThanks for contacting the service desk. Your request {{request.ref}} has been logged and our team will look at it shortly.\n\nSubject: {{request.subject}}\n\nYou can reply to this email to add more information.\n\n{{request.portalLink}}",
+    body: "# We have received your request\n\nHello {{requester.name}},\n\nThank you for contacting us. Your request is logged as {{request.ref}} and our team will look at it.\n\n{{request.details}}\n\n{{request.replyNote}}\n\n{{request.button}}",
   },
   {
     event: "request.created.group",
@@ -270,7 +279,7 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     label: "Technician reply",
     audience: "Requester (and CC)",
     subject: "Re: [{{request.ref}}] {{request.subject}}",
-    body: "{{comment.body}}\n\n--\n{{actor.name}}, Service Desk\nReference: {{request.ref}}",
+    body: "{{comment.body}}\n\n{{actor.name}}\n{{desk.name}}\n\n{{request.button}}",
   },
   {
     event: "request.requester_message.technician",
@@ -288,31 +297,63 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
   },
   {
     event: "request.status.requester",
-    label: "Status changed",
+    label: "Status changed (to a status with no rule of its own)",
     audience: "Requester",
-    subject: "[{{request.ref}}] Status is now {{request.status}}",
-    body: "Hello {{requester.name}},\n\nThe status of your request {{request.ref}} ({{request.subject}}) changed to {{request.status}}.\n\n{{request.portalLink}}",
+    subject: "[{{request.ref}}] Status is now {{request.status}}: {{request.subject}}",
+    body: "# Your request is now: {{request.status}}\n\nHello {{requester.name}},\n\nThe status of your request {{request.ref}} has changed.\n\n{{request.details}}\n\n{{request.replyNote}}\n\n{{request.button}}",
+  },
+  {
+    event: "request.in_progress.requester",
+    label: "Work started",
+    audience: "Requester",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] In progress: {{request.subject}}",
+    body: "# We are working on your request\n\nHello {{requester.name}},\n\nWork on your request {{request.ref}} has started. You do not need to do anything now.\n\n{{request.details}}\n\n{{request.replyNote}}\n\n{{request.button}}",
+  },
+  {
+    event: "request.on_hold.requester",
+    label: "Request on hold",
+    audience: "Requester",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] On hold: {{request.subject}}",
+    body: "# Your request is on hold\n\nHello {{requester.name}},\n\nWork on your request {{request.ref}} is paused for now. If we have asked you a question, please reply to this email with your answer.\n\n{{request.details}}\n\n{{request.button}}",
+  },
+  {
+    event: "request.reopened.requester",
+    label: "Request reopened",
+    audience: "Requester",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] Reopened: {{request.subject}}",
+    body: "# We have reopened your request\n\nHello {{requester.name}},\n\nYour request {{request.ref}} is open again and back with our team. Its number stays the same.\n\n{{request.details}}\n\n{{request.replyNote}}\n\n{{request.button}}",
+  },
+  {
+    event: "request.followup.requester",
+    label: "New request from a late reply",
+    audience: "Requester (and whoever wrote)",
+    defaultEnabled: false,
+    subject: "[{{request.ref}}] New request opened: {{request.subject}}",
+    body: "# We have opened a new request\n\nHello {{requester.name}},\n\nRequest {{request.earlierRef}} is closed, so we have logged {{reply.whose}} as a new request, {{request.ref}}. Please use this number from now on.\n\n{{request.details}}\n\n{{request.replyNote}}\n\n{{request.button}}",
   },
   {
     event: "request.resolved.requester",
     label: "Request resolved",
     audience: "Requester",
     subject: "[{{request.ref}}] Resolved: {{request.subject}}",
-    body: "Hello {{requester.name}},\n\nWe have resolved your request {{request.ref}}.\n\nResolution:\n{{request.resolution}}\n\nIf the problem is not fixed, just reply to this email and we will reopen it.",
+    body: "# Your request is resolved\n\nHello {{requester.name}},\n\nWe have resolved your request {{request.ref}}.\n\n{{request.resolution}}\n\n{{request.details}}\n\n{{request.replyNote}}\n\n{{request.button}}",
   },
   {
     event: "request.closed.requester",
     label: "Request closed",
     audience: "Requester",
     subject: "[{{request.ref}}] Closed: {{request.subject}}",
-    body: "Hello {{requester.name}},\n\nYour request {{request.ref}} is now closed. Thank you for contacting the service desk.",
+    body: "# Your request is closed\n\nHello {{requester.name}},\n\nYour request {{request.ref}} is now closed. Thank you for contacting us.\n\n{{request.resolution}}\n\n{{request.details}}\n\n{{request.replyNote}}\n\n{{request.button}}",
   },
   {
     event: "survey.requester",
     label: "Satisfaction survey",
     audience: "Requester",
     subject: "[{{request.ref}}] How did we do?",
-    body: "Hello {{requester.name}},\n\nYour request {{request.ref}} ({{request.subject}}) is complete. We would value a minute of your time to tell us how it went:\n\n{{survey.link}}\n\nThank you.",
+    body: "# How did we do?\n\nHello {{requester.name}},\n\nYour request {{request.ref}} ({{request.subject}}) is complete. Please take a minute to tell us how it went.\n\n{{survey.link}}\n\nThank you.",
   },
   {
     event: "sla.response.escalation",
@@ -355,7 +396,7 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     label: "Request cancelled",
     audience: "Requester",
     subject: "[{{request.ref}}] Cancelled: {{request.subject}}",
-    body: "Hello {{requester.name}},\n\nYour request {{request.ref}} ({{request.subject}}) has been cancelled by {{actor.name}}.\n\nIf this is a mistake, reply to this email and we will look at it again.\n\n{{request.portalLink}}",
+    body: "# Your request is cancelled\n\nHello {{requester.name}},\n\nYour request {{request.ref}} has been cancelled.\n\n{{request.details}}\n\n{{request.replyNote}}\n\n{{request.button}}",
   },
   {
     event: "request.edited_by_requester.technician",
@@ -390,16 +431,16 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     label: "Request assigned (to the requester)",
     audience: "Requester",
     defaultEnabled: false,
-    subject: "[{{request.ref}}] {{technician.name}} is working on your request",
-    body: "Hello {{requester.name}},\n\nYour request {{request.ref}} \"{{request.subject}}\" is now with {{technician.name}}.\n\n{{request.portalLink}}",
+    subject: "[{{request.ref}}] Assigned to {{technician.name}}: {{request.subject}}",
+    body: "# {{technician.name}} will look after your request\n\nHello {{requester.name}},\n\nYour request {{request.ref}} has been assigned to {{technician.name}}. You do not need to do anything now.\n\n{{request.details}}\n\n{{request.replyNote}}\n\n{{request.button}}",
   },
   {
     event: "request.updated.requester",
     label: "Request updated (to the requester)",
     audience: "Requester",
     defaultEnabled: false,
-    subject: "[{{request.ref}}] Your request was updated",
-    body: "Hello {{requester.name}},\n\n{{actor.name}} updated your request {{request.ref}} \"{{request.subject}}\".\nStatus: {{request.status}}\n\n{{request.portalLink}}",
+    subject: "[{{request.ref}}] Your request was updated: {{request.subject}}",
+    body: "# Your request was updated\n\nHello {{requester.name}},\n\nThe details of your request {{request.ref}} have changed.\n\n{{request.details}}\n\n{{request.replyNote}}\n\n{{request.button}}",
   },
   {
     event: "request.note.requester",
@@ -407,7 +448,7 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     audience: "Requester",
     defaultEnabled: false,
     subject: "[{{request.ref}}] A note was added to your request",
-    body: "Hello {{requester.name}},\n\n{{actor.name}} added a note to {{request.ref}}:\n\n{{comment.body}}\n\n{{request.portalLink}}",
+    body: "# A note was added to your request\n\nHello {{requester.name}},\n\n{{actor.name}} wrote on {{request.ref}} ({{request.subject}}):\n\n{{comment.body}}\n\n{{request.replyNote}}\n\n{{request.button}}",
   },
   {
     event: "request.created.cc",
@@ -415,7 +456,7 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     audience: "Emails to notify",
     defaultEnabled: false,
     subject: "[{{request.ref}}] New request: {{request.subject}}",
-    body: "{{requester.name}} raised {{request.ref}} \"{{request.subject}}\" and asked for you to be kept informed.",
+    body: "# You are kept informed of a request\n\n{{requester.name}} raised a request and asked for you to be kept informed.\n\n{{request.details}}",
   },
   {
     event: "request.resolved.cc",
@@ -423,7 +464,7 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     audience: "Emails to notify",
     defaultEnabled: false,
     subject: "[{{request.ref}}] Resolved: {{request.subject}}",
-    body: "{{request.ref}} \"{{request.subject}}\" was resolved.\n\n{{request.resolution}}",
+    body: "# This request is resolved\n\nA request by {{requester.name}} that you are kept informed of has been resolved.\n\n{{request.resolution}}\n\n{{request.details}}",
   },
   {
     event: "request.closed.cc",
@@ -431,7 +472,7 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     audience: "Emails to notify",
     defaultEnabled: false,
     subject: "[{{request.ref}}] Closed: {{request.subject}}",
-    body: "{{request.ref}} \"{{request.subject}}\" was closed.",
+    body: "# This request is closed\n\nA request by {{requester.name}} that you are kept informed of is now closed.\n\n{{request.details}}",
   },
   {
     event: "request.updated.followers",
@@ -485,8 +526,8 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     label: "Email reply received (to the requester)",
     audience: "Requester who replied by email",
     defaultEnabled: false,
-    subject: "[{{request.ref}}] We received your reply",
-    body: "Hello {{requester.name}},\n\nYour reply on {{request.ref}} \"{{request.subject}}\" was added to the request.\n\n{{request.portalLink}}",
+    subject: "[{{request.ref}}] We received your reply: {{request.subject}}",
+    body: "# We have received your reply\n\nThank you. Your reply was added to {{request.ref}} and our team will read it.\n\n{{request.details}}\n\n{{request.button}}",
   },
   {
     event: "request.email_rejected.sender",
@@ -502,7 +543,7 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     audience: "Requester",
     defaultEnabled: false,
     subject: "[{{request.ref}}] Your request was {{approval.decision}}: {{request.subject}}",
-    body: "Hello {{requester.name}},\n\nYour request {{request.ref}} \"{{request.subject}}\" was {{approval.decision}}.\n\n{{request.portalLink}}",
+    body: "# Your request was {{approval.decision}}\n\nHello {{requester.name}},\n\nYour request {{request.ref}} was {{approval.decision}}.\n\n{{request.details}}\n\n{{request.button}}",
   },
   {
     event: "request.sla.changed.requester",
@@ -510,15 +551,15 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     audience: "Requester",
     defaultEnabled: false,
     subject: "[{{request.ref}}] New target date: {{request.subject}}",
-    body: "Hello {{requester.name}},\n\nThe service level for {{request.ref}} \"{{request.subject}}\" changed to {{sla.name}}. It is now due by {{request.dueBy}}.\n\n{{request.portalLink}}",
+    body: "# Your request has a new target date\n\nHello {{requester.name}},\n\nYour request {{request.ref}} is now due by {{request.dueBy}}.\n\n{{request.details}}\n\n{{request.replyNote}}\n\n{{request.button}}",
   },
   {
     event: "request.reopened_from_cancel.requester",
     label: "Canceled request reopened (to the requester)",
     audience: "Requester",
     defaultEnabled: false,
-    subject: "[{{request.ref}}] Your request was reopened: {{request.subject}}",
-    body: "Hello {{requester.name}},\n\n{{actor.name}} reopened your canceled request {{request.ref}} \"{{request.subject}}\".\n\n{{request.portalLink}}",
+    subject: "[{{request.ref}}] Reopened: {{request.subject}}",
+    body: "# We have reopened your request\n\nHello {{requester.name}},\n\nYour cancelled request {{request.ref}} is open again.\n\n{{request.details}}\n\n{{request.replyNote}}\n\n{{request.button}}",
   },
   {
     event: "request.canceled.picked",
@@ -582,7 +623,7 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     audience: "Requester",
     defaultEnabled: false,
     subject: "[{{request.ref}}] Your escalation was handled: {{request.subject}}",
-    body: "Hello {{requester.name}},\n\n{{actor.name}} has handled your escalation of {{request.ref}} ({{request.subject}}).\n\nNote: {{escalation.note}}\n\n{{request.portalLink}}",
+    body: "# Your escalation was handled\n\nHello {{requester.name}},\n\n{{actor.name}} has handled your escalation of {{request.ref}}.\n\nNote: {{escalation.note}}\n\n{{request.details}}\n\n{{request.replyNote}}\n\n{{request.button}}",
   },
   {
     event: "request.cancel_rejected.requester",
@@ -590,7 +631,7 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     audience: "Requester",
     defaultEnabled: false,
     subject: "[{{request.ref}}] Your request stays open: {{request.subject}}",
-    body: "Hello {{requester.name}},\n\n{{actor.name}} did not cancel {{request.ref}} \"{{request.subject}}\".\n\nReason: {{cancel.reason}}\n\n{{request.portalLink}}",
+    body: "# Your request stays open\n\nHello {{requester.name}},\n\n{{actor.name}} did not cancel your request {{request.ref}}.\n\nReason: {{cancel.reason}}\n\n{{request.details}}\n\n{{request.replyNote}}\n\n{{request.button}}",
   },
   {
     event: "request.reopened_from_cancel.technicians",
@@ -636,7 +677,7 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     label: "Approval needs more information (to the requester)",
     audience: "Requester",
     subject: "[{{request.ref}}] Provide more information for an approval: {{request.subject}}",
-    body: "Hello {{requester.name}},\n\n{{actor.name}} needs more information before deciding on {{request.ref}} \"{{request.subject}}\":\n\n{{approval.question}}\n\nAnswer it on your request (replying to this email only adds a message to the request):\n{{request.portalLink}}",
+    body: "# We need more information from you\n\nHello {{requester.name}},\n\n{{actor.name}} needs more information before deciding on your request {{request.ref}} ({{request.subject}}):\n\n{{approval.question}}\n\nPlease answer it on your request in the portal. A reply to this email only adds a message to the request.\n\n{{request.button}}",
   },
   {
     event: "approval.info_answered.approver",
@@ -665,7 +706,7 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     audience: "Requester",
     defaultEnabled: false,
     subject: "[{{request.ref}}] Awaiting further updates from {{editor.name}}: {{request.subject}}",
-    body: "Hello {{requester.name}},\n\nYour request {{request.ref}} \"{{request.subject}}\" is waiting for {{editor.name}} to fill in more details.\n\n{{request.portalLink}}",
+    body: "# Your request is waiting for more details\n\nHello {{requester.name}},\n\nYour request {{request.ref}} is waiting for {{editor.name}} to fill in more details.\n\n{{request.details}}\n\n{{request.button}}",
   },
   {
     event: "request.editor.updated.requester",
@@ -673,7 +714,7 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     audience: "Requester",
     defaultEnabled: false,
     subject: "[{{request.ref}}] Updated by {{editor.name}}: {{request.subject}}",
-    body: "Hello {{requester.name}},\n\n{{editor.name}} has filled in the details of your request {{request.ref}} \"{{request.subject}}\".\n\n{{request.portalLink}}",
+    body: "# The details of your request are filled in\n\nHello {{requester.name}},\n\n{{editor.name}} has filled in the details of your request {{request.ref}}.\n\n{{request.details}}\n\n{{request.button}}",
   },
   {
     event: "request.editor.updated.technician",
@@ -2094,6 +2135,17 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
 ];
 
 /** Replaces {{placeholders}}; unknown ones become empty strings. */
+/**
+ * Phase 439: a rule's text as it is sent and shown in Setup. Seeding copies the standard text into a
+ * row, so a row that still reads word for word as an earlier standard text was never edited: it
+ * follows today's. The row itself is left as it is.
+ */
+export function ruleText(def: NotificationEvent, row: { subject: string; body: string } | null): { subject: string; body: string } {
+  const plain = (t: string) => t.replace(/\r\n?/g, "\n").trim();
+  const untouched = !row || (PREVIOUS_TEXTS[def.event] ?? []).some((p) => plain(p.subject) === plain(row.subject) && plain(p.body) === plain(row.body));
+  return untouched ? { subject: def.subject, body: def.body } : { subject: row.subject, body: row.body };
+}
+
 export function renderTemplate(template: string, values: Record<string, string | null | undefined>) {
   return template.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, key: string) => values[key] ?? "");
 }

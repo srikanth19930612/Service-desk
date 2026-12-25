@@ -9,7 +9,7 @@ import { bytesRefusal } from "@/lib/scan/service";
 import { removeFiles, saveBuffer } from "@/lib/storage";
 import { DATE_TIME_FORMATS, setDateTimeFormat } from "@/lib/date-format";
 
-export const DEFAULT_INSTANCE_NAME = "SVNT Service Desk";
+export { DEFAULT_INSTANCE_NAME, logoUrl, nameSpan, withInstanceName } from "@/lib/instance-name";
 export const MAX_LOGO_BYTES = 512 * 1024;
 
 /** Luxon weekday numbers (1 = Monday ... 7 = Sunday) for the start days on offer. */
@@ -83,15 +83,3 @@ export async function saveInstance(given: z.input<typeof InstanceSchema>, logo: 
   }
   await audit({ actorId, action: "update", entityType: "Setting.instance", changes: { ...input, logo: next ? "set" : "none" } });
 }
-
-const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
-/** The name in a mail footer, marked so the outbox can put in the current name when it sends. */
-export const nameSpan = (name = DEFAULT_INSTANCE_NAME) => `<span data-instance-name>${escapeHtml(name)}</span>`;
-
-/** A mail's HTML with the instance name brought up to date. */
-export const withInstanceName = (html: string, name: string) =>
-  html.replace(/<span data-instance-name>[^<]*<\/span>/g, () => nameSpan(name));
-
-/** The logo's address; the stored file's name in it makes a new logo load at once. */
-export const logoUrl = (logo: { storageKey: string }) => `/instance-logo?v=${encodeURIComponent(logo.storageKey.split("/").pop() ?? "")}`;

@@ -83,14 +83,15 @@ afterAll(async () => {
 describe("what a reply does (the rule)", () => {
   const now = new Date("2026-10-20T12:00:00Z");
   const done = (key: string, daysAgo: number) => ({ statusId: `${key}-id`, status: { statusType: "COMPLETED", systemKey: key, stopTimer: true }, closedAt: null, resolvedAt: new Date(now.getTime() - daysAgo * DAY), updatedAt: now, editorWaitingSince: null });
-  const base: ReplySettings = { reopenFromStatusIds: [], reopenWithinDays: 3, reopenStatus: "open", reopenMode: "WITHIN_DAYS", reopenOtherMode: "CONVERSATION", reopenOtherStatus: "in_progress" };
+  const base: ReplySettings = { reopenFromStatusIds: [], reopenWithinHours: 72, reopenStatus: "open", reopenMode: "WITHIN_DAYS", reopenOtherMode: "CONVERSATION", reopenOtherStatus: "in_progress" };
   const requesterBy = { by: "REQUESTER" as const, byEmail: true };
   const techBy = { by: "TECHNICIAN" as const, byEmail: true };
 
   it("follows the four modes for the listed statuses", () => {
     expect(replyOutcome(done("resolved", 10), { ...base, reopenMode: "ALWAYS" }, requesterBy, now)).toEqual({ action: "MOVE", statusKey: "open", reopen: true });
     expect(replyOutcome(done("resolved", 2), base, requesterBy, now)).toMatchObject({ action: "MOVE" });
-    expect(replyOutcome(done("resolved", 5), base, requesterBy, now)).toEqual({ action: "NEW_REQUEST" });
+    expect(replyOutcome(done("closed", 2), base, requesterBy, now)).toMatchObject({ action: "MOVE" });
+    expect(replyOutcome(done("closed", 5), base, requesterBy, now)).toEqual({ action: "NEW_REQUEST" });
     expect(replyOutcome(done("resolved", 1), { ...base, reopenMode: "CONVERSATION" }, requesterBy, now)).toEqual({ action: "KEEP", notify: true });
     expect(replyOutcome(done("resolved", 1), { ...base, reopenMode: "NEW_REQUEST" }, requesterBy, now)).toEqual({ action: "NEW_REQUEST" });
   });
@@ -105,7 +106,7 @@ describe("what a reply does (the rule)", () => {
     expect(replyOutcome(done("resolved", 1), base, techBy, now)).toEqual({ action: "KEEP", notify: true });
     expect(replyOutcome(done("resolved", 1), { ...base, technicianEmailReopen: true }, { by: "TECHNICIAN", byEmail: false }, now)).toEqual({ action: "KEEP", notify: true });
     expect(replyOutcome(done("resolved", 1), { ...base, technicianEmailReopen: true }, techBy, now)).toMatchObject({ action: "MOVE", reopen: true });
-    expect(replyOutcome(done("resolved", 9), { ...base, technicianEmailReopen: true }, techBy, now)).toEqual({ action: "KEEP", notify: true });
+    expect(replyOutcome(done("closed", 9), { ...base, technicianEmailReopen: true }, techBy, now)).toEqual({ action: "KEEP", notify: true });
   });
 
   it("moves on-hold requests from the picked statuses, and for technicians only when allowed", () => {
@@ -121,31 +122,31 @@ describe("what a reply does (the rule)", () => {
 
 describe("replies by email", () => {
   it("keep a late reply on the request when email may not raise one (it is never lost)", async () => {
-    await set({ reopenMode: "WITHIN_DAYS", reopenWithinDays: 2, reopenFromStatusIds: [], createFromEmail: false });
-    const r = await completed("late reply", "resolved", 5);
+    await set({ reopenMode: "WITHIN_DAYS", reopenWithinHours: 48, reopenFromStatusIds: [], createFromEmail: false });
+    const r = await completed("late reply", "closed", 5);
     await email(r, `requester${MARK}`, "Late but still broken.");
     expect(await db.requestComment.count({ where: { requestId: r.id, body: { contains: "Late but still broken" } } })).toBe(1);
-    expect(await statusOf(r.id)).toBe("resolved");
+    expect(await statusOf(r.id)).toBe("closed");
   });
 
   it("raise a new request for a late reply when email may", async () => {
-    await set({ reopenMode: "WITHIN_DAYS", reopenWithinDays: 2, reopenFromStatusIds: [], createFromEmail: true });
-    const r = await completed("late new", "resolved", 5);
+    await set({ reopenMode: "WITHIN_DAYS", reopenWithinHours: 48, reopenFromStatusIds: [], createFromEmail: true });
+    const r = await completed("late new", "closed", 5);
     await email(r, `requester${MARK}`, "Broken again much later.");
     expect(await db.requestComment.count({ where: { requestId: r.id } })).toBe(0);
     expect(await db.request.count({ where: { requesterId: requester.id!, NOT: { id: r.id }, subject: { contains: `${P}late new` } } })).toBe(1);
   });
 
   it("reopen on a technician's email only when allowed, and keep it on the request otherwise", async () => {
-    await set({ reopenMode: "WITHIN_DAYS", reopenWithinDays: 10, reopenFromStatusIds: [], createFromEmail: true, technicianEmailReopen: false });
+    await set({ reopenMode: "WITHIN_DAYS", reopenWithinHours: 240, reopenFromStatusIds: [], createFromEmail: true, technicianEmailReopen: false });
     const r = await completed("tech email", "resolved", 1);
     await email(r, `tech${MARK}`, "Checking in by email.");
     expect(await statusOf(r.id)).toBe("resolved");
-    await set({ reopenMode: "WITHIN_DAYS", reopenWithinDays: 10, reopenFromStatusIds: [], createFromEmail: true, technicianEmailReopen: true });
+    await set({ reopenMode: "WITHIN_DAYS", reopenWithinHours: 240, reopenFromStatusIds: [], createFromEmail: true, technicianEmailReopen: true });
     await email(r, `tech${MARK}`, "Reopening this by email.");
     expect(await statusOf(r.id)).toBe("open");
     // Past the window a technician's mail stays a note: no request is raised in their name.
-    const old = await completed("tech email old", "resolved", 30);
+    const old = await completed("tech email old", "closed", 30);
     await email(old, `tech${MARK}`, "Late technician note.");
     expect(await db.requestComment.count({ where: { requestId: old.id, body: { contains: "Late technician note" } } })).toBe(1);
     expect(await db.request.count({ where: { requesterId: tech.id! } })).toBe(0);

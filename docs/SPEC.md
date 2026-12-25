@@ -10262,6 +10262,83 @@ not is here.
 
 No migration.
 
+## Phase 439 — Late replies, and mails a customer is glad to get (built)
+
+Asked for on 2026-12-25: a reply within 24 hours of closing reopens the ticket, a later one is a new ticket,
+the hours can be changed; and customers get proper, good-looking mails. (438 is kept for the user guides.)
+
+**The reopen window** (Setup > Request settings, "Reopen within (hours)", 24 at first; 0 to 2160)
+- The time starts when the request is closed. By email it runs to the moment the mail reached the desk's
+  mailbox reader, not to when it was worked through.
+- A request that is **resolved but not yet closed** is always reopened by a reply: the window is about closed ones.
+- **Cancelled** requests follow "the other completed statuses" as before (kept quietly on it, or reopened).
+- A window saved in days before is read as that many hours (10 days are 240). Nothing is rewritten; the next
+  save stores hours.
+- In time: the same request opens again under its number, and its technician is told.
+- Too late: a **new request linked to the closed one** (`Request.followUpOfId`), which stays closed. It takes the
+  subject, category, group, technician and site that are still in use, the reply as its description, its files,
+  and the people kept informed. Both name the other: on the desk, on the portal and in the history.
+- **Several late replies make one new request**, also when they come at the same moment: later ones join it, and
+  a reply after that one is closed follows the same rule again.
+- **Copied people** (kept informed, or on the mail) reopen and raise like the requester. The new request is the
+  requester's and the writer is kept informed: they get its number from the "New request from a late reply" mail,
+  or while that is off from "Request created (to the people copied)", if that is on. A stranger's mail is a request of their own.
+- A **merged** request's reply goes to the one it was merged into. When that one is another person's, the words
+  stay on the writer's own request and its technician gets a private note: neither customer sees the other's.
+- **The portal follows the same rule** (until now a late portal reply stayed on the closed request). The reply
+  box says what a reply will do, and until when.
+- With "email may raise requests" off, or a mail filter in the way, a late reply is kept on the closed request
+  and the technician is told, as before.
+- A technician who raised a request writes on it as its requester does.
+- **Automatic answers** never reopen, raise or answer anything: bounces, delivery reports, absence notes (by
+  their headers, an empty sender, or their usual subjects) are ignored. A mail that only asks not to be answered
+  automatically is kept as a message.
+
+**The mails to customers**
+- New rules, each **off until switched on**: Work started, Request on hold (also any status that stops the
+  clock), Request reopened, New request from a late reply. Received, assigned, resolved, closed, cancelled,
+  reopened after cancelling and the others were there.
+- "Status changed" is now only for statuses with no rule of their own. A rule that is off tells nothing; it does
+  not fall back to that one. While "New request from a late reply" is off, "Request received" goes instead; while
+  "Request reopened" is off, "Email reply received" does, if it is on.
+- **One mail for one change**: a save that assigns, starts and edits a request sends the status mail, which
+  names the technician. A request assigned as it is raised sends only "Request received".
+- **One look** (`mail/customer-layout.ts`) for every mail to a requester or a person kept informed: the
+  organisation's logo, name and colour, a heading, the words, a card with the number, subject and status, and a
+  button to the portal. Tables with the style on each tag, a plain text part beside it, a style sheet for phones
+  and dark mode. The other mails keep theirs.
+- **What they may say** follows the portal: the status in the requester's words, the technician and the priority
+  only where Setup > Request details page shows them to requesters. Never a note, the reason of a change or another field.
+- The button is only for a requester who can sign in; others are told to reply.
+- The sentence on replying (`{{request.replyNote}}`) is written from the settings, so a mail never promises what
+  the desk will not do (`requests/customer-mail.ts`).
+- Administrators edit them where they always did. New in the text: a first line "# Heading",
+  `{{request.details}}`, `{{request.button}}`, `{{request.replyNote}}`.
+- **Texts nobody edited follow the new ones.** Seeding copied the old text into the desk's rows, so a row that
+  still reads word for word as before is taken as not edited (`ruleText`, `notification-previous.ts`). The rows
+  themselves and their switches are left alone. When a standard text changes again, its old one goes in that file.
+- The junk notification filter holds these mails back as it does every mail about a request; they are never
+  queued, so nothing old goes out when the filter is lifted.
+- They carry `Auto-Submitted: auto-generated` (a receipt `auto-replied`), so absence notes do not answer them; a
+  technician's own reply does not.
+- Also put right: "Restore default text" switched a rule on that is off at first; the cancelled mail promised to
+  look at a reply that nobody was told of.
+- Tests: `customer-mail.test.ts`, `phase439.int.test.ts`, `e2e/phase439.spec.ts`.
+
+Migration `20270101090000_phase439_reply_follow_up`: one column, its index and key.
+
+## Phase 440 — A resolution when closing from the request list (built)
+
+Asked for on 2026-12-25 ("Add the field"), a follow-up of Phase 437.
+
+- **Close** above the request list has a Resolution field, as the Activities dashboard has. It goes to the
+  ticked requests that have none yet; one already written stays. Before, the list refused every request
+  without a resolution, which a request needs by default, and offered no place to give one.
+- What was typed in the Close form stays when a request is refused, and is emptied once all are closed.
+- Test: `e2e/phase440.spec.ts`; the server side is Phase 437's (`phase437.int.test.ts`).
+
+No migration.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

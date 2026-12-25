@@ -4,7 +4,12 @@ import { db } from "@/lib/db";
 import { renderEmailHtml, requestThreadId } from "@/lib/mail/outbox";
 import { enqueueEmailFor, type MailPerson } from "@/lib/mail/personal";
 import { formatDateTimeFor } from "@/lib/time";
-import { NOTIFICATION_EVENTS, pickedFor, renderTemplate } from "./notification-events";
+import { renderCustomerMail } from "@/lib/mail/customer-layout";
+import { logoUrl } from "@/lib/instance-name";
+import { portalStatus } from "@/lib/portal-history";
+import { portalRequestPageOf } from "@/lib/portal-request-page";
+import { customerText, detailRows, footnote, isCustomerMail, isPersonalMail, replyNote } from "./customer-mail";
+import { NOTIFICATION_EVENTS, pickedFor, renderTemplate, ruleText } from "./notification-events";
 import { formatRef } from "./ref";
 import { evaluateCriteria, type CriteriaSubject } from "./criteria";
 import { getSetting } from "@/lib/settings";
@@ -16,12 +21,15 @@ import { approvalButtonsHtml, approvalButtonsText, approvalDecisionUrl, BUTTONS_
 type Tx = Prisma.TransactionClient | typeof db;
 
 export const NOTIFY_INCLUDE = {
-  requester: { select: { id: true, name: true, email: true, isActive: true } },
+  requester: { select: { id: true, name: true, email: true, isActive: true, loginEnabled: true } },
   technician: { select: { id: true, name: true, email: true, isActive: true } },
   group: { select: { id: true, name: true, email: true } },
-  status: { select: { name: true } },
+  status: { select: { name: true, systemKey: true, statusType: true, stopTimer: true, color: true } },
   priority: { select: { name: true } },
   site: { select: { timeZone: true } },
+  // Phase 439: for the mails to the customer (see ./customer-mail).
+  mergedInto: { select: { number: true, kind: true, requesterId: true } },
+  followUpOf: { select: { number: true, kind: true } },
 } satisfies Prisma.RequestInclude;
 
 export type NotifiableRequest = Prisma.RequestGetPayload<{ include: typeof NOTIFY_INCLUDE }>;
@@ -44,6 +52,7 @@ export function placeholderValues(
     "request.status": request.status.name,
     "request.priority": request.priority?.name ?? "Not set",
     "request.dueBy": request.resolutionDueAt ? formatDateTimeFor(person, request.resolutionDueAt, zone) : "Not set",
+    "request.earlierRef": request.followUpOf ? formatRef(request.followUpOf, prefixes) : "",
     "request.link": `${appUrl()}/requests/${request.number}`,
     "request.portalLink": `${appUrl()}/portal/requests/${request.number}`,
     "approvals.link": `${appUrl()}/approvals`,
@@ -94,13 +103,44 @@ export async function notifyRequest(
     const def = NOTIFICATION_EVENTS.find((e) => e.event === event) ?? null;
     const template = row ?? def;
     if (!template || (row && !row.enabled) || (!row && def?.defaultEnabled === false)) return [];
-    subjectTpl ??= template.subject;
-    bodyTpl ??= template.body;
+    const text = def ? ruleText(def, row) : template;
+    subjectTpl ??= text.subject;
+    bodyTpl ??= text.body;
   }
+  // A text saved from a form has the browser's line ends.
+  bodyTpl = bodyTpl.replace(/\r\n?/g, "\n");
 
   const thread = requestThreadId(request.id);
   const htmlValues = { "request.description": request.descriptionHtml, "request.resolution": request.resolutionHtml, ...options.htmlValues };
   const carried = carriedPictures(options.attachments);
+  if (isCustomerMail(event)) {
+    const render = await customerRenderer(tx, event, request, subjectTpl, bodyTpl, prefixes, extra, htmlValues, carried);
+    // Only the requester can open the request on the portal, and only with a sign-in: they get the
+    // button, and anyone else a mail of their own without it. The copies go with the first mail.
+    const own = request.requester.email.toLowerCase();
+    const opens = recipients.filter((r) => r === own && request.requester.loginEnabled && request.requester.isActive);
+    const groups = [opens, recipients.filter((r) => !opens.includes(r))].filter((g) => g.length);
+    for (const [i, group] of groups.entries()) {
+      await enqueueEmailFor(
+        {
+          to: group,
+          cc: i ? undefined : options.cc,
+          attachments: options.attachments,
+          entityType: "Request",
+          entityId: request.id,
+          inReplyTo: thread,
+          references: thread,
+          // An automatic mail says so, so that absence notes and other desks do not answer it.
+          autoReply: options.autoReply ?? (isPersonalMail(event) ? false : "generated"),
+          notificationEvent: event,
+        },
+        // A button that the people on copy could not use is left out for all of them.
+        (person) => render(person, group === opens && !options.cc?.length),
+        tx,
+      );
+    }
+    return recipients;
+  }
   // One mail per date format and zone among the readers (My account), each rendered for them.
   await enqueueEmailFor(
     {
@@ -124,6 +164,54 @@ export async function notifyRequest(
     tx,
   );
   return recipients;
+}
+
+/** Phase 439: how a mail to the customer reads and looks, for a reader who can open the portal or not. */
+async function customerRenderer(
+  tx: Tx,
+  event: string,
+  request: NotifiableRequest,
+  subjectTpl: string,
+  bodyTpl: string,
+  prefixes: { incidentPrefix: string; servicePrefix: string },
+  extra: Record<string, string | null | undefined>,
+  htmlValues: Record<string, string | null | undefined>,
+  carried: string[],
+) {
+  // Sequential: a transaction runs on one connection.
+  const settings = await getSetting("requests", tx);
+  const closure = await getSetting("closure", tx);
+  const instance = await getSetting("instance", tx);
+  const { accent } = await getSetting("appearance", tx);
+  const properties = portalRequestPageOf((await getSetting("portalRequestPage", tx)).layout).properties;
+  const ref = formatRef(request, prefixes);
+  const html = Object.fromEntries(Object.entries(htmlValues).map(([k, v]) => [k, v ? mailReadyHtml(sanitizeRichHtml(v, { pictures: true }), carried) : ""]));
+  // The number of the request it was merged into is only for someone whose request that is too.
+  const mergedRef = request.mergedInto?.requesterId === request.requesterId ? formatRef(request.mergedInto, prefixes) : null;
+  // Outlook shows no WebP; the name stands there in words either way.
+  const logo = instance.logo && instance.logo.mimeType !== "image/webp" ? `${appUrl()}${logoUrl(instance.logo)}` : null;
+  return (person: MailPerson | null, canOpen: boolean) => {
+    const values: Record<string, string | null | undefined> = {
+      ...placeholderValues(request, prefixes, {}, person),
+      "request.status": portalStatus(request.status),
+      "technician.name": request.technician && properties.includes("technician") ? request.technician.name : "our team",
+      "request.replyNote": replyNote(request, settings, closure, mergedRef),
+      "desk.name": instance.name,
+      ...extra,
+    };
+    const subject = renderTemplate(subjectTpl, values).replace(/\s+/g, " ").trim();
+    const mail = customerText(bodyTpl, values, {
+      rows: detailRows(ref, request, properties),
+      portalUrl: canOpen ? `${appUrl()}/portal/requests/${request.number}` : null,
+      html,
+      hideResolution: Boolean(request.mergedIntoId),
+    });
+    return {
+      subject,
+      text: mail.text,
+      html: renderCustomerMail({ subject, reference: ref, heading: mail.heading, blocks: mail.blocks, preview: mail.preview, instanceName: instance.name, logo, accent, footnote: footnote(event, ref) }),
+    };
+  };
 }
 
 /**

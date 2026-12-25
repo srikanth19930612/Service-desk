@@ -37,7 +37,8 @@ import { pendingApprovalWhereIn } from "@/lib/my-approvals";
 import { myReminders } from "@/lib/reminders";
 import { formatCustomValue, parseValues } from "@/lib/requests/custom-fields";
 import { formatRef } from "@/lib/requests/ref";
-import { reopensOnReply } from "@/lib/requests/reopen";
+import { FOLLOW_UP_INCLUDE } from "@/lib/requests/follow-up-view";
+import { reopensOnReply, replyOutcome } from "@/lib/requests/reopen";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { PORTAL_PROPERTIES, PORTAL_TABS, portalRequestPageOf, portalTabsInView, type PortalPropertyKey, type PortalTabKey } from "@/lib/portal-request-page";
@@ -94,6 +95,8 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
   const number = recordNumber((await params).number);
   const sp = await searchParams;
   const created = sp.created === "1";
+  // Phase 439: a reply written on another request landed here.
+  const added = sp.added === "1";
   if (!number) notFound();
   const request = await db.request.findFirst({
     where: { AND: [await portalVisibleWhere(user.id), { number }] },
@@ -105,6 +108,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
       escalationRaisedBy: { select: { name: true } },
       technician: { select: { name: true } },
       template: { select: { name: true } },
+      ...FOLLOW_UP_INCLUDE,
       // Names only, for the properties the requester layout may show.
       priority: { select: { name: true } },
       group: { select: { name: true } },
@@ -148,7 +152,16 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
   // Once they have asked to cancel, the request waits for the technician's answer.
   const canCancel = mine && !completed && portal.allowCancel && !request.cancelRequestedAt;
   // The same rule the reply follows, so the page can say whether a reply reopens the request.
-  const reopenable = mine && reopensOnReply(request, settings);
+  // Phase 439: a closed request that goes on in a newer one is not reopened: replies go to that one.
+  // Either is named only to someone who may open it.
+  const opens = (r: { requesterId: string; createdById: string | null }) => r.requesterId === user.id || r.createdById === user.id;
+  const follows = request.followUpOf && !request.followUpOf.isDeleted && opens(request.followUpOf) ? request.followUpOf : null;
+  const next = request.followUps.at(-1) ?? null;
+  const movedOn = completed && (next !== null || request.mergedIntoId !== null);
+  const reopenable = mine && !movedOn && reopensOnReply(request, settings);
+  const raisesNew = mine && completed && !movedOn && replyOutcome(request, settings, { by: "REQUESTER", byEmail: false }).action === "NEW_REQUEST";
+  // Until when a reply still reopens it, where that ends.
+  const reopenUntil = reopenable && settings.reopenMode === "WITHIN_DAYS" && request.status.systemKey !== "resolved" ? new Date((request.closedAt ?? request.resolvedAt ?? request.updatedAt).getTime() + settings.reopenWithinHours * 3_600_000) : null;
   // Phase 339: an approver opened it from their Approvals page (theirs, or one they cover); they see
   // the approval progress too, and while it waits on them, a way back to decide.
   const [iApprove, waitsOnMe, viewer] = await Promise.all([
@@ -356,7 +369,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
         </>
       }
       band={
-        created || !mine || waitsOnMe || confirmFix || showResolution || questions.length || editorWaiting ? (
+        created || added || follows || (next && opens(next)) || !mine || waitsOnMe || confirmFix || showResolution || questions.length || editorWaiting ? (
           <div className="space-y-2">
             {iAmEditor ? (
               <div data-editor-update className="space-y-2 rounded bg-amber-50 px-4 py-3 text-[0.8667rem] text-amber-900">
@@ -390,7 +403,29 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
             ))}
             {created ? (
               <p role="status" className="rounded bg-green-50 px-3 py-2 text-[0.8667rem] text-green-800">
-                Thanks, your request {ref} has been received. We have emailed you a confirmation.
+                {follows ? <>Thanks. The earlier request is closed, so your reply is now a new request, {ref}.</> : <>Thanks, your request {ref} has been received. We have emailed you a confirmation.</>}
+              </p>
+            ) : added ? (
+              <p role="status" className="rounded bg-green-50 px-3 py-2 text-[0.8667rem] text-green-800">
+                Thanks. Your message was added here: this request carries on the one you wrote on.
+              </p>
+            ) : null}
+            {follows ? (
+              <p data-follow-up="of" className="text-[0.8667rem] text-sd-muted">
+                This request follows{" "}
+                <Link href={`/portal/requests/${follows.number}`} className="text-indigo-700 hover:underline">
+                  {formatRef(follows, settings)}
+                </Link>
+                , which was closed.
+              </p>
+            ) : null}
+            {next && opens(next) ? (
+              <p data-follow-up="next" className="text-[0.8667rem] text-sd-muted">
+                This request goes on in{" "}
+                <Link href={`/portal/requests/${next.number}`} className="text-indigo-700 hover:underline">
+                  {formatRef(next, settings)}
+                </Link>
+                .
               </p>
             ) : null}
             {reason === "editor" ? (
@@ -422,7 +457,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
                       <span className="sr-only">Confirm the fix</span>
                     </ActionForm>
                     <p className="text-[0.8667rem] text-sd-muted">
-                      {reopenable ? "Still a problem? Reply and we will reopen it." : "Still a problem? Raise a new request."}
+                      {reopenable ? "Still a problem? Reply and we will reopen it." : raisesNew ? "Still a problem? Reply and we will raise a new request." : "Still a problem? Raise a new request."}
                     </p>
                   </div>
                 </div>
@@ -570,8 +605,13 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
                       ? "Add a message"
                       : reopenable
                         ? "Reply (this reopens the request)"
-                        : "Reply (the request stays closed; raise a new request if the problem is back)"
+                        : raisesNew
+                          ? "Reply (this request stays closed; your reply raises a new one linked to it)"
+                          : next && opens(next)
+                            ? `Reply (it goes to ${formatRef(next, settings)})`
+                            : "Reply (the request stays closed; raise a new request if the problem is back)"
                   }
+                  hint={reopenUntil ? `Until ${formatDateTime(reopenUntil)}. A later reply raises a new request.` : undefined}
                   name="body"
                 >
                   <RichTextEditor name="body" rows={4} pictures />

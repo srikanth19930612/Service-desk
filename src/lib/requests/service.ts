@@ -60,6 +60,13 @@ function htmlColumns(html: RequestHtml | undefined, values: Record<string, unkno
   return out;
 }
 
+/** Phase 439: a late reply's new request was made by another reply meanwhile; this one belongs there. */
+export class FollowUpExistsError extends Error {
+  constructor(public requestId: string) {
+    super("Another reply has already raised the new request.");
+  }
+}
+
 export type Actor = { id: string | null; name: string; type: "user" | "system" };
 export const SYSTEM_ACTOR: Actor = { id: null, name: "System", type: "system" };
 
@@ -441,12 +448,15 @@ export async function createRequest(
     portalFields?: readonly string[];
     /** The rich-text editor's formatting (Phase 169). */
     html?: RequestHtml;
+    /** Phase 439: raised by `writer`'s late reply to this closed request. The files stay when it fails: the caller puts them elsewhere. */
+    followUpOf?: { id: string; writer: string };
   } = {},
 ) {
   const parsed = RequestFieldsSchema.safeParse(input);
   if (!parsed.success) throw new RequestError("Check the highlighted fields.", z.flattenError(parsed.error).fieldErrors);
   const data = parsed.data;
   const audience = audienceOf(actor, options.source, options.audience);
+  const followUpOf = options.followUpOf;
 
   let ruleActions: RuleOutcome["custom"] = [];
   try {
@@ -455,6 +465,12 @@ export async function createRequest(
       // Sequential: a transaction runs on one connection.
       const settings = await getSetting("requests", tx);
       const assignSettings = await getSetting("autoAssign", tx);
+      // Phase 439: one new request per closed one. The lock makes a second reply wait, then find it.
+      if (followUpOf) {
+        await tx.$queryRaw`SELECT "id" FROM "Request" WHERE "id" = ${followUpOf.id} FOR UPDATE`;
+        const made = await tx.request.findFirst({ where: { followUpOfId: followUpOf.id, isDeleted: false }, orderBy: { number: "desc" }, select: { id: true } });
+        if (made) throw new FollowUpExistsError(made.id);
+      }
 
       const template = data.templateId
         ? await tx.requestTemplate.findUnique({ where: { id: data.templateId } })
@@ -628,6 +644,7 @@ export async function createRequest(
           approvalStatus: plan.configured && !editor ? "PENDING" : undefined,
           editorId: editor?.id ?? null,
           editorWaitingSince: editor ? now : null,
+          followUpOfId: followUpOf?.id ?? null,
           attachments: options.files?.length
             ? { create: options.files.map((file) => ({ ...file, uploadedById: actor.id })) }
             : undefined,
@@ -641,6 +658,11 @@ export async function createRequest(
         sla: sla?.name ?? null,
       });
       if (leave) await recordHistory(tx, created.id, SYSTEM_ACTOR, "request.delegated", movedHistory(leave));
+      if (followUpOf) {
+        const old = await tx.request.findUniqueOrThrow({ where: { id: followUpOf.id }, select: { number: true, kind: true } });
+        await recordHistory(tx, created.id, SYSTEM_ACTOR, "request.follow_up_of", { title: formatRef(old, settings) });
+        await recordHistory(tx, followUpOf.id, SYSTEM_ACTOR, "request.follow_up_raised", { title: formatRef(created, settings) });
+      }
 
       // Template tasks and approvals, in the same transaction as the request.
       await createTemplateTasks(tx, created.id, "create");
@@ -672,8 +694,16 @@ export async function createRequest(
       } else if (plan.missing) {
         await notifyMissingApprovers(tx, full, settings);
       }
-      await notifyRequest(tx, "request.created.requester", full, [full.requester.email], settings, { "actor.name": actor.name });
-      if (full.emailsToNotify.length) await notifyRequest(tx, "request.created.cc", full, full.emailsToNotify, settings, { "actor.name": actor.name });
+      // Phase 439: a request made by a late reply has a mail of its own; while that is off, the
+      // usual one still gives the number. Someone else who wrote it hears by a mail in their name.
+      const byName = { "actor.name": actor.name };
+      const writer = followUpOf && followUpOf.writer.toLowerCase() !== full.requester.email.toLowerCase() ? followUpOf.writer.toLowerCase() : null;
+      const whose = { ...byName, "reply.whose": writer ? `a reply from ${actor.name}` : "your reply" };
+      const followed = followUpOf ? await notifyRequest(tx, "request.followup.requester", full, [full.requester.email], settings, whose) : [];
+      if (!followed.length) await notifyRequest(tx, "request.created.requester", full, [full.requester.email], settings, byName);
+      if (writer) followed.push(...(await notifyRequest(tx, "request.followup.requester", full, [writer], settings, { ...whose, "requester.name": actor.name, "reply.whose": "your reply" })));
+      const copied = full.emailsToNotify.filter((e) => !followed.includes(e.toLowerCase()));
+      if (copied.length) await notifyRequest(tx, "request.created.cc", full, copied, settings, byName);
       let told: string[] = [];
       if (full.technicianId && full.technicianId !== actor.id) {
         told = await notifyRequest(tx, "request.assigned.technician", full, [full.technician?.email], settings, { "actor.name": actor.name });
@@ -690,7 +720,7 @@ export async function createRequest(
     await runTriggers("create", saved.id, actor);
     return saved;
   } catch (err) {
-    if (options.files?.length) await removeFiles(options.files);
+    if (options.files?.length && !followUpOf) await removeFiles(options.files);
     throw err;
   }
 }
@@ -1096,30 +1126,23 @@ export async function updateRequest(
     if (full.technicianId && full.technicianId !== before.technicianId && full.technicianId !== actor.id) {
       await notifyRequest(tx, "request.assigned.technician", full, [full.technician?.email], settings, extra);
     }
+    // Phase 439: one mail to the requester per change: the status mail names the technician, so
+    // "assigned" and "updated" go only to someone who has not just heard.
+    const statusTold = newStatus.id !== before.statusId ? await tellStatus(tx, before.status, newStatus, full, settings, extra, { actor, quiet: options.quietStatus }) : [];
+    const untoldRequester = () => (statusTold.includes(full.requester.email.toLowerCase()) ? [] : [full.requester.email]);
     if (full.technicianId && full.technicianId !== before.technicianId) {
-      await notifyRequest(tx, "request.assigned.requester", full, [full.requester.email], settings, extra);
+      statusTold.push(...(await notifyRequest(tx, "request.assigned.requester", full, untoldRequester(), settings, extra)));
     }
     // Updates by technicians: the requester, the followers and the group may hear about them.
     if (actor.type === "user" && actor.id !== before.requesterId && fieldChanges.length) {
-      if (newStatus.id === before.statusId) await notifyRequest(tx, "request.updated.requester", full, [full.requester.email], settings, extra);
+      if (newStatus.id === before.statusId) await notifyRequest(tx, "request.updated.requester", full, untoldRequester(), settings, extra);
       await notifyRequest(tx, "request.updated.followers", full, await followerAddresses(tx, id, actor.id), settings, extra);
       if (full.groupId) await notifyRequest(tx, "request.updated.group", full, (await groupNoticeAddresses(tx, full.groupId, "updated")).filter((e) => e !== actorEmail(full, actor)), settings, extra);
     }
     if (newStatus.id !== before.statusId && (newStatus.systemKey === "resolved" || newStatus.systemKey === "closed") && full.emailsToNotify.length) {
       await notifyRequest(tx, newStatus.systemKey === "resolved" ? "request.resolved.cc" : "request.closed.cc", full, full.emailsToNotify, settings, extra);
     }
-    if (newStatus.id !== before.statusId) {
-      const event =
-        newStatus.systemKey === "resolved"
-          ? "request.resolved.requester"
-          : newStatus.systemKey === "closed"
-            ? "request.closed.requester"
-            : newStatus.systemKey === "canceled"
-              ? "request.cancelled.requester"
-              : "request.status.requester";
-      if (!(options.quietStatus && event === "request.status.requester")) await notifyRequest(tx, event, full, [full.requester.email], settings, extra);
-      if (completing && (newStatus.systemKey === "resolved" || newStatus.systemKey === "closed")) await maybeSendSurvey(tx, id, settings);
-    }
+    if (newStatus.id !== before.statusId && completing && (newStatus.systemKey === "resolved" || newStatus.systemKey === "closed")) await maybeSendSurvey(tx, id, settings);
     if (newStatus.id !== before.statusId && newStatus.systemKey === "closed") {
       await notifyRequest(tx, "request.closed.picked", full, await pickedTechnicianEmails(tx, "request.closed.picked", actor.id), settings, extra);
     }
@@ -1127,7 +1150,6 @@ export async function updateRequest(
       await notifyRequest(tx, "request.canceled.picked", full, await pickedTechnicianEmails(tx, "request.canceled.picked", actor.id), settings, extra);
     }
     if (newStatus.id !== before.statusId && before.status.systemKey === "canceled" && newStatus.statusType !== "COMPLETED") {
-      if (actor.id !== before.requesterId) await notifyRequest(tx, "request.reopened_from_cancel.requester", full, [full.requester.email], settings, extra);
       // The request's technician hears by default, as well as the technicians picked on the rule.
       const ownTech = full.technicianId && full.technicianId !== actor.id ? full.technician?.email : null;
       await notifyRequest(tx, "request.reopened_from_cancel.technicians", full, [ownTech, ...(await pickedTechnicianEmails(tx, "request.reopened_from_cancel.technicians", actor.id))], settings, extra);
@@ -1294,6 +1316,32 @@ export async function addComment(requestId: string, input: CommentInput, actor: 
 
 export function refFor(request: { kind: "INCIDENT" | "SERVICE_REQUEST"; number: number }, settings: SettingValue<"requests">) {
   return formatRef(request, settings);
+}
+
+type MailStatus = { systemKey: string | null; statusType: string; stopTimer: boolean };
+
+/**
+ * Phase 439: the rule that tells the requester of a move to `next`. A rule that is switched off tells
+ * nothing, and the general "Status changed" is only for statuses with no rule of their own.
+ */
+export function statusRule(from: MailStatus, next: MailStatus): string {
+  if (next.systemKey === "resolved") return "request.resolved.requester";
+  if (next.systemKey === "closed") return "request.closed.requester";
+  if (next.systemKey === "canceled") return "request.cancelled.requester";
+  if (from.statusType === "COMPLETED" && next.statusType !== "COMPLETED") return from.systemKey === "canceled" ? "request.reopened_from_cancel.requester" : "request.reopened.requester";
+  if (next.statusType !== "COMPLETED" && (next.systemKey === "on_hold" || next.stopTimer)) return "request.on_hold.requester";
+  if (next.systemKey === "in_progress") return "request.in_progress.requester";
+  return "request.status.requester";
+}
+
+/** Tells the requester of a new status; the addresses told. */
+async function tellStatus(tx: Tx, from: MailStatus, next: MailStatus, full: NotifiableRequest, settings: SettingValue<"requests">, extra: Record<string, string>, by: { actor: Actor; quiet?: boolean }) {
+  const event = statusRule(from, next);
+  // Quiet: another mail tells of the same thing (an approval, an editor). An end is always told.
+  if (by.quiet && next.statusType !== "COMPLETED") return [];
+  // Someone who takes their own cancelling back knows.
+  if (event === "request.reopened_from_cancel.requester" && by.actor.id === full.requesterId) return [];
+  return notifyRequest(tx, event, full, [full.requester.email], settings, extra);
 }
 
 /** Email addresses of a request's followers, leaving out the person who acted. */

@@ -128,15 +128,18 @@ export default async function RequestSettingsPage() {
                 </label>
                 <label className="flex flex-wrap items-center gap-2">
                   <input type="radio" name="reopenMode" value="WITHIN_DAYS" defaultChecked={requests.reopenMode === "WITHIN_DAYS"} /> Reopen it if replied within
-                  <Input name="reopenWithinDays" type="number" min={0} max={90} defaultValue={requests.reopenWithinDays} aria-label="Reopen within (days)" className="w-20" />
-                  days after it was completed; otherwise raise a new request
+                  <Input name="reopenWithinHours" type="number" min={0} max={2160} defaultValue={requests.reopenWithinHours} aria-label="Reopen within (hours)" className="w-20" />
+                  hours of closing; a later reply raises a new request linked to it
                 </label>
-                <FieldError name="reopenWithinDays" />
+                <FieldError name="reopenWithinHours" />
+                <p className="pl-6 text-xs text-slate-500">
+                  24 is one day, 48 is two days. The time starts when the request is closed. A request that is resolved but not yet closed is always reopened by a reply.
+                </p>
                 <label className="flex items-center gap-2">
                   <input type="radio" name="reopenMode" value="CONVERSATION" defaultChecked={requests.reopenMode === "CONVERSATION"} /> Add it to the conversation and tell the technician
                 </label>
                 <label className="flex items-center gap-2">
-                  <input type="radio" name="reopenMode" value="NEW_REQUEST" defaultChecked={requests.reopenMode === "NEW_REQUEST"} /> Raise a new request (by email; a portal reply stays on the request)
+                  <input type="radio" name="reopenMode" value="NEW_REQUEST" defaultChecked={requests.reopenMode === "NEW_REQUEST"} /> Raise a new request linked to it
                 </label>
               </div>
               <Field label="Reopen with status" name="reopenStatus">

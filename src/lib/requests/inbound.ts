@@ -8,11 +8,12 @@ import { NOTIFY_INCLUDE, notifyRequest } from "./notify";
 import { getSetting } from "@/lib/settings";
 import type { StoredFile } from "@/lib/storage";
 import { numberFromSubject } from "./ref";
-import { loopReason, splitQuoted, stripQuotedReply, viaMailingList } from "./email-utils";
+import { loopReason, programAnswer, splitQuoted, stripQuotedReply, viaMailingList } from "./email-utils";
 import { loadUserContext } from "@/lib/auth/user-context";
 import { allowedOnCreate, applyCommandsToRequest, noteSkipped, resolveCommands, type Skipped } from "./email-command-apply";
 import { parseEmailCommands } from "./email-commands";
 import { addComment, createRequest, type Actor } from "./service";
+import { takeReply } from "./follow-up";
 import { replyOutcome } from "./reopen";
 import { linkRequestAsset } from "@/lib/cmdb/links";
 import { ownAddresses } from "@/lib/mail/server";
@@ -119,9 +120,15 @@ async function tellRejected(msg: EmailMessage, reason: string) {
  * "Email reply received": the person who replied by email hears that it was added, at most
  * once an hour per request. Sent as an automatic answer.
  */
+/** Phase 439: whether the "reopened" mail went to this address since `since` (its rule may be off, and a copied person never gets it). */
+const toldOfReopening = async (requestId: string, to: string, since: Date) =>
+  (await db.emailMessage.count({
+    where: { direction: "OUTBOUND", entityType: "Request", entityId: requestId, notificationEvent: { in: ["request.reopened.requester", "request.reopened_from_cancel.requester"] }, toAddresses: { has: to.toLowerCase() }, createdAt: { gte: since } },
+  })) > 0;
+
 async function sendReplyReceipt(requestId: string, to: string) {
   const recent = await db.emailMessage.count({
-    where: { direction: "OUTBOUND", entityType: "Request", entityId: requestId, headers: { path: ["auto-submitted"], equals: "auto-replied" }, createdAt: { gt: new Date(Date.now() - 3_600_000) } },
+    where: { direction: "OUTBOUND", entityType: "Request", entityId: requestId, notificationEvent: "request.reply_receipt.requester", createdAt: { gt: new Date(Date.now() - 3_600_000) } },
   });
   if (recent) return;
   const full = await db.request.findUnique({ where: { id: requestId }, include: NOTIFY_INCLUDE });
@@ -207,28 +214,41 @@ async function processOne(msg: EmailMessage): Promise<{ requestId?: string; prob
       existing.emailsToNotify.map((e) => e.toLowerCase()).includes(from) ||
       [...existing.emailTo, ...existing.emailCc, ...copied].map((e) => e.toLowerCase()).includes(from) ||
       sender?.userType === "TECHNICIAN";
-    // What the reply does follows the request settings (see ./reopen). A new request is raised
-    // only when email may raise one here; otherwise the reply stays on this request, never lost.
-    const technician = sender?.userType === "TECHNICIAN";
-    let outcome = replyOutcome(existing, settings, { by: technician ? "TECHNICIAN" : "REQUESTER", byEmail: true });
-    if (outcome.action === "NEW_REQUEST" && !(settings.createFromEmail && !matchFilter(await activeFilterRules(), { from, subject: msg.subject }))) {
-      outcome = { action: "KEEP", notify: true };
-    }
-    if (allowed && outcome.action !== "NEW_REQUEST") {
+    // What the reply does follows the request settings (see ./reopen and ./follow-up).
+    // Phase 439: a technician who raised the request writes on it as its requester does.
+    const technician = sender?.userType === "TECHNICIAN" && sender.id !== existing.requesterId;
+    if (allowed) {
       const actor: Actor = sender ? { id: sender.id, name: sender.name, type: "user" } : { id: null, name: from, type: "user" };
       const stripped = stripQuotedReply(bodyText);
+      let landed = existing.id;
+      const began = new Date();
       // An email that only carried commands adds no empty note.
       if (stripped || files.length || !parsed?.commands.length) {
         const body = stripped || "(empty message)";
-        await addComment(
-          existing.id,
-          technician
-            ? { kind: "NOTE", body, isPublic: true, emailMessageId: msg.messageId ?? undefined, byEmail: true, outcome }
-            : { kind: "REQUESTER_MESSAGE", body, authorEmail: from, emailMessageId: msg.messageId ?? undefined, byEmail: true, outcome },
-          actor,
-          files,
-        );
-        if (sender?.userType !== "TECHNICIAN" && !viaMailingList(msg)) await sendReplyReceipt(existing.id, from);
+        if (technician) {
+          const outcome = programAnswer(msg) ? ({ action: "KEEP", notify: true } as const) : replyOutcome(existing, settings, { by: "TECHNICIAN", byEmail: true }, msg.createdAt);
+          await addComment(existing.id, { kind: "NOTE", body, isPublic: true, emailMessageId: msg.messageId ?? undefined, byEmail: true, outcome }, actor, files);
+        } else {
+          const reply = await takeReply({
+            requestId: existing.id,
+            actor,
+            email: from,
+            body,
+            files,
+            channel: "email",
+            at: msg.createdAt,
+            messageOnly: programAnswer(msg),
+            // A new request is raised only when email may raise one here.
+            mayCreate: async () => settings.createFromEmail && !matchFilter(await activeFilterRules(), { from, subject: msg.subject }),
+            emailMessageId: msg.messageId ?? undefined,
+            emailTo: msg.toAddresses,
+            emailCc: msg.ccAddresses,
+            copyTo: msg.ccAddresses.filter((a) => !own.includes(a)),
+          });
+          landed = reply.requestId;
+          // A new request has a mail of its own; so has a reopened one, where the writer got it.
+          if (reply.did !== "CREATED" && !viaMailingList(msg) && !programAnswer(msg) && !(reply.did === "REOPENED" && (await toldOfReopening(landed, from, began)))) await sendReplyReceipt(landed, from);
+        }
       }
       if (parsed && commandUser && (parsed.commands.length || parsed.ignoredCount)) {
         const resolved = await resolveCommands(parsed.commands, existing);
@@ -236,9 +256,9 @@ async function processOne(msg: EmailMessage): Promise<{ requestId?: string; prob
         if (parsed.ignoredCount) skipped.push({ raw: `${parsed.ignoredCount} more`, reason: "At most 30 commands are read from one email." });
         await noteSkipped(existing.id, skipped, actor);
       }
-      return { requestId: existing.id };
+      return { requestId: landed };
     }
-    // Otherwise fall through and raise a new request.
+    // Someone who has no part in that request: their mail is a new request of their own.
   }
 
   // 2. New request.

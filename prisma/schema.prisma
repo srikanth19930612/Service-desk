@@ -1550,6 +1550,11 @@ model Request {
   mergedIntoId        String?
   mergedInto          Request?  @relation("RequestMerge", fields: [mergedIntoId], references: [id], onDelete: SetNull)
   mergedRequests      Request[] @relation("RequestMerge")
+  /// Phase 439: the closed request a late reply was written to. This request carries that reply on;
+  /// the old one stays closed. Not a parent and child link: neither holds the other open.
+  followUpOfId        String?
+  followUpOf          Request?  @relation("RequestFollowUp", fields: [followUpOfId], references: [id], onDelete: SetNull)
+  followUps           Request[] @relation("RequestFollowUp")
 
   comments       RequestComment[]
   attachments    Attachment[]
@@ -1573,6 +1578,7 @@ model Request {
   @@index([isDeleted, createdAt])
   @@index([resolutionDueAt])
   @@index([problemId])
+  @@index([followUpOfId])
 }
 
 enum CommentKind {

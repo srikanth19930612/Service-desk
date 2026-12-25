@@ -299,7 +299,7 @@ describe("fixes from the Phase 35 review", () => {
   it("keeps a requester's reply to a canceled request when email may not raise requests", async () => {
     const canceled = await db.status.findUniqueOrThrow({ where: { systemKey: "canceled" } });
     const requests = await getSetting("requests");
-    await saveSetting("requests", { ...requests, reopenFromStatusIds: [], reopenWithinDays: 10, createFromEmail: false });
+    await saveSetting("requests", { ...requests, reopenFromStatusIds: [], reopenWithinHours: 240, createFromEmail: false });
     const r = await createRequest({ kind: "INCIDENT", subject: `${P}no email requests`, requesterId: requester.id, description: "x" }, tech);
     await updateRequest(r.id, { statusId: canceled.id }, SYSTEM_ACTOR);
     const ref = formatRef(r, await getSetting("requests"));
@@ -314,7 +314,7 @@ describe("fixes from the Phase 35 review", () => {
   it("keeps a technician's email reply to a canceled request on that request", async () => {
     const canceled = await db.status.findUniqueOrThrow({ where: { systemKey: "canceled" } });
     const requests = await getSetting("requests");
-    await saveSetting("requests", { ...requests, reopenFromStatusIds: [], reopenWithinDays: 10, createFromEmail: true });
+    await saveSetting("requests", { ...requests, reopenFromStatusIds: [], reopenWithinHours: 240, createFromEmail: true });
     const r = await createRequest({ kind: "INCIDENT", subject: `${P}tech reply`, requesterId: requester.id, description: "x" }, tech);
     await updateRequest(r.id, { statusId: canceled.id }, SYSTEM_ACTOR);
     const ref = formatRef(r, await getSetting("requests"));
@@ -348,7 +348,7 @@ describe("fixes from the Phase 35 review", () => {
   it("an email reply to a canceled request stays on it", async () => {
     const canceled = await db.status.findUniqueOrThrow({ where: { systemKey: "canceled" } });
     const requests = await getSetting("requests");
-    await saveSetting("requests", { ...requests, reopenFromStatusIds: [], reopenWithinDays: 10, createFromEmail: true });
+    await saveSetting("requests", { ...requests, reopenFromStatusIds: [], reopenWithinHours: 240, createFromEmail: true });
     const r = await createRequest({ kind: "INCIDENT", subject: `${P}cancel me`, requesterId: requester.id, description: "x" }, tech);
     await updateRequest(r.id, { statusId: canceled.id }, SYSTEM_ACTOR);
     const ref = formatRef(r, await getSetting("requests"));
@@ -455,7 +455,7 @@ describe("request maintenance, reopen and archive", () => {
     const resolved = await db.status.findUniqueOrThrow({ where: { systemKey: "resolved" } });
     const closed = await db.status.findUniqueOrThrow({ where: { systemKey: "closed" } });
     const requests = await getSetting("requests");
-    await saveSetting("requests", { ...requests, reopenWithinDays: 10, reopenFromStatusIds: [resolved.id] });
+    await saveSetting("requests", { ...requests, reopenWithinHours: 240, reopenFromStatusIds: [resolved.id] });
     const a = await createRequest({ kind: "INCIDENT", subject: `${P}reopen a`, requesterId: requester.id, description: "x" }, tech);
     const b = await createRequest({ kind: "INCIDENT", subject: `${P}reopen b`, requesterId: requester.id, description: "x" }, tech);
     await updateRequest(a.id, { statusId: resolved.id, resolution: "Fixed" }, SYSTEM_ACTOR);

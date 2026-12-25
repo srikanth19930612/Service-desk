@@ -10,6 +10,7 @@ import { CHANGE_ROLES } from "@/lib/changes/stages";
 import { RELEASE_ROLES } from "@/lib/releases/stages";
 import { APPROVAL_PARTIES, CI_PEOPLE, NOTIFICATION_EVENTS, pickedFor } from "@/lib/requests/notification-events";
 import { saveSetting } from "@/lib/settings";
+import { mailColourErrors } from "@/lib/mail/mail-colours";
 import { unknownCustomFieldError } from "@/lib/requests/criteria-fields";
 import { CriteriaSchema } from "@/lib/requests/criteria";
 
@@ -99,6 +100,22 @@ export async function resetTemplate(event: string): Promise<FormState> {
 }
 
 /** Junk notification filter: requests matching these conditions send no notifications. */
+/** Phase 441: the colours of the mails to customers: the organisation's own, or two picked here. */
+export async function saveMailLook(_: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requireAdmin("admin.automation");
+  let look: { main: string | null; mark: string | null } = { main: null, mark: null };
+  if (formData.get("mailOwn") === "on") {
+    const picked = { main: String(formData.get("mailMain") ?? "").toLowerCase(), mark: String(formData.get("mailMark") ?? "").toLowerCase() };
+    const fieldErrors = mailColourErrors(picked);
+    if (Object.keys(fieldErrors).length) return { fieldErrors };
+    look = picked;
+  }
+  await saveSetting("mailLook", look);
+  await audit({ actorId: admin.id, action: "update", entityType: "Setting.mailLook", changes: look });
+  revalidatePath("/admin/notifications");
+  return { ok: true, message: "Colours saved. The next mails use them." };
+}
+
 export async function saveJunkFilter(_: FormState, formData: FormData): Promise<FormState> {
   const admin = await requireAdmin("admin.automation");
   let raw: unknown;

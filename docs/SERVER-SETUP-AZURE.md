@@ -58,7 +58,8 @@ an account you create, and only the `release` branch is pushed to it.)
 1. Move `master` up to the work branch (a fast-forward).
 2. Run `scripts/check-lockfile.sh`, so the image will install on Linux.
 3. Run `scripts/release-bundle.sh`. It adds one commit to the `release` branch with master's
-   files, without the development history and without editor settings, and writes
+   files, without the development history, editor settings and the guides in `docs/guides`
+   (hand those out as PDFs), and writes
    `../Servicedesk_SVNT-bundles/servicedesk-<date>.bundle` holding that branch only. It refuses
    files that name other service desk products. The server only ever sees the `release`
    branch.

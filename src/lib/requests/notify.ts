@@ -5,10 +5,11 @@ import { renderEmailHtml, requestThreadId } from "@/lib/mail/outbox";
 import { enqueueEmailFor, type MailPerson } from "@/lib/mail/personal";
 import { formatDateTimeFor } from "@/lib/time";
 import { renderCustomerMail } from "@/lib/mail/customer-layout";
+import { mailColours } from "@/lib/mail/mail-colours";
 import { logoUrl } from "@/lib/instance-name";
 import { portalStatus } from "@/lib/portal-history";
 import { portalRequestPageOf } from "@/lib/portal-request-page";
-import { customerText, detailRows, footnote, isCustomerMail, isPersonalMail, replyNote } from "./customer-mail";
+import { customerText, detailRows, footnote, isCustomerMail, isPersonalMail, mailStage, replyNote } from "./customer-mail";
 import { NOTIFICATION_EVENTS, pickedFor, renderTemplate, ruleText } from "./notification-events";
 import { formatRef } from "./ref";
 import { evaluateCriteria, type CriteriaSubject } from "./criteria";
@@ -183,6 +184,7 @@ async function customerRenderer(
   const closure = await getSetting("closure", tx);
   const instance = await getSetting("instance", tx);
   const { accent } = await getSetting("appearance", tx);
+  const colours = mailColours(await getSetting("mailLook", tx), accent);
   const properties = portalRequestPageOf((await getSetting("portalRequestPage", tx)).layout).properties;
   const ref = formatRef(request, prefixes);
   const html = Object.fromEntries(Object.entries(htmlValues).map(([k, v]) => [k, v ? mailReadyHtml(sanitizeRichHtml(v, { pictures: true }), carried) : ""]));
@@ -201,7 +203,7 @@ async function customerRenderer(
     };
     const subject = renderTemplate(subjectTpl, values).replace(/\s+/g, " ").trim();
     const mail = customerText(bodyTpl, values, {
-      rows: detailRows(ref, request, properties),
+      rows: detailRows(ref, request, properties, formatDateTimeFor(person, request.createdAt, person?.timeZone ?? request.site?.timeZone ?? undefined)),
       portalUrl: canOpen ? `${appUrl()}/portal/requests/${request.number}` : null,
       html,
       hideResolution: Boolean(request.mergedIntoId),
@@ -209,7 +211,7 @@ async function customerRenderer(
     return {
       subject,
       text: mail.text,
-      html: renderCustomerMail({ subject, reference: ref, heading: mail.heading, blocks: mail.blocks, preview: mail.preview, instanceName: instance.name, logo, accent, footnote: footnote(event, ref) }),
+      html: renderCustomerMail({ subject, reference: ref, heading: mail.heading, about: request.subject, stage: mailStage(request), blocks: mail.blocks, preview: mail.preview, instanceName: instance.name, logo, colours, footnote: footnote(event, ref) }),
     };
   };
 }

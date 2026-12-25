@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { MAIL_ACCENTS, renderCustomerMail } from "@/lib/mail/customer-layout";
+import { renderCustomerMail } from "@/lib/mail/customer-layout";
+import { contrast, MAIL_ACCENTS, mailColourErrors, mailColours, softOn } from "@/lib/mail/mail-colours";
 import { withInstanceName } from "@/lib/instance-name";
 import { noticeBody, noticeLink } from "@/lib/notification-text";
-import { customerText, detailRows, isCustomerMail, replyNote } from "./customer-mail";
+import { customerText, detailRows, isCustomerMail, mailStage, replyNote } from "./customer-mail";
 import { NOTIFICATION_EVENTS, PLACEHOLDERS, ruleText } from "./notification-events";
 import { PREVIOUS_TEXTS } from "./notification-previous";
 import { reopenWindowText, type ReplySettings } from "./reopen";
@@ -62,6 +63,44 @@ describe("the details card", () => {
     expect(detailRows("INC-42", request(), ["priority"]).map((r) => r.value)).toEqual(["INC-42", "Printer <jams>", "In Progress", "High"]);
     expect(detailRows("INC-42", request({ technician: null, status: status(null, "IN_PROGRESS", "Waiting for vendor X", true) }), ["technician"]).at(-1)).toMatchObject({ label: "Status", value: "Waiting" });
   });
+
+  it("leaves to the banner what the banner says, and ends with the day it was raised", () => {
+    const rows = detailRows("INC-42", request(), [], "25 Dec 2026, 10:09 pm");
+    expect(rows.filter((r) => r.inBanner).map((r) => r.label)).toEqual(["Request", "Subject"]);
+    expect(rows.at(-1)).toEqual({ label: "Raised on", value: "25 Dec 2026, 10:09 pm" });
+  });
+});
+
+describe("the stage a mail shows", () => {
+  it("follows the status, and says nothing where it would mislead", () => {
+    const at = (s: ReturnType<typeof status>, mergedIntoId: string | null = null) => mailStage({ status: s, mergedIntoId });
+    expect(at(status("open", "OPEN"))).toBe(1);
+    expect(at(status("in_progress", "IN_PROGRESS"))).toBe(2);
+    expect(at(status("on_hold", "IN_PROGRESS", "On Hold", true))).toBe(2);
+    expect(at(status(null, "IN_PROGRESS", "Waiting for vendor X", true))).toBe(2);
+    expect(at(status("resolved"))).toBe(3);
+    expect(at(status("closed"))).toBe(4);
+    expect(at(status("canceled"))).toBeNull();
+    expect(at(status(null, "COMPLETED", "Rejected"))).toBeNull();
+    expect(at(status("closed"), "other")).toBeNull();
+  });
+});
+
+describe("the colours", () => {
+  it("are the organisation's unless picked, and the mark follows the banner", () => {
+    expect(mailColours({ main: null, mark: null }, "teal")).toEqual({ main: MAIL_ACCENTS.teal, mark: MAIL_ACCENTS.teal });
+    expect(mailColours({ main: "#1f0a4d", mark: "#e1061a" }, "teal")).toEqual({ main: "#1f0a4d", mark: "#e1061a" });
+  });
+
+  it("always read well", () => {
+    for (const main of [...Object.values(MAIL_ACCENTS), "#1f0a4d"]) {
+      expect(contrast(main, "#ffffff"), main).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(softOn(main), main), main).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(mailColourErrors({ main: "#1f0a4d", mark: "#e1061a" })).toEqual({});
+    expect(mailColourErrors({ main: "#ffe000", mark: "#ffff00" })).toMatchObject({ mailMain: [expect.stringContaining("Too light")], mailMark: [expect.stringContaining("Too light")] });
+    expect(mailColourErrors({ main: "red", mark: "" })).toEqual({ mailMain: ["Pick a colour."], mailMark: ["Pick a colour."] });
+  });
 });
 
 describe("a rule's text", () => {
@@ -99,18 +138,20 @@ describe("the layout", () => {
       subject: "[INC-42] <b>",
       reference: "INC-42",
       heading: "Hello <script>",
+      about: "About <u>",
+      stage: 2,
       blocks: [{ kind: "text", text: "One\nTwo <i>" }, { kind: "details", rows: [{ label: "Subject", value: "<img src=x>", dot: "red;background:url(x)" }] }, { kind: "button", label: "View", url: 'https://x.example/?a="b' }],
       preview: "Peek",
       instanceName: "Acme & Co",
       logo: null,
-      accent: "teal",
+      colours: mailColours({ main: null, mark: null }, "teal"),
       footnote: "Foot",
       ...over,
     });
 
   it("escapes everything people typed, and takes no colour that is not one", () => {
     const html = mail();
-    expect(html).not.toMatch(/<script|<img src=x|<i>|url\(x\)|a="b/);
+    expect(html).not.toMatch(/<script|<img src=x|<i>|<u>|url\(x\)|a="b/);
     expect(html).toContain("One<br>Two");
   });
 
@@ -120,6 +161,18 @@ describe("the layout", () => {
     expect(html).toContain('src="https://desk.example/instance-logo?v=1"');
     expect(mail()).not.toContain("<img");
     expect(withInstanceName(html, "New name")).toContain("New name</span>");
+  });
+
+  it("says what the request is about under the heading, or as the heading of a mail without one", () => {
+    expect(mail()).toContain("About &lt;u&gt;</p>");
+    expect(mail({ heading: null })).toContain("About &lt;u&gt;</h1>");
+    expect(mail({ heading: null })).not.toContain("About &lt;u&gt;</p>");
+  });
+
+  it("draws the stages only with the details, and in words for those who cannot see them", () => {
+    expect(mail()).toContain("Stage 2 of 4: In progress");
+    expect(mail({ stage: null })).not.toContain("Stage ");
+    expect(mail({ blocks: [{ kind: "text", text: "A reply" }] })).not.toContain("Stage ");
   });
 
   it("is ready for phones and dark pages, and stays small enough for Gmail to show whole", () => {

@@ -3,7 +3,9 @@ import { Badge, Card, PageHeader, Table, Td } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { NOTIFICATION_EVENTS, NOTIFICATION_MODULES, pickedFor, ruleText, type NotificationModule } from "@/lib/requests/notification-events";
-import { saveJunkFilter } from "./actions";
+import { mailColours } from "@/lib/mail/mail-colours";
+import { saveJunkFilter, saveMailLook } from "./actions";
+import { MailLookFields } from "./mail-look-fields";
 import { getSetting } from "@/lib/settings";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { withChosenValues } from "@/lib/requests/criteria-chosen";
@@ -18,6 +20,8 @@ export default async function NotificationsPage({ searchParams }: PageProps<"/ad
   const rows = await db.notificationTemplate.findMany();
   const events = NOTIFICATION_EVENTS.filter((e) => (e.module ?? "request") === mod);
   const junk = (await getSetting("notifications")).junkCriteria;
+  const look = await getSetting("mailLook");
+  const { accent } = await getSetting("appearance");
   return (
     <div>
       <PageHeader title="Notification rules" description="Emails sent automatically when something happens. Switch each one on or off and edit its text." />
@@ -56,6 +60,15 @@ export default async function NotificationsPage({ searchParams }: PageProps<"/ad
           );
         })}
       </Table>
+      {mod === "request" ? (
+        <Card className="mt-6 p-4">
+          <h2 className="mb-1 text-sm font-semibold">Colours of the mails to customers</h2>
+          <p className="mb-3 text-xs text-slate-500">Every mail to a requester has a banner with your logo, and a button. They use your organisation&apos;s colour (Setup &gt; Appearance and navigation) unless you pick your own here.</p>
+          <ActionForm action={saveMailLook} submitLabel="Save colours">
+            <MailLookFields own={look.main !== null} colours={mailColours(look, accent)} organisation={mailColours({ main: null, mark: null }, accent)} name={(await getSetting("instance")).name} />
+          </ActionForm>
+        </Card>
+      ) : null}
       {mod === "request" ? (
         <Card className="mt-6 p-4">
           <h2 className="mb-1 text-sm font-semibold">Junk notification filter</h2>

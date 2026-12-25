@@ -571,6 +571,11 @@ export const SETTINGS = {
     /** When false, everyone sees the organisation's look and navigation. */
     allowPersonal: z.boolean().default(true),
   }),
+  /** Phase 441: the colours of the mails to customers; null: the organisation's colour (appearance). */
+  mailLook: z.object({
+    main: z.string().regex(/^#[0-9a-f]{6}$/i).nullable().default(null),
+    mark: z.string().regex(/^#[0-9a-f]{6}$/i).nullable().default(null),
+  }),
   /** What `npm run db:seed:sample` created, so Setup can remove it again. */
   sampleData: z.object({
     loadedAt: z.string().nullable().default(null),

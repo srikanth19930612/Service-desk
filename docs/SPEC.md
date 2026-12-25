@@ -10339,6 +10339,28 @@ Asked for on 2026-12-25 ("Add the field"), a follow-up of Phase 437.
 
 No migration.
 
+## Phase 441 — A better look for the mails to customers (built)
+
+Asked for on 2026-12-25 ("good looking aesthetic email and professional way"). The words of the mails stay as
+they were; every mail to a requester or a person kept informed (Phase 439) has the new look.
+
+- **A banner** in the desk's colour: the logo on white, the name, the number, what happened, and the subject.
+  A mail whose text has no heading, such as a technician's reply, has the subject as its heading.
+- **The stage the request is at**, above the words: Received, In progress, Resolved, Closed. Only in mails with
+  the details, and not for cancelled or merged requests or a finished status of the desk's own, which may
+  mean either. A status that stops the clock counts as In progress. It is said in words for screen readers.
+- **The details** side by side, without the number and the subject, which the banner has. New among them, also in
+  the plain text: when the request was raised, in the reader's own date format and zone.
+- What was done stands in a green panel. The footnote and the name are under the card.
+- **Colours**: the organisation's (Appearance), or two picked at Setup > Notification rules, "Colours of the
+  mails to customers": the banner and button, and the present stage. A colour that white words cannot be read
+  on (4.5 to 1), or a stage that cannot be seen on white (3 to 1), is refused. Setting `mailLook`.
+- Dark mode turns the button and the stages light, as the desk's colour may be a dark one. Outlook on Windows
+  draws no round corners; the mail also holds up square.
+- Tests: `customer-mail.test.ts`, `phase441.int.test.ts`, `e2e/phase441.spec.ts`.
+
+No migration.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

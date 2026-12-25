@@ -29,15 +29,32 @@ type MailRequest = {
   mergedIntoId: string | null;
 };
 
-/** The details card: the number, the subject, the status, and the rest where the portal shows it. */
-export function detailRows(ref: string, request: MailRequest, properties: readonly PortalProperty[]): MailRow[] {
+/**
+ * The details: the number and the subject (the HTML mail has them in its banner), the status, the rest
+ * where the portal shows it, and when it was raised, which every request page there says.
+ */
+export function detailRows(ref: string, request: MailRequest, properties: readonly PortalProperty[], raisedOn: string | null = null): MailRow[] {
   return [
-    { label: "Request", value: ref },
-    { label: "Subject", value: request.subject },
+    { label: "Request", value: ref, inBanner: true },
+    { label: "Subject", value: request.subject, inBanner: true },
     { label: "Status", value: portalStatus(request.status), dot: request.status.color ?? undefined },
     ...(request.priority && properties.includes("priority") ? [{ label: "Priority", value: request.priority.name }] : []),
     ...(request.technician && properties.includes("technician") ? [{ label: "Handled by", value: request.technician.name }] : []),
+    ...(raisedOn ? [{ label: "Raised on", value: raisedOn }] : []),
   ];
+}
+
+/**
+ * Phase 441: which stage of the mail (MAIL_STAGES) the request is at. None for one that was cancelled
+ * or merged, nor for a finished status of the desk's own, which may mean either.
+ */
+export function mailStage(request: Pick<MailRequest, "status" | "mergedIntoId">): number | null {
+  if (request.mergedIntoId) return null;
+  const { systemKey, statusType } = request.status;
+  if (systemKey === "open") return 1;
+  if (systemKey === "resolved") return 3;
+  if (systemKey === "closed") return 4;
+  return statusType === "COMPLETED" ? null : 2;
 }
 
 /**
@@ -144,4 +161,4 @@ export function customerText(
 
 /** The last line of the mail: true of every one, whatever a reply does. */
 export const footnote = (event: string, ref: string) =>
-  `${isPersonalMail(event) ? "" : "This is an automatic message about your request. "}When you reply, please keep [${ref}] in the subject.`;
+  `${isPersonalMail(event) ? "" : "This is an automatic message about your request.\n"}When you reply, please keep [${ref}] in the subject.`;

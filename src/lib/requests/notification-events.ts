@@ -13,7 +13,7 @@ export const PLACEHOLDERS: Record<string, string> = {
   "request.dueBy": "Resolution due date",
   "request.link": "Link to the request (technician console)",
   "request.portalLink": "Link to the request in the self-service portal",
-  "request.details": "On its own line, in mails to customers: a card with the number, subject and status (and the priority and technician where the portal shows them)",
+  "request.details": "On its own line, in mails to customers: the status, the day it was raised, and the priority and technician where the portal shows them. The line of stages comes with it",
   "request.button": "On its own line, in mails to customers: a button that opens the request on the portal (left out for people who cannot sign in)",
   "request.replyNote": "In mails to customers: what a reply does, from the reopen settings",
   "reply.whose": "In the mail for a late reply: \"your reply\", or \"a reply from\" and the name",

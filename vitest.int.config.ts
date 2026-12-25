@@ -9,7 +9,7 @@ export default defineConfig({
   test: {
     include: ["src/**/*.int.test.ts"],
     environment: "node",
-    setupFiles: ["dotenv/config"],
+    setupFiles: ["dotenv/config", "./vitest.int.setup.ts"],
     fileParallelism: false,
     testTimeout: 30_000,
   },

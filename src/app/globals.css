@@ -1030,6 +1030,33 @@ html[data-font="auto"] {
     transform: scaleX(0.92);
   }
 }
+/* Phase 437: a widget enlarged to the window (src/components/enlarge.tsx), its content drawn larger. */
+[data-widget-card]:popover-open {
+  position: fixed;
+  inset: 0;
+  width: min(80rem, 100vw - 3rem);
+  /* As high as its content, up to the window. */
+  height: fit-content;
+  max-height: calc(100dvh - 3rem);
+  margin: auto;
+  color: inherit;
+}
+[data-widget-card]::backdrop {
+  background-color: rgb(0 0 0 / 0.3);
+}
+[data-widget-card]:popover-open > [data-widget-body] {
+  max-height: none;
+}
+@media (min-width: 48rem) {
+  [data-widget-card]:popover-open > [data-widget-body] {
+    zoom: 1.25;
+  }
+  [data-widget-card]:popover-open .sd-ring {
+    width: min(22rem, 45vh);
+    height: min(22rem, 45vh);
+  }
+}
+
 .sd-slide-over {
   animation: sd-slide-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }

@@ -27,6 +27,8 @@ const BulkSchema = z.object({
   field: z.enum(BULK_FIELDS).optional(),
   closureCodeId: z.string().optional(),
   comments: z.string().max(5000).optional(),
+  /** Phase 437: with "close", for the requests that have no resolution yet; one that is there stays. */
+  resolution: z.string().max(20_000).optional(),
 });
 
 /**
@@ -42,11 +44,12 @@ export async function bulkAction(_: FormState, formData: FormData): Promise<Form
     field: formData.get("field") || undefined,
     closureCodeId: formData.get("closureCodeId") || undefined,
     comments: formData.get("comments") || undefined,
+    resolution: formData.get("resolution") || undefined,
     technicianId: formData.get("technicianId") || undefined,
     groupId: formData.get("groupId") || undefined,
   });
   if (!parsed.success) return { error: z.flattenError(parsed.error).fieldErrors.ids?.[0] ?? "Choose an action." };
-  const { ids, op, value, field, closureCodeId, comments, technicianId, groupId } = parsed.data;
+  const { ids, op, value, field, closureCodeId, comments, resolution, technicianId, groupId } = parsed.data;
   const actor: Actor = { id: user.id, name: user.name, type: "user" };
 
   const action = op === "trash" || op === "restore" ? "delete" : op === "status" || op === "edit_field" || op === "merge" || op === "link" ? "edit" : op === "close" ? "close" : "assign";
@@ -56,7 +59,7 @@ export async function bulkAction(_: FormState, formData: FormData): Promise<Form
   void _d;
   const allowed = await db.request.findMany({
     where: { AND: [op === "restore" ? scopeAnyState : scope, { id: { in: ids } }] },
-    select: { id: true, number: true },
+    select: { id: true, number: true, resolution: true },
   });
   if (allowed.length === 0) return { error: "None of the selected requests can be changed by you." };
 
@@ -118,7 +121,8 @@ export async function bulkAction(_: FormState, formData: FormData): Promise<Form
       }
       try {
         // Phase 305: Pick up takes the unassigned ones; one with another technician is reported, not taken.
-        await updateRequest(r.id, patch, actor, { acknowledged: formData.get("acknowledged") === "on", pickUp: op === "pickup" });
+        const given = op === "close" && resolution?.trim() && !r.resolution?.trim() ? { resolution: resolution.trim() } : {};
+        await updateRequest(r.id, { ...patch, ...given }, actor, { acknowledged: formData.get("acknowledged") === "on", pickUp: op === "pickup" });
       } catch (err) {
         if (err instanceof RequestError) failed.push(`#${r.number}: ${Object.values(err.fieldErrors ?? {}).flat()[0] ?? err.message}`);
         else throw err;

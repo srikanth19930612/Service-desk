@@ -261,7 +261,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
       ) : null}
       {p.due ? (
         <Link href={`/requests${qs({ due: "", page: 1 })}`} className="inline-flex h-6 items-center rounded-full border border-indigo-300 bg-indigo-50 px-3 text-[0.8rem] text-indigo-800 hover:bg-indigo-100" aria-label="Clear the due day filter">
-          Due on {DateTime.fromISO(p.due).toFormat("d LLL yyyy")} ×
+          Due {daysLabel(p.due)} ×
         </Link>
       ) : null}
       {/* Phase 371: what a Home dashboard link narrowed the list to, each removable. */}

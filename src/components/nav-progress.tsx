@@ -5,6 +5,7 @@
 // not exist would answer 200 instead of 404.)
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { isDrillList, recordLink } from "@/lib/panel-links";
 
 /** The line never stays longer than this, whatever became of the navigation. */
 const GIVE_UP_MS = 10_000;
@@ -20,7 +21,9 @@ export function NavProgress() {
       if (!e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const a = (e.target as Element | null)?.closest?.("a[href]");
       // Links that open a panel or a pop-up on this page instead.
-      if (!a || a.hasAttribute("data-peek") || a.closest("[data-drill-links]")) return;
+      if (!a || a.hasAttribute("data-peek")) return;
+      const href = a.getAttribute("href") ?? "";
+      if (a.closest("[data-drill-links]") && !a.hasAttribute("data-no-drill") && (isDrillList(href) || recordLink(href))) return;
       const to = new URL((a as HTMLAnchorElement).href);
       const now = window.location;
       if (to.origin !== now.origin || (to.pathname === now.pathname && to.search === now.search)) return;

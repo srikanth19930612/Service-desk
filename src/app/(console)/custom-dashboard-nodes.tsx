@@ -23,7 +23,7 @@ export const NOT_AVAILABLE = "You do not have access to these records.";
 export async function customNodes(
   user: CurrentUser,
   widgets: Instance[],
-  opts: { siteId: string; groupId: string; trend?: unknown; heat?: unknown; range?: DashboardRange; cross?: Partial<Record<CrossKey, string>>; frame: FrameTarget },
+  opts: { siteId: string; groupId: string; chosen?: Record<string, unknown>; range?: DashboardRange; cross?: Partial<Record<CrossKey, string>>; frame: FrameTarget },
 ): Promise<(w: Instance) => React.ReactNode> {
   // Phase 378: one renderer per owning dashboard and chart chosen.
   const slot = (w: WidgetInstance) => `${OWNER_OF.get(w.key)!}|${w.chart ?? ""}`;
@@ -34,7 +34,7 @@ export async function customNodes(
         async ([k, { d, chart }]) =>
           [
             k,
-            await widgetNodes(user, d, { siteId: DASHBOARDS[d].site ? opts.siteId : "", groupId: DASHBOARDS[d].group ? opts.groupId : "", trend: opts.trend, heat: opts.heat, range: opts.range, cross: d === "helpdesk" ? opts.cross : undefined, frame: opts.frame, chart }),
+            await widgetNodes(user, d, { siteId: DASHBOARDS[d].site ? opts.siteId : "", groupId: DASHBOARDS[d].group ? opts.groupId : "", chosen: opts.chosen, range: opts.range, cross: d === "helpdesk" || d === "activities" ? opts.cross : undefined, frame: opts.frame, chart }),
           ] as const,
       ),
     ),

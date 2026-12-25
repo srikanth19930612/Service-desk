@@ -36,6 +36,7 @@ export const VIEWS = {
   due_today: "Due today",
   on_hold: "On hold",
   pending_approval: "Pending approval",
+  reopened: "Reopened",
   created_today: "Created today",
   awaiting: "Awaiting update",
   cancel_flag: "Cancel flag raised",
@@ -211,7 +212,8 @@ export function parseListParams(sp: Record<string, string | string[] | undefined
     from: day(s("from")),
     to: day(s("to")),
     adv: parseAdvanced(s("adv")),
-    due: day(s("due")),
+    // Phase 437: also a span of days (the Activities dashboard's "due this week").
+    due: daysParam(s("due")),
     // Phase 406: also the rolling last 24 hours (the dashboard's request inflow); "completed" and "due" read days only.
     created: s("created") === CREATED_LAST_24_HOURS ? CREATED_LAST_24_HOURS : daysParam(s("created")),
     completed: daysParam(s("completed")),
@@ -368,6 +370,8 @@ export function buildListWhere(user: ScopedUser, p: ListParams, now = new Date()
     due_today: { AND: [inProgress, dueToday] },
     on_hold: onHold,
     pending_approval: { approvalStatus: "PENDING", status: { statusType: "IN_PROGRESS" } },
+    // Phase 437: open again after it was completed.
+    reopened: { ...inProgress, reopenCount: { gt: 0 } },
     created_today: { createdAt: { gte: startOfDay.toJSDate(), lt: endOfDay.toJSDate() } },
     // The requester wrote and no technician has replied since.
     awaiting: { ...inProgress, awaitingSince: { not: null } },

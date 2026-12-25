@@ -12,6 +12,7 @@ import { formatRef } from "@/lib/requests/ref";
 import { requestWhereFor, type ScopedUser } from "@/lib/requests/scope";
 import { columnSearchIds, requestFieldDefs } from "@/lib/requests/sort-ids";
 import { getSetting } from "@/lib/settings";
+import { formatDateTime } from "@/lib/time";
 import { effectiveTimeFilter } from "@/lib/requests/time-filter";
 import { requestTimeFilterFor } from "@/lib/requests/time-filter-store";
 
@@ -30,6 +31,8 @@ export type DrillRow = {
   technician: string | null;
   group: string | null;
   due: string | null;
+  /** Phase 437: that time as the person reads it (their zone and form). */
+  dueText: string | null;
   /** Unassigned and the person may assign it: Pick up is offered. */
   pickUp: boolean;
   /** The person may assign it to someone. */
@@ -127,6 +130,7 @@ export async function drillRequests(user: ScopedUser & { id: string }, href: str
       technician: r.technician?.name ?? null,
       group: r.group?.name ?? null,
       due: r.resolutionDueAt ? r.resolutionDueAt.toISOString() : null,
+      dueText: r.resolutionDueAt ? formatDateTime(r.resolutionDueAt) : null,
       pickUp: assignable.has(r.id) && !r.technicianId,
       assign: assignable.has(r.id),
     })),
@@ -170,6 +174,7 @@ export async function drillRecords(user: ScopedUser & { id: string }, href: stri
     technician: r.who,
     group: r.group,
     due: r.due ? r.due.toISOString() : null,
+    dueText: r.due ? formatDateTime(r.due) : null,
     pickUp: read.assignable.has(r.id) && !r.taken,
     assign: read.assignable.has(r.id),
   }));

@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ChartKind } from "@/lib/dashboards/look";
 import type { DateTime } from "luxon";
 import { ChevronDown, CircleCheck, type LucideIcon } from "lucide-react";
+import { Enlarge } from "@/components/enlarge";
 import { Card, cx, menuItem } from "@/components/ui";
 import type { DashboardKey } from "@/lib/dashboard-layout";
 import { foldParts } from "@/lib/dashboards/parts";
@@ -21,9 +22,10 @@ export const customiseHref = (dashboard: DashboardKey = "helpdesk") => (dashboar
 /** Phase 368: the dashboard in arrange mode. */
 export const arrangeHref = (dashboard: DashboardKey = "helpdesk") => (dashboard === "helpdesk" ? "/dashboard?arrange=1" : `/dashboard?dashboard=${dashboard}&arrange=1`);
 
-export function Frame({ title, action, menu, children, dashboard }: { title: string; action?: React.ReactNode; menu?: React.ReactNode; children: React.ReactNode; dashboard?: FrameTarget }) {
+/** `roomy` (Phase 437): a taller widget, for a list that is worked in rather than looked at. */
+export function Frame({ title, action, menu, children, dashboard, roomy }: { title: string; action?: React.ReactNode; menu?: React.ReactNode; children: React.ReactNode; dashboard?: FrameTarget; roomy?: boolean }) {
   return (
-    <Card className="flex h-full flex-col">
+    <Card data-widget-card className="flex h-full flex-col">
       <div className="flex min-h-12 items-center gap-1 px-4 pt-1">
         <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em] text-sd-title">{title}</h2>
         {/* The widget's menu sits after the heading, so the heading's name stays the title alone.
@@ -50,9 +52,14 @@ export function Frame({ title, action, menu, children, dashboard }: { title: str
             )}
           </div>
         </details>
-        {action ? <div className="ml-auto">{action}</div> : null}
+        <div className="ml-auto flex items-center gap-2">
+          {action}
+          <Enlarge title={title} />
+        </div>
       </div>
-      <div className="max-h-72 flex-1 overflow-y-auto px-4 pb-4">{children}</div>
+      <div data-widget-body className={cx("flex-1 overflow-y-auto px-4 pb-4", roomy ? "@container max-h-[34rem]" : "max-h-72")}>
+        {children}
+      </div>
     </Card>
   );
 }
@@ -295,7 +302,7 @@ export function Donut({ rows: all, label, href }: { rows: { key: string; label: 
   return (
     <div className="viz-cat flex flex-col items-center gap-3">
       <style>{VIZ_CSS}</style>
-      <svg viewBox="0 0 120 120" className="h-36 w-36 shrink-0" role="img" aria-label={label}>
+      <svg viewBox="0 0 120 120" className="sd-ring h-36 w-36 shrink-0" role="img" aria-label={label}>
         {slices.map((s, i) => {
           const ring = (
             <circle cx="60" cy="60" r={r} fill="none" stroke={`var(--viz-${i + 1})`} strokeWidth="18" strokeDasharray={`${s.frac * c} ${c - s.frac * c}`} strokeDashoffset={-s.start * c} transform="rotate(-90 60 60)">

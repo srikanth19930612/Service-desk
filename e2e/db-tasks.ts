@@ -20,6 +20,29 @@ async function p435(note: string) {
   await db.reminder.create({ data: { userId: admin.id, note, remindAt: new Date("2020-01-02T09:00:00Z"), sentAt: new Date() } });
 }
 
+/** Phase 437: requests, tasks, a reminder and an announcement for the administrator, all named after the run. */
+async function p437(run: string) {
+  const tag = `E2E P437 ${run}`;
+  const [admin, requester, open] = await Promise.all([
+    db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL }, select: { id: true } }),
+    db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL }, select: { id: true } }),
+    db.status.findUniqueOrThrow({ where: { systemKey: "open" }, select: { id: true } }),
+  ]);
+  // Long past, so each comes first in its list however many others are waiting.
+  const past = new Date("2020-01-02T09:00:00Z");
+  const raise = async (name: string, data: { technicianId?: string; resolutionDueAt: Date }) => {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    return db.request.create({ data: { number: Number(nextval), subject: `${tag} ${name}`, requesterId: requester.id, createdById: requester.id, statusId: open.id, ...data } });
+  };
+  // Due in a minute, or already: today either way, whatever the hour of the run.
+  await raise("first", { resolutionDueAt: new Date() });
+  await raise("second", { resolutionDueAt: new Date() });
+  const mine = await raise("mine", { technicianId: admin.id, resolutionDueAt: past });
+  await db.requestTask.create({ data: { requestId: mine.id, title: `${tag} late task`, ownerId: admin.id, dueAt: past } });
+  await db.reminder.create({ data: { userId: admin.id, note: `${tag} reminder`, remindAt: past, sentAt: new Date() } });
+  await db.announcement.create({ data: { title: `${tag} news`, body: "For the desk.", startsAt: new Date(Date.now() - 1000), createdById: admin.id } });
+}
+
 async function cleanup() {
   // Phase 418: a privacy notice a failed run left on would send every later sign-in to it.
   await db.setting.deleteMany({ where: { key: "privacyNotice" } });
@@ -3846,6 +3869,8 @@ const task = process.argv[2];(task === "setup"
   ? p422(process.argv[3], process.argv[4], process.argv[5])
   : task === "p423"
   ? p423(process.argv[3], process.argv[4])
+  : task === "p437"
+  ? p437(process.argv[3])
   : task === "p435"
   ? p435(process.argv[3])
   : task === "p425"

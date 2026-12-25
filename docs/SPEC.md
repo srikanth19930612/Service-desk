@@ -10222,6 +10222,46 @@ second look at the reference. Every function is kept.
 
 No migration.
 
+## Phase 437 — Home and the dashboards to work in (built)
+
+Asked for on 2026-12-25 ("check thoroughly ... how dashboard is work and homepage it will work ... then
+develop"). The reference's Home and dashboards were gone through once more; what they had and this desk did
+not is here.
+
+- **Home opens in place.** The four numbers open their requests over the page, as a dashboard's numbers do. A
+  task, reminder or announcement opens in a panel at the side: a task with its details, Close and Pick up; a
+  reminder in its form, with Mark as completed; an announcement with its text and Follow. The arrows, J and K
+  go through the list it was opened from, and Escape gives the focus back. A click with Ctrl still opens the
+  page of its own. An approval still opens the approvals page, where it is decided.
+- **From a number to a request.** A row of the pop-up behind a number opens its request beside the list,
+  which moves over and marks the row (`dashboard-drill.tsx`, `record-panel.tsx`). The same panel serves the
+  request list (`request-panel.tsx`, `slide-over.tsx`). A record its reader may not open is not shown
+  (`recordPanelAction`).
+- **Activities dashboard**, second in the list, where a technician works from:
+  - eight numbers: open, overdue, due today, due this week, unassigned, on hold, reopened and pending
+    approval, each opening exactly what it counts;
+  - **Requests to work on**: open, unassigned, overdue or due today; tick rows to pick up, assign or close
+    them. Reading and acting are the request list's own, with its rights. Closing takes a resolution for the
+    requests that have none yet (closing needs one by default); one already written stays;
+  - **Tasks to work on**: one's own, overdue, due this week or everyone's; tick them to close or pick up;
+  - the requests received in the last 24 hours, 7 days and 30 days.
+- **Charts count by a chosen property**, in the menu at their title: open, on hold and overdue requests by
+  technician, priority, mode, level or category; open requests by mode, category or level; SLA violations by
+  technician, priority, category, level or group. The choices are in the address (`counts`, `open`, `sla`)
+  and the filters keep them.
+- **Enlarge** on every widget draws it as wide as the window and as high as its content; Escape or a press outside puts it back.
+- **The request list** has a Reopened view (open again after it was completed), and its due filter also takes
+  a span of days.
+- Also put right: choosing a period in a widget's menu on a custom dashboard led to the Helpdesk dashboard,
+  and the site, group and period filters dropped the choices made in widgets.
+- **Left out on purpose:** the reference's AI usage dashboard, the photo behind its greeting, its theme
+  colours per dashboard (the console has one accent), a refresh button per widget (Live refreshes them all)
+  and a search box for the dashboards (the list is short).
+- Tests: `picks.test.ts`, `task-views.test.ts`, `panel-links.test.ts`, `phase437.int.test.ts` (every number
+  against its list for two people, the rights of closing, the panel's refusals) and `e2e/phase437.spec.ts`.
+
+No migration.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

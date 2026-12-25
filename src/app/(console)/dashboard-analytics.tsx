@@ -154,7 +154,7 @@ export async function Heatmap({ ctx }: { ctx: WidgetCtx }) {
   const describe = (c: (typeof cells)[number]) => `${DAY_NAMES[c.weekday - 1]} ${hourLabel(c.hour)}–${hourLabel((c.hour + 1) % 24)}: ${c.raised} raised, ${c.missed} missed their target${c.raised ? ` (${Math.round((c.missed / c.raised) * 100)}%)` : ""}`;
   const menu = (
     <>
-      <Link href={dashboardHref(ctx, {})} aria-current={mode === "missed" ? "true" : undefined} className={cx(menuItem, mode === "missed" && "font-semibold text-indigo-700")}>
+      <Link href={dashboardHref(ctx, { heat: "" })} aria-current={mode === "missed" ? "true" : undefined} className={cx(menuItem, mode === "missed" && "font-semibold text-indigo-700")}>
         Missed target
       </Link>
       <Link href={dashboardHref(ctx, { heat: "raised" })} aria-current={mode === "raised" ? "true" : undefined} className={cx(menuItem, mode === "raised" && "font-semibold text-indigo-700")}>

@@ -10,6 +10,8 @@ import { CREATED_LAST_24_HOURS, inflowWindows } from "@/lib/dashboards/inflow";
 import { countedParts } from "@/lib/dashboards/parts";
 import { dashboardRange, type DashboardRange } from "@/lib/dashboards/range";
 import type { ChartKind } from "@/lib/dashboards/look";
+import { DIMENSIONS, PICKS, picksIn, type Dimension, type PickKey, type Picks } from "@/lib/dashboards/picks";
+import { ActivityNumbers, ActivityRequests, ActivityTasks } from "./dashboard-activities";
 import { AllClear, Chart, Columns, Frame, type FrameTarget, SeriesChart, Share, Tile } from "./dashboard-charts";
 import { Ageing, Forecast, Heatmap, Workload } from "./dashboard-analytics";
 import { Insights } from "./dashboard-insights";
@@ -17,7 +19,7 @@ import { KeyNumbers, spanOf } from "./dashboard-kpis";
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { approachingSla, requestTrend, TREND_PERIODS, trendDays, type TrendPeriod } from "@/lib/dashboard-data";
-import type { HelpdeskWidgetKey } from "@/lib/dashboard-layout";
+import type { ActivityWidgetKey, HelpdeskWidgetKey } from "@/lib/dashboard-layout";
 import { db } from "@/lib/db";
 import { firstWeekday } from "@/lib/instance";
 import { pendingApprovalCount } from "@/lib/my-approvals";
@@ -51,13 +53,16 @@ export type WidgetCtx = {
   heat: HeatMode;
   /** Phase 385: the period the key numbers cover and what they are compared with. */
   range: DashboardRange;
+  /** Phase 437: what the charts with a choice count by, and every choice in the address, for the links that keep them. */
+  picks: Picks;
+  chosen: Record<string, string>;
 };
 
 export function dashboardCtx(
   user: CurrentUser,
   scope: Prisma.RequestWhereInput,
   settings: Settings,
-  opts: { trend?: TrendPeriod; heat?: HeatMode; range?: DashboardRange; filters?: Record<string, string>; frame?: FrameTarget; chart?: ChartKind } = {},
+  opts: { trend?: TrendPeriod; heat?: HeatMode; range?: DashboardRange; filters?: Record<string, string>; frame?: FrameTarget; chart?: ChartKind; picks?: Picks; chosen?: Record<string, string> } = {},
 ): WidgetCtx {
   const now = new Date();
   return {
@@ -71,6 +76,8 @@ export function dashboardCtx(
     chart: opts.chart,
     heat: opts.heat ?? "missed",
     range: opts.range ?? dashboardRange({}, now, appTimeZone()),
+    picks: opts.picks ?? picksIn({}),
+    chosen: opts.chosen ?? {},
     open: { AND: [scope, { status: { statusType: "IN_PROGRESS" as const } }] },
     overdue: { OR: [{ isOverdue: true }, { slaPausedAt: null, resolutionDueAt: { lt: now } }] },
   };
@@ -88,7 +95,7 @@ export function listHref(ctx: Pick<WidgetCtx, "filters">, params: Record<string,
 export const advOf = (field: string, value: string) => JSON.stringify({ match: "all", conditions: [value === "none" ? { field, operator: "isEmpty" } : { field, operator: "is", value }] });
 
 /** Renders one widget; each one loads only its own data. */
-export function Widget({ k, ctx }: { k: HelpdeskWidgetKey; ctx: WidgetCtx }) {
+export function Widget({ k, ctx }: { k: HelpdeskWidgetKey | ActivityWidgetKey; ctx: WidgetCtx }) {
   switch (k) {
     case "kpis":
       return <KeyNumbers ctx={ctx} />;
@@ -105,7 +112,7 @@ export function Widget({ k, ctx }: { k: HelpdeskWidgetKey; ctx: WidgetCtx }) {
     case "tiles":
       return <Tiles ctx={ctx} />;
     case "by-technician":
-      return <ByTechnician ctx={ctx} />;
+      return <CountsBy ctx={ctx} />;
     case "by-priority":
       return <ByPriority ctx={ctx} />;
     case "due-soon":
@@ -115,7 +122,7 @@ export function Widget({ k, ctx }: { k: HelpdeskWidgetKey; ctx: WidgetCtx }) {
     case "reminders":
       return <Reminders ctx={ctx} />;
     case "by-mode":
-      return <ByMode ctx={ctx} />;
+      return <OpenBy ctx={ctx} />;
     case "received":
       return <Received ctx={ctx} />;
     case "unassigned":
@@ -127,7 +134,7 @@ export function Widget({ k, ctx }: { k: HelpdeskWidgetKey; ctx: WidgetCtx }) {
     case "online":
       return <Online ctx={ctx} />;
     case "sla-by-technician":
-      return <SlaByTechnician ctx={ctx} />;
+      return <SlaBy ctx={ctx} />;
     case "completed":
       return <Completed ctx={ctx} />;
     case "trend":
@@ -142,6 +149,14 @@ export function Widget({ k, ctx }: { k: HelpdeskWidgetKey; ctx: WidgetCtx }) {
       return <Inflow ctx={ctx} />;
     case "by-category":
       return <ByCategory ctx={ctx} />;
+    case "act-numbers":
+      return <ActivityNumbers ctx={ctx} />;
+    case "act-requests":
+      return <ActivityRequests ctx={ctx} />;
+    case "act-tasks":
+      return <ActivityTasks ctx={ctx} />;
+    case "act-inflow":
+      return <Inflow ctx={ctx} />;
   }
 }
 
@@ -234,31 +249,88 @@ async function Tiles({ ctx }: { ctx: WidgetCtx }) {
   );
 }
 
-async function ByTechnician({ ctx }: { ctx: WidgetCtx }) {
-  const [byTech, onHoldByTech, overdueByTech, technicians] = await Promise.all([
-    db.request.groupBy({ by: ["technicianId"], where: ctx.open, _count: { _all: true } }),
+type CountRow = { id: string | null; count: number };
+const FIELD = { technician: "technicianId", priority: "priorityId", mode: "modeId", level: "levelId", category: "categoryId", group: "groupId" } as const satisfies Record<Dimension, string>;
+
+/** Requests counted by one property, the ones without it under null. */
+async function countBy(by: Dimension, where: Prisma.RequestWhereInput): Promise<CountRow[]> {
+  const field = FIELD[by];
+  // The property is one of six fixed names; the rows are typed as any one of them.
+  const rows = await db.request.groupBy({ by: [field as "technicianId"], where, _count: { _all: true } });
+  return rows.map((r) => ({ id: (r as Record<string, unknown>)[field] as string | null, count: r._count._all }));
+}
+
+/** The names of a property's values, those made inactive too: requests still carry them. */
+async function namesOf(by: Dimension): Promise<{ id: string; name: string }[]> {
+  const select = { id: true, name: true } as const;
+  const orderBy = [{ sortOrder: "asc" as const }, { name: "asc" as const }];
+  switch (by) {
+    case "technician":
+      return db.user.findMany({ where: { userType: "TECHNICIAN" }, select });
+    case "priority":
+      return db.priority.findMany({ select, orderBy });
+    case "mode":
+      return db.mode.findMany({ select, orderBy });
+    case "level":
+      return db.level.findMany({ select, orderBy });
+    case "category":
+      return db.category.findMany({ select, orderBy: { name: "asc" } });
+    case "group":
+      return db.technicianGroup.findMany({ select, orderBy: { name: "asc" } });
+  }
+}
+
+/** What the requests without the property are called. */
+const WITHOUT: Record<Dimension, string> = { technician: "Unassigned", priority: "Not set", mode: "Not recorded", level: "Not set", category: "Not set", group: "No group" };
+
+/** The request list's own filter for a value of the property ("none": without one). */
+const filterFor = (by: Dimension, id: string): Record<string, string> =>
+  by === "technician" || by === "priority" || by === "group" ? { [by]: id } : { adv: advOf(FIELD[by], id) };
+
+/** Phase 437: the choices of what a chart counts by, for its menu. */
+function pickMenu(ctx: WidgetCtx, key: PickKey, title: (by: Dimension) => string) {
+  return PICKS[key].map((d) => (
+    <Link
+      key={d}
+      href={dashboardHref(ctx, { [key]: d === PICKS[key][0] ? "" : d })}
+      scroll={false}
+      aria-current={d === ctx.picks[key] ? "true" : undefined}
+      className={cx(menuItem, d === ctx.picks[key] && "font-medium text-indigo-700")}
+    >
+      {title(d)}
+    </Link>
+  ));
+}
+
+/** Open requests by technician (Phase 437: or priority, mode, level or category), with those on hold and overdue. */
+async function CountsBy({ ctx }: { ctx: WidgetCtx }) {
+  const by = ctx.picks.counts;
+  const [open, onHold, overdue, names] = await Promise.all([
+    countBy(by, ctx.open),
     // On hold: open requests in a status that stops the timer, as the counters count them.
-    db.request.groupBy({ by: ["technicianId"], where: { AND: [ctx.open, { status: { stopTimer: true } }] }, _count: { _all: true } }),
-    db.request.groupBy({ by: ["technicianId"], where: { AND: [ctx.open, ctx.overdue] }, _count: { _all: true } }),
-    db.user.findMany({ where: { userType: "TECHNICIAN" }, select: { id: true, name: true } }),
+    countBy(by, { AND: [ctx.open, { status: { stopTimer: true } }] }),
+    countBy(by, { AND: [ctx.open, ctx.overdue] }),
+    namesOf(by),
   ]);
-  const countFor = (list: { technicianId: string | null; _count: { _all: number } }[], id: string | null) => list.find((o) => o.technicianId === id)?._count._all ?? 0;
-  const rows = byTech
+  const countFor = (list: CountRow[], id: string | null) => list.find((o) => o.id === id)?.count ?? 0;
+  const rows = open
     .map((r) => ({
-      name: r.technicianId ? (technicians.find((t) => t.id === r.technicianId)?.name ?? "Unknown") : "Unassigned",
-      id: r.technicianId,
-      open: r._count._all,
-      onHold: countFor(onHoldByTech, r.technicianId),
-      overdue: countFor(overdueByTech, r.technicianId),
+      name: r.id ? (names.find((t) => t.id === r.id)?.name ?? "Unknown") : WITHOUT[by],
+      id: r.id,
+      open: r.count,
+      onHold: countFor(onHold, r.id),
+      overdue: countFor(overdue, r.id),
     }))
-    .sort((a, b) => b.open - a.open);
+    .sort((a, b) => b.open - a.open || a.name.localeCompare(b.name));
+  const list = (id: string | null, view?: string) => listHref(ctx, { ...(view ? { view } : {}), ...filterFor(by, id ?? "none") });
   const th = "sticky top-0 h-8 bg-white px-2 text-xs font-medium text-sd-muted";
+  const heading = (d: Dimension) => `Open requests by ${DIMENSIONS[d]}`;
   return (
-    <Frame dashboard={ctx.dashboard} title="Open requests by technician">
+    <Frame dashboard={ctx.dashboard} title={heading(by)} menu={pickMenu(ctx, "counts", heading)}>
       <table className="w-full text-[0.8125rem]">
         <thead className="text-[0.8rem] text-sd-muted">
           <tr>
-            <th className={cx(th, "text-left")}>Technician</th>
+            <th className={cx(th, "text-left")}>{by.charAt(0).toUpperCase() + by.slice(1)}</th>
             <th className={cx(th, "w-20 text-center")}>Open</th>
             <th className={cx(th, "w-20 text-center")}>On hold</th>
             <th className={cx(th, "w-20 text-center")}>Overdue</th>
@@ -268,23 +340,23 @@ async function ByTechnician({ ctx }: { ctx: WidgetCtx }) {
           {rows.map((r) => (
             <tr key={r.id ?? "none"}>
               <td className="px-2 py-1.5">
-                <Link href={listHref(ctx, { technician: r.id ?? "none" })} className="text-sd-text hover:text-indigo-700 hover:underline">
+                <Link href={list(r.id)} className="text-sd-text hover:text-indigo-700 hover:underline">
                   {r.name}
                 </Link>
               </td>
               {/* Phase 371: each number opens the requests it counts. */}
               <td className="px-2 py-1.5 text-center tabular-nums">
-                <Link href={listHref(ctx, { technician: r.id ?? "none" })} aria-label={`${r.name}, open: ${r.open}`} className="hover:text-indigo-700 hover:underline">
+                <Link href={list(r.id)} aria-label={`${r.name}, open: ${r.open}`} className="hover:text-indigo-700 hover:underline">
                   {r.open}
                 </Link>
               </td>
               <td className="px-2 py-1.5 text-center tabular-nums">
-                <Link href={listHref(ctx, { view: "on_hold", technician: r.id ?? "none" })} aria-label={`${r.name}, on hold: ${r.onHold}`} className="hover:text-indigo-700 hover:underline">
+                <Link href={list(r.id, "on_hold")} aria-label={`${r.name}, on hold: ${r.onHold}`} className="hover:text-indigo-700 hover:underline">
                   {r.onHold}
                 </Link>
               </td>
               <td className={cx("px-2 py-1.5 text-center tabular-nums", r.overdue ? "text-red-600" : "text-sd-muted")}>
-                <Link href={listHref(ctx, { view: "overdue", technician: r.id ?? "none" })} aria-label={`${r.name}, overdue: ${r.overdue}`} className="hover:underline">
+                <Link href={list(r.id, "overdue")} aria-label={`${r.name}, overdue: ${r.overdue}`} className="hover:underline">
                   {r.overdue}
                 </Link>
               </td>
@@ -319,15 +391,16 @@ async function ByPriority({ ctx }: { ctx: WidgetCtx }) {
   );
 }
 
-async function ByMode({ ctx }: { ctx: WidgetCtx }) {
-  const [counts, modes] = await Promise.all([db.request.groupBy({ by: ["modeId"], where: ctx.open, _count: { _all: true } }), db.mode.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] })]);
-  const rows = [
-    ...modes.map((m) => ({ key: m.id, label: m.name, value: counts.find((c) => c.modeId === m.id)?._count._all ?? 0 })),
-    { key: "none", label: "Not recorded", value: counts.find((c) => c.modeId === null)?._count._all ?? 0 },
-  ].filter((r) => r.value);
+/** Open requests by mode (Phase 437: or category or level). */
+async function OpenBy({ ctx }: { ctx: WidgetCtx }) {
+  const by = ctx.picks.open;
+  const [counts, names] = await Promise.all([countBy(by, ctx.open), namesOf(by)]);
+  const valueOf = (id: string | null) => counts.find((c) => c.id === id)?.count ?? 0;
+  const rows = [...names.map((m) => ({ key: m.id, label: m.name, value: valueOf(m.id) })), { key: "none", label: WITHOUT[by], value: valueOf(null) }].filter((r) => r.value);
+  const heading = (d: Dimension) => `Open requests by ${DIMENSIONS[d]}`;
   return (
-    <Frame dashboard={ctx.dashboard} title="Open requests by mode">
-      <Chart as={ctx.chart} fallback="donut" rows={rows} label="Open requests by mode" href={(k) => listHref(ctx, { adv: advOf("modeId", k) })} />
+    <Frame dashboard={ctx.dashboard} title={heading(by)} menu={pickMenu(ctx, "open", heading)}>
+      <Chart as={ctx.chart} fallback="donut" rows={rows} label={heading(by)} href={(k) => listHref(ctx, filterFor(by, k))} />
     </Frame>
   );
 }
@@ -354,35 +427,37 @@ async function Received({ ctx }: { ctx: WidgetCtx }) {
   );
 }
 
-async function SlaByTechnician({ ctx }: { ctx: WidgetCtx }) {
+/** Requests of the last 30 days that missed a target, by technician (Phase 437: or priority, category, level or group). */
+async function SlaBy({ ctx }: { ctx: WidgetCtx }) {
+  const by = ctx.picks.sla;
   const since = new Date(ctx.now.getTime() - 30 * 86_400_000);
   const where = { AND: [ctx.scope, { createdAt: { gte: since } }] };
-  const [resolution, response, either, technicians] = await Promise.all([
-    db.request.groupBy({ by: ["technicianId"], where: { AND: [where, { isOverdue: true }] }, _count: { _all: true } }),
-    db.request.groupBy({ by: ["technicianId"], where: { AND: [where, { isResponseOverdue: true }] }, _count: { _all: true } }),
+  const [resolution, response, either, names] = await Promise.all([
+    countBy(by, { AND: [where, { isOverdue: true }] }),
+    countBy(by, { AND: [where, { isResponseOverdue: true }] }),
     // A request that missed both targets counts once in its column.
-    db.request.groupBy({ by: ["technicianId"], where: { AND: [where, { OR: [{ isOverdue: true }, { isResponseOverdue: true }] }] }, _count: { _all: true } }),
-    db.user.findMany({ where: { userType: "TECHNICIAN" }, select: { id: true, name: true } }),
+    countBy(by, { AND: [where, { OR: [{ isOverdue: true }, { isResponseOverdue: true }] }] }),
+    namesOf(by),
   ]);
-  const countFor = (list: { technicianId: string | null; _count: { _all: number } }[], id: string | null) => list.find((r) => r.technicianId === id)?._count._all ?? 0;
+  const countFor = (list: CountRow[], id: string | null) => list.find((r) => r.id === id)?.count ?? 0;
   const rows = either
     .map((r) => {
-      const name = r.technicianId ? (technicians.find((t) => t.id === r.technicianId)?.name ?? "Unknown") : "Unassigned";
-      const value = r._count._all;
+      const name = r.id ? (names.find((t) => t.id === r.id)?.name ?? "Unknown") : WITHOUT[by];
       return {
-        key: r.technicianId ?? "none",
+        key: r.id ?? "none",
         label: name,
-        value,
-        title: `${name}: ${value} request${value === 1 ? "" : "s"} missed a target (resolution ${countFor(resolution, r.technicianId)}, response ${countFor(response, r.technicianId)})`,
+        value: r.count,
+        title: `${name}: ${r.count} request${r.count === 1 ? "" : "s"} missed a target (resolution ${countFor(resolution, r.id)}, response ${countFor(response, r.id)})`,
       };
     })
     .sort((a, b) => b.value - a.value);
+  const heading = (d: Dimension) => `SLA violations by ${DIMENSIONS[d]}`;
   return (
-    <Frame dashboard={ctx.dashboard} title="SLA violations by technician (30 days)">
+    <Frame dashboard={ctx.dashboard} title={`${heading(by)} (30 days)`} menu={pickMenu(ctx, "sla", heading)}>
       {rows.length === 0 ? (
         <p className="text-[0.8125rem] text-sd-muted">No SLA violations in the last 30 days.</p>
       ) : (
-        <Columns label="Requests that missed their resolution or response target in the last 30 days, per technician" rows={rows} tone="red" />
+        <Columns label={`Requests that missed their resolution or response target in the last 30 days, per ${DIMENSIONS[by]}`} rows={rows} tone="red" />
       )}
     </Frame>
   );
@@ -414,9 +489,14 @@ async function Completed({ ctx }: { ctx: WidgetCtx }) {
   );
 }
 
-export const dashboardHref = (ctx: Pick<WidgetCtx, "filters" | "range">, extra: Record<string, string>) => {
-  // Phase 385: the chosen period stays (it is not in `filters`, which the request list reads).
-  const q = new URLSearchParams({ ...ctx.filters, ...ctx.range.params, ...extra }).toString();
+/**
+ * The dashboard the widget sits on, with a choice changed; "" goes back to the standard one.
+ * Phase 385: the chosen period stays (it is not in `filters`, which the request list reads).
+ * Phase 437: so do the dashboard itself and the choices made in its other widgets.
+ */
+export const dashboardHref = (ctx: Pick<WidgetCtx, "filters" | "range" | "dashboard" | "chosen">, change: Record<string, string>) => {
+  const all: Record<string, string> = { ...(ctx.dashboard === "helpdesk" ? {} : { dashboard: ctx.dashboard }), ...ctx.filters, ...ctx.range.params, ...ctx.chosen, ...change };
+  const q = new URLSearchParams(Object.entries(all).filter(([, v]) => v !== "")).toString();
   return q ? `/dashboard?${q}` : "/dashboard";
 };
 
@@ -431,7 +511,7 @@ async function Trend({ ctx }: { ctx: WidgetCtx }) {
       menu={(Object.keys(TREND_PERIODS) as TrendPeriod[]).map((p) => (
         <Link
           key={p}
-          href={dashboardHref(ctx, p === "last-week" ? {} : { trend: p })}
+          href={dashboardHref(ctx, { trend: p === "last-week" ? "" : p })}
           aria-current={p === ctx.trend ? "true" : undefined}
           className={cx(menuItem, p === ctx.trend && "font-medium text-indigo-700")}
         >

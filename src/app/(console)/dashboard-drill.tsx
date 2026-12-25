@@ -5,28 +5,42 @@
 // where the person may assign it, and "Go to list" for all of them. A modified click (new tab,
 // new window) still opens the list, as does any address the pop-up does not read.
 // Phase 389: the problems, changes and releases lists too.
+// Phase 437: Home uses it as well, and a link to one record (a request, task, reminder or
+// announcement) opens that record in a panel at the side, also from a row of the pop-up: the list
+// then moves over to make room for it. Links marked data-no-drill are left alone.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition, type MouseEvent, type ReactNode } from "react";
 import { drillAction, drillBulkAction } from "./dashboard/drill-actions";
 import type { Drill } from "@/lib/dashboards/drill";
+import { cx } from "@/components/ui";
+import { isDrillList, recordLink } from "@/lib/panel-links";
+import { RecordPanel } from "./record-panel";
 import { crossFilterOf, crossFiltersIn } from "@/lib/dashboards/cross-filter";
 import type { FormState } from "@/lib/form";
 
 const small = "inline-flex h-7 items-center rounded-md border border-sd-border bg-white px-2 text-[0.75rem] font-semibold text-sd-text hover:border-indigo-400 hover:text-indigo-700 disabled:opacity-50";
 
-/** Whether a link opens a list the pop-up reads: requests (Phase 377), problems, changes or releases (Phase 389). */
-function isDrillList(href: string) {
-  return ["/requests", "/problems", "/changes", "/releases"].some((p) => href === p || href.startsWith(`${p}?`));
+/** The record links in the same list as this one, of its kind, in order: what the panel's arrows go through. */
+function linksBeside(a: Element, href: string): string[] {
+  const kind = recordLink(href)?.kind;
+  const list = a.closest("ul, ol, tbody");
+  const all = [...(list?.querySelectorAll("a[href]") ?? [])].map((x) => x.getAttribute("href") ?? "").filter((h) => recordLink(h)?.kind === kind);
+  const once = [...new Set(all)];
+  return once.includes(href) ? once : [href];
 }
 
-export function DrillDown({ children }: { children: ReactNode }) {
+/** `stamp` changes when the page was read again, and with it the record in the panel. */
+export function DrillDown({ children, stamp }: { children: ReactNode; stamp?: string }) {
   const [target, setTarget] = useState<{ href: string; title: string } | null>(null);
   // undefined while loading.
   const [drill, setDrill] = useState<Drill | null | undefined>(undefined);
   const [result, setResult] = useState<FormState>();
   const [pending, start] = useTransition();
   const dialog = useRef<HTMLDialogElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  // The record at the side, with those of the list it was opened from.
+  const [record, setRecord] = useState<{ href: string; hrefs: string[] } | null>(null);
   const router = useRouter();
 
   useEffect(() => {
@@ -37,6 +51,7 @@ export function DrillDown({ children }: { children: ReactNode }) {
   }, [target]);
 
   const open = (href: string, title: string) => {
+    setRecord(null);
     setTarget({ href, title });
     setDrill(undefined);
     setResult(undefined);
@@ -65,13 +80,25 @@ export function DrillDown({ children }: { children: ReactNode }) {
   const onClickCapture = (e: MouseEvent<HTMLDivElement>) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const a = (e.target as Element).closest("a[href]");
-    // The pop-up's own links ("Go to list", a request) open as links.
-    if (!a || !e.currentTarget.contains(a) || dialog.current?.contains(a) || a.getAttribute("target")) return;
+    if (!a || !e.currentTarget.contains(a) || a.getAttribute("target") || a.hasAttribute("data-no-drill")) return;
     const href = a.getAttribute("href") ?? "";
-    if (!isDrillList(href)) return;
+    if (recordLink(href)) {
+      e.preventDefault();
+      // An enlarged widget lies above everything: it goes back to its place first.
+      a.closest<HTMLElement>(":popover-open")?.hidePopover();
+      setRecord({ href, hrefs: linksBeside(a, href) });
+      return;
+    }
+    // The pop-up's own "Go to list" opens the list.
+    if (dialog.current?.contains(a) || !isDrillList(href)) return;
     e.preventDefault();
     // The link's own name: its label, or its text as shown ("12 Unassigned", not "12Unassigned").
     open(href, (a.getAttribute("aria-label") || (a as HTMLElement).innerText || "Requests").trim().replace(/\s+/g, " "));
+  };
+
+  /** Reads the pop-up's records again, after a change to one of them. */
+  const reread = async () => {
+    if (target) setDrill(await drillAction(target.href));
   };
 
   const act = (formData: FormData) => {
@@ -79,19 +106,33 @@ export function DrillDown({ children }: { children: ReactNode }) {
     start(async () => {
       const r = await drillBulkAction(drill?.module ?? "requests", formData);
       setResult(r);
-      setDrill(await drillAction(target.href));
+      await reread();
       // The dashboard's numbers change with it.
       router.refresh();
     });
   };
 
-  const close = () => setTarget(null);
+  const close = () => {
+    setTarget(null);
+    setRecord(null);
+  };
+  const closeRecord = useCallback(() => {
+    // The focus goes back to the link the record was opened from, or stepped to.
+    const back = record ? root.current?.querySelector<HTMLElement>(`${target ? "dialog[open] " : ""}a[href="${CSS.escape(record.href)}"]`) : null;
+    setRecord(null);
+    back?.focus();
+  }, [record, target]);
+  const showRecord = useCallback((href: string) => setRecord((r) => (r ? { ...r, href } : r)), []);
+  const panel = record ? <RecordPanel href={record.href} hrefs={record.hrefs} onShow={showRecord} onClose={closeRecord} onChanged={() => void reread()} stamp={stamp} /> : null;
+  // With a record beside it, the list keeps the columns that name its rows.
+  const beside = record ? "md:hidden" : undefined;
   const dateTime = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
   return (
-    <div onClickCapture={onClickCapture} data-drill-links>
+    <div ref={root} onClickCapture={onClickCapture} data-drill-links>
       {children}
-      <dialog ref={dialog} onClose={close} aria-labelledby="drill-title" className="w-[min(60rem,94vw)] rounded-lg p-0 shadow-xl backdrop:bg-black/30">
+      {target ? null : panel}
+      <dialog ref={dialog} onClose={close} aria-labelledby="drill-title" className={cx("rounded-lg p-0 shadow-xl backdrop:bg-black/30", record ? "w-[94vw] md:ml-3 md:mr-auto md:w-[calc(100vw-min(44rem,62vw)-2.25rem)]" : "w-[min(60rem,94vw)]")}>
         <div className="flex items-center justify-between gap-3 border-b border-sd-border px-4 py-3">
           <h2 id="drill-title" className="min-w-0 text-[1.0667rem] font-semibold text-sd-title">
             {target?.title}
@@ -130,27 +171,27 @@ export function DrillDown({ children }: { children: ReactNode }) {
                         <tr>
                           <th scope="col" className="px-3 py-2">{drill.noun.one.charAt(0).toUpperCase() + drill.noun.one.slice(1)}</th>
                           <th scope="col" className="px-3 py-2">{drill.module === "requests" ? "Subject" : "Title"}</th>
-                          <th scope="col" className="px-3 py-2">Status</th>
-                          <th scope="col" className="px-3 py-2">{drill.labels.who}</th>
+                          <th scope="col" className={cx("px-3 py-2", beside)}>Status</th>
+                          <th scope="col" className={cx("px-3 py-2", beside)}>{drill.labels.who}</th>
                           <th scope="col" className="px-3 py-2">{drill.labels.due}</th>
-                          <th scope="col" className="px-3 py-2">
+                          <th scope="col" className={cx("px-3 py-2", beside)}>
                             <span className="sr-only">Actions</span>
                           </th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {drill.rows.map((r) => (
-                          <tr key={r.id}>
+                          <tr key={r.id} data-peeking={record?.href === r.href ? "" : undefined}>
                             <td className="whitespace-nowrap px-3 py-2">
                               <Link href={r.href} className="font-semibold text-indigo-700 hover:underline">
                                 {r.ref}
                               </Link>
                             </td>
                             <td className="px-3 py-2">{r.subject}</td>
-                            <td className="whitespace-nowrap px-3 py-2">{r.status}</td>
-                            <td className="whitespace-nowrap px-3 py-2">{r.technician ?? (r.group ? `${r.group} (group)` : "Unassigned")}</td>
+                            <td className={cx("whitespace-nowrap px-3 py-2", beside)}>{r.status}</td>
+                            <td className={cx("whitespace-nowrap px-3 py-2", beside)}>{r.technician ?? (r.group ? `${r.group} (group)` : "Unassigned")}</td>
                             <td className="whitespace-nowrap px-3 py-2">{r.due ? dateTime(r.due) : "—"}</td>
-                            <td className="px-3 py-2">
+                            <td className={cx("px-3 py-2", beside)}>
                               <div className="flex flex-wrap items-center justify-end gap-1.5">
                                 {r.pickUp ? (
                                   <form action={act}>
@@ -203,6 +244,8 @@ export function DrillDown({ children }: { children: ReactNode }) {
             </div>
           </div>
         ) : null}
+        {/* In the dialog, so that it lies above it and stays in use with it. */}
+        {target ? panel : null}
       </dialog>
     </div>
   );

@@ -23,6 +23,7 @@ import { requestWhereFor } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
 import { appTimeZone, formatDateTime, zoneOf } from "@/lib/time";
 import { Tile } from "./dashboard-charts";
+import { DrillDown } from "./dashboard-drill";
 import { dashboardCtx, myCounts, myLists } from "./dashboard-widgets";
 import { completeReminderAction } from "./reminders/actions";
 
@@ -62,6 +63,8 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   return (
     <div className="min-h-[calc(100dvh-7rem)] rounded-xl bg-white shadow-card">
       <HomeTabs />
+      {/* Phase 437: a number opens its requests over the page, and a task, reminder or announcement at its side. */}
+      <DrillDown stamp={now.toISO()!}>
       <div className="space-y-3 p-3 md:p-4">
         <section aria-label="Welcome" className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg bg-linear-120 from-sd-hero-from to-sd-hero-to px-5 py-5 text-white md:px-6">
           <Avatar name={user.name} src={avatarSrc(user)} className="h-14 w-14 bg-white text-[1.125rem] font-semibold text-indigo-700 ring-2 ring-white/60" />
@@ -138,6 +141,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
           </HomeList>
         </div>
       </div>
+      </DrillDown>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-// The dashboards (Helpdesk, Problems, Changes, Releases, Assets, Software, CMDB, Projects,
+// The dashboards (Helpdesk, Activities, Problems, Changes, Releases, Assets, Software, CMDB, Projects,
 // Purchases, Contracts), their widgets and each
 // person's layout of each (which widgets, in what order, how wide). Pure: no database access, so
 // the page, the save action and the tests share it.
@@ -55,6 +55,17 @@ export const WIDGETS = [
   // Phase 406: after the reference's Helpdesk dashboard.
   { key: "inflow", label: "Request inflow", description: "Requests received in the last 24 hours, the last 7 days and the last 30 days, side by side.", size: "full" },
   { key: "by-category", label: "Open requests by category", description: "Open requests per category, the largest first.", size: "half" },
+] as const satisfies readonly WidgetDef[];
+
+/**
+ * Phase 437: the Activities dashboard, after the reference's: where a technician works from. Its
+ * numbers, and the requests and tasks behind them to pick up, assign and close on the spot.
+ */
+export const ACTIVITY_WIDGETS = [
+  { key: "act-numbers", label: "Requests at a glance", description: "Open, on hold, due today and this week, unassigned, reopened and waiting for approval.", size: "full" },
+  { key: "act-requests", label: "Requests to work on", description: "Open, unassigned, overdue or due today: tick requests to pick up, assign or close them.", size: "twothirds" },
+  { key: "act-tasks", label: "Tasks to work on", description: "Your open tasks, those overdue or due this week, or everyone's: tick tasks to close them.", size: "third" },
+  { key: "act-inflow", label: "Requests coming in", description: "Requests received in the last 24 hours, the last 7 days and the last 30 days, side by side.", size: "full" },
 ] as const satisfies readonly WidgetDef[];
 
 /** Phase 367: the Problems dashboard, after the reference's (its "Services affected vs status" has no field here). */
@@ -142,8 +153,10 @@ export const SOFTWARE_WIDGETS = [
 ] as const satisfies readonly WidgetDef[];
 
 export type HelpdeskWidgetKey = (typeof WIDGETS)[number]["key"];
+export type ActivityWidgetKey = (typeof ACTIVITY_WIDGETS)[number]["key"];
 export type WidgetKey =
   | HelpdeskWidgetKey
+  | ActivityWidgetKey
   | (typeof PROBLEM_WIDGETS)[number]["key"]
   | (typeof CHANGE_WIDGETS)[number]["key"]
   | (typeof ASSET_WIDGETS)[number]["key"]
@@ -192,6 +205,8 @@ const all = (list: readonly WidgetDef[], except: string[] = []): LayoutItem[] =>
  */
 export const DASHBOARDS = {
   helpdesk: { label: "Helpdesk", module: "requests", group: true, site: true, widgets: WIDGETS as readonly WidgetDef[], standard: DEFAULT_LAYOUT },
+  // Second, never first: the first is the one /dashboard opens on without a name in the address.
+  activities: { label: "Activities", module: "requests", group: true, site: true, widgets: ACTIVITY_WIDGETS as readonly WidgetDef[], standard: all(ACTIVITY_WIDGETS) },
   problems: { label: "Problems", module: "problems", group: true, site: true, widgets: PROBLEM_WIDGETS as readonly WidgetDef[], standard: all(PROBLEM_WIDGETS, ["prb-by-technician"]) },
   changes: { label: "Changes", module: "changes", group: true, site: true, widgets: CHANGE_WIDGETS as readonly WidgetDef[], standard: all(CHANGE_WIDGETS, ["chg-by-stage", "chg-upcoming"]) },
   releases: { label: "Releases", module: "releases", group: true, site: true, widgets: RELEASE_WIDGETS as readonly WidgetDef[], standard: all(RELEASE_WIDGETS, ["rel-by-manager"]) },

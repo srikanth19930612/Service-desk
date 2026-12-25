@@ -20,6 +20,7 @@ import { COMPARES, dashboardRange, MAX_CUSTOM_DAYS, RANGES } from "@/lib/dashboa
 import { crossFiltersIn } from "@/lib/dashboards/cross-filter";
 import { LiveRefresh } from "../dashboard-live";
 import { customNodes } from "../custom-dashboard-nodes";
+import { widgetParams } from "@/lib/dashboards/picks";
 import { DrillDown } from "../dashboard-drill";
 import { lookClasses } from "@/lib/dashboards/look";
 import { isMark, MAX_MARKED, marksOf, stillVisible } from "@/lib/dashboards/marks";
@@ -34,6 +35,7 @@ import { customiseHref, editDashboardHref, type FrameTarget } from "../dashboard
  * on the helpdesk's, whose request the menu's Raise a request and the top bar's New already start.
  */
 const NEW_RECORD: Partial<Record<DashboardKey, { href: string; module: string; label: string }>> = {
+  activities: { href: "/requests/new", module: "requests", label: "New request" },
   problems: { href: "/problems/new", module: "problems", label: "New problem" },
   changes: { href: "/changes/new", module: "changes", label: "New change" },
   assets: { href: "/assets/new", module: "assets", label: "New asset" },
@@ -127,8 +129,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   // Phase 385: the period of the key numbers and what they are compared with (period, start,
   // end, compare in the address); the controls show only where the key numbers are.
   const range = dashboardRange(sp, new Date(), appTimeZone());
+  // Phase 437: the choices made inside widgets, which the filters' forms carry along.
+  const chosen = Object.entries(widgetParams(sp)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />);
   // Phase 386: a priority or technician set from a number's pop-up, on Helpdesk numbers only.
-  const cross = custom || dashboard === "helpdesk" ? crossFiltersIn(sp) : {};
+  const cross = custom || dashboard === "helpdesk" || dashboard === "activities" ? crossFiltersIn(sp) : {};
   const [crossPriority, crossTechnician] = await Promise.all([
     cross.priority && cross.priority !== "none" ? db.priority.findUnique({ where: { id: cross.priority }, select: { name: true } }) : null,
     cross.technician && cross.technician !== "none" ? db.user.findUnique({ where: { id: cross.technician }, select: { name: true } }) : null,
@@ -145,8 +149,8 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   };
   const hasKeyNumbers = custom ? builtInWidgets(custom.widgets).some((w) => w.key === "kpis") : dashboard === "helpdesk" && layout.some((w) => w.key === "kpis");
   // Every widget's content.
-  const nodeOf = await widgetNodes(user, dashboard, { siteId, groupId, trend: sp.trend, heat: sp.heat, range, cross });
-  const customNodeOf = custom ? await customNodes(user, custom.widgets, { siteId, groupId, trend: sp.trend, heat: sp.heat, range, cross, frame: current }) : null;
+  const nodeOf = await widgetNodes(user, dashboard, { siteId, groupId, chosen: sp, range, cross });
+  const customNodeOf = custom ? await customNodes(user, custom.widgets, { siteId, groupId, chosen: sp, range, cross, frame: current }) : null;
   // Phase 368: arranging on the dashboard itself. Every widget it offers is drawn, so one added
   // back shows as it will look. Phase 391: the owner arranges a custom dashboard with widgets the
   // same way, each widget by its id (anyone else sees the dashboard as it is).
@@ -336,6 +340,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           <div className={cx("flex min-w-0 max-w-full flex-wrap items-center gap-2 max-sm:w-full", hasKeyNumbers ? "order-last w-full" : "ml-auto")}>
             <Form action={DASHBOARD_PATH} prefetch={false} className="flex min-w-0 max-w-full items-center gap-2 max-sm:w-full" aria-label="Dashboard filter">
               {current !== "helpdesk" ? <input type="hidden" name="dashboard" value={current} /> : null}
+              {chosen}
               {/* One bar of choices, narrower than its names when the page is; on a phone, two beside each other. */}
               <div className="inline-flex h-8 min-w-0 max-w-full divide-x divide-sd-border rounded border border-sd-input bg-white max-sm:grid max-sm:h-auto max-sm:w-full max-sm:grid-cols-2 max-sm:divide-x-0">
                 {custom || def.site ? (
@@ -423,6 +428,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
                 </summary>
                   <Form action={DASHBOARD_PATH} prefetch={false} aria-label="Custom dates" className="absolute right-0 top-full z-30 mt-1 w-72 space-y-3 rounded-md border border-sd-border bg-white p-4 shadow-pop">
                     {current !== "helpdesk" ? <input type="hidden" name="dashboard" value={current} /> : null}
+                    {chosen}
                     {siteId ? <input type="hidden" name="site" value={siteId} /> : null}
                     {groupId ? <input type="hidden" name="group" value={groupId} /> : null}
                     {range.compare !== "previous" ? <input type="hidden" name="compare" value={range.compare} /> : null}
@@ -524,7 +530,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
               ))}
             </ul>
           ) : null}
-          {arranging ? body : <DrillDown>{body}</DrillDown>}
+          {arranging ? body : <DrillDown stamp={now.toISO()!}>{body}</DrillDown>}
         </div>
       </div>
     </div>

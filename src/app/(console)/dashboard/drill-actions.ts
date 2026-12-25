@@ -20,9 +20,13 @@ export async function drillAction(href: string): Promise<Drill | null> {
 
 const BULK = { requests: bulkAction, problems: bulkProblemAction, changes: bulkChangeAction, releases: bulkReleaseAction } as const;
 
-/** Pick up or Assign from the pop-up, through the list's own bulk action (only these two operations). */
+/**
+ * Pick up or Assign from the pop-up, through the list's own bulk action. Phase 437: also Close, for
+ * requests, from the Activities dashboard (the bulk action checks its own right for it).
+ */
 export async function drillBulkAction(module: string, formData: FormData): Promise<FormState> {
   const op = String(formData.get("op") ?? "");
-  if (!Object.hasOwn(BULK, module) || (op !== "pickup" && op !== "assign")) return { error: "Choose an action." };
+  const known = op === "pickup" || op === "assign" || (op === "close" && module === "requests");
+  if (!Object.hasOwn(BULK, module) || !known) return { error: "Choose an action." };
   return BULK[module as keyof typeof BULK](undefined, formData);
 }

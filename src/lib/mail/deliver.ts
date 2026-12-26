@@ -6,13 +6,26 @@ import { withInstanceName } from "@/lib/instance";
 import { getSetting } from "@/lib/settings";
 import { createHash } from "node:crypto";
 import { outgoingConfig, smtpOptions, type OutgoingConfig } from "./config";
-import { graphTransport } from "./graph";
+import { filesLeftOut, withFilesNote, withoutPictures } from "@/lib/rich-text/mail-html";
+import { GRAPH_PLAIN_FILE_BYTES, graphTransport, LargeMailError, PermanentMailError } from "./graph";
 import { senderHeaders } from "./outbox";
 import { sendRefusals, type MailBounce } from "./bounce";
 import { noteUndelivered } from "./undelivered";
 import { isCustomerMail } from "@/lib/requests/customer-mail";
 
 const MAX_ATTEMPTS = 5;
+
+/** The files one plain mail still carries: the pictures its words show first, then the smallest. */
+function filesThatFit<F extends { size: number; cid?: string }>(files: F[]): F[] {
+  let room = GRAPH_PLAIN_FILE_BYTES;
+  const fit = new Set<F>();
+  for (const f of [...files].sort((a, b) => Number(!!b.cid) - Number(!!a.cid) || a.size - b.size)) {
+    if (f.size > room) continue;
+    room -= f.size;
+    fit.add(f);
+  }
+  return files.filter((f) => fit.has(f));
+}
 
 export const NO_SERVER = "No outgoing mail server is set up: mail waits in the queue until one is set in Setup > Mail server settings or SMTP_HOST.";
 
@@ -85,26 +98,59 @@ export async function deliverQueuedEmails(batchSize = 25, given?: Pick<Transport
       // Files are streamed from storage; one gone since the mail was queued is left out and noted.
       const files = storedFiles(msg.attachments);
       const places = await Promise.all(files.map((f) => storedFilePath(f.storageKey).catch(() => null)));
-      const present = files.flatMap((f, i) => (places[i] ? [{ filename: f.fileName, path: places[i], contentType: f.mimeType, ...(f.cid ? { cid: f.cid } : {}) }] : []));
+      const present = files.flatMap((f, i) => (places[i] ? [{ ...f, path: places[i] }] : []));
       const missing = files.filter((_, i) => !places[i]).map((f) => f.fileName);
-      const note = missing.length ? `Sent without missing files: ${missing.join(", ")}` : null;
+      let note = missing.length ? `Sent without missing files: ${missing.join(", ")}` : null;
       if (transport) {
-        const info = await transport.sendMail({
-          ...(mail ? senderHeaders(from ?? msg.fromAddress, mail) : { from: from ?? msg.fromAddress }),
-          to: msg.toAddresses,
-          cc: msg.ccAddresses.length ? msg.ccAddresses : undefined,
-          bcc: msg.bccAddresses.length ? msg.bccAddresses : undefined,
-          attachments: present.length ? present : undefined,
-          subject: msg.sentSubject ?? msg.subject,
+        const via = transport;
+        // `carried` go with the mail; the others are named in its words (Phase 453).
+        const send = (carried: typeof present) => {
+          const left = present.filter((f) => !carried.includes(f));
+          const names = left.map((f) => f.fileName);
           // Phase 448: with the request's one subject, a staff mail's text says first what it is about (a customer's has its heading).
-          text: msg.textBody && msg.sentSubject && !(msg.notificationEvent && isCustomerMail(msg.notificationEvent)) ? `${msg.subject}\n\n${msg.textBody}` : (msg.textBody ?? undefined),
-          html: msg.htmlBody ? withInstanceName(msg.htmlBody, name) : undefined,
-          messageId: msg.messageId ?? undefined,
-          inReplyTo: msg.inReplyTo ?? undefined,
-          references: msg.references ?? undefined,
-          // Automatic answers and notices say so, and ask auto-responders not to answer them.
-          ...((msg.headers as Record<string, unknown> | null)?.["auto-submitted"] ? { headers: { "Auto-Submitted": (msg.headers as Record<string, unknown>)["auto-submitted"] === "auto-generated" ? "auto-generated" : "auto-replied", "X-Auto-Response-Suppress": "All" } } : {}),
-        });
+          const text = msg.textBody && msg.sentSubject && !(msg.notificationEvent && isCustomerMail(msg.notificationEvent)) ? `${msg.subject}\n\n${msg.textBody}` : msg.textBody;
+          const html = msg.htmlBody ? withFilesNote(withoutPictures(msg.htmlBody, left.flatMap((f) => (f.cid ? [f.cid] : []))), names) : null;
+          return via.sendMail({
+            ...(mail ? senderHeaders(from ?? msg.fromAddress, mail) : { from: from ?? msg.fromAddress }),
+            to: msg.toAddresses,
+            cc: msg.ccAddresses.length ? msg.ccAddresses : undefined,
+            bcc: msg.bccAddresses.length ? msg.bccAddresses : undefined,
+            attachments: carried.length ? carried.map((f) => ({ filename: f.fileName, path: f.path, contentType: f.mimeType, ...(f.cid ? { cid: f.cid } : {}) })) : undefined,
+            subject: msg.sentSubject ?? msg.subject,
+            text: names.length ? `${text ?? ""}\n\n${filesLeftOut(names)}` : (text ?? undefined),
+            html: html ? withInstanceName(html, name) : undefined,
+            messageId: msg.messageId ?? undefined,
+            inReplyTo: msg.inReplyTo ?? undefined,
+            references: msg.references ?? undefined,
+            // Automatic answers and notices say so, and ask auto-responders not to answer them.
+            ...((msg.headers as Record<string, unknown> | null)?.["auto-submitted"] ? { headers: { "Auto-Submitted": (msg.headers as Record<string, unknown>)["auto-submitted"] === "auto-generated" ? "auto-generated" : "auto-replied", "X-Auto-Response-Suppress": "All" } } : {}),
+          });
+        };
+        let info: Awaited<ReturnType<typeof send>>;
+        try {
+          info = await send(present);
+        } catch (err) {
+          // Phase 453: Microsoft 365 did not take the files, and the mail surely did not go out. The
+          // words matter more: they go now when another try would end the same, else at the last try.
+          if (!(err instanceof LargeMailError) || !(err.permanent || msg.attempts + 1 >= MAX_ATTEMPTS)) throw err;
+          let carried = filesThatFit(present);
+          info = await send(carried).catch((e: unknown) => {
+            // Long words leave the small files no room either; this one surely did not go out either.
+            if (!(e instanceof LargeMailError || e instanceof PermanentMailError) || !carried.length) throw e;
+            carried = [];
+            return send(carried);
+          });
+          const names = present.filter((f) => !carried.includes(f)).map((f) => f.fileName).join(", ");
+          note = [note, `Sent without files Microsoft 365 did not take: ${names} (${err.message})`].filter(Boolean).join(". ").slice(0, 1000);
+          await logSystem({
+            message: `Mail "${msg.subject.slice(0, 120)}" to ${msg.toAddresses.join(", ").slice(0, 200)} went out without its large files, which it names: ${names.slice(0, 150)}.`,
+            module: "Mail",
+            subModule: "Outgoing",
+            action: "Send",
+            type: "ERROR",
+            probableCause: err.message,
+          });
+        }
         await db.emailMessage.update({
           where: { id: msg.id },
           data: { status: "SENT", sentAt: new Date(), messageId: msg.messageId ?? info.messageId ?? null, lastError: note },

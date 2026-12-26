@@ -25,6 +25,23 @@ export function withoutPictures(mailHtml: string, cids: string[]): string {
   return mailHtml.replace(/<img src="cid:([A-Za-z0-9.]+)"[^>]*>/g, (tag, cid: string) => (gone.has(cid) ? "[picture]" : tag));
 }
 
+/** Where a mail's HTML names the files that could not go with it; the layouts put it at the end of their words. */
+export const FILES_NOTE_PLACE = "<!--files-->";
+
+/** The words for files left out of a mail; empty when none was. */
+export const filesLeftOut = (names: string[]) => (names.length ? `Not attached (too large for email): ${names.join(", ")}.` : "");
+
+/** Phase 453: a mail's HTML with those words in it, as its plain text has them. */
+export function withFilesNote(mailHtml: string, names: string[]): string {
+  if (!names.length) return mailHtml;
+  const words = filesLeftOut(names).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const note = `<p class="ink" style="margin:0 0 14px;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:21px;font-weight:600;color:#2b2f3a;word-break:break-word">${words}</p>`;
+  const place = [FILES_NOTE_PLACE, "</body>"].find((p) => mailHtml.includes(p));
+  if (!place) return mailHtml + note;
+  const at = mailHtml.lastIndexOf(place);
+  return mailHtml.slice(0, at) + note + mailHtml.slice(at);
+}
+
 /**
  * Cleaned HTML for the HTML part of a mail: a table's borders and spacing written on its tags,
  * and each picture pointed at the file the mail carries for it. `carried` names the attachments

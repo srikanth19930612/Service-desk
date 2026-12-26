@@ -3,7 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { noticesForEmail } from "@/lib/notifications";
 import { MAX_MAIL_ATTACHMENT_BYTES, type MailFile } from "@/lib/storage";
-import { withoutPictures } from "@/lib/rich-text/mail-html";
+import { FILES_NOTE_PLACE, filesLeftOut, withFilesNote, withoutPictures } from "@/lib/rich-text/mail-html";
 import { nameSpan } from "@/lib/instance";
 import { AUTOMATED_ADDRESS, senderListed } from "@/lib/requests/email-utils";
 import { getSetting } from "@/lib/settings";
@@ -120,7 +120,7 @@ export async function enqueueEmail(email: OutgoingEmail, tx: Tx = db) {
       if (f.cid) leftPictures.push(f.cid);
     }
   }
-  const note = left.length ? `\n\nNot attached (too large for email): ${left.join(", ")}.` : "";
+  const note = left.length ? `\n\n${filesLeftOut(left)}` : "";
   // The same news in the app's bell, committed with the email.
   await noticesForEmail(tx, { to, subject: email.subject, text: email.text, entityType: email.entityType, entityId: email.entityId }, appUrl());
   const thread = email.entityType === "Request" && email.entityId && !email.ownThread ? await requestThread(tx, email.entityId, to, requestThreadId(email.entityId)) : null;
@@ -136,7 +136,7 @@ export async function enqueueEmail(email: OutgoingEmail, tx: Tx = db) {
       subject: email.subject.slice(0, 500),
       sentSubject: thread?.subject ?? null,
       textBody: email.text + note,
-      htmlBody: email.html ? withoutPictures(email.html, leftPictures) : null,
+      htmlBody: email.html ? withFilesNote(withoutPictures(email.html, leftPictures), left) : null,
       entityType: email.entityType ?? null,
       entityId: email.entityId ?? null,
       messageId: email.messageId ?? newMessageId(),
@@ -163,6 +163,6 @@ export function renderEmailHtml(title: string, paragraphs: (string | { html: str
     : "";
   return `<!doctype html><html><body style="font-family:Arial,sans-serif;color:#0f172a;background:#f8fafc;padding:24px">
 <div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:24px">
-<h2 style="margin:0 0 16px;font-size:18px">${escapeHtml(title)}</h2>${body}${button}
+<h2 style="margin:0 0 16px;font-size:18px">${escapeHtml(title)}</h2>${body}${FILES_NOTE_PLACE}${button}
 <p style="margin:24px 0 0;color:#64748b;font-size:12px">${nameSpan()}</p></div></body></html>`;
 }

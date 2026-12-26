@@ -4,6 +4,7 @@
 // read little else; the small style sheet only adds phones and dark mode for those that do. Outlook
 // on Windows draws no round corners: everything here also holds up square. Pure.
 import { nameSpan } from "@/lib/instance-name";
+import { FILES_NOTE_PLACE } from "@/lib/rich-text/mail-html";
 import { HEX_COLOUR, softOn, type MailColours } from "./mail-colours";
 
 export type MailBlock =
@@ -159,7 +160,7 @@ export function renderCustomerMail(mail: CustomerMail): string {
     `<!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->` +
     `<table ${TABLE} width="100%" class="card" bgcolor="#ffffff" style="max-width:600px;background-color:#ffffff;border-radius:14px;text-align:left">${banner}` +
     (showStages ? `<tr><td class="pad" style="padding:26px 36px 0">${stages(mail.stage!, colours)}</td></tr>` : "") +
-    `<tr><td class="pad" style="padding:26px 36px 22px">${mail.blocks.map((b) => block(b, colours)).join("")}</td></tr></table>` +
+    `<tr><td class="pad" style="padding:26px 36px 22px">${mail.blocks.map((b) => block(b, colours)).join("")}${FILES_NOTE_PLACE}</td></tr></table>` +
     `<table ${TABLE} width="100%" style="max-width:600px"><tr><td align="center" class="soft" style="padding:20px 24px 12px;${FONT};font-size:12px;line-height:19px;color:#5f6575"><b style="font-weight:600">${nameSpan(mail.instanceName)}</b><br>${mailLines(mail.footnote)}</td></tr></table>` +
     `<!--[if mso]></td></tr></table><![endif]-->` +
     `</td></tr></table></body></html>`

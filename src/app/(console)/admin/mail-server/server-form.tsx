@@ -90,8 +90,8 @@ export function MailServerForm({
       {kind === "graph" ? (
         <>
           <p className="text-xs text-slate-500">
-            Signs in as an app registered in Microsoft Entra, with the Microsoft Graph application permission {incoming ? "Mail.ReadWrite" : "Mail.Send"}; see docs/MICROSOFT-365.md for the
-            steps.
+            Signs in as an app registered in Microsoft Entra, with the Microsoft Graph application permission{" "}
+            {incoming ? "Mail.ReadWrite" : "Mail.Send, and Mail.ReadWrite for mails with files over about 2 MB"}; see docs/MICROSOFT-365.md for the steps.
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Directory (tenant) ID" name="tenant" id={id("tenant")} error={errors("tenant")} hint="Or the tenant's domain, such as contoso.onmicrosoft.com.">

@@ -3212,8 +3212,8 @@ outgoing mail, signing in as an app (application access) by default; this follow
   it was made for; switching a side between Microsoft 365 and a server never reuses the other's
   password or secret. The secret only ever goes to Microsoft's sign-in address; the addresses can
   be moved (MICROSOFT_LOGIN_URL, MICROSOFT_GRAPH_URL) only in the server configuration, for tests.
-- A mail over Graph's 4 MB per request (about 3 MB before encoding) fails at once, with the reason
-  in the System log, instead of being retried. When Graph asks to slow down, reading stops and
+- A mail over Graph's 4 MB per request goes as a draft with its files added one by one (Phase 453;
+  until then it failed at once). When Graph asks to slow down, reading stops and
   the rest waits for the next run. Tokens are kept until a minute before they expire and dropped
   when a side is saved or cleared.
 - docs/MICROSOFT-365.md gives the Entra and Exchange steps: register the app, a client secret
@@ -3221,8 +3221,7 @@ outgoing mail, signing in as an app (application access) by default; this follow
   Application Mail.ReadWrite on a scope holding the support mailbox), not tenant-wide Entra grants.
 - Tested against a stand-in for Microsoft's sign-in and Graph only; not yet against a real tenant.
 - Not built: national clouds (US Government, China), certificate sign-in instead of a secret,
-  delegated (a person's) sign-in, mail over 4 MB through Graph's upload sessions, Exchange Web
-  Services, and Gmail.
+  delegated (a person's) sign-in, Exchange Web Services, and Gmail.
 
 ## Phase 161 — Security hardening
 From the security review and local penetration test of 2026-11-08
@@ -10508,6 +10507,16 @@ Asked for on 2026-12-26: the customers, their places and their maintenance contr
 - **Tests:** `src/lib/phase460.int.test.ts` (11), `src/lib/xlsx-read.test.ts` and `src/lib/imports/table.test.ts` (18), `e2e/phase460.spec.ts` (1). All names in them are made up.
 
 No migration.
+
+## Phase 453 — Mails with large files through Microsoft 365 (built)
+
+- **Why:** on 26 Dec 2026 two replies with a 2.7 MB file never reached the customer. Microsoft Graph takes 4 MB per request and a file grows by about 1.85 on its way, so every mail with more than about 2 MB of files failed at once, and only the System log said so.
+- **Sending** (`sendInParts` in `src/lib/mail/graph.ts`): a mail that fits still goes as one `sendMail`. A larger one is made as a draft in the mailbox from its MIME without the files (so Bcc, Message-ID, In-Reply-To, References and Auto-Submitted stay), each file is added to the draft, pictures with their Content-ID, and the draft is sent. A file under 3 MB is added in one request, as Graph refuses an upload session for it; a larger one goes through an upload session in pieces of 3 MB. The upload's address holds a token: none of ours goes with it, and it is never put in a message.
+- **When the files cannot go:** the draft is removed. A refusal (no Mail.ReadWrite, too large for the organisation) sends the mail at once without the large files; a fault on Microsoft's side is tried again as any mail, and the fifth try sends it without them. Up to 2 MB of files still go with it, pictures first. The mail names the others, its row in Setup > Mailbox says why, and the System log has an error.
+- **When it is not known whether it went:** the last step, sending the draft, was cut off. The mail is then tried again whole, and never sent in the short form. As with any mail that is cut off while it is sent, the customer may then get it twice, and the draft may stay in the mailbox.
+- **Files left out are named in the formatted mail too** (`withFilesNote`). Until now only the plain half said "Not attached (too large for email)", also for files over the 18 MB a mail carries, and most mail programs show the other half.
+- **Not covered:** the 18 MB limit itself; an SMTP server that refuses a large mail (it is tried again and fails, as before); a notice to the technician that a file was left out.
+- **Tests:** `src/lib/phase453.int.test.ts` against a stand-in that keeps Graph's rules (4 MB per request, no session under 3 MB, no token on an upload); `phase160.int.test.ts` changed to match. Not yet against the real mailbox.
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

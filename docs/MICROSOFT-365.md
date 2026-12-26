@@ -76,9 +76,13 @@ tenant, application and mailbox stay the same.
 
 ## Limits
 
-- One mail with its attachments may be about 3 MB: Microsoft Graph takes 4 MB per request and
-  the mail travels base64-encoded. A larger mail fails at once, with the reason in the System
-  log, instead of being retried. Use an SMTP server if larger files must go by mail.
+- One mail carries up to 18 MB of files. With more than about 2 MB it is too large for one request
+  to Microsoft Graph (4 MB, and the mail travels base64-encoded): the desk then makes a draft in
+  the mailbox, adds each file to it and sends it. This needs **Mail.ReadWrite** for sending too,
+  and the server must reach `outlook.office.com` as well as `graph.microsoft.com`.
+- When Microsoft 365 does not take the files (no Mail.ReadWrite, or a size limit of the
+  organisation), the mail goes out without the large ones and names them, and the System log says
+  why.
 - The global Microsoft cloud only; national clouds (US Government, China) are not offered.
 - Microsoft may give a sent mail its own Message-ID. Replies still find their request by the
   reference in the subject, such as [INC-42].

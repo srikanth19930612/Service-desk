@@ -1,7 +1,7 @@
 // Phase 160: Microsoft 365 through Microsoft Graph, against a stand-in for Microsoft's sign-in and
 // Graph started in this process (the addresses are moved there with MICROSOFT_LOGIN_URL and
 // MICROSOFT_GRAPH_URL, which only the server configuration can set). Mail is sent as MIME with
-// Bcc kept, refused at once when too large, read from a folder and marked read once stored; the
+// Bcc kept, sent without its file when that is refused (Phase 453), read from a folder and marked read once stored; the
 // client secret stays with its app; Phase 159's saved servers still read back.
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -171,15 +171,25 @@ describe("sending through Microsoft 365", () => {
     expect(await mailIdentity()).toMatchObject({ address: MAILBOX });
   });
 
-  it("fails a mail too large for Microsoft 365 at once, saying why", async () => {
+  it("sends a mail without its large file when Microsoft 365 takes no draft, naming the file", async () => {
     await saveOutgoingServer(graphOut, adminId);
     const file = await saveBuffer("big.bin", "application/octet-stream", Buffer.alloc(3_500_000, 1));
     const queued = await enqueueEmail({ to: [`someone${MARK}`], subject: `${P}big`, text: "Attached", attachments: [file] });
     await deliverQueuedEmails(5000);
     const row = await db.emailMessage.findUniqueOrThrow({ where: { id: queued!.id } });
+    expect([row.status, row.attempts]).toEqual(["SENT", 1]);
+    expect(row.lastError).toContain("Sent without files Microsoft 365 did not take: big.bin");
+    expect(sent.find((m) => m.includes(`${P}big`))).toContain("Not attached (too large for email): big.bin.");
+  });
+
+  it("fails a mail whose words alone are too large at once, saying why", async () => {
+    await saveOutgoingServer(graphOut, adminId);
+    const queued = await enqueueEmail({ to: [`someone${MARK}`], subject: `${P}long`, text: "word ".repeat(700_000) });
+    await deliverQueuedEmails(5000);
+    const row = await db.emailMessage.findUniqueOrThrow({ where: { id: queued!.id } });
     expect([row.status, row.attempts]).toEqual(["FAILED", 1]);
     expect(row.lastError).toContain("over Microsoft Graph's 4 MB per mail");
-    expect(sent.some((m) => m.includes(`${P}big`))).toBe(false);
+    expect(sent.some((m) => m.includes(`${P}long`))).toBe(false);
   });
 
   it("keeps the client secret only for the same tenant, app and mailbox", async () => {

@@ -165,7 +165,7 @@ async function lookups(field: string): Promise<{ id: string; name: string }[]> {
   const sel = { select: { id: true, name: true } } as const;
   switch (field) {
     case "categoryId":
-      return db.category.findMany({ orderBy: { name: "asc" }, ...sel });
+      return db.category.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], ...sel });
     case "impactId":
       return db.impact.findMany({ orderBy: { name: "asc" }, ...sel });
     case "urgencyId":

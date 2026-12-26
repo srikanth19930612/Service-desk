@@ -68,6 +68,7 @@ export default async function NewRequestPage({ searchParams }: PageProps<"/reque
         <RequestFields
           key={template?.id ?? "none"}
           options={options}
+          kind={kind}
           values={{ ...defaults, ...(asset && !defaults.subject ? { subject: `Issue with ${asset.name} (${asset.tag})` } : {}), ...carried, statusId: defaults.statusId ?? options.status.find((s) => s.systemKey === "open")?.value }}
           config={config}
           requester={asset?.user ?? carriedRequester ?? null}

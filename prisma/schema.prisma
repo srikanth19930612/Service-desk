@@ -1281,6 +1281,8 @@ model Category {
   name                String           @unique
   description         String?
   isActive            Boolean          @default(true)
+  /// Phase 490: the order choices are offered in (then by name).
+  sortOrder           Int              @default(0)
   defaultGroupId      String?
   defaultGroup        TechnicianGroup? @relation("CategoryDefaultGroup", fields: [defaultGroupId], references: [id], onDelete: SetNull)
   defaultTechnicianId String?
@@ -1301,6 +1303,7 @@ model SubCategory {
   name        String
   description String?
   isActive    Boolean   @default(true)
+  sortOrder   Int       @default(0)
   items       Item[]
   requests    Request[]
   createdAt   DateTime  @default(now())
@@ -1319,6 +1322,9 @@ model Item {
   name          String
   description   String?
   isActive      Boolean     @default(true)
+  sortOrder     Int         @default(0)
+  /// Phase 490: offered on incidents only or service requests only (null: both).
+  kind          RequestKind?
   requests      Request[]
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
@@ -4713,6 +4719,10 @@ model CustomField {
   eraseOnAnonymize Boolean         @default(false)
   isActive         Boolean         @default(true)
   sortOrder        Int             @default(0)
+  /// Phase 490: { [categoryId]: option keys in order }: the choices follow the request's category (null: always all of them).
+  categoryChoices  Json?
+  /// Phase 490: on the portal, only on the forms whose requester view places the field.
+  portalPlacedOnly Boolean         @default(false)
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
 }

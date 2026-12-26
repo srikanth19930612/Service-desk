@@ -8,13 +8,13 @@ import { SolutionSuggestions } from "@/components/solution-suggestions";
 import { TemplateHelpCard } from "@/components/template-help-card";
 import { ButtonLink } from "@/components/ui";
 import { RequestFields } from "@/app/(console)/requests/request-fields";
-import { requesterEditable, requesterLayoutOf, requesterShown } from "@/lib/requests/form-layout";
-import { loadRequesterOptions } from "@/lib/requests/options";
+import { placedCustomKeys, requesterEditable, requesterFieldConfig, requesterLayoutOf, requesterShown } from "@/lib/requests/form-layout";
+import { loadRequesterOptions, suggestedPriorities } from "@/lib/requests/options";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { editorCandidatesWhere, loadPortalProfile, peopleInScope, visibleTemplates } from "@/lib/portal";
 import { parseApprovalConfig, parseQuestions } from "@/lib/requests/catalog";
-import { formFieldProps, formFieldsFor, templateOverrides } from "@/lib/requests/custom-fields";
+import { formFieldProps, formFieldsFor, portalFormDefs, templateOverrides } from "@/lib/requests/custom-fields";
 import { eventIsOn } from "@/lib/requests/event-on";
 import { formRulesForPage } from "@/lib/requests/form-rules-page";
 import { parseDefaults, parseFieldConfig } from "@/lib/requests/form-fields";
@@ -39,7 +39,7 @@ export default async function PortalNewRequest({ params, searchParams }: PagePro
   const visible = await visibleTemplates(profile);
   const template = visible.find((t) => t.id === templateId);
   if (!template) notFound();
-  const [portal, solutionSettings, customDefs] = await Promise.all([
+  const [portal, solutionSettings, portalDefs] = await Promise.all([
     getSetting("portal"),
     getSetting("solutions"),
     db.customField.findMany({ where: { isActive: true, showInPortal: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] }),
@@ -50,17 +50,21 @@ export default async function PortalNewRequest({ params, searchParams }: PagePro
   const editorScope = template.editorField !== "off" ? editorCandidatesWhere(profile, portal.recipientScope) : null;
   const editors = editorScope ? await db.user.findMany({ where: editorScope, orderBy: { name: "asc" }, select: { id: true, name: true }, take: 500 }) : [];
   const defaults = parseDefaults(template.defaults);
-  const config = parseFieldConfig(template.fieldConfig);
+  // The template's requester view: which fields requesters see, where, which only show and (Phase 490) which must be filled in.
+  const layout = requesterLayoutOf(template.requesterLayout);
+  const config = requesterFieldConfig(parseFieldConfig(template.fieldConfig), layout);
+  const customDefs = portalFormDefs(portalDefs, placedCustomKeys(layout));
   const formRules = await formRulesForPage(template.kind, template.id, config, customDefs);
   const needsApproval = parseApprovalConfig(template.approvalConfig).length > 0;
   // Phase 443: a mail is promised only while the rule that sends it is on.
   const mailsDecision = needsApproval && (await eventIsOn("request.approval.decided.requester"));
-  // The template's requester view: which fields requesters see, where, and which only show.
-  const layout = requesterLayoutOf(template.requesterLayout);
   const shown = requesterShown(layout);
-  const options = await loadRequesterOptions(shown, { editable: requesterEditable(layout), defaults });
+  const options = await loadRequesterOptions(shown, { editable: requesterEditable(layout), defaults, siteFor: [user.id] });
   // Only the shown fields' defaults go to the browser (the form is a client component).
   const shownDefaults = Object.fromEntries(Object.entries(defaults).filter(([k]) => (shown as readonly string[]).includes(k)));
+  // Phase 490: the Site field starts at the requester's own site, unless the template names one or the request may be for a colleague.
+  if (!defaults.siteId && !colleagues.length && profile.siteId && options.site.some((s) => s.value === profile.siteId)) shownDefaults.siteId = profile.siteId;
+  const priorities = await suggestedPriorities(requesterEditable(layout), config);
   // The Assets field offers the requester's own assets (those in their name).
   const ownAssets = shown.includes("assets")
     ? await db.asset.findMany({ where: { userId: user.id, isDeleted: false }, select: { id: true, tag: true, name: true }, orderBy: { tag: "asc" }, take: 200 })
@@ -105,6 +109,8 @@ export default async function PortalNewRequest({ params, searchParams }: PagePro
           layout={layout}
           readOnly={layout.readOnly}
           audience="portal"
+          kind={template.kind}
+          priorities={priorities}
           afterSubject={
             template.kind === "INCIDENT" && solutionSettings.portalSearch && solutionSettings.suggestOnRequestForm ? (
               <div className="sm:pl-[12.75rem]">

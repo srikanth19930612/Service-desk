@@ -6,18 +6,18 @@ import { db } from "@/lib/db";
 export default async function CategoriesPage() {
   await requireAdmin("admin.helpdesk");
   const categories = await db.category.findMany({
-    orderBy: { name: "asc" },
+    orderBy: [{ isActive: "desc" }, { sortOrder: "asc" }, { name: "asc" }],
     include: {
       defaultGroup: true,
       defaultTechnician: true,
-      subCategories: { orderBy: { name: "asc" }, include: { _count: { select: { items: true } } } },
+      subCategories: { orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { _count: { select: { items: true } } } },
     },
   });
   return (
     <div>
       <PageHeader
         title="Categories"
-        description="Three levels: category, sub category and item. A category can route requests to a default group or technician."
+        description="Three levels: category, sub category and item. Requesters pick them on the portal's form, where an item reads Issue type (incidents) or Requested service (service requests). A category can route requests to a default group or technician."
         actions={<ButtonLink href="/admin/categories/new">New category</ButtonLink>}
       />
       <Table head={["Category", "Sub categories", "Default group", "Default technician", "Status"]}>

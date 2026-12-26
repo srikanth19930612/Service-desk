@@ -7,6 +7,7 @@ import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
 import { ApprovalsEditor, QuestionsEditor, TaskTemplatesEditor } from "@/components/catalog-editors";
 import { parseApprovalConfig, parseQuestions, parseTaskTemplates, parseVisibility } from "@/lib/requests/catalog";
 import { parseDefaults, parseFieldConfig, TEMPLATE_FIELDS } from "@/lib/requests/form-fields";
+import { withParentNames } from "@/lib/requests/category-choices";
 import { loadRequestOptions } from "@/lib/requests/options";
 import {
   FORM_ITEMS,
@@ -17,6 +18,7 @@ import {
   PINNED_REQUESTER_ITEMS,
   READ_ONLY_ITEMS,
   REQUESTER_ITEMS,
+  REQUIRED_ITEMS,
   requesterLayoutOf,
   spareTextBlockIds,
   TEXT_BODY_MAX,
@@ -133,7 +135,9 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
   const requesterRows: readonly (readonly [string, string])[] = [...REQUESTER_ITEMS, ...customRows(customFields.filter((f) => f.showInPortal)), ...textBlockRows(requesterLayout)];
   const helpCard = helpCardOf(template);
   const textBlocksHint = `A text block is a heading, a note or both, shown among the fields as plain text (line breaks are kept). Up to ${MAX_TEXT_BLOCKS}; to add one, fill in a "New text block" row and give it a section.`;
-  const optionsFor = (source: string | null) => (source ? ((options as unknown as Record<string, { value: string; label: string }[]>)[source] ?? []) : []);
+  // Phase 490: a default's list stands alone, so a sub category or item name used under several parents says which one it is.
+  const optionsFor = (source: string | null) =>
+    source === "subCategory" || source === "item" ? withParentNames(options, source) : (source ? ((options as unknown as Record<string, { value: string; label: string }[]>)[source] ?? []) : []);
 
   return (
     <div>
@@ -379,7 +383,8 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
             The form requesters fill in on the portal (when the template is shown to them): which fields they see, where, and which they may change. A read-only
             field shows the template&apos;s default and keeps it. Subject, additional fields, service questions, Request for and the Editor field are always
             on the form (the last two where they apply) and can only be moved; an asset the request is raised from is named where Assets sits. Hidden fields
-            above stay hidden here too. {textBlocksHint}
+            above stay hidden here too. A field ticked Mandatory must be filled in by requesters, not by technicians (an additional field needs a section of its
+            own for this); one with nothing to choose from is not insisted on. {textBlocksHint}
           </p>
           <div className="grid gap-3 sm:grid-cols-3">
             {Array.from({ length: MAX_FORM_SECTIONS }, (_, i) => (
@@ -389,7 +394,7 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
             ))}
           </div>
           <SortableTable
-            head={["Field", "Section", "Column", "Order", "Read-only"]}
+            head={["Field", "Section", "Column", "Order", "Read-only", "Mandatory"]}
             rows={inLayoutOrder(requesterRows, requesterPlacement).map(([key, label]) => {
               const at = requesterPlacement.get(key);
               const custom = key.startsWith("cf.");
@@ -422,6 +427,9 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
                   <input key="rorder" type="number" min={1} name={`rorder_${key}`} aria-label={`Requester order of ${label}`} defaultValue={at?.order ?? ""} data-order className={`${designerInput} w-20`} />,
                   (READ_ONLY_ITEMS as readonly string[]).includes(key) ? (
                     <input type="checkbox" name={`rreadonly_${key}`} aria-label={`${label} read-only for requesters`} defaultChecked={(requesterLayout.readOnly as readonly string[]).includes(key)} />
+                  ) : null,
+                  custom || (REQUIRED_ITEMS as readonly string[]).includes(key) ? (
+                    <input key="rrequired" type="checkbox" name={`rrequired_${key}`} aria-label={`${label} mandatory for requesters`} defaultChecked={(requesterLayout.required as readonly string[] | undefined)?.includes(key) ?? false} />
                   ) : null,
                 ],
               };

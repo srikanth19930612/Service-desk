@@ -1,6 +1,7 @@
 // Custom (additional) request fields: validation and display. Pure: no database access, so
 // the same rules run in the request service, the forms and the tests.
 import { isCalendarDay } from "@/lib/calendar-day";
+import { choicesFor } from "./category-choices";
 
 export type CustomFieldType = "TEXT" | "TEXTAREA" | "NUMBER" | "DATE" | "SELECT" | "MULTI_SELECT" | "CHECKBOX";
 export type CustomOption = { key: string; label: string };
@@ -13,6 +14,10 @@ export type CustomFieldDef = {
   required: boolean;
   showInPortal: boolean;
   isActive: boolean;
+  /** Phase 490: which options each category offers (see category-choices.ts); null: always all of them. */
+  categoryChoices?: unknown;
+  /** Phase 490: on the portal, only on the forms whose requester view places the field. */
+  portalPlacedOnly?: boolean;
 };
 export type CustomValue = string | number | boolean | string[];
 export type CustomValues = Record<string, CustomValue>;
@@ -74,11 +79,17 @@ const isEmpty = (v: unknown) => v === undefined || v === null || v === "" || v =
  * again), with their effective hidden and required flags.
  */
 /** What a form input needs of a field (the request form is a client component: nothing else goes to the browser). */
-export type FormFieldDef = Pick<CustomFieldDef, "key" | "label" | "type" | "options" | "helpText"> & { required: boolean; hidden: boolean };
+export type FormFieldDef = Pick<CustomFieldDef, "key" | "label" | "type" | "options" | "helpText" | "categoryChoices"> & { required: boolean; hidden: boolean };
 
 /** The fields a form shows, trimmed to what its inputs need. */
 export const formFieldProps = (fields: (CustomFieldDef & { required: boolean; hidden: boolean })[]): FormFieldDef[] =>
-  fields.map(({ key, label, type, options, helpText, required, hidden }) => ({ key, label, type, options, helpText: helpText ?? null, required, hidden }));
+  fields.map(({ key, label, type, options, helpText, required, hidden, categoryChoices }) => ({ key, label, type, options, helpText: helpText ?? null, required, hidden, ...(categoryChoices ? { categoryChoices } : {}) }));
+
+/**
+ * Phase 490: the fields a portal form has: one marked "only where a requester view places it" is
+ * left out of the forms whose view does not (`placed`: the keys the view places on their own).
+ */
+export const portalFormDefs = <D extends { key: string; portalPlacedOnly?: boolean }>(defs: D[], placed: readonly string[]): D[] => defs.filter((d) => !d.portalPlacedOnly || placed.includes(d.key));
 
 export function formFieldsFor(defs: CustomFieldDef[], audience: Audience, overrides: FieldOverrides = {}) {
   return defs
@@ -151,18 +162,26 @@ function parseOne(def: CustomFieldDef, input: unknown, existing?: CustomValue): 
  * Validates submitted values against the field definitions and merges them into the
  * existing ones. Values of fields the audience cannot fill (inactive, hidden, technician
  * only) are kept as they were, whatever was posted. Errors are keyed `cf.<key>`.
+ *
+ * Phase 490: with `category` (the forms), a field whose choices follow the category accepts only that
+ * category's, plus the value the record holds while its category stays the same; where the category
+ * offers none, the field is not asked for.
  */
 export function applyCustomValues(
   defs: CustomFieldDef[],
   input: Record<string, unknown>,
-  options: { audience: Audience; existing?: CustomValues; overrides?: FieldOverrides },
+  options: { audience: Audience; existing?: CustomValues; overrides?: FieldOverrides; category?: { id: string | null; changed: boolean } },
 ): { values: CustomValues; errors: Record<string, string[]> } {
   const values: CustomValues = { ...(options.existing ?? {}) };
   const errors: Record<string, string[]> = {};
-  for (const def of fieldsFor(defs, options.audience, options.overrides)) {
+  for (const field of fieldsFor(defs, options.audience, options.overrides)) {
+    const follows = Boolean(options.category && field.categoryChoices);
+    const offered = follows ? choicesFor(field, options.category!.id) : [];
+    const def = follows ? { ...field, options: offered, required: field.required && offered.length > 0 } : field;
+    const held = follows && options.category!.changed ? undefined : options.existing?.[def.key];
     // Automation sets only what it names; forms show every field, so a missing key is empty.
     if (options.audience === "system" && !(def.key in input)) continue;
-    const { value, error } = parseOne(def, input[def.key], options.existing?.[def.key]);
+    const { value, error } = parseOne(def, input[def.key], held);
     if (error) {
       errors[`${CUSTOM_PREFIX}${def.key}`] = [error];
       continue;

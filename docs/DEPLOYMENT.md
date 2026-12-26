@@ -75,6 +75,19 @@ docker compose --env-file .env.deploy -f docker-compose.prod.yml run --rm \
   migrate node_modules/.bin/tsx reset-password.ts admin@example.com
 ```
 
+**Loading request choices from a file.** `scripts/load-request-choices.ts` adds categories, sub
+categories, items and makes from a CSV file, and with `--form` the additional fields and the portal
+form of the two default templates. Without `--apply` it only lists what it would do. It can be run
+again: what is there stays as it is, switched off or renamed values included. Take a backup first,
+and keep the file out of the code folder:
+```bash
+docker compose --env-file .env.deploy -f docker-compose.prod.yml run --rm \
+  -v "$PWD/scripts/load-request-choices.ts:/app/load-request-choices.ts:ro" -v "/path/to/choices.csv:/tmp/choices.csv:ro" \
+  migrate node_modules/.bin/tsx load-request-choices.ts /tmp/choices.csv --form
+```
+The options and the file's columns are described at the top of the script and in
+`src/lib/requests/category-load.ts`.
+
 The web server and worker check their settings when they start and stop with a clear
 message if something is wrong (for example a missing `DATABASE_URL` or an unknown time
 zone). Look at `docker compose --env-file .env.deploy -f docker-compose.prod.yml logs web worker` if a service keeps

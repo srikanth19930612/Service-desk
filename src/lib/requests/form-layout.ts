@@ -6,6 +6,7 @@
 // template page and tests share it.
 
 import { customProperty, isCustomProperty, type CustomPropertyKey } from "@/lib/custom-property";
+import type { FieldConfig } from "./form-fields";
 
 export const FORM_ITEMS = [
   ["requestTypeId", "Request type"],
@@ -280,12 +281,21 @@ export const READ_ONLY_ITEMS: readonly RequesterItemKey[] = [
   "requestTypeId", "statusId", "modeId", "levelId", "impactId", "impactDetails", "urgencyId", "priorityId", "siteId", "categoryId", "subCategoryId", "itemId", "groupId", "technicianId", "emailsToNotify", "description",
 ];
 
+/** Phase 490: the fields a requester view can make mandatory for requesters (as can any additional field it places). */
+export const REQUIRED_ITEMS: readonly RequesterItemKey[] = READ_ONLY_ITEMS;
+
 /** A field on the portal's form: a requester item or an additional field placed on its own. */
 export type RequesterInput = RequesterItemKey | CustomPropertyKey;
 /** Something placed on the portal's form: a field, or a text block (Phase 361). */
 export type RequesterField = RequesterInput | TextBlockKey;
 export type RequesterSection = { title: string; left: RequesterField[]; right: RequesterField[] };
-export type RequesterLayout = { sections: RequesterSection[]; readOnly: RequesterItemKey[]; texts?: TextBlocks };
+export type RequesterLayout = {
+  sections: RequesterSection[];
+  readOnly: RequesterItemKey[];
+  /** Phase 490: fields requesters must fill in here, technicians not; left out when there are none. */
+  required?: RequesterInput[];
+  texts?: TextBlocks;
+};
 
 const REQUESTER_KEYS = REQUESTER_ITEMS.map(([k]) => k) as RequesterItemKey[];
 
@@ -323,7 +333,12 @@ export function parseRequesterLayout(json: unknown): RequesterLayout | null {
   sections[sections.length - 1].left.push(...PINNED_REQUESTER_ITEMS.filter((k) => !PINNED_FIRST.includes(k) && !seen.has(k)));
   const asked = (json as { readOnly?: unknown }).readOnly;
   const readOnly = REQUESTER_KEYS.filter((k) => READ_ONLY_ITEMS.includes(k) && seen.has(k) && Array.isArray(asked) && asked.includes(k));
-  return { sections, readOnly, ...texts.placed() };
+  // Phase 490: only a field the view shows and lets the requester fill in can be mandatory.
+  const must = (json as { required?: unknown }).required;
+  const required = Array.isArray(must)
+    ? [...seen].filter((k): k is RequesterInput => must.includes(k) && (isCustomProperty(k) || (REQUIRED_ITEMS as readonly string[]).includes(k)) && !(readOnly as readonly string[]).includes(k))
+    : [];
+  return { sections, readOnly, ...(required.length ? { required } : {}), ...texts.placed() };
 }
 
 /** The requester view a template's portal form uses: its own, else the usual portal form. */
@@ -338,7 +353,7 @@ export const requesterEditable = (l: RequesterLayout): RequesterInput[] =>
 
 /**
  * The requester view from the template page: "rsection_<key>" (1 to 6, empty: not shown),
- * "rcolumn_<key>", "rorder_<key>", "rreadonly_<key>" and "rtitle_<n>". `texts` as in formLayoutFromForm.
+ * "rcolumn_<key>", "rorder_<key>", "rreadonly_<key>", "rrequired_<key>" and "rtitle_<n>". `texts` as in formLayoutFromForm.
  */
 export function requesterLayoutFromForm(get: (name: string) => string | null, customKeys: readonly string[] = [], texts: TextBlocks = {}): RequesterLayout {
   const sections: RequesterSection[] = Array.from({ length: MAX_FORM_SECTIONS }, (_, i) => ({ title: (get(`rtitle_${i + 1}`) ?? "").trim(), left: [], right: [] }));
@@ -354,7 +369,8 @@ export function requesterLayoutFromForm(get: (name: string) => string | null, cu
   for (const p of placed) sections[(p.s || last) - 1][p.right ? "right" : "left"].push(p.k);
   while (sections.length > 1 && !sections[sections.length - 1].left.length && !sections[sections.length - 1].right.length) sections.pop();
   const readOnly = REQUESTER_KEYS.filter((k) => get(`rreadonly_${k}`) === "on");
-  return parseRequesterLayout({ sections, readOnly, texts })!;
+  const required = [...REQUESTER_KEYS, ...customKeys.map(customProperty)].filter((k) => get(`rrequired_${k}`) === "on");
+  return parseRequesterLayout({ sections, readOnly, required, texts })!;
 }
 
 /** What a template save stores for the requester view, as formLayoutToSave. */
@@ -363,6 +379,27 @@ export function requesterLayoutToSave(get: (name: string) => string | null, cust
   if (get("rsection_subject") === null) return undefined;
   const layout = requesterLayoutFromForm(get, customKeys, texts);
   return JSON.stringify(layout) === JSON.stringify(DEFAULT_REQUESTER_LAYOUT) ? null : layout;
+}
+
+/**
+ * Phase 490: the template's field settings as the portal's form reads them: the fields the requester
+ * view makes mandatory are required on top of the template's own. A field the template hides stays
+ * as it is (a form rule that shows it brings the template's setting).
+ *
+ * `stored`, on an edit: the request's own values by field ("cf.<key>" for an additional field). What
+ * the view asks for and the request never had is not asked for now, so a request raised before the
+ * view asked can still be edited; a value it has cannot be emptied.
+ */
+export function requesterFieldConfig(config: FieldConfig, layout: RequesterLayout, stored?: Record<string, unknown>): FieldConfig {
+  const has = (k: string) => !stored || !(stored[k] === null || stored[k] === undefined || stored[k] === "" || (Array.isArray(stored[k]) && !(stored[k] as unknown[]).length));
+  const must = (layout.required ?? []).filter((k) => !config[k]?.hidden && has(k));
+  if (!must.length) return config;
+  return { ...config, ...Object.fromEntries(must.map((k) => [k, { ...config[k], required: true }])) };
+}
+
+/** What a request holds, as `stored` above reads it. */
+export function storedByField(request: object, custom: Record<string, unknown>): Record<string, unknown> {
+  return { ...request, ...Object.fromEntries(Object.entries(custom).map(([k, v]) => [customProperty(k), v])) };
 }
 
 const REQUESTER_ID_FIELDS = ["requestTypeId", "statusId", "modeId", "levelId", "impactId", "urgencyId", "priorityId", "siteId", "categoryId", "subCategoryId", "itemId", "groupId", "technicianId"] as const;

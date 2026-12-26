@@ -2,16 +2,19 @@
 import { appTimeZone } from "@/lib/time";
 import { assetWhereFor } from "@/lib/assets/scope";
 import { db } from "@/lib/db";
+import { withParentNames } from "@/lib/requests/category-choices";
 import type { ScopedUser } from "@/lib/requests/scope";
 
 /** `keepAssetIds`: assets already on the schedule stay listed even when out of the person's view. */
 export async function loadMaintenanceOptions(user: ScopedUser, keepAssetIds: string[] = []) {
   const named = { orderBy: { name: "asc" as const }, select: { id: true, name: true } };
+  const inOrder = { orderBy: [{ sortOrder: "asc" as const }, { name: "asc" as const }], select: { id: true, name: true } };
   const [site, category, subCategory, item, impact, urgency, level, mode, requestType] = await Promise.all([
     db.site.findMany({ where: { isActive: true }, ...named }),
-    db.category.findMany({ where: { isActive: true }, ...named }),
-    db.subCategory.findMany({ where: { isActive: true }, ...named }),
-    db.item.findMany({ where: { isActive: true }, ...named }),
+    // Phase 490: categories, sub categories and items in the order Setup gives them.
+    db.category.findMany({ where: { isActive: true }, ...inOrder }),
+    db.subCategory.findMany({ where: { isActive: true }, orderBy: inOrder.orderBy, select: { id: true, name: true, categoryId: true } }),
+    db.item.findMany({ where: { isActive: true }, orderBy: inOrder.orderBy, select: { id: true, name: true, subCategoryId: true } }),
     db.impact.findMany({ where: { isActive: true }, ...named }),
     db.urgency.findMany({ where: { isActive: true }, ...named }),
     db.level.findMany({ where: { isActive: true }, ...named }),
@@ -38,6 +41,12 @@ export async function loadMaintenanceOptions(user: ScopedUser, keepAssetIds: str
   ]);
   const assets = [...new Map([...first, ...own].map((a) => [a.id, a])).values()].sort((a, b) => a.tag.localeCompare(b.tag));
   const opt = (r: { id: string; name: string }[]) => r.map((x) => ({ value: x.id, label: x.name }));
+  // These lists stand alone: a name used under several parents says which one it is.
+  const tree = {
+    category: opt(category),
+    subCategory: subCategory.map((s) => ({ value: s.id, label: s.name, parent: s.categoryId })),
+    item: item.map((i) => ({ value: i.id, label: i.name, parent: i.subCategoryId })),
+  };
   return {
     template: opt(template),
     group: opt(group),
@@ -46,6 +55,6 @@ export async function loadMaintenanceOptions(user: ScopedUser, keepAssetIds: str
     changeType: opt(changeType),
     zones: [...new Set([...sites.map((s) => s.timeZone), appTimeZone(), "UTC"])],
     assets: assets.map((a) => ({ value: a.id, label: `${a.tag} ${a.name}` })),
-    requestFields: { statusId: opt(statuses), siteId: opt(site), categoryId: opt(category), subCategoryId: opt(subCategory), itemId: opt(item), impactId: opt(impact), urgencyId: opt(urgency), levelId: opt(level), modeId: opt(mode), requestTypeId: opt(requestType) } as Record<string, { value: string; label: string }[]>,
+    requestFields: { statusId: opt(statuses), siteId: opt(site), categoryId: tree.category, subCategoryId: withParentNames(tree, "subCategory"), itemId: withParentNames(tree, "item"), impactId: opt(impact), urgencyId: opt(urgency), levelId: opt(level), modeId: opt(mode), requestTypeId: opt(requestType) } as Record<string, { value: string; label: string }[]>,
   };
 }

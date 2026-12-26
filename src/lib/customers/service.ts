@@ -25,6 +25,15 @@ export async function requestCustomerId(tx: Tx, requesterCustomerId: string | nu
   return (await tx.site.findUnique({ where: { id: siteId }, select: { customerId: true } }))?.customerId ?? null;
 }
 
+/**
+ * Phase 490: the active sites these people may pick on a portal form: those of their customers
+ * (someone without a customer: the sites that belong to none) and each one's own site.
+ */
+export async function portalSiteWhere(tx: Tx, userIds: string[]): Promise<Prisma.SiteWhereInput> {
+  const people = await tx.user.findMany({ where: { id: { in: userIds } }, select: { siteId: true, customerId: true, site: { select: { customerId: true } } } });
+  return { isActive: true, OR: people.flatMap((p) => [{ customerId: p.customerId ?? p.site?.customerId ?? null }, ...(p.siteId ? [{ id: p.siteId }] : [])]) };
+}
+
 export type CustomerInput = {
   name: string;
   code?: string | null;

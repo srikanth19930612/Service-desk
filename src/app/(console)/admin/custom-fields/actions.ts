@@ -8,6 +8,8 @@ import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { logPii } from "@/lib/privacy/pii-log";
 import { dbErrorToState, parseForm, zCheckbox, zOptionalText, zText, type FormState } from "@/lib/form";
+import { Prisma } from "@/generated/prisma/client";
+import { parseCategoryChoices } from "@/lib/requests/category-choices";
 import { KEY_PATTERN, parseOptions, type CustomOption } from "@/lib/requests/custom-fields";
 import { fieldSlug as slug, readOptions } from "@/lib/requests/field-options";
 
@@ -21,6 +23,9 @@ const CustomFieldSchema = z.object({
   helpText: zOptionalText(300),
   required: zCheckbox,
   showInPortal: zCheckbox,
+  /** Phase 490. */
+  portalPlacedOnly: zCheckbox,
+  followsCategory: zCheckbox,
   holdsPii: zCheckbox,
   isActive: zCheckbox,
   sortOrder: z.coerce.number().int().min(0).max(9999).default(0),
@@ -30,7 +35,7 @@ export async function saveCustomField(id: string | null, _: FormState, formData:
   const admin = await requireAdmin("admin.helpdesk");
   const parsed = parseForm(CustomFieldSchema, formData);
   if (!parsed.ok) return parsed.state;
-  const { options: optionText, key: keyInput, ...data } = parsed.data;
+  const { options: optionText, key: keyInput, followsCategory, ...data } = parsed.data;
   const current = id ? await db.customField.findUnique({ where: { id } }) : null;
   if (id && !current) return { error: "This field no longer exists." };
 
@@ -47,12 +52,16 @@ export async function saveCustomField(id: string | null, _: FormState, formData:
     options = read.options;
   }
 
+  // Phase 490: each category's own choices are kept in Setup > Categories; here they are only switched on (empty) or off (forgotten).
+  const follows = followsCategory && options.length > 0;
+  const categoryChoices = follows ? (parseCategoryChoices(current?.categoryChoices) ?? {}) : Prisma.DbNull;
+
   let rowId: string;
   try {
     // A field no longer holding PII is no longer erased either (Privacy settings).
     const privacy = data.holdsPii ? {} : { eraseOnAnonymize: false };
     rowId = await db.$transaction(async (tx) => {
-      const row = current ? await tx.customField.update({ where: { id: current.id }, data: { ...data, ...privacy, options } }) : await tx.customField.create({ data: { ...data, ...privacy, key, options } });
+      const row = current ? await tx.customField.update({ where: { id: current.id }, data: { ...data, ...privacy, options, categoryChoices } }) : await tx.customField.create({ data: { ...data, ...privacy, key, options, categoryChoices } });
       // Phase 253: the PII log, with the change.
       if ((current?.holdsPii ?? false) !== data.holdsPii) {
         await logPii({ message: `Request field "${data.label}" ${data.holdsPii ? "marked as holding PII" : "no longer marked as holding PII"}.`, module: "Requests", subModule: "Additional fields", action: "Update", actorId: admin.id }, tx);
@@ -62,7 +71,7 @@ export async function saveCustomField(id: string | null, _: FormState, formData:
   } catch (err) {
     return dbErrorToState(err, "key");
   }
-  await audit({ actorId: admin.id, action: id ? "update" : "create", entityType: "CustomField", entityId: rowId, changes: { key, label: data.label, type: data.type, holdsPii: data.holdsPii } });
+  await audit({ actorId: admin.id, action: id ? "update" : "create", entityType: "CustomField", entityId: rowId, changes: { key, label: data.label, type: data.type, holdsPii: data.holdsPii, followsCategory: follows, portalPlacedOnly: data.portalPlacedOnly } });
   revalidatePath("/admin/custom-fields");
   redirect("/admin/custom-fields");
 }

@@ -19,10 +19,12 @@ import { leaveMove, movedHistory } from "./leave-delegation";
 import { answerField, isAnswerField, type Answer } from "./catalog";
 import { NOTIFY_INCLUDE, notifyRequest, type NotifiableRequest, pickedTechnicianEmails } from "./notify";
 import { plainMentions, resolveMentions } from "./mentions";
-import { applyCustomValues, CUSTOM_PREFIX, customSubject, diffCustomValues, parseValues, templateOverrides, type Audience, type CustomFieldDef, type CustomValues } from "./custom-fields";
+import { applyCustomValues, CUSTOM_PREFIX, customSubject, diffCustomValues, parseValues, portalFormDefs, templateOverrides, type Audience, type CustomFieldDef, type CustomValues } from "./custom-fields";
 import { collidingLines, collisionMessage } from "@/lib/edit-collisions";
 import { requesterStatusName } from "@/lib/portal-history";
 import { pickedUpMessage } from "@/lib/requests/pick-up";
+import { itemFits } from "./category-choices";
+import { placedCustomKeys, requesterFieldConfig, requesterLayoutOf, storedByField } from "./form-layout";
 import { missingRequired, parseDefaults, parseFieldConfig, type FieldConfig } from "./form-fields";
 import { baseState, effectiveConfig, evaluateFormRules, ruleFields, rulesFor, toFormRule, type FormValues } from "./form-rules";
 import { formatRef } from "./ref";
@@ -37,7 +39,7 @@ import { runTriggers } from "@/lib/automation/triggers";
 import { runCustomActions } from "@/lib/automation/run";
 import { requestCloseErrors } from "@/lib/closure-rules";
 import { htmlFor } from "@/lib/rich-text/sanitize";
-import { requestCustomerId } from "@/lib/customers/service";
+import { portalSiteWhere, requestCustomerId } from "@/lib/customers/service";
 import { contractForRequest } from "@/lib/service-contracts/service";
 import { madePictures, mailPictures, pictureRows, withPictures, type PostedPicture } from "@/lib/rich-text/picture-files";
 
@@ -191,19 +193,30 @@ const PORTAL_LOOKUPS: Record<string, string> = {
   modeId: "mode",
   levelId: "level",
   groupId: "technicianGroup",
+  categoryId: "category",
+  subCategoryId: "subCategory",
+  itemId: "item",
 };
 
 /**
  * The portal: what the requester view let the requester pick is checked here, since the lists
  * the browser showed are no guard. An id must be an active row; a status an open one (a request
  * is never raised completed); a technician an active technician, of the group when one is set.
+ * Phase 490: an item must be offered on this kind of request, and a site be one the people may pick.
  */
-async function checkPortalChoices(tx: Tx, posted: Set<string>, f: Snapshot) {
+async function checkPortalChoices(tx: Tx, posted: Set<string>, f: Snapshot, kind: "INCIDENT" | "SERVICE_REQUEST", people: string[]) {
   const refuse = (field: string, message: string) => new RequestError("Check the highlighted fields.", { [field]: [message] });
   const delegates = tx as unknown as Record<string, { findFirst: (args: object) => Promise<unknown> }>;
   for (const [field, model] of Object.entries(PORTAL_LOOKUPS)) {
     if (!posted.has(field) || !f[field]) continue;
     if (!(await delegates[model].findFirst({ where: { id: String(f[field]), isActive: true }, select: { id: true } }))) throw refuse(field, "Choose one of the choices.");
+  }
+  if (posted.has("itemId") && f.itemId) {
+    const item = await tx.item.findUnique({ where: { id: String(f.itemId) }, select: { kind: true } });
+    if (!item || !itemFits(item, kind)) throw refuse("itemId", "Choose one of the choices.");
+  }
+  if (posted.has("siteId") && f.siteId) {
+    if (!(await tx.site.findFirst({ where: { AND: [await portalSiteWhere(tx, people), { id: String(f.siteId) }] }, select: { id: true } }))) throw refuse("siteId", "Choose one of the choices.");
   }
   if (posted.has("statusId") && f.statusId) {
     const status = await tx.status.findFirst({ where: { id: String(f.statusId), isActive: true }, select: { statusType: true } });
@@ -222,6 +235,21 @@ function requiredErrors(audience: Audience, config: FieldConfig, values: Snapsho
   if (audience === "console") return missingRequired(config, values);
   if (audience === "portal") return missingRequired(Object.fromEntries(portalFields.filter((k) => config[k]).map((k) => [k, config[k]])), values);
   return {};
+}
+
+/**
+ * Phase 490: the portal does not insist on a choice where there is none to make: a sub category or
+ * item under a parent that offers none (of this kind), or a site when the person has none to pick.
+ */
+async function dropUnanswerable(tx: Tx, missing: Record<string, string[]>, f: Snapshot, kind: "INCIDENT" | "SERVICE_REQUEST", people: string[]) {
+  const any = async (row: Promise<unknown>) => Boolean(await row);
+  const noSubs = (missing.subCategoryId || missing.itemId) && f.categoryId && !f.subCategoryId && !(await any(tx.subCategory.findFirst({ where: { categoryId: String(f.categoryId), isActive: true }, select: { id: true } })));
+  if (noSubs) {
+    delete missing.subCategoryId;
+    delete missing.itemId;
+  }
+  if (missing.itemId && f.subCategoryId && !(await any(tx.item.findFirst({ where: { subCategoryId: String(f.subCategoryId), isActive: true, OR: [{ kind: null }, { kind }] }, select: { id: true } })))) delete missing.itemId;
+  if (missing.siteId && !(await any(tx.site.findFirst({ where: await portalSiteWhere(tx, people), select: { id: true } })))) delete missing.siteId;
 }
 export type RequestPatch = Partial<Omit<RequestFields, "kind" | "templateId">> & { kind?: RequestFields["kind"] };
 
@@ -495,14 +523,24 @@ export async function createRequest(
       for (const [k, v] of Object.entries(defaults)) if ((f[k] === undefined || f[k] === null || f[k] === "") && v) f[k] = v;
       // Form rules run again here so the browser cannot skip them; then required fields. Those
       // apply to the forms: email and automation cannot fill fields in.
-      const defs = await customFieldDefs(tx);
-      const form = await applyFormRules(tx, audience, data.kind, template?.id ?? null, parseFieldConfig(template?.fieldConfig), defs, f, customInput ?? {}, (k) => {
+      // Phase 490: the portal's form has the fields its requester view gives it, and the view's own mandatory ones.
+      const view = audience === "portal" ? requesterLayoutOf(template?.requesterLayout) : null;
+      const allDefs = await customFieldDefs(tx);
+      const defs = view ? portalFormDefs(allDefs, placedCustomKeys(view)) : allDefs;
+      const templateConfig = parseFieldConfig(template?.fieldConfig);
+      const people = [...new Set([requester.id, ...(actor.id ? [actor.id] : [])])];
+      const form = await applyFormRules(tx, audience, data.kind, template?.id ?? null, view ? requesterFieldConfig(templateConfig, view) : templateConfig, defs, f, customInput ?? {}, (k) => {
         f[k] = (defaults[k] as string | undefined) ?? null;
       });
       // The portal: a field the template hides (and no rule shows) keeps its default, whatever was posted.
       if (audience === "portal") for (const k of options.portalFields ?? []) if (form.config[k]?.hidden) f[k] = defaults[k] ?? null;
       const missing = requiredErrors(audience, form.config, f, options.portalFields);
-      const custom = applyCustomValues(defs, form.custom, { audience, overrides: templateOverrides(form.config) });
+      if (view) await dropUnanswerable(tx, missing, f, data.kind, people);
+      const custom = applyCustomValues(defs, form.custom, {
+        audience,
+        overrides: templateOverrides(form.config),
+        category: audience === "system" ? undefined : { id: (f.categoryId as string | null) ?? null, changed: true },
+      });
       Object.assign(missing, custom.errors);
       if (Object.keys(missing).length) throw new RequestError("Fill in the required fields.", missing);
       f.siteId ??= requester.siteId;
@@ -543,7 +581,7 @@ export async function createRequest(
       // category the requester picked is dropped, not refused (the requester cannot change it).
       if (audience === "portal") {
         const posted = new Set<string>(options.portalFields ?? []);
-        await checkPortalChoices(tx, posted, f);
+        await checkPortalChoices(tx, posted, f, data.kind, people);
         if (f.subCategoryId && !posted.has("subCategoryId")) {
           const sub = await tx.subCategory.findUnique({ where: { id: String(f.subCategoryId) }, select: { categoryId: true } });
           if (sub?.categoryId !== f.categoryId) f.subCategoryId = null;
@@ -809,7 +847,7 @@ export async function updateRequest(
     const assignSettings = await getSetting("autoAssign", tx);
     const before = await tx.request.findUniqueOrThrow({
       where: { id },
-      include: { status: true, requester: { select: { email: true } }, tasks: { select: { status: true } }, template: { select: { fieldConfig: true } } },
+      include: { status: true, requester: { select: { email: true } }, tasks: { select: { status: true } }, template: { select: { fieldConfig: true, requesterLayout: true } } },
     });
     if (before.isDeleted) throw new RequestError("This request is in the trash.");
     if (before.archivedAt && actor.type !== "system") throw new RequestError("This request is archived. Restore it to make changes.");
@@ -827,11 +865,15 @@ export async function updateRequest(
 
     // Custom fields change only when the caller sends them (the edit form always does).
     // A full form submission also runs the form rules and the required-field checks.
-    const defs = customInput || options.form ? await customFieldDefs(tx) : [];
+    const allDefs = customInput || options.form ? await customFieldDefs(tx) : [];
     const beforeCustom = parseValues(before.customFields);
     let afterCustom = beforeCustom;
     const audience = options.audience ?? (actor.type === "system" ? "system" : "console");
-    let config = parseFieldConfig(before.template?.fieldConfig);
+    // Phase 490: on the portal's form, the fields its requester view gives it and the view's own mandatory ones.
+    const view = audience === "portal" ? requesterLayoutOf(before.template?.requesterLayout) : null;
+    const defs = view ? portalFormDefs(allDefs, placedCustomKeys(view)) : allDefs;
+    const templateConfig = parseFieldConfig(before.template?.fieldConfig);
+    let config = view ? requesterFieldConfig(templateConfig, view, storedByField(before, beforeCustom)) : templateConfig;
     let customRaw = customInput;
     // A field put back to its stored value (below) keeps its stored formatting too.
     const html: RequestHtml = { ...options.html };
@@ -857,11 +899,20 @@ export async function updateRequest(
         }
       }
       const missing = requiredErrors(audience, config, next, options.portalFields);
+      const people = [...new Set([before.requesterId, ...(actor.id ? [actor.id] : [])])];
+      if (view) await dropUnanswerable(tx, missing, next, before.kind, people);
       if (Object.keys(missing).length) throw new RequestError("Fill in the required fields.", missing);
-      if (audience === "portal" && options.portalFields) await checkPortalChoices(tx, new Set(Object.keys(changes)), next);
+      // Phase 490: only what this save changes is checked; a choice switched off since the request was raised may stay.
+      const stored = before as unknown as Snapshot;
+      if (audience === "portal" && options.portalFields) await checkPortalChoices(tx, new Set(Object.keys(changes).filter((k) => next[k] !== stored[k])), next, before.kind, people);
     }
     if (customRaw) {
-      const custom = applyCustomValues(defs, customRaw, { audience, existing: beforeCustom, overrides: templateOverrides(config) });
+      const custom = applyCustomValues(defs, customRaw, {
+        audience,
+        existing: beforeCustom,
+        overrides: templateOverrides(config),
+        category: audience === "system" ? undefined : { id: (next.categoryId as string | null) ?? null, changed: next.categoryId !== before.categoryId },
+      });
       if (Object.keys(custom.errors).length) throw new RequestError("Fill in the required fields.", custom.errors);
       afterCustom = custom.values;
     }

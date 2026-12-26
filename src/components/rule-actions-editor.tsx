@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { removedOptions } from "@/components/custom-action-editor";
 import { SETTABLE_SOURCE } from "@/lib/automation/action-chosen";
+import { withParentNames } from "@/lib/requests/category-choices";
 import { SETTABLE_FIELDS, type RuleAction, type SettableField } from "@/lib/requests/rules";
 
 type Option = { value: string; label: string };
@@ -11,6 +12,11 @@ type Option = { value: string; label: string };
 /** Edits a business rule's action list; posts JSON in a hidden input named `name`. */
 export function RuleActionsEditor({ name, initial, options }: { name: string; initial: RuleAction[]; options: Record<string, Option[]> }) {
   const [actions, setActions] = useState<RuleAction[]>(initial);
+  // Phase 490: these lists stand alone, so a sub category or item name used under several parents says which one it is.
+  const valuesOf = (f: SettableField) => {
+    const source: string = SETTABLE_SOURCE[f];
+    return source === "subCategory" || source === "item" ? withParentNames(options, source) : (options[source] ?? []);
+  };
   const update = (i: number, a: RuleAction) => setActions((xs) => xs.map((x, j) => (j === i ? a : x)));
 
   return (
@@ -37,13 +43,13 @@ export function RuleActionsEditor({ name, initial, options }: { name: string; in
               <span className="py-1">to</span>
               <select value={a.value} aria-label="Value" onChange={(e) => update(i, { ...a, value: e.target.value })} className="min-w-48 rounded border border-slate-300 px-2 py-1">
                 <option value="">— choose —</option>
-                {(options[SETTABLE_SOURCE[a.field]] ?? []).map((o) => (
+                {valuesOf(a.field).map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
                   </option>
                 ))}
                 {/* Phase 293: a value set before and no longer offered (removed) stays shown and chosen. */}
-                {removedOptions([a.value], options[SETTABLE_SOURCE[a.field]] ?? [])}
+                {removedOptions([a.value], valuesOf(a.field))}
               </select>
             </>
           ) : a.type === "custom" ? (

@@ -41,6 +41,7 @@ import { FOLLOW_UP_INCLUDE } from "@/lib/requests/follow-up-view";
 import { reopensOnReply, replyOutcome } from "@/lib/requests/reopen";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
+import { requesterItemLabel } from "@/lib/requests/category-choices";
 import { PORTAL_PROPERTIES, PORTAL_TABS, portalRequestPageOf, portalTabsInView, type PortalPropertyKey, type PortalTabKey } from "@/lib/portal-request-page";
 import { customProperty, isCustomProperty } from "@/lib/custom-property";
 import type { ReactNode } from "react";
@@ -268,7 +269,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
     }
     const row = property(k);
     return row === undefined ? null : (
-      <PropRow key={k} label={PROPERTY_LABEL[k]}>
+      <PropRow key={k} label={k === "item" ? requesterItemLabel(request.kind) : PROPERTY_LABEL[k]}>
         {row}
       </PropRow>
     );

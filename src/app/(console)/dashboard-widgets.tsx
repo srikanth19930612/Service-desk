@@ -274,7 +274,7 @@ async function namesOf(by: Dimension): Promise<{ id: string; name: string }[]> {
     case "level":
       return db.level.findMany({ select, orderBy });
     case "category":
-      return db.category.findMany({ select, orderBy: { name: "asc" } });
+      return db.category.findMany({ select, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
     case "group":
       return db.technicianGroup.findMany({ select, orderBy: { name: "asc" } });
   }

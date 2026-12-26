@@ -18,6 +18,8 @@ import {
   type Operator,
 } from "@/lib/requests/criteria";
 
+import { withParentNames } from "@/lib/requests/category-choices";
+
 type Option = { value: string; label: string };
 export type CriteriaOptions = Record<string, Option[]>;
 /**
@@ -78,6 +80,8 @@ export function CriteriaEditor({
     if (isCustomField(f)) return custom(f)?.choices ?? [];
     const meta = CRITERIA_FIELDS[f] as { type: string; source?: string; options?: readonly string[] };
     if (meta.type === "enum") return (meta.options ?? []).map((o) => ({ value: o, label: o === "INCIDENT" ? "Incident" : "Service request" }));
+    // Phase 490: these lists stand alone, so a name used under several parents says which one it is.
+    if (meta.source === "subCategory" || meta.source === "item") return withParentNames(options, meta.source);
     return meta.source ? (options[meta.source] ?? []) : [];
   };
   const update = (i: number, patch: Partial<Condition>) => setConditions((cs) => cs.map((c, j) => (j === i ? ({ ...c, ...patch } as Condition) : c)));

@@ -10,6 +10,7 @@ import { FieldError } from "@/components/action-form";
 import { RequiredMark } from "@/components/form-rules-runner";
 import { UserPicker } from "@/components/user-picker";
 import { Field, Input, Select } from "@/components/ui";
+import { itemFits, requesterItemLabel } from "@/lib/requests/category-choices";
 import type { FieldConfig } from "@/lib/requests/form-fields";
 import type { RequestOptions } from "@/lib/requests/options";
 import { FileDrop } from "@/components/file-drop";
@@ -65,6 +66,8 @@ export function RequestFields({
   fromAsset,
   readOnly = [],
   dates,
+  kind,
+  priorities,
 }: {
   options: RequestOptions;
   values: Values;
@@ -96,12 +99,18 @@ export function RequestFields({
   readOnly?: readonly string[];
   /** The edit form: the request's dates, in the viewer's zone (text when they only show). A new request has none, so its form leaves the date fields out. */
   dates?: RequestDates;
+  /** Phase 490: the request's kind: items kept for the other kind are not offered, and requesters read the item by it. */
+  kind?: "INCIDENT" | "SERVICE_REQUEST";
+  /** The portal (Phase 490): the priority each impact and urgency suggest, by "impactId urgencyId"; shown once both are picked. */
+  priorities?: Record<string, string>;
 }) {
   const portal = audience === "portal";
   const v = (k: string) => (typeof values[k] === "string" ? (values[k] as string) : "");
   const [categoryId, setCategoryId] = useState(v("categoryId"));
   const [subCategoryId, setSubCategoryId] = useState(v("subCategoryId"));
   const [groupId, setGroupId] = useState(v("groupId"));
+  const [impactId, setImpactId] = useState(v("impactId"));
+  const [urgencyId, setUrgencyId] = useState(v("urgencyId"));
 
   const hidden = (k: string) => Boolean(config[k]?.hidden);
   // Form rules can change both, so the marker is an element they can toggle.
@@ -118,7 +127,14 @@ export function RequestFields({
     </div>
   );
   const subs = options.subCategory.filter((s) => s.parent === categoryId);
-  const items = options.item.filter((i) => i.parent === subCategoryId);
+  const items = options.item.filter((i) => i.parent === subCategoryId && itemFits(i, kind));
+  /** Phase 490: on the portal, a level the picked parent offers nothing for is not drawn (nor asked for). */
+  const nothingUnder = (parent: string, stored: string, list: unknown[], key: string) => portal && Boolean(parent) && !list.length && !(parent === stored && v(key));
+  const noSubs = nothingUnder(categoryId, v("categoryId"), subs, "subCategoryId");
+  const noItems = noSubs || nothingUnder(subCategoryId, v("subCategoryId"), items, "itemId");
+  const suggested = priorities?.[`${impactId} ${urgencyId}`];
+  /** An additional field: one whose choices follow the category is drawn afresh for each, and left out where there are none. */
+  const customInput = (def: CustomDef) => <CustomFieldInput key={def.key} f={def} values={customFields?.values} idPrefix={customFields?.idPrefix} category={{ id: categoryId, stored: v("categoryId") }} />;
   const technicians = groupId
     ? options.technician.filter((t) => t.groups.includes(groupId) || t.value === v("technicianId"))
     : options.technician;
@@ -177,7 +193,7 @@ export function RequestFields({
     if (isCustomProperty(k)) {
       // An additional field placed on its own (one the form has, that is).
       const def = customFields?.fields.find((f) => f.key === k.slice(3));
-      return def ? <CustomFieldInput f={def} values={customFields?.values} idPrefix={customFields?.idPrefix} /> : null;
+      return def ? customInput(def) : null;
     }
     switch (k) {
       case "requestTypeId":
@@ -189,7 +205,7 @@ export function RequestFields({
       case "levelId":
         return select(k, "Level", options.level);
       case "impactId":
-        return select(k, "Impact", options.impact);
+        return select(k, "Impact", options.impact, priorities ? { onChange: (e) => setImpactId(e.target.value) } : undefined);
       case "impactDetails":
         return wrap(
           "impactDetails",
@@ -199,7 +215,16 @@ export function RequestFields({
           </Field>,
         );
       case "urgencyId":
-        return select(k, "Urgency", options.urgency);
+        return (
+          <>
+            {select(k, "Urgency", options.urgency, priorities ? { onChange: (e) => setUrgencyId(e.target.value) } : undefined)}
+            {priorities ? (
+              <p role="status" className="text-[0.8667rem] text-sd-muted">
+                {suggested ? `Suggested priority: ${suggested}. The service desk may change it.` : null}
+              </p>
+            ) : null}
+          </>
+        );
       case "priorityId":
         return select(k, "Priority", options.priority);
       case "slaId":
@@ -269,14 +294,22 @@ export function RequestFields({
           },
         });
       case "subCategoryId":
-        return select("subCategoryId", "Sub category", subs, {
-          value: subCategoryId,
-          defaultValue: undefined,
-          onChange: (e) => setSubCategoryId(e.target.value),
-          disabled: !categoryId,
-        });
+        return (
+          <div hidden={noSubs}>
+            {select("subCategoryId", "Sub category", subs, {
+              value: subCategoryId,
+              defaultValue: undefined,
+              onChange: (e) => setSubCategoryId(e.target.value),
+              disabled: !categoryId,
+            })}
+          </div>
+        );
       case "itemId":
-        return select("itemId", "Item", items, { disabled: !subCategoryId, keepUnlisted: subCategoryId === v("subCategoryId") }, subCategoryId);
+        return (
+          <div hidden={noItems}>
+            {select("itemId", portal ? requesterItemLabel(kind) : "Item", items, { disabled: !subCategoryId, keepUnlisted: subCategoryId === v("subCategoryId") }, subCategoryId)}
+          </div>
+        );
       case "subject":
         return (
           <>
@@ -316,7 +349,7 @@ export function RequestFields({
         return additional || customFields ? (
           <>
             {additional}
-            {customFields ? <CustomFieldInputs fields={customFieldsInBlock(customFields.fields, layout)} values={customFields.values} idPrefix={customFields.idPrefix} /> : null}
+            {customFields ? <CustomFieldInputs fields={customFieldsInBlock(customFields.fields, layout)} values={customFields.values} idPrefix={customFields.idPrefix} category={{ id: categoryId, stored: v("categoryId") }} /> : null}
           </>
         ) : null;
       case "questions":

@@ -20,7 +20,7 @@ async function valuesOf(list: RowColourList, field: string): Promise<ColourValue
       : field === "priority"
         ? await db.priority.findMany({ orderBy: ordered, ...named })
         : field === "category"
-          ? await db.category.findMany({ orderBy: [{ name: "asc" }], ...named })
+          ? await db.category.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], ...named })
           : field === "level"
             ? await db.level.findMany({ orderBy: ordered, ...named })
             : field === "changeType"

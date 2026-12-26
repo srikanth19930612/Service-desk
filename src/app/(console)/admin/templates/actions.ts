@@ -133,8 +133,11 @@ export async function saveTemplate(id: string | null, _: FormState, formData: Fo
   const formLayout = layout === undefined ? {} : { formLayout: layout ? (layout as unknown as Prisma.InputJsonValue) : Prisma.DbNull };
   // The requester view (the portal's form), the same way.
   const askedView = requesterLayoutToSave(posted, customKeys, viewTexts.texts);
-  const requesterView =
-    askedView === undefined || posted("resetRequesterLayout") === "on" ? askedView : withUnlistedPlacements(askedView, DEFAULT_REQUESTER_LAYOUT, parseRequesterLayout(stored?.requesterLayout), customKeys);
+  const storedView = parseRequesterLayout(stored?.requesterLayout);
+  const placedView = askedView === undefined || posted("resetRequesterLayout") === "on" ? askedView : withUnlistedPlacements(askedView, DEFAULT_REQUESTER_LAYOUT, storedView, customKeys);
+  // Phase 490: a field put back that way is mandatory for requesters again if it was.
+  const keptRequired = (storedView?.required ?? []).filter((k) => k.startsWith("cf.") && !customKeys.includes(k.slice(3)));
+  const requesterView = placedView && placedView !== askedView && keptRequired.length ? parseRequesterLayout({ ...placedView, required: [...(placedView.required ?? []), ...keptRequired] }) : placedView;
   const requesterLayout = requesterView === undefined ? {} : { requesterLayout: requesterView ? (requesterView as unknown as Prisma.InputJsonValue) : Prisma.DbNull };
 
   // Life cycle: only an existing one; anything else posted is dropped.

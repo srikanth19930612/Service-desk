@@ -4,6 +4,7 @@ import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/componen
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { CUSTOM_FIELD_TYPE_LABEL } from "@/lib/requests/custom-field-labels";
+import { parseCategoryChoices } from "@/lib/requests/category-choices";
 import { parseOptions } from "@/lib/requests/custom-fields";
 import { saveCustomField } from "../actions";
 
@@ -59,6 +60,8 @@ export default async function CustomFieldEdit({ params }: PageProps<"/admin/cust
         <div className="space-y-2">
           <Checkbox name="required" label="Mandatory" defaultChecked={row?.required ?? false} />
           <Checkbox name="showInPortal" label="Show to requesters in the self-service portal" defaultChecked={row?.showInPortal ?? false} />
+          <Checkbox name="portalPlacedOnly" label="On the portal, only on forms whose requester view places it" defaultChecked={row?.portalPlacedOnly ?? false} />
+          <Checkbox name="followsCategory" label="Choices follow the request's category (pick lists; set them in Setup > Categories)" defaultChecked={Boolean(parseCategoryChoices(row?.categoryChoices))} />
           {/* Phase 252: whether it is erased when the requester is anonymized is set in Privacy settings. */}
           <Checkbox name="holdsPii" label="Holds personally identifiable information (PII)" defaultChecked={row?.holdsPii ?? false} />
           <Checkbox name="isActive" label="Active" defaultChecked={row?.isActive ?? true} />

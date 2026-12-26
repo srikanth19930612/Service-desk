@@ -11,6 +11,7 @@ import { UnreadableConditions } from "@/components/unreadable-conditions";
 import { parseOptions } from "@/lib/requests/custom-fields";
 import { TEMPLATE_FIELDS } from "@/lib/requests/form-fields";
 import { formRuleActionsForEditor } from "@/lib/requests/form-rules";
+import { withParentNames } from "@/lib/requests/category-choices";
 import { loadRequestOptions } from "@/lib/requests/options";
 import { withChosenValues } from "@/lib/requests/criteria-chosen";
 import { deleteFormRule, saveFormRule } from "../actions";
@@ -34,7 +35,8 @@ export default async function FormRuleEdit({ params, searchParams }: PageProps<"
   if (!isNew && !rule) notFound();
   const mod: FormRuleModule = rule?.module ?? (["PROBLEM", "CHANGE", "RELEASE"] as const).find((m) => m === sp.module) ?? "REQUEST";
   if (mod !== "REQUEST") return <ModuleRuleEdit id={id} rule={rule} module={mod} options={options} />;
-  const lookup = options as unknown as Record<string, { value: string; label: string }[]>;
+  // Phase 490: these lists stand alone, so a name used under several parents says which one it is.
+  const lookup = { ...options, subCategory: withParentNames(options, "subCategory"), item: withParentNames(options, "item") } as unknown as Record<string, { value: string; label: string }[]>;
   const targets: RuleTarget[] = [
     ...TEMPLATE_FIELDS.map((f) => ({ key: f.key, label: f.label, choices: f.source ? lookup[f.source] : undefined })),
     ...customFields.map((f) => ({

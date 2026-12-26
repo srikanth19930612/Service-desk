@@ -12,11 +12,11 @@ import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { mayEditOwn, portalRequestWhere } from "@/lib/portal";
 import { recordNumber } from "@/lib/record-number";
-import { formFieldProps, formFieldsFor, parseValues, templateOverrides } from "@/lib/requests/custom-fields";
+import { formFieldProps, formFieldsFor, parseValues, portalFormDefs, templateOverrides } from "@/lib/requests/custom-fields";
 import { parseFieldConfig } from "@/lib/requests/form-fields";
-import { requesterEditable, requesterLayoutOf, requesterShown } from "@/lib/requests/form-layout";
+import { placedCustomKeys, requesterEditable, requesterFieldConfig, requesterLayoutOf, requesterShown, storedByField } from "@/lib/requests/form-layout";
 import { formRulesForPage } from "@/lib/requests/form-rules-page";
-import { loadRequesterOptions } from "@/lib/requests/options";
+import { loadRequesterOptions, suggestedPriorities } from "@/lib/requests/options";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime, viewerTimeZone } from "@/lib/time";
@@ -44,7 +44,7 @@ export default async function PortalEditRequestPage({ params }: PageProps<"/port
   });
   if (!request) notFound();
   const back = `/portal/requests/${number}`;
-  const [settings, portal, customDefs] = await Promise.all([
+  const [settings, portal, portalDefs] = await Promise.all([
     getSetting("requests"),
     getSetting("portal"),
     db.customField.findMany({ where: { isActive: true, showInPortal: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }] }),
@@ -53,11 +53,13 @@ export default async function PortalEditRequestPage({ params }: PageProps<"/port
   if (request.status.statusType === "COMPLETED" || !mayEditOwn(portal.editOwn, request.kind)) redirect(back);
 
   const layout = requesterLayoutOf(request.template?.requesterLayout);
-  const config = parseFieldConfig(request.template?.fieldConfig);
+  const config = requesterFieldConfig(parseFieldConfig(request.template?.fieldConfig), layout, storedByField(request, parseValues(request.customFields)));
+  const customDefs = portalFormDefs(portalDefs, placedCustomKeys(layout));
   const current = Object.fromEntries(FIELDS.map((k) => [k, request[k]])) as Record<(typeof FIELDS)[number], string | null>;
   // A read-only field shows the request's own value; an editable one offers its list.
   const ids = Object.fromEntries(Object.entries(current).filter(([k, v]) => k.endsWith("Id") && v));
-  const options = await loadRequesterOptions(requesterShown(layout), { editable: requesterEditable(layout), defaults: ids });
+  const options = await loadRequesterOptions(requesterShown(layout), { editable: requesterEditable(layout), defaults: ids, siteFor: [user.id, request.requesterId] });
+  const priorities = await suggestedPriorities(requesterEditable(layout), config);
   const formRules = await formRulesForPage(request.kind, request.templateId, config, customDefs);
   // The service's questions with the answers given, to change.
   const questions = parseQuestions(request.template?.questions);
@@ -84,6 +86,8 @@ export default async function PortalEditRequestPage({ params }: PageProps<"/port
           layout={layout}
           readOnly={layout.readOnly}
           audience="portal"
+          kind={request.kind}
+          priorities={priorities}
           customFields={{ fields: formFieldProps(formFieldsFor(customDefs, "portal", templateOverrides(config))), values: parseValues(request.customFields) }}
           dates={dates}
           questions={<QuestionFields questions={questions} values={answered} />}

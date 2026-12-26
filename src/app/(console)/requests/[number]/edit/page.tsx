@@ -65,6 +65,7 @@ export default async function EditRequestPage({ params }: PageProps<"/requests/[
       <ActionForm action={updateRequestAction.bind(null, request.id)} className="sd-form space-y-6" hideSubmit hideMessages>
         <RequestFields
           options={options}
+          kind={request.kind}
           values={{ ...values, slaId: request.slaChosen ? request.slaId : null }}
           config={config}
           requester={request.requester}

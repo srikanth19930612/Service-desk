@@ -46,7 +46,7 @@ function includeFor(columns: readonly string[]): Prisma.RequestInclude {
   const include: Record<string, unknown> = { status: true, technician: { select: { name: true } }, requester: { select: { name: true } } };
   for (const k of NAMED_COLUMNS) if (columns.includes(k)) include[k] = { select: { name: true } };
   // The files on the request itself, as its page counts them (not those of its messages).
-  if (columns.includes("attachments")) include._count = { select: { attachments: { where: { commentId: null } } } };
+  if (columns.includes("attachments")) include._count = { select: { attachments: { where: { commentId: null, slot: null } } } };
   return include as Prisma.RequestInclude;
 }
 

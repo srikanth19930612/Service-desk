@@ -5,6 +5,8 @@ import { DensitySwitch } from "@/components/density-switch";
 import { ToolbarSearch } from "@/components/screens-client";
 import { TableSettings } from "@/components/table-settings";
 import { db } from "@/lib/db";
+import { BOUNCE_TEXT } from "@/lib/mail/bounce";
+import { undeliverable } from "@/lib/mail/undelivered";
 import { listDensityFor } from "@/lib/list-refresh-store";
 import { inIdOrder, pageSizeOf, sortDirOf, sortKeyOf, sortedIdsBy, type SortColumn } from "@/lib/list-table";
 
@@ -73,6 +75,8 @@ export async function UserList({
     ids ? ids.length : db.user.count({ where }),
     listDensityFor(viewerId, densityList),
   ]);
+  // Phase 449: whose address the last mail did not reach.
+  const unreached = await undeliverable(users.map((u) => u.email));
   const title = type === "TECHNICIAN" ? "Technicians" : "Requesters";
   const pages = Math.max(1, Math.ceil(total / size));
   // The tab's own address carries no type; Setup's list says which one it is.
@@ -127,7 +131,14 @@ export async function UserList({
                 {u.name}
               </Link>
             </Td>
-            <Td>{u.email}</Td>
+            <Td>
+              {u.email}
+              {unreached.has(u.email.toLowerCase()) ? (
+                <span className="ml-2" title={BOUNCE_TEXT[unreached.get(u.email.toLowerCase())!.kind]}>
+                  <Badge color="#dc2626">Emails do not arrive</Badge>
+                </span>
+              ) : null}
+            </Td>
             <Td>{u.site?.name ?? "—"}</Td>
             <Td>{u.department?.name ?? "—"}</Td>
             <Td>{type === "TECHNICIAN" ? u.roles.map((r) => r.role.name).join(", ") : (u.jobTitle ?? "—")}</Td>

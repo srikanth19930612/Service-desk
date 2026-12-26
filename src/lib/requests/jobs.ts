@@ -1,8 +1,10 @@
 // Periodic request jobs run by the worker.
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { rcaClosable } from "./rca";
 import { isActiveTechnician } from "@/lib/automation/active-values";
 import { getSetting } from "@/lib/settings";
+import { escalateOnTime } from "./escalations";
 import { recordHistory } from "./history";
 import { NOTIFY_INCLUDE, notifyRequest } from "./notify";
 import { groupAddresses, groupNoticeAddresses, SYSTEM_ACTOR, updateRequest } from "./service";
@@ -63,11 +65,16 @@ async function escalateBatch(candidates: Candidate[], now: Date, settings: Await
   let escalated = 0;
   for (const r of candidates) {
     if (!r.sla) continue;
+    let steppedUp = false;
     for (const esc of r.sla.escalations) {
       const due = esc.kind === "RESPONSE" ? r.responseDueAt : r.resolutionDueAt;
       if (!due || due.getTime() + esc.offsetMinutes * 60_000 > now.getTime()) continue;
       if (esc.kind === "RESPONSE" && (r.firstRespondedAt || r.responseEscalated)) continue;
       if (esc.kind === "RESOLUTION" && esc.level <= r.resolutionEscalationLevel) continue;
+
+      // Phase 447: one manager at a time. A second level due in the same run waits for the next one.
+      if (esc.toManager && steppedUp) break;
+      const slaName = r.sla.name;
 
       const fired = await db.$transaction(async (tx) => {
         // Claim the level atomically; another worker may have done it already.
@@ -97,9 +104,11 @@ async function escalateBatch(candidates: Candidate[], now: Date, settings: Await
         if (esc.reassignToId && esc.reassignToId !== full.technicianId && (await isActiveTechnician(tx, esc.reassignToId))) {
           await updateRequest(r.id, { technicianId: esc.reassignToId }, SYSTEM_ACTOR, { tx, reason: `SLA escalation level ${esc.level}` });
         }
+        if (esc.toManager) await escalateOnTime(tx, r.id, `The ${esc.kind === "RESPONSE" ? "first response" : "resolution"} is ${esc.offsetMinutes < 0 ? "due soon" : "overdue"} (${slaName}, level ${esc.level}).`);
         return true;
       });
       if (fired) escalated++;
+      if (fired && esc.toManager) steppedUp = true;
       if (esc.kind === "RESOLUTION") r.resolutionEscalationLevel = esc.level;
       else r.responseEscalated = true;
     }
@@ -118,7 +127,8 @@ export async function autoCloseResolved(now = new Date()) {
   if (!resolved || !closed) return { closed: 0 };
   const cutoff = new Date(now.getTime() - closure.autoCloseResolvedAfterDays * 86_400_000);
   const due = await db.request.findMany({
-    where: { isDeleted: false, statusId: resolved.id, resolvedAt: { lt: cutoff } },
+    // Phase 450: those still waiting for their RCA report stay resolved.
+    where: { isDeleted: false, statusId: resolved.id, resolvedAt: { lt: cutoff }, ...(await rcaClosable(db)) },
     select: { id: true },
     take: 200,
   });

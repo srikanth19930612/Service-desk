@@ -172,5 +172,6 @@ test("change admin pages and the calendar render", async ({ page }) => {
   await page.goto("/admin/lookups/change-types");
   // Type defaults always include CAB evaluation.
   await expect(page.getByRole("cell", { name: "Emergency change" })).toBeVisible();
-  await expect(page.getByRole("cell", { name: "Standard change" })).toHaveCount(0);
+  // The whole cell: the description of the type Standard speaks of "a standard change template".
+  await expect(page.getByRole("cell", { name: "Standard change", exact: true })).toHaveCount(0);
 });

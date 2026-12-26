@@ -3,6 +3,7 @@
 // and the plain text beside them. What they may say follows the portal: the status in the requester's
 // words, the technician and the priority only where the portal shows them, never a note, a reason or
 // any other field. Pure.
+import { DateTime } from "luxon";
 import { mailLines, type MailBlock, type MailRow } from "@/lib/mail/customer-layout";
 import { portalStatus, type StatusWording } from "@/lib/portal-history";
 import type { PortalProperty } from "@/lib/portal-request-page";
@@ -15,6 +16,19 @@ export const isCustomerMail = (event: string) => event === "survey.requester" ||
 /** Mails that carry what a technician wrote: a person's mail, not an automatic one. */
 const PERSONAL: ReadonlySet<string> = new Set(["request.reply.requester", "request.note.requester"]);
 export const isPersonalMail = (event: string) => PERSONAL.has(event);
+
+/** Mails that carry what somebody asks or tells the customer; an approver's question waits for its answer. */
+const FROM_A_PERSON: ReadonlySet<string> = new Set([...PERSONAL, "request.approval.need_info.requester"]);
+
+/**
+ * Phase 442: whether this mail is held back because the request was raised before the day the mails to
+ * customers start from (`raisedFrom`, YYYY-MM-DD in `zone`). Only the automatic ones to customers are:
+ * what a person writes to them still goes, and so does every mail to the desk's own people.
+ */
+export function heldAsOld(event: string, createdAt: Date, raisedFrom: string | null, zone: string): boolean {
+  if (!raisedFrom || !isCustomerMail(event) || FROM_A_PERSON.has(event)) return false;
+  return DateTime.fromJSDate(createdAt, { zone }).toISODate()! < raisedFrom;
+}
 
 type MailRequest = {
   subject: string;
@@ -160,5 +174,7 @@ export function customerText(
 }
 
 /** The last line of the mail: true of every one, whatever a reply does. */
-export const footnote = (event: string, ref: string) =>
-  `${isPersonalMail(event) ? "" : "This is an automatic message about your request.\n"}When you reply, please keep [${ref}] in the subject.`;
+export const footnote = (event: string, ref: string, oneThread = false) =>
+  `${isPersonalMail(event) ? "" : "This is an automatic message about your request.\n"}${
+    oneThread ? `To write to us about ${ref}, reply to this email.` : `When you reply, please keep [${ref}] in the subject.`
+  }`;

@@ -40,7 +40,7 @@ export default async function PortalEditRequestPage({ params }: PageProps<"/port
   const seen = await seenMark("Request", found.id);
   const request = await db.request.findFirst({
     where: { AND: [portalRequestWhere(user.id), { number }] },
-    include: { status: true, template: { select: { requesterLayout: true, fieldConfig: true, questions: true } }, attachments: { where: { commentId: null }, select: { fileName: true } } },
+    include: { status: true, template: { select: { requesterLayout: true, fieldConfig: true, questions: true } }, attachments: { where: { commentId: null, slot: null }, select: { fileName: true } } },
   });
   if (!request) notFound();
   const back = `/portal/requests/${number}`;

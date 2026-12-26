@@ -9,6 +9,7 @@ import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
 import { userFormGroup } from "@/lib/group-members";
+import { movableApprovals } from "@/lib/users/move-approvals";
 import { workWithPerson } from "@/lib/users/work-with-person";
 import { WorkWithPersonPanel } from "@/components/work-with-person";
 import { CHANGE_REQUESTER_ROLE } from "@/lib/permissions";
@@ -16,8 +17,10 @@ import { REQUEST_VIEW_SCOPE_KEYS, REQUEST_VIEW_SCOPES, storedViewScope } from "@
 import { randomName } from "@/lib/privacy/anonymize";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
+import { BOUNCE_TEXT } from "@/lib/mail/bounce";
+import { undeliverable } from "@/lib/mail/undelivered";
 import { anonymizePerson } from "../../privacy/actions";
-import { changeToRequesterAction, removeUserPicture, resetTwoFactor, saveUser, sendInvite } from "../actions";
+import { moveApprovalsAction, changeToRequesterAction, removeUserPicture, resetTwoFactor, saveUser, sendInvite } from "../actions";
 import { Avatar } from "@/components/avatar";
 import { avatarSrc } from "@/lib/avatar";
 
@@ -77,6 +80,11 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
       </div>
     );
   }
+
+  // Phase 443: what waits on the approval of someone who can no longer decide; null for anyone who can.
+  // Phase 449: said beside the address, where it is corrected.
+  const unreached = user ? (await undeliverable([user.email])).get(user.email.toLowerCase()) : undefined;
+  const approvalsLeft = user && !(user.isActive && user.loginEnabled) ? await movableApprovals(user.id) : null;
 
   return (
     <div>
@@ -154,6 +162,11 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
           </Field>
           <Field label="Email" name="email">
             <Input name="email" type="email" defaultValue={user?.email} required />
+            {unreached ? (
+              <p data-undelivered className="mt-1 text-xs text-red-700">
+                Emails to this address do not arrive. {BOUNCE_TEXT[unreached.kind]}
+              </p>
+            ) : null}
             <FieldError name="email" />
           </Field>
           <Field label="First name" name="firstName">
@@ -193,7 +206,7 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
               defaultValue={user?.departmentId ?? ""}
             />
           </Field>
-          <Field label="Reports to" name="reportingToId" hint="Used for manager approvals.">
+          <Field label="Reports to" name="reportingToId" hint="Used for manager approvals and escalations.">
             <Select
               name="reportingToId"
               options={managers.map((m) => ({ value: m.id, label: choiceLabel(m.name, m.isActive) }))}
@@ -291,7 +304,30 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
         </div>
       </ActionForm>
       {/* Phase 300: open work and setup still tied to this person. */}
-      {user ? <WorkWithPersonPanel work={await workWithPerson(user.id, { technician: user.userType === "TECHNICIAN" })} active={user.isActive} /> : null}
+      {user ? (
+        <WorkWithPersonPanel work={await workWithPerson(user.id, { technician: user.userType === "TECHNICIAN" })} active={user.isActive}>
+          {/* Phase 443: only for someone who can no longer decide; anyone else delegates in My account. */}
+          {approvalsLeft !== null ? (
+            <div className="mt-4 border-t border-slate-200 pt-3">
+              <h3 className="mb-1 text-[0.8125rem] font-semibold">Move their approvals</h3>
+              <p className="mb-2 text-[0.8125rem] text-slate-600">
+                Gives every approval, CAB vote and purchase order step that waits on them to someone else, later stages included. Approvals others had delegated to them go back to those approvers. The new approver is told by email. Stage sign-offs follow the role on the change or release: change it there.
+              </p>
+              {/* The form stays when nothing is left, so that its message is still read. */}
+              <ActionForm action={moveApprovalsAction.bind(null, user.id)} submitLabel="Move approvals" className="space-y-3" hideSubmit={approvalsLeft === 0}>
+                {approvalsLeft === 0 ? (
+                  <p className="text-[0.8125rem] text-slate-600">Nothing waits on their approval.</p>
+                ) : (
+                  <Field label="New approver's email address" name="approverEmail" id="approverEmail">
+                    <Input id="approverEmail" name="approverEmail" type="email" autoComplete="off" className="w-80" />
+                    <FieldError name="approverEmail" />
+                  </Field>
+                )}
+              </ActionForm>
+            </div>
+          ) : null}
+        </WorkWithPersonPanel>
+      ) : null}
       {user && privacy.anonymize && user.id !== admin.id ? (
         <Card className="mt-8 max-w-3xl border-red-200 p-4">
           <h2 className="mb-1 text-sm font-semibold">Anonymize this person</h2>

@@ -23,6 +23,8 @@ import { markMentionsHtml, MENTION, mentionCandidates } from "@/lib/requests/men
 import { FileDrop } from "@/components/file-drop";
 import { RichText } from "@/components/rich-text";
 import { RichTextEditor } from "@/components/rich-text-editor";
+import { VoiceTyping } from "@/components/voice-typing";
+import { greetingFor } from "@/lib/voice-typing";
 
 type CommentKind = "REPLY" | "REQUESTER_MESSAGE" | "NOTE";
 
@@ -33,6 +35,7 @@ export async function ConversationsTab({
   canReply,
   notePublicByDefault,
   noteEmailTechnician,
+  voiceTyping = false,
   timeZone,
   templates = [],
   compose = null,
@@ -49,6 +52,8 @@ export async function ConversationsTab({
   canDeleteRequest?: boolean;
   notePublicByDefault: boolean;
   noteEmailTechnician?: boolean;
+  /** Phase 445: the Speak button is offered (Request settings). */
+  voiceTyping?: boolean;
   timeZone?: string;
   templates?: FilledTemplate[];
   /** ?compose=: the composer opens only when asked for, as a reply or a note. */
@@ -218,6 +223,7 @@ export async function ConversationsTab({
           <ActionForm action={postComment.bind(null, request.id)} submitLabel="Send" className="space-y-3">
             <ComposerKind canReply={canReply} notePublicByDefault={notePublicByDefault} noteEmailTechnician={noteEmailTechnician} initial={compose === "note" ? "NOTE" : "REPLY"} />
             <TemplatePicker target="body" templates={templates} label="Insert reply template" />
+            {voiceTyping ? <VoiceTyping target="body" greeting={greetingFor(request.requester.name)} /> : null}
             <Field label="Message" name="body" hint="In a note, type @ to mention a technician.">
               <RichTextEditor name="body" rows={5} mentionPeople={candidates} mentionWhenKind="NOTE" pictures />
               <FieldError name="body" />

@@ -1350,6 +1350,61 @@ async function windowKept(step: string | undefined) {
 }
 
 /**
+ * Phase 447: E2E Tech reports to E2E Admin, who reports to "E2E P447 Head", and E2E Tech has an open
+ * request. "make" prints its number after "P447 "; "off" removes it all.
+ */
+async function p447(mode: string) {
+  const user = (email: string) => db.user.findUniqueOrThrow({ where: { email } });
+  const [tech, admin] = [await user("e2e-tech@e2e.test"), await user("e2e-admin@e2e.test")];
+  await db.request.deleteMany({ where: { subject: { startsWith: "E2E P447 " } } });
+  await db.user.updateMany({ where: { id: { in: [tech.id, admin.id] } }, data: { reportingToId: null } });
+  await db.user.deleteMany({ where: { email: "e2e-p447-head@e2e.test" } });
+  if (mode !== "make") return;
+  const head = await db.user.create({ data: { email: "e2e-p447-head@e2e.test", name: "E2E P447 Head", userType: "TECHNICIAN" } });
+  await db.user.update({ where: { id: tech.id }, data: { reportingToId: admin.id } });
+  await db.user.update({ where: { id: admin.id }, data: { reportingToId: head.id } });
+  const requester = await user("e2e-requester@e2e.test");
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+  const r = await db.request.create({ data: { number: Number(nextval), subject: "E2E P447 printer", description: "Nothing prints since Monday.", requesterId: requester.id, technicianId: tech.id, statusId: open.id } });
+  console.log(`P447 ${r.number}`);
+}
+
+/**
+ * Phase 448: a request whose mail to its requester came back, one of the E2E requester ready to close, and a
+ * service template without questions. "make" prints them after "P448 "; "off" removes them and puts the
+ * RCA rule back.
+ */
+async function p448(mode: string) {
+  const person = "e2e-p448-priya@e2e.test";
+  const requests = await db.request.findMany({ where: { OR: [{ subject: { startsWith: "E2E P448 " } }, { template: { name: "E2E P448 access" } }] }, select: { id: true } });
+  await db.emailMessage.deleteMany({ where: { OR: [{ entityId: { in: requests.map((r) => r.id) } }, { toAddresses: { has: person } }] } });
+  await db.request.deleteMany({ where: { id: { in: requests.map((r) => r.id) } } });
+  await db.requestTemplate.deleteMany({ where: { name: "E2E P448 access" } });
+  await db.user.deleteMany({ where: { email: person } });
+  const rules = await db.setting.findUnique({ where: { key: "closureRules" } });
+  const value = rules?.value as { request?: object } | null | undefined;
+  if (value?.request) await db.setting.update({ where: { key: "closureRules" }, data: { value: { ...value, request: { ...value.request, rca: "NONE" } } } });
+  if (mode !== "make") return;
+  const priya = await db.user.create({ data: { email: person, name: "E2E P448 Priya Nair", userType: "REQUESTER" } });
+  const requester = await db.user.findUniqueOrThrow({ where: { email: E2E_REQUESTER_EMAIL } });
+  const open = await db.status.findUniqueOrThrow({ where: { systemKey: "open" } });
+  const add = async (subject: string, requesterId: string, resolution: string | null = "Changed the toner.") => {
+    const [{ nextval }] = await db.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('request_number_seq')`;
+    return db.request.create({ data: { number: Number(nextval), subject, description: "The printer has no toner.", resolution, requesterId, statusId: open.id } });
+  };
+  const [lost, closing, bare] = [await add("E2E P448 no toner", priya.id), await add("E2E P448 printer", requester.id), await add("E2E P448 unresolved", requester.id, null)];
+  await db.emailMessage.create({
+    data: {
+      direction: "OUTBOUND", status: "SENT", sentAt: new Date(), fromAddress: "desk@e2e.test", toAddresses: [person], subject: "E2E P448 no toner", textBody: "We have your request.", messageId: `<e2e-p448-${lost.id}@e2e.test>`, entityType: "Request", entityId: lost.id,
+      bouncedAt: new Date(), bounces: [{ address: person, kind: "ADDRESS", code: "5.1.10", detail: "550 5.1.10 RecipientNotFound", at: new Date().toISOString() }],
+    },
+  });
+  const template = await db.requestTemplate.create({ data: { name: "E2E P448 access", description: "Get access to a business system you do not have yet", kind: "SERVICE_REQUEST", showToRequester: true, isActive: true } });
+  console.log(`P448 ${JSON.stringify({ number: lost.number, portal: closing.number, bare: bare.number, template: template.id, person: priya.id })}`);
+}
+
+/**
  * Phase 300: an inactive technician (the run's own address) with an open request ("E2E P300
  * printer") and an "E2E P300 SLA" whose escalation reassigns to them. "make" prints the ids after
  * "P300 "; "off" removes them.
@@ -3869,6 +3924,10 @@ const task = process.argv[2];(task === "setup"
   ? p422(process.argv[3], process.argv[4], process.argv[5])
   : task === "p423"
   ? p423(process.argv[3], process.argv[4])
+  : task === "p447"
+  ? p447(process.argv[3])
+  : task === "p448"
+  ? p448(process.argv[3])
   : task === "p437"
   ? p437(process.argv[3])
   : task === "p435"

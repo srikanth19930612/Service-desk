@@ -124,7 +124,7 @@ export async function forwardRequest(id: string, input: z.input<typeof ForwardSc
   const settings = await getSetting("requests");
   const ref = formatRef(r, settings);
   // Times in each reader's own format and zone (the site's zone without one): one mail per group of readers.
-  await enqueueEmailFor({ to, entityType: "Request", entityId: r.id }, (person) => {
+  await enqueueEmailFor({ to, entityType: "Request", entityId: r.id, ownThread: true }, (person) => {
     const tz = person?.timeZone ?? r.site?.timeZone ?? undefined;
     const lines = [
       ...(note ? [`${actor.name} wrote: ${note}`] : [`${actor.name} forwarded this request to you.`]),

@@ -7,6 +7,7 @@ import { withoutPictures } from "@/lib/rich-text/mail-html";
 import { nameSpan } from "@/lib/instance";
 import { AUTOMATED_ADDRESS, senderListed } from "@/lib/requests/email-utils";
 import { getSetting } from "@/lib/settings";
+import { requestThread } from "./thread";
 
 type Tx = Prisma.TransactionClient | typeof db;
 
@@ -29,6 +30,8 @@ export type OutgoingEmail = {
   messageId?: string;
   /** An automatic answer (a receipt, a rejection), or "generated": an automatic notice. Sent with Auto-Submitted so other systems do not answer it. */
   autoReply?: boolean | "generated";
+  /** Phase 448: about a request, but a mail of its own (one forwarded to outsiders): it keeps its subject. */
+  ownThread?: boolean;
   /** Phase 239: the notification rule sending it (Setup > Notification templates); none for mail sent by hand. */
   notificationEvent?: string;
 };
@@ -58,7 +61,8 @@ export function senderHeaders(fromAddress: string, mail: { replyBackName: string
 /** Domain used in generated Message-IDs. */
 export function mailDomain() {
   const from = defaultFrom().match(/@([^>\s]+)/)?.[1];
-  if (from) return from;
+  // Phase 448: with the server set up in Setup, SMTP_FROM may still be the example's.
+  if (from && !/^(example\.(com|org|net)|localhost)$/i.test(from)) return from;
   try {
     return new URL(process.env.APP_URL ?? "http://localhost").hostname;
   } catch {
@@ -119,6 +123,7 @@ export async function enqueueEmail(email: OutgoingEmail, tx: Tx = db) {
   const note = left.length ? `\n\nNot attached (too large for email): ${left.join(", ")}.` : "";
   // The same news in the app's bell, committed with the email.
   await noticesForEmail(tx, { to, subject: email.subject, text: email.text, entityType: email.entityType, entityId: email.entityId }, appUrl());
+  const thread = email.entityType === "Request" && email.entityId && !email.ownThread ? await requestThread(tx, email.entityId, to, requestThreadId(email.entityId)) : null;
   return tx.emailMessage.create({
     data: {
       direction: "OUTBOUND",
@@ -129,13 +134,14 @@ export async function enqueueEmail(email: OutgoingEmail, tx: Tx = db) {
       bccAddresses: [...new Set((email.bcc ?? []).map((a) => a.trim().toLowerCase()).filter(Boolean))].filter(deliverable),
       attachments: attachments as unknown as Prisma.InputJsonValue,
       subject: email.subject.slice(0, 500),
+      sentSubject: thread?.subject ?? null,
       textBody: email.text + note,
       htmlBody: email.html ? withoutPictures(email.html, leftPictures) : null,
       entityType: email.entityType ?? null,
       entityId: email.entityId ?? null,
       messageId: email.messageId ?? newMessageId(),
-      inReplyTo: email.inReplyTo ?? null,
-      references: email.references ?? null,
+      inReplyTo: thread?.inReplyTo ?? email.inReplyTo ?? null,
+      references: thread?.references ?? email.references ?? null,
       sendAfter: email.sendAfter ?? new Date(),
       notificationEvent: email.notificationEvent ?? null,
       ...(email.autoReply ? { headers: { "auto-submitted": email.autoReply === "generated" ? "auto-generated" : "auto-replied" } } : {}),
@@ -148,10 +154,10 @@ const escapeHtml = (s: string) =>
 
 /**
  * Wraps paragraphs in a minimal, email-client-safe HTML layout. A paragraph is plain text
- * (escaped here) or `{ html }`: formatted text that was sanitized when it was saved (Phase 169).
+ * (escaped here, its line breaks kept) or `{ html }`: formatted text that was sanitized when it was saved (Phase 169).
  */
 export function renderEmailHtml(title: string, paragraphs: (string | { html: string })[], action?: { label: string; url: string }) {
-  const body = paragraphs.map((p) => (typeof p === "string" ? `<p style="margin:0 0 12px">${escapeHtml(p)}</p>` : `<div style="margin:0 0 12px">${p.html}</div>`)).join("");
+  const body = paragraphs.map((p) => (typeof p === "string" ? `<p style="margin:0 0 12px">${escapeHtml(p).replace(/\r?\n/g, "<br>")}</p>` : `<div style="margin:0 0 12px">${p.html}</div>`)).join("");
   const button = action
     ? `<p style="margin:20px 0"><a href="${escapeHtml(action.url)}" style="background:#4f46e5;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;display:inline-block">${escapeHtml(action.label)}</a></p>`
     : "";

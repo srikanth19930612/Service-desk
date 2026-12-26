@@ -319,6 +319,48 @@ export async function submitPurchase(id: string, actor: Actor) {
   });
 }
 
+/** Phase 443: the steps still to decide, of orders waiting for approval, that name this person. */
+export async function purchaseStepsNaming(tx: Tx | typeof db, userId: string) {
+  return tx.purchaseApproval.findMany({
+    where: { status: "PENDING", approverIds: { has: userId }, order: { status: "PENDING_APPROVAL", deletedAt: null } },
+    orderBy: [{ order: { number: "asc" } }, { sortOrder: "asc" }],
+    select: { id: true, orderId: true },
+  });
+}
+
+/**
+ * Phase 443: puts `to` in the place of someone who has left on every step that names them. Left as
+ * it is when `to` raised the order, may not approve purchases, or has a limit below its total. The
+ * new approver is told of a step that waits now, as when it was sent.
+ */
+export async function movePurchaseSteps(from: { id: string; name: string }, to: { id: string; name: string; email: string }, actor: { id: string; name: string }) {
+  const out: ("moved" | "gone" | { name: string; why: string })[] = [];
+  for (const { id, orderId } of await purchaseStepsNaming(db, from.id)) {
+    out.push(
+      await db.$transaction(async (tx) => {
+        const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: orderId }, include: { lines: true } });
+        const step = await tx.purchaseApproval.findUnique({ where: { id } });
+        if (!step || step.status !== "PENDING" || !step.approverIds.includes(from.id) || po.status !== "PENDING_APPROVAL") return "gone" as const;
+        const name = await purchaseRef(po.number);
+        const total = orderTotal(po.lines, po);
+        if (po.requestedById === to.id) return { name, why: `${to.name} raised it` };
+        const mayApprove = await tx.user.count({ where: { id: to.id, userType: "TECHNICIAN", roles: { some: { role: { permissions: { some: { module: "purchases", action: "approve" } } } } } } });
+        if (!mayApprove) return { name, why: `${to.name} may not approve purchases` };
+        if (!(await mayApproveAmount(tx, to.id, { total, currency: po.currency }))) return { name, why: `its total is above ${to.name}'s approval limit` };
+        const already = step.approverIds.includes(to.id);
+        const approverIds = [...new Set(step.approverIds.map((x) => (x === from.id ? to.id : x)))];
+        // Guarded on the list read above, so a step decided or changed meanwhile is left alone.
+        const claimed = await tx.purchaseApproval.updateMany({ where: { id, status: "PENDING", approverIds: { equals: step.approverIds } }, data: { approverIds } });
+        if (!claimed.count) return "gone" as const;
+        await audit(tx, orderId, { id: actor.id, type: "user" }, "purchase.approval_moved", { detail: `${step.levelName}: moved from ${from.name} to ${to.name}` });
+        const current = await tx.purchaseApproval.findFirst({ where: { orderId, status: "PENDING" }, orderBy: { sortOrder: "asc" }, select: { id: true } });
+        if (current?.id === id && !already) await askStep(tx, po, { levelName: step.levelName, approverIds: [to.id] }, total, { ...actor, type: "user" });
+        return "moved" as const;
+      }),
+    );
+  }
+  return out;
+}
 /** May this person decide the order's current step? (They also need purchases.approve.) */
 export async function canDecideStep(orderId: string, userId: string) {
   const po = await db.purchaseOrder.findUnique({ where: { id: orderId }, include: { lines: true } });

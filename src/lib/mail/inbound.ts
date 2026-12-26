@@ -7,6 +7,7 @@ import { MAX_FILE_BYTES, saveBuffer, validateFiles, type StoredFile } from "@/li
 import { imapOptions, incomingConfig } from "./config";
 import { authResultsHeaders, senderAuthOf } from "./sender-auth";
 import { fetchUnreadMime, GraphThrottledError } from "./graph";
+import { readBounce } from "./bounce";
 
 const addresses = (a: AddressObject | AddressObject[] | undefined) =>
   (Array.isArray(a) ? a : a ? [a] : []).flatMap((x) => x.value.map((v) => v.address?.toLowerCase() ?? "")).filter(Boolean);
@@ -96,6 +97,10 @@ export async function storeInbound(source: Buffer, fallbackKey: string, scan?: S
     if (v !== undefined) headers[h] = typeof v === "string" ? v : JSON.stringify(v);
   }
   headers.fromName = (Array.isArray(parsed.from) ? parsed.from[0] : parsed.from)?.value[0]?.name ?? null;
+
+  // Phase 449: a report that a mail of ours did not arrive: who did not get it, and which mail.
+  const bounce = readBounce(String(headers["content-type"] ?? ""), parsed.text ?? "", source.toString("latin1"), `${parsed.inReplyTo ?? ""} ${[parsed.references ?? []].flat().join(" ")}`);
+  if (bounce) headers.bounce = bounce;
 
   // Attachments within our limits are kept; the rest are listed as skipped. Phase 432: so is a
   // file the malware scanner names, or one it cannot look at while it is there. All are looked at

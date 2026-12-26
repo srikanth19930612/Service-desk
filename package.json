@@ -50,7 +50,7 @@
     "qrcode-generator": "2.0.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "sanitize-html": "2.18.1",
+    "sanitize-html": "2.18.2",
     "server-only": "^0.0.1",
     "tsx": "^4.23.15",
     "zod": "^4.6.7"
@@ -73,6 +73,7 @@
     "vitest": "^5.0.5"
   },
   "overrides": {
-    "fast-uri": "3.1.9"
+    "fast-uri": "3.1.9",
+    "mysql2": "3.26.7"
   }
 }

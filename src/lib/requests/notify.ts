@@ -3,15 +3,16 @@ import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { renderEmailHtml, requestThreadId } from "@/lib/mail/outbox";
 import { enqueueEmailFor, type MailPerson } from "@/lib/mail/personal";
-import { formatDateTimeFor } from "@/lib/time";
+import { appTimeZone, formatDateTimeFor } from "@/lib/time";
 import { renderCustomerMail } from "@/lib/mail/customer-layout";
 import { mailColours } from "@/lib/mail/mail-colours";
 import { logoUrl } from "@/lib/instance-name";
 import { portalStatus } from "@/lib/portal-history";
 import { portalRequestPageOf } from "@/lib/portal-request-page";
-import { customerText, detailRows, footnote, isCustomerMail, isPersonalMail, mailStage, replyNote } from "./customer-mail";
+import { customerText, detailRows, footnote, heldAsOld, isCustomerMail, isPersonalMail, mailStage, replyNote } from "./customer-mail";
 import { NOTIFICATION_EVENTS, pickedFor, renderTemplate, ruleText } from "./notification-events";
 import { formatRef } from "./ref";
+import { rcaMissing } from "./rca";
 import { evaluateCriteria, type CriteriaSubject } from "./criteria";
 import { getSetting } from "@/lib/settings";
 import type { MailFile } from "@/lib/storage";
@@ -96,6 +97,7 @@ export async function notifyRequest(
   if (recipients.length === 0) return [];
   // Junk notification filter (Setup > Notification templates): matching requests send nothing.
   if (await isJunk(tx, request)) return [];
+  if (await isHeldAsOld(tx, event, request)) return [];
 
   let subjectTpl = options.overrideSubject;
   let bodyTpl = options.overrideBody;
@@ -181,7 +183,9 @@ async function customerRenderer(
 ) {
   // Sequential: a transaction runs on one connection.
   const settings = await getSetting("requests", tx);
-  const closure = await getSetting("closure", tx);
+  const closureSetting = await getSetting("closure", tx);
+  // Phase 450: no closing "after 3 days" is promised while the RCA report is still to come.
+  const closure = request.status.systemKey === "resolved" && (await rcaMissing(tx, request)) ? { ...closureSetting, autoCloseResolvedAfterDays: 0 } : closureSetting;
   const instance = await getSetting("instance", tx);
   const { accent } = await getSetting("appearance", tx);
   const colours = mailColours(await getSetting("mailLook", tx), accent);
@@ -211,7 +215,7 @@ async function customerRenderer(
     return {
       subject,
       text: mail.text,
-      html: renderCustomerMail({ subject, reference: ref, heading: mail.heading, about: request.subject, stage: mailStage(request), blocks: mail.blocks, preview: mail.preview, instanceName: instance.name, logo, colours, footnote: footnote(event, ref) }),
+      html: renderCustomerMail({ subject, reference: ref, heading: mail.heading, about: request.subject, stage: mailStage(request), blocks: mail.blocks, preview: mail.preview, instanceName: instance.name, logo, colours, footnote: footnote(event, ref, settings.oneMailThread) }),
     };
   };
 }
@@ -248,6 +252,11 @@ async function isJunk(tx: Tx, request: NotifiableRequest) {
   const r = request as unknown as Record<string, unknown> & { requester?: { email?: string } };
   const subject = { ...r, requesterEmail: r.requester?.email ?? "", to: r.emailTo ?? [], cc: r.emailCc ?? [] } as unknown as CriteriaSubject;
   return evaluateCriteria(junk, subject);
+}
+
+/** Phase 442: an automatic mail to a customer about a request raised before the day those mails start from. */
+export async function isHeldAsOld(tx: Tx, event: string, request: { createdAt: Date }) {
+  return isCustomerMail(event) && heldAsOld(event, request.createdAt, (await getSetting("customerMail", tx)).raisedFrom, appTimeZone());
 }
 
 /**

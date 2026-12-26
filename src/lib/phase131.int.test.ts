@@ -51,7 +51,7 @@ describe("the survey's schedule", () => {
 
     await saveSetting("survey", { ...saved, enabled: true, schedule: "EVERY", everyNth: 7 });
     const a = await closedRequest(1);
-    await db.$transaction((tx) => maybeSendSurvey(tx, a.id, prefixes as never));
+    await db.$transaction((tx) => maybeSendSurvey(tx, a.id, prefixes as never, "closed"));
     expect(await sent(a.id)).toBe(1);
 
     // The desk's count with the next one is desk + 2. An N above 2 that divides it sends for the
@@ -61,16 +61,16 @@ describe("the survey's schedule", () => {
     const misses = Array.from({ length: 98 }, (_, i) => i + 3).find((k) => total % k !== 0)!;
     await saveSetting("survey", { ...saved, enabled: true, schedule: "NTH_ALL", everyNth: fits ?? misses });
     const b = await closedRequest(2);
-    await db.$transaction((tx) => maybeSendSurvey(tx, b.id, prefixes as never));
+    await db.$transaction((tx) => maybeSendSurvey(tx, b.id, prefixes as never, "closed"));
     expect(await sent(b.id)).toBe(fits ? 1 : 0);
 
     // Per requester: their third completed request with N = 3.
     await saveSetting("survey", { ...saved, enabled: true, schedule: "NTH_REQUESTER", everyNth: 3 });
     const c = await closedRequest(3);
-    await db.$transaction((tx) => maybeSendSurvey(tx, c.id, prefixes as never));
+    await db.$transaction((tx) => maybeSendSurvey(tx, c.id, prefixes as never, "closed"));
     expect(await sent(c.id)).toBe(1);
     const d = await closedRequest(4);
-    await db.$transaction((tx) => maybeSendSurvey(tx, d.id, prefixes as never));
+    await db.$transaction((tx) => maybeSendSurvey(tx, d.id, prefixes as never, "closed"));
     expect(await sent(d.id)).toBe(0);
   });
 });

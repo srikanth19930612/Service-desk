@@ -151,8 +151,9 @@ export default async function SlaEdit({ params, searchParams }: PageProps<"/admi
                     </label>
                     <label className="block">
                       <span className="text-slate-700">Reassign to</span>
-                      <select name={`${key}_reassign`} defaultValue={e?.reassignToId ?? ""} className="mt-1 block w-full rounded border border-slate-300 px-2 py-1">
+                      <select name={`${key}_reassign`} defaultValue={e?.toManager ? "manager" : (e?.reassignToId ?? "")} className="mt-1 block w-full rounded border border-slate-300 px-2 py-1">
                         <option value="">— Do not reassign —</option>
+                        <option value="manager">The technician&apos;s manager (then the next one up)</option>
                         {peopleOptions.map((p) => (
                           <option key={p.value} value={p.value}>
                             {p.label}

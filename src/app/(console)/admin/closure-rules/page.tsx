@@ -52,7 +52,7 @@ export default async function ClosureRulesPage({ searchParams }: PageProps<"/adm
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Closure rules" description="What must be filled in or finished before a record is completed. Automation is never held back by these rules." />
+      <PageHeader title="Closure rules" description="What must be filled in or finished before a record is completed. Automation is not held back by these rules, except where one says so." />
       <nav className="flex flex-wrap gap-1 border-b border-sd-border text-sm" aria-label="Closure rule modules">
         {TABS.map(([key, label]) => (
           <Link
@@ -87,6 +87,20 @@ export default async function ClosureRulesPage({ searchParams }: PageProps<"/adm
                 <Tick name="childrenClosed" label="All child requests must be closed" checked={rules.request.childrenClosed} />
                 <Tick name="confirmAcknowledgement" label="Ask the technician to confirm the requester accepted the fix before resolving or closing" checked={rules.request.confirmAcknowledgement} />
                 <Tick name="requireClosureComments" label="Mandate closure comments when closing" checked={rules.request.requireClosureComments} />
+              </section>
+              <section className="space-y-2">
+                <h2 className={section}>RCA report</h2>
+                <div className="flex flex-wrap items-center gap-2 text-[0.8667rem] text-slate-700">
+                  <label htmlFor="rca">A request closes only after its RCA report is uploaded</label>
+                  <select id="rca" name="rca" defaultValue={rules.request.rca} className="h-[2rem] rounded border border-sd-input px-2">
+                    <option value="NONE">— Not needed —</option>
+                    <option value="ALL">for every request</option>
+                    <option value="INCIDENT">for incidents only</option>
+                  </select>
+                </div>
+                <p className="text-xs text-slate-500">
+                  This one holds automatic closing back too: a resolved request stays resolved until the report is there. Cancelled, merged and rejected requests need none. Requesters do not see the report on the portal.
+                </p>
               </section>
               <section className="space-y-2">
                 <h2 className={section}>Closing requests associated with tasks and checklists</h2>

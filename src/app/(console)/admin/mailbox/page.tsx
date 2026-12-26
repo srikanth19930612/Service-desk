@@ -4,6 +4,7 @@ import { Badge, PageHeader, Table, Td } from "@/components/ui";
 import type { Prisma } from "@/generated/prisma/client";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { BOUNCE_TEXT, bouncesOf } from "@/lib/mail/bounce";
 import { formatDateTime } from "@/lib/time";
 import { retryEmail } from "./actions";
 import { pageNumber } from "@/lib/record-number";
@@ -12,6 +13,7 @@ const TABS = {
   received: { label: "Received", where: { direction: "INBOUND" } },
   sent: { label: "Sent", where: { direction: "OUTBOUND", status: "SENT" } },
   queued: { label: "Waiting to send", where: { direction: "OUTBOUND", status: { in: ["QUEUED", "SENDING"] } } },
+  returned: { label: "Did not arrive", where: { direction: "OUTBOUND", bouncedAt: { not: null } } },
   failed: { label: "Failed", where: { direction: "OUTBOUND", status: "FAILED" } },
 } satisfies Record<string, { label: string; where: Prisma.EmailMessageWhereInput }>;
 type TabKey = keyof typeof TABS;
@@ -38,7 +40,7 @@ export default async function MailboxPage({ searchParams }: PageProps<"/admin/ma
       orderBy: { createdAt: "desc" },
       skip: (page - 1) * PAGE,
       take: PAGE,
-      select: { id: true, direction: true, status: true, fromAddress: true, toAddresses: true, subject: true, createdAt: true, sentAt: true, attempts: true, lastError: true, note: true },
+      select: { id: true, direction: true, status: true, fromAddress: true, toAddresses: true, subject: true, createdAt: true, sentAt: true, attempts: true, lastError: true, note: true, bounces: true },
     }),
     db.emailMessage.count({ where }),
     Promise.all((Object.keys(TABS) as TabKey[]).map(async (k) => [k, await db.emailMessage.count({ where: TABS[k].where })] as const)),
@@ -75,6 +77,11 @@ export default async function MailboxPage({ searchParams }: PageProps<"/admin/ma
                 {m.subject || "(no subject)"}
               </Link>
               {m.lastError ? <p className="text-xs text-red-700">{m.lastError.slice(0, 160)}</p> : null}
+              {bouncesOf(m.bounces).map((b) => (
+                <p key={b.address} className="text-xs text-red-700">
+                  {b.address}: {BOUNCE_TEXT[b.kind]}
+                </p>
+              ))}
               {m.note ? <p className="text-xs text-slate-500">{m.note}</p> : null}
             </Td>
             <Td>

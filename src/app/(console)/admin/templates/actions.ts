@@ -7,7 +7,7 @@ import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { dbErrorToState, formToObject, type FormState } from "@/lib/form";
-import { ApprovalConfigSchema, parseQuestions, QuestionsSchema, TaskTemplatesSchema } from "@/lib/requests/catalog";
+import { ApprovalConfigSchema, parseQuestions, questionProblem, QuestionsSchema, TaskTemplatesSchema, tidyQuestions } from "@/lib/requests/catalog";
 import { logPii, questionPiiChanges } from "@/lib/privacy/pii-log";
 import { parseFieldConfig, TEMPLATE_FIELDS, type FieldConfig } from "@/lib/requests/form-fields";
 import { Prisma } from "@/generated/prisma/client";
@@ -62,13 +62,15 @@ export async function saveTemplate(id: string | null, _: FormState, formData: Fo
   if (questions.success && questions.data.some((q) => (q.type === "SELECT" || q.type === "MULTI") && !q.options?.length)) {
     catalogErrors.questions = ["Choice questions need at least one choice."];
   }
+  const unreachable = questions.success ? questionProblem(questions.data) : null;
+  if (unreachable) catalogErrors.questions = [unreachable];
   const costRaw = String(raw.cost ?? "").trim();
   const cost = costRaw ? Number(costRaw) : null;
   if (cost !== null && (!Number.isFinite(cost) || cost < 0)) catalogErrors.cost = ["Enter a positive amount."];
   if (Object.keys(catalogErrors).length) return { error: "Check the service catalog section.", fieldErrors: catalogErrors };
   const catalog = {
     serviceCategoryId: String(raw.serviceCategoryId ?? "") || null,
-    questions: questions.data!,
+    questions: tidyQuestions(questions.data!),
     approvalConfig: approvalConfig.data!,
     taskTemplates: taskTemplates.data!,
     visibility: { userGroupIds: list("visUserGroups"), siteIds: list("visSites"), departmentIds: list("visDepartments") },

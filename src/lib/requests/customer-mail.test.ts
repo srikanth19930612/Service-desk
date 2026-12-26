@@ -3,7 +3,7 @@ import { renderCustomerMail } from "@/lib/mail/customer-layout";
 import { contrast, MAIL_ACCENTS, mailColourErrors, mailColours, softOn } from "@/lib/mail/mail-colours";
 import { withInstanceName } from "@/lib/instance-name";
 import { noticeBody, noticeLink } from "@/lib/notification-text";
-import { customerText, detailRows, isCustomerMail, mailStage, replyNote } from "./customer-mail";
+import { customerText, detailRows, heldAsOld, isCustomerMail, mailStage, replyNote } from "./customer-mail";
 import { NOTIFICATION_EVENTS, PLACEHOLDERS, ruleText } from "./notification-events";
 import { PREVIOUS_TEXTS } from "./notification-previous";
 import { reopenWindowText, type ReplySettings } from "./reopen";
@@ -207,5 +207,25 @@ describe("the standard texts", () => {
     expect(ruleText(def, { ...old, body: `${old.body} Bye.` }).body).toBe(`${old.body} Bye.`);
     expect(ruleText(def, { ...old, subject: "Mine" })).toEqual({ ...old, subject: "Mine" });
     for (const event of Object.keys(PREVIOUS_TEXTS)) expect(NOTIFICATION_EVENTS.some((e) => e.event === event)).toBe(true);
+  });
+});
+
+describe("requests raised before the mails to customers start (Phase 442)", () => {
+  const zone = "Asia/Kolkata";
+  const held = (event: string, at: string, from: string | null = "2026-12-26") => heldAsOld(event, new Date(at), from, zone);
+
+  it("counts the day in the organisation's zone, and the day itself is not old", () => {
+    expect(held("request.closed.requester", "2026-12-25T18:29:59.999Z")).toBe(true);
+    expect(held("request.closed.requester", "2026-12-25T18:30:00Z")).toBe(false);
+    expect(held("request.closed.requester", "2026-12-04T10:00:00Z", null)).toBe(false);
+  });
+
+  it("holds back the automatic mails to customers only", () => {
+    const old = "2026-12-04T10:00:00Z";
+    const customer = NOTIFICATION_EVENTS.map((e) => e.event).filter(isCustomerMail);
+    expect(customer.filter((e) => !held(e, old)).sort()).toEqual(["request.approval.need_info.requester", "request.note.requester", "request.reply.requester"]);
+    const team = NOTIFICATION_EVENTS.map((e) => e.event).filter((e) => !isCustomerMail(e));
+    expect(team.filter((e) => held(e, old))).toEqual([]);
+    for (const e of ["business_rule", "custom_action"]) expect(held(e, old)).toBe(false);
   });
 });

@@ -13,12 +13,13 @@ import type { FilledTemplate } from "@/lib/requests/response-templates";
 import { db } from "@/lib/db";
 import { recordFieldDefs } from "@/lib/record-fields";
 import { searchSolutions, solutionRef, type SolutionViewer } from "@/lib/solutions/service";
-import { applySolution, resolveRequest, updateResourcesAction } from "../actions";
+import { addRcaAction, applySolution, resolveRequest, updateResourcesAction } from "../actions";
 import { QuestionFields } from "@/components/question-fields";
 import { parseQuestions } from "@/lib/requests/catalog";
 import type { RequestDetail } from "../detail-data";
 import { AcknowledgeBox } from "@/components/acknowledge-box";
 import { getSetting } from "@/lib/settings";
+import { rcaMissing, RCA_SLOT } from "@/lib/requests/rca";
 import { cookies } from "next/headers";
 import { HideEmptyFields } from "@/components/hide-empty-fields";
 import { HIDE_EMPTY_COOKIE } from "@/lib/hide-empty";
@@ -65,6 +66,8 @@ export async function DetailsTab({
   const completed = request.status.statusType === "COMPLETED";
   const statusChoice = resolutionStatusChoices(options.status, request.statusId, canClose);
   const askAcknowledgement = (await getSetting("closureRules")).request.confirmAcknowledgement;
+  const reports = request.attachments.filter((a) => a.slot === RCA_SLOT);
+  const rcaWanted = await rcaMissing(db, request);
   const [found, linked, customDefs, userDefs] = await Promise.all([
     solutionQuery ? searchSolutions({ q: solutionQuery, status: solutionSettings.approvedOnlySuggestions ? "APPROVED" : undefined, limit: 5, viewer: solutionViewer }) : null,
     db.requestSolution.findMany({
@@ -223,6 +226,12 @@ export async function DetailsTab({
               </Field>
             ) : null}
             {canClose ? <AcknowledgeBox show={askAcknowledgement} id="resolve-ack" /> : null}
+            {rcaWanted && canClose ? (
+              <Field label="RCA report" name="rcaFile" id="resolution-rca" hint="Needed before this request can be closed. It can wait while the request is only resolved.">
+                <input id="resolution-rca" type="file" name="rcaFile" className="block w-full text-sm" />
+                <FieldError name="rcaFile" />
+              </Field>
+            ) : null}
             <FieldError name="statusId" />
             <FieldError name="categoryId" />
             <FieldError name="closureComments" />
@@ -240,6 +249,33 @@ export async function DetailsTab({
           </Link>
         ) : null}
       </Card>
+
+      {/* Phase 450: the report on the cause; the desk's own, never shown on the portal. */}
+      {reports.length || rcaWanted ? (
+        <Card className="p-4" data-rca>
+          <h2 className="mb-1 font-semibold">RCA report</h2>
+          <p className="mb-3 text-xs text-slate-500">{rcaWanted ? "This request cannot be closed until the report is uploaded. " : ""}Only the service desk sees it.</p>
+          {reports.length ? (
+            <ul className="mb-3 space-y-1 text-sm">
+              {reports.map((a) => (
+                <li key={a.id}>
+                  <a href={`/attachments/${a.id}`} className="text-indigo-700 hover:underline">
+                    {a.fileName}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {canEdit ? (
+            <ActionForm action={addRcaAction.bind(null, request.id)} submitLabel={reports.length ? "Add another file" : "Upload report"} className="space-y-3">
+              <Field label="File" name="rcaFile" id="rca-file">
+                <input id="rca-file" type="file" name="rcaFile" className="block w-full text-sm" />
+                <FieldError name="rcaFile" />
+              </Field>
+            </ActionForm>
+          ) : null}
+        </Card>
+      ) : null}
 
       <Card className="p-4">
         <h2 className="mb-3 font-semibold">Knowledge base</h2>

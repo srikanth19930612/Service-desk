@@ -1,5 +1,6 @@
 // Default helpdesk configuration. Idempotent: existing rows (matched by name / key) are kept.
 import type { PrismaClient } from "../src/generated/prisma/client";
+import { ACCESS_QUESTIONS } from "../src/lib/requests/access-form";
 import { NOTIFICATION_EVENTS } from "../src/lib/requests/notification-events";
 
 type Named = { name: string; description?: string; color?: string };
@@ -339,11 +340,7 @@ async function seedCatalog(db: PrismaClient) {
       name: "Access to an application",
       description: "Get access to a business system you do not have yet",
       category: "Access and accounts",
-      questions: [
-        { id: "app", label: "Application", type: "TEXT", required: true },
-        { id: "level", label: "Access needed", type: "SELECT", required: true, options: ["Read only", "Edit", "Administrator"] },
-        { id: "why", label: "Why do you need it?", type: "PARAGRAPH", required: true },
-      ],
+      questions: ACCESS_QUESTIONS,
       approvalConfig: [{ approvers: [{ type: "manager" }] }],
       taskTemplates: [{ title: "Grant access and confirm with the requester", trigger: "approval" }],
     },

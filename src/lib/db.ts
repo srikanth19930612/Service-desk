@@ -1,5 +1,5 @@
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@/generated/prisma/client";
+import { PrismaClient, type Prisma } from "@/generated/prisma/client";
 // Every server path loads the database client, so every form's messages are the plain ones.
 import "@/lib/form-messages";
 
@@ -18,3 +18,6 @@ function createClient() {
 // Reuse one client across hot reloads in development.
 export const db = globalForPrisma.prisma ?? createClient();
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = db;
+
+/** Runs `work` in the caller's transaction when there is one, else in one of its own. */
+export const within = <T>(outer: Prisma.TransactionClient | undefined, work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> => (outer ? work(outer) : db.$transaction(work));

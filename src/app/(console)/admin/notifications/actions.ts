@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { DateTime } from "luxon";
 import * as z from "zod";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/session";
@@ -13,6 +14,7 @@ import { saveSetting } from "@/lib/settings";
 import { mailColourErrors } from "@/lib/mail/mail-colours";
 import { unknownCustomFieldError } from "@/lib/requests/criteria-fields";
 import { CriteriaSchema } from "@/lib/requests/criteria";
+import { appTimeZone } from "@/lib/time";
 
 const TemplateSchema = z.object({
   enabled: zCheckbox,
@@ -99,7 +101,6 @@ export async function resetTemplate(event: string): Promise<FormState> {
   return { ok: true };
 }
 
-/** Junk notification filter: requests matching these conditions send no notifications. */
 /** Phase 441: the colours of the mails to customers: the organisation's own, or two picked here. */
 export async function saveMailLook(_: FormState, formData: FormData): Promise<FormState> {
   const admin = await requireAdmin("admin.automation");
@@ -116,6 +117,20 @@ export async function saveMailLook(_: FormState, formData: FormData): Promise<Fo
   return { ok: true, message: "Colours saved. The next mails use them." };
 }
 
+/** Phase 442: customers get no automatic mail about requests raised before this day; empty for no limit. */
+export async function saveCustomerMailStart(_: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requireAdmin("admin.automation");
+  const raisedFrom = String(formData.get("raisedFrom") ?? "").trim() || null;
+  if (raisedFrom && !z.iso.date().safeParse(raisedFrom).success) return { fieldErrors: { raisedFrom: ["Enter a date."] } };
+  // A day still to come would silence the requests raised until then as well.
+  if (raisedFrom && raisedFrom > DateTime.now().setZone(appTimeZone()).toISODate()!) return { fieldErrors: { raisedFrom: ["Choose today or an earlier day. With a later day, new requests would send no mail either."] } };
+  await saveSetting("customerMail", { raisedFrom });
+  await audit({ actorId: admin.id, action: "update", entityType: "Setting.customerMail", changes: { raisedFrom } });
+  revalidatePath("/admin/notifications");
+  return { ok: true, message: raisedFrom ? "Date saved. Older requests send customers no automatic mail." : "Date removed. Requests of any age send mail." };
+}
+
+/** Junk notification filter: requests matching these conditions send no notifications. */
 export async function saveJunkFilter(_: FormState, formData: FormData): Promise<FormState> {
   const admin = await requireAdmin("admin.automation");
   let raw: unknown;

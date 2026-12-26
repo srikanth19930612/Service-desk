@@ -10361,6 +10361,154 @@ they were; every mail to a requester or a person kept informed (Phase 439) has t
 
 No migration.
 
+## Phase 442 — No automatic mail to customers about old requests (built)
+
+Asked for on 2026-12-25: once the mails to customers were switched on, closing the requests left over from
+before would have mailed each of those customers.
+
+- **Setup > Notification rules > Old requests**: "Mail customers about requests raised from", a day. Requests
+  raised before it send customers no automatic mail. Empty (the default) means no limit. Setting
+  `customerMail.raisedFrom`, a key of its own, as the junk filter's form writes its own key whole.
+- The day begins at midnight in the organisation's zone, and a request raised on it still sends mail. A day
+  still to come is refused: until then new requests would send nothing either.
+- **Held back**: every rule to a requester or a person kept informed, and the survey, which is then not
+  started either. Nothing is stored, so nothing goes out later when the day is changed.
+- **Still sent**: a technician's reply or public note, an approver's question to the requester, and every
+  mail to technicians, groups and approvers. Mails an administrator wrote into a business rule or a custom
+  action go to whoever they name.
+- A late reply that starts a new request (Phase 439) is answered, as the new one is raised today.
+- Tests: `customer-mail.test.ts`, `phase442.int.test.ts`, `e2e/phase442.spec.ts`.
+
+No migration.
+
+## Phase 443 — Three small faults (built)
+
+Found while the guides were written.
+
+- **The approval note on a catalog form** promised a mail that is off by default. It now says "We will email
+  you when it is decided." only while the rule `request.approval.decided.requester` is on
+  (`src/lib/requests/event-on.ts`), and "You can follow it under Requests." otherwise. The rule stays off.
+- **Move their approvals**, on the "Still with this person" card of someone switched off or unable to sign in
+  (`src/lib/users/move-approvals.ts`): what waits on them, later stages included, goes to another approver for
+  good, as a delegation stops counting when delegation is switched off. Requests, problems, changes, releases,
+  CAB votes and purchase order steps. Approvals others had delegated to them go back to those approvers.
+  - The new approver must be active and able to sign in, never the administrator who moves them; problems,
+    changes, releases and CAB votes need a technician, purchase steps the approval right and limit.
+  - Left where it is, and named with the reason: what the new approver raised or is already asked on.
+  - Only what waits now sends a mail. Each record's history and the audit log keep both names.
+  - Stage sign-offs are not moved: they follow the role on the change or release.
+- **Closure rules** moved from Automation to Helpdesk in Setup, as its page asks for the Helpdesk right. A role
+  with only the Automation right was shown a link it could not open.
+- Tests: `phase443.int.test.ts`, `e2e/phase443.spec.ts`.
+
+No migration.
+
+## Phase 445 — Voice typing in replies and notes (built)
+
+Asked for on 2026-12-26: a technician speaks and the mail is written. A version with an AI service was built as
+Phase 444 and set aside on its own branch, because the service is paid. This one costs nothing.
+
+- **Speak** on the reply and note form (`src/components/voice-typing.tsx`). The words show while they are heard;
+  **Stop** puts them at the end of the message. A reply that is still empty starts with "Hello <name>,". Nothing
+  is sent until the technician sends it; **Send** while the microphone is on stops it and sends nothing.
+- **The speech** is the browser's own recognition, in English or eight Indian languages. The words are typed in
+  the language spoken: nothing is translated or rewritten. In English, "comma", "full stop", "question mark",
+  "next line" and "new paragraph" become signs (`src/lib/voice-typing.ts`).
+- A browser without speech recognition shows no button. The desk never gets the sound; Chrome and Edge may send
+  it to their maker. **Setup > Request settings** switches the button off for everyone (`voiceTyping`, on).
+- The `Permissions-Policy` header allows the microphone to the desk's own pages (`microphone=(self)`).
+- Tests: `voice-typing.test.ts`, `e2e/phase445.spec.ts` with a stand-in for the browser's speech.
+
+No migration. With it: `sanitize-html` 2.18.2, `domutils` 4.1.2 and `mysql2` 3.26.7 for known holes; the older
+`domutils` inside `mailparser` was timed and is accepted until 31 January 2027 (`scripts/audit-deps.mjs`).
+
+## Phase 446 — The sign-in page as a ticket (built)
+
+Asked for on 2026-12-26 with a picture: in the dark theme half of the logo could not be seen, and the panel
+beside the form showed a made-up list and chart.
+
+- **One frame** (`src/components/auth-frame.tsx`, now through the `layout.tsx` of `/login`, `/forgot-password` and
+  `/reset-password`, so two-factor too): a ticket on the accent colour. The stub has the logo and the desk's
+  name and keeps one light colour in both themes; the form is the other part, in the theme's colours. On a
+  phone the stub is the top. The paper's shape is CSS only (`.ticket` in `globals.css`).
+- **Sign in with Microsoft** is a filled button; fields and buttons are 44px high. **Show** in the password field
+  shows what was typed. The heading is "Sign in", followed by the desk's name for a screen reader.
+- What a sign-in checks, its messages and its links are unchanged.
+- Tests: `e2e/phase446.spec.ts` (both themes, three widths, a logo in two dark and light colours).
+
+No migration.
+
+## Phase 447 — Escalations go up the managers, and take the request with them (built)
+
+- **Why:** the owner asked that an escalation reach the technician's manager with the whole email conversation and hand them the request, and that the same happen again to that manager's own manager when they cannot deal with it.
+- **The chain** (`nextManager` in `src/lib/requests/escalation-chain.ts`): the manager above whoever holds the request (Reports to). One who is switched off, not a technician, on leave, or the requester is passed over and their own manager tried. It stops at the top, and reporting lines that go round do not send a request back down. A manager who is an escalation contact as well still gets the request in their turn.
+  - This changes Phase 400: a technician's escalation goes to the manager of whoever has the request, and to their own only while nobody has it.
+- **The transfer:** the request is assigned to that manager in the same transaction (**Assign the request to that manager too**, Setup > Portal settings, on by default). The "assigned" mails are left out: the manager gets one mail, the requester none. The technician who had it gets a bell notice, unless they escalated it. With the escalation mail switched off the manager gets the usual "assigned" mail.
+  - Someone who may no longer open the request goes back to the list, which says that it moved.
+- **The mail** carries `{{request.conversation}}` (`conversation-mail.ts`): description, replies, messages and public notes, oldest first, with their pictures and files while they fit the mail limit. Private notes are counted, not sent: a manager who answers the mail quotes it. A conversation over 300,000 characters keeps the first message and the newest. `{{escalation.from}}` names who had the request. Rules whose text was never edited get the new one (`notification-previous.ts`).
+- **The next manager:** the band's **Escalate to** (name), with a reason, for whoever may mark the escalation handled (`passEscalationUp`). The escalation stays the same one: who raised it, why, and what the requester's portal shows do not change. History and audit: `request.escalation_passed`, never shown on the portal.
+- **By the clock:** an SLA level's **Reassign to** offers **The technician's manager (then the next one up)** (`SlaEscalation.toManager`, `escalateOnTime`). One manager per run of the worker, so two levels due together do not skip anyone.
+- **Line breaks:** a paragraph of a formatted staff mail keeps its line breaks (`renderEmailHtml`); its details ran together on one line before.
+- **Setup** names the active technicians who have no manager.
+- **Schema:** `SlaEscalation.toManager` (default false). Migration `20270101100000_phase447_escalation_chain`.
+- **Not covered:** a request nobody has has no manager above it: it goes to the contacts and the group, and is not assigned. No level is set to the manager until an admin chooses it. The SLA clock and the group do not change.
+- **Tests:** `src/lib/phase447.int.test.ts` (10): the chain, three people with one mail each and none to the requester, the private note left out, a manager who is a contact too, a pasted picture, a circle, the transfer off, the mail off, rights, and three SLA levels due at once. `conversation-mail.test.ts` (3). `e2e/phase447.spec.ts` (2).
+
+## Phase 448 — One email thread per ticket (built)
+
+- **Why:** the owner asked that a ticket's mails, from opening to closing, stay in one email conversation. Each notice had a subject of its own ("assigned", "resolved"), and mail programs open a new conversation when the subject changes.
+- **One subject:** every mail about a request goes out with the subject the ticket began with (`src/lib/mail/thread.ts`, `requestThread`). People who were on the email that made the request get `Re:` and that email's subject, with its Message-ID in References, so the desk's answers stand in their own conversation. Everyone else (portal tickets, technicians, managers) gets `[number] subject`. Correcting the request's subject later does not start another thread.
+- **What a mail is about** is still its heading, the bell and **Setup > Data > Mailbox**: `EmailMessage.subject` keeps the rule's subject and `sentSubject` what went out. Staff mails begin with the rule's subject as their first line. A forward keeps its own subject: it goes to an outsider.
+- **Setting:** **Request settings > Keep all emails about a request in one email conversation**, on by default. Off: subjects as before.
+- **Message-ID:** mails use the desk's own host name after the @ when no mail domain is set (never example.com).
+- **Schema:** `Request.mailSubject`, `mailMessageId`; `EmailMessage.sentSubject`. Requests from before use the mail that made them. Migration `20270101110000_phase448_ticket_mails` (also Phase 449).
+- **Not covered:** whether a mail program shows one conversation is its own choice. Mails sent before this phase keep their subjects.
+
+## Phase 449 — A mail that did not arrive is known, with the reason (built)
+
+- **Why:** delivery reports were ignored unread, so nobody knew that a customer's address was wrong.
+- **Reading a report** (`src/lib/mail/bounce.ts`): `multipart/report` with a delivery status. Kinds: wrong address (5.1.1, 5.1.10, 5.4.1, ...), refused by the other server (5.7.x), mailbox full, too large, other. A delay is not a failure. What our own server refuses while sending counts too.
+- **Believed only** when it names the Message-ID of a mail of ours and an address that mail went to (`takeBounce`): anyone can write such a report. It never raises, reopens or answers a request.
+- **Shown:** a band on the request with the reason and, for a wrong requester address, **Correct the address**; on the person's page and in the Requesters list; tab **Did not arrive** in the Mailbox. History and audit `email.undelivered`, not shown on the portal. The request's technician gets a notice (rule `request.mail_undelivered.technician`).
+- **It ends by itself** once the address is corrected, a mail comes from it, or a later mail to it has not come back for a day (`undeliverable`). A mail that was too large, or our own server being down, says nothing about the address.
+- **Schema:** `EmailMessage.bounces`, `bouncedAt`.
+
+## Phase 450 — No closing without the RCA report (built)
+
+- **Rule:** Closure rules > **A request closes only after its RCA report is uploaded**: not needed (default), every request, or incidents only (`closureRules.request.rca`, `src/lib/requests/rca.ts`).
+- It is asked for at **Closed**, not at Resolved, so the SLA clock stops when the fault is fixed. It holds everyone back: technicians, bulk and board, the requester's "Yes, it is fixed" (who reads that the team still has to add its report), email commands and the automatic closing, which leaves such requests resolved. One that a template or a business rule makes closed at once is made resolved. Mails then do not promise that the request closes by itself.
+- Cancelled, merged and rejected requests need none.
+- **The report** is a file of the request marked `Attachment.slot = "rca"`: other files never pass for it. It is uploaded in the **Close** box, with the resolution, or on the Details tab's **RCA report** card. Requesters do not see it: not in the portal's files or counts, and its address answers 404. History and audit `request.rca_added`.
+
+## Phase 451 — The feedback mail when a request is closed (built)
+
+- The survey can go out **when the request is closed** (default) or already when it is resolved (`survey.sendWhen`). Closing by the clock sends it too. Once per request; never for a merged or cancelled one. It is in the ticket's own email thread.
+- Before, it went out at resolving; closing later sent nothing. A desk that has the survey on gets the new moment with the update.
+
+## Phase 452 — Questions that explain themselves, and an access form (built)
+
+- **Template questions** gain a **description**, a meaning for each choice (one choice per line, `choice | what it means`; commas in a choice now work), **Ask it: only when** an earlier question has certain answers, and an arrow to move a question up. Questions that are not asked are neither required nor kept. A condition on an answer that is gone stops the save (`questionProblem`).
+- **Use the ready-made access form** fills in application, name if it is not listed, new / change / remove, level, how long, until when, needed by and why (`access-form.ts`). New desks get it in "Access to an application"; an existing desk's template changes only when an admin presses it and saves. Its list of applications is an example to replace.
+- **Schema:** none (`RequestTemplate.questions` is JSON).
+- **Tests for 448 to 452:** `src/lib/phase448.int.test.ts` (13), `bounce.test.ts` (6), `access-form.test.ts` (7), `e2e/phase448.spec.ts` (4).
+
+## Phase 460 — Customers, sites and service contracts from a spreadsheet (built)
+
+Asked for on 2026-12-26: the customers, their places and their maintenance contracts were kept in Excel, and the lists are renewed every year.
+
+- **Setup > Data > Import data** has two more kinds, **Customers and sites** and **Service contracts**. Both take an Excel workbook or a CSV. The reader (`src/lib/xlsx-read.ts`) needs no package: it opens the parts a list uses, within limits on size, rows and columns, reads no hidden sheet and refuses a file with a password. The other kinds still take a CSV.
+- **The check** says of every row whether it adds, updates, changes nothing or is left out, and why (`src/lib/imports/plan.ts`). A row left out does not hold up the others. Everything else is one transaction, written through the desk's own `saveCustomer` and `saveServiceContract`, so their checks and history apply.
+- **Finding the list** (`imports/table.ts`): the heading row may stand below a title, and of several sheets the one that fits best is read. Days are read day first. A column headed "Customer Name" beside a mail or a phone column is asked about, as it may hold a person.
+- **One customer, several spellings** (`customers/match.ts`): capitals, signs, "Ltd", "Pvt" and a short name in brackets do not count. Two that fit are a question, never a guess.
+- **Customers** (`imports/customers.ts`): a site without a customer goes under the one its row names, with its people and requests. The address and the contact go in the site's description. Nothing is taken away from a customer.
+- **Contracts** (`imports/contracts.ts`): found by the number, else by customer, name and first day; only what is filled in and differs changes. CAMC is read as CMC, NCAMC as AMC, and manpower as O&M. A new term is tied to the one it follows on from when customer and name agree and it starts within 45 days of the other's end, or when a **Renews** column says so (`linkRenewal`).
+- **No mail:** what is loaded counts as announced (`holdReminders`), both the end of a contract that is ending and visits within a week. Later ones are announced as usual. Visits are planned from today on.
+- **Rights:** customers need the right to manage the organization; contracts the right to create and edit contracts everywhere.
+- **Not covered:** old .xls files; mail domains and people of a customer; a contract that is gone from the file stays on the desk.
+- **Tests:** `src/lib/phase460.int.test.ts` (11), `src/lib/xlsx-read.test.ts` and `src/lib/imports/table.test.ts` (18), `e2e/phase460.spec.ts` (1). All names in them are made up.
+
+No migration.
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

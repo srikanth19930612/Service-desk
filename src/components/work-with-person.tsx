@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { Card } from "@/components/ui";
 import type { WorkWithPerson } from "@/lib/users/work-with-person";
 
@@ -7,7 +8,7 @@ import type { WorkWithPerson } from "@/lib/users/work-with-person";
  * them, on their page in Setup > Users. Highlighted once they are switched off, when automation
  * skips them (Phases 298–299) and the work has to be handed on by hand.
  */
-export function WorkWithPersonPanel({ work, active }: { work: WorkWithPerson; active: boolean }) {
+export function WorkWithPersonPanel({ work, active, children }: { work: WorkWithPerson; active: boolean; /** Phase 443: the form that moves their approvals. */ children?: ReactNode }) {
   const empty = !work.open.length && !work.namedIn.length;
   if (empty && active) return null;
   return (
@@ -77,6 +78,7 @@ export function WorkWithPersonPanel({ work, active }: { work: WorkWithPerson; ac
           ) : null}
         </>
       )}
+      {children}
     </Card>
   );
 }

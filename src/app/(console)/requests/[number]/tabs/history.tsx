@@ -17,6 +17,9 @@ const ACTION_LABELS: Record<string, string> = {
   "request.escalation_handled": "Escalation handled",
   "request.escalated_by_technician": "Escalated by a technician",
   "request.technician_escalation_handled": "Escalation handled",
+  "request.escalation_passed": "Escalated to the next manager",
+  "request.rca_added": "RCA report uploaded",
+  "email.undelivered": "Email did not arrive",
   "approval.info_requested": "More information asked of the requester",
   "approval.info_answered": "Requester answered",
   "request.editor_waiting": "Waiting for the editor",
@@ -28,6 +31,7 @@ const ACTION_LABELS: Record<string, string> = {
   "approval.restarted": "Approval restarted",
   "approval.delegated": "Approval delegated",
   "approval.delegation_taken_back": "Approval taken back",
+  "approval.moved": "Approval moved to someone else",
   "request.cancel_flag_rejected": "Request to cancel rejected",
   "comment.reply": "Reply sent",
   "comment.note": "Note added",
@@ -231,10 +235,10 @@ export async function HistoryTab({ requestId, number, timeZone, filter }: { requ
                         {data.kind === "RESPONSE" ? "Response" : "Resolution"} level {data.level}
                       </div>
                     ) : null}
-                    {e.action === "request.escalated" || e.action === "request.escalated_by_technician" ? (
+                    {e.action === "request.escalated" || e.action === "request.escalated_by_technician" || e.action === "request.escalation_passed" ? (
                       <div className="mt-1 text-xs text-slate-500">{data.to ? `Sent to ${data.to}` : "Sent to nobody: no escalation contacts, manager, technician or group to tell"}</div>
                     ) : null}
-                    {(e.action === "request.escalation_handled" || e.action === "request.technician_escalation_handled") && data.note ? <div className="mt-1 text-xs text-slate-500">{data.note}</div> : null}
+                    {(e.action === "email.undelivered" || e.action === "request.escalation_handled" || e.action === "request.technician_escalation_handled") && data.note ? <div className="mt-1 text-xs text-slate-500">{data.note}</div> : null}
                     {data.title ? <div className="mt-1 text-xs text-slate-500">{data.title}</div> : null}
                     {Array.isArray(data.files) && data.files.length ? <div className="mt-1 text-xs text-slate-500">{data.files.join(", ")}</div> : null}
                     {e.action.startsWith("checklist.") && data.name ? (

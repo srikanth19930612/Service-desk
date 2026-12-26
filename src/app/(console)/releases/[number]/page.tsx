@@ -137,6 +137,7 @@ const HISTORY_LABELS: Record<string, string> = {
   // Phase 262: ad-hoc delegation of one approval.
   "release.approval_delegated": "Approval delegated",
   "release.approval_delegation_taken_back": "Approval taken back",
+  "release.approval_moved": "Approval moved to someone else",
   "release.problem_linked": "Problem linked",
   "release.problem_unlinked": "Problem unlinked",
   "release.project_linked": "Project linked",

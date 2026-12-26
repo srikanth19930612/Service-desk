@@ -72,6 +72,8 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
       { href: "/admin/lookups/modes", label: "Modes" },
       { href: "/admin/lookups/request-types", label: "Request types" },
       { href: "/admin/lookups/closure-codes", label: "Closure codes" },
+      // Phase 443: here, not in Automation, as the page asks for the Helpdesk right.
+      { href: "/admin/closure-rules", label: "Closure rules" },
       { href: "/admin/lookups/task-types", label: "Task types" },
       { href: "/admin/lookups/worklog-types", label: "Worklog types" },
       { href: "/admin/custom-fields", label: "Additional request fields" },
@@ -181,7 +183,6 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
       { href: "/admin/custom-menu", label: "Custom menu" },
       { href: "/admin/global-variables", label: "Global variables" },
       { href: "/admin/auto-assign", label: "Technician auto-assign" },
-      { href: "/admin/closure-rules", label: "Closure rules" },
       { href: "/admin/notifications", label: "Notification rules" },
       { href: "/admin/delegation", label: "Delegation" },
       { href: "/admin/leave", label: "Technician leave" },

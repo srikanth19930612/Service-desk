@@ -166,6 +166,8 @@ const HISTORY_LABELS: Record<string, string> = {
   // Phase 262: ad-hoc delegation of one approval.
   "change.approval_delegated": "Approval delegated",
   "change.approval_delegation_taken_back": "Approval taken back",
+  "change.approval_moved": "Approval moved to someone else",
+  "change.cab_vote_moved": "CAB vote moved to someone else",
   // Phase 404: the workflow's steps.
   "change.approval_withdrawn": "Approval withdrawn",
   "change.flow_held": "Workflow step waiting",

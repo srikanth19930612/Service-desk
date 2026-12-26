@@ -6,6 +6,7 @@ import { portalVisibleWhere, requesterMaySeeSolution } from "@/lib/portal";
 import { attachmentOwner, recordAttachmentAccess } from "@/lib/record-attachments";
 import { sharedWith } from "@/lib/solutions/service";
 import { oneRequestWhere } from "@/lib/requests/scope";
+import { RCA_SLOT } from "@/lib/requests/rca";
 import { readStoredFile } from "@/lib/storage";
 import { sniffPicture } from "@/lib/rich-text/pictures";
 
@@ -61,6 +62,8 @@ export async function GET(req: Request, ctx: RouteContext<"/attachments/[id]">) 
     // when that is switched on); technicians go by their request permissions.
     const where = user.userType === "REQUESTER" ? { AND: [await portalVisibleWhere(user.id), { id: requestId }] } : oneRequestWhere(user, "view", requestId);
     if (!where || !(await db.request.findFirst({ where, select: { id: true } }))) return new Response("Not found", { status: 404 });
+    // Phase 450: nor the RCA report, unless they are of the desk.
+    if (user.userType === "REQUESTER" && attachment.slot === RCA_SLOT) return new Response("Not found", { status: 404 });
     // Requesters never see files attached to internal notes.
     if (user.userType === "REQUESTER" && attachment.comment?.kind === "NOTE" && !attachment.comment.isPublic) {
       return new Response("Not found", { status: 404 });

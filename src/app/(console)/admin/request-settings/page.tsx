@@ -97,6 +97,8 @@ export default async function RequestSettingsPage() {
             <Checkbox name="notePublicByDefault" label="Show note to requester" defaultChecked={requests.notePublicByDefault} />
             <Checkbox name="noteEmailTechnician" label="Email the technician of the note" defaultChecked={requests.noteEmailTechnician} />
           </fieldset>
+          <Checkbox name="oneMailThread" label="Keep all emails about a request in one email conversation, from the first to the closing one (they share one subject)" defaultChecked={requests.oneMailThread} />
+          <Checkbox name="voiceTyping" label="Technicians may speak replies and notes (Chrome and Edge may send the sound to their maker to turn it into text)" defaultChecked={requests.voiceTyping} />
           <Checkbox name="spotEdit" label="Change properties in place on the request page (otherwise only through Edit)" defaultChecked={requests.spotEdit} />
 
           <div className="mt-6 space-y-3 border-t border-sd-border pt-4">

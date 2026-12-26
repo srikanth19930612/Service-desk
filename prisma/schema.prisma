@@ -1087,8 +1087,15 @@ model EmailMessage {
   /// Outbound only (Phase 239): the notification rule that sent it (Setup > Notification templates), as
   /// "request.created.requester"; null for mail sent by hand and for mail queued before Phase 239.
   notificationEvent String?
+  /// Outbound only (Phase 448): the subject it goes out with when that is the request's one subject, so
+  /// all its mails stay in one email thread; `subject` then says what this mail is about.
+  sentSubject  String?
+  /// Outbound only (Phase 449): the addresses it did not reach, and why (MailBounce[], src/lib/mail/bounce.ts).
+  bounces      Json           @default("[]")
+  bouncedAt    DateTime?
   createdAt    DateTime       @default(now())
 
+  @@index([bouncedAt])
   @@index([direction, status, sendAfter])
   @@index([entityType, entityId])
 }
@@ -1475,6 +1482,9 @@ model Request {
   /// tested by the To and Cc conditions (the reference's business rules route mail with them).
   emailTo                 String[]             @default([])
   emailCc                 String[]             @default([])
+  /// Phase 448: the subject its mails keep (the email's that made it, else its first), and that email's Message-ID.
+  mailSubject             String?
+  mailMessageId           String?
 
   resolution      String?
   /// Phase 169: the resolution's formatting, kept like descriptionHtml.
@@ -1918,6 +1928,8 @@ model SlaEscalation {
   notifyTechnician Boolean        @default(false)
   notifyGroup      Boolean        @default(false)
   reassignToId     String?
+  /// Phase 447: hands the request to the manager above whoever has it (and mails them the conversation).
+  toManager        Boolean        @default(false)
 
   @@unique([slaId, kind, level])
 }

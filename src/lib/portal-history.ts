@@ -30,6 +30,7 @@ const APPROVAL_ACTIONS: Record<string, string> = {
   "approval.restarted": "Approval restarted",
   "approval.delegated": "Approval delegated",
   "approval.delegation_taken_back": "Approval taken back",
+  "approval.moved": "Approval moved to someone else",
   "approval.info_requested": "More information asked",
   "approval.info_answered": "Information given",
 };

@@ -1,13 +1,18 @@
 // Import wizard for go-live data: simple lists (sites, departments, technician groups,
 // categories, vendors), past requests and projects (Phase 146). Like the user and asset imports, every row is
 // checked first and nothing is written unless all rows are fine; then everything is written
-// in one transaction and the run is recorded in the import history.
+// in one transaction and the run is recorded in the import history. Customers and service contracts
+// (Phase 460) come from the spreadsheets people keep, so a row of theirs may be left out with the reason.
 import { csvRecords, CsvError } from "@/lib/assets/csv";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
+import { CONTRACT_IMPORT_COLUMNS, CONTRACT_IMPORT_SAMPLE, planContracts } from "@/lib/imports/contracts";
+import { CUSTOMER_IMPORT_COLUMNS, CUSTOMER_IMPORT_SAMPLE, planCustomers } from "@/lib/imports/customers";
+import type { PlannedImport, WizardRow } from "@/lib/imports/plan";
 import { PROJECT_IMPORT_COLUMNS, PROJECT_IMPORT_SAMPLE, validateProjectRows } from "@/lib/imports/projects";
 import { DateTime } from "luxon";
 import { appTimeZone } from "@/lib/time";
+import { XlsxError } from "@/lib/xlsx-read";
 
 export const WIZARD_MODULES = {
   sites: { label: "Sites", columns: ["name", "description", "time zone"], sample: "name,description,time zone\nPune Office,Second office,Asia/Kolkata" },
@@ -22,13 +27,15 @@ export const WIZARD_MODULES = {
       "subject,description,requester email,type,status,priority,category,technician email,group,site,created at,resolved at,resolution\nPrinter offline,Floor 2 printer,someone@example.com,incident,Closed,Medium,Hardware,,,,2026-01-05 10:30,2026-01-05 12:00,Restarted the spooler",
   },
   projects: { label: "Projects", columns: PROJECT_IMPORT_COLUMNS, sample: PROJECT_IMPORT_SAMPLE },
+  customers: { label: "Customers and sites", columns: CUSTOMER_IMPORT_COLUMNS, sample: CUSTOMER_IMPORT_SAMPLE },
+  contracts: { label: "Service contracts", columns: CONTRACT_IMPORT_COLUMNS, sample: CONTRACT_IMPORT_SAMPLE },
 } as const;
 export type WizardModule = keyof typeof WIZARD_MODULES;
 export const isWizardModule = (v: string): v is WizardModule => v in WIZARD_MODULES;
 export const MAX_WIZARD_ROWS = 3000;
-
-export type WizardRow = { line: number; label: string; existing: boolean; errors: string[]; apply: (tx: Tx) => Promise<void> };
-type Tx = Parameters<Parameters<typeof db.$transaction>[0]>[0];
+/** The imports that also take an Excel workbook, and that may leave rows out. */
+export const takesExcel = (m: WizardModule) => m === "customers" || m === "contracts";
+export type { WizardRow };
 
 const byName = <T extends { name: string }>(rows: T[], name: string) => rows.find((r) => r.name.toLowerCase() === name.trim().toLowerCase());
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -40,7 +47,18 @@ function readWhen(v: string): Date | null {
 }
 
 /** `ctx` names who imports and from which file, for what the rows write about themselves. */
-export async function validateWizard(module: WizardModule, text: string, ctx?: { actorId: string; fileName: string }): Promise<{ rows: WizardRow[]; error?: string }> {
+export async function validateWizard(module: WizardModule, source: string | Uint8Array, ctx?: { actorId: string; fileName: string }): Promise<PlannedImport> {
+  if (module === "customers" || module === "contracts") {
+    if (!ctx) throw new Error("Customers and contracts are imported on someone's behalf.");
+    try {
+      const plan = await (module === "customers" ? planCustomers : planContracts)(source, ctx.actorId, MAX_WIZARD_ROWS);
+      return plan.rows.length ? plan : { rows: [], error: "The file has no rows." };
+    } catch (err) {
+      if (err instanceof CsvError || err instanceof XlsxError) return { rows: [], error: err.message };
+      throw err;
+    }
+  }
+  const text = typeof source === "string" ? source : new TextDecoder().decode(source);
   let parsed;
   try {
     parsed = csvRecords(text, MAX_WIZARD_ROWS);
@@ -239,12 +257,15 @@ export async function applyWizard(module: WizardModule, fileName: string, rows: 
   if (rows.some((r) => r.errors.length)) throw new Error("Fix the rows with problems first.");
   return db.$transaction(
     async (tx) => {
-      for (const r of rows) await r.apply(tx);
-      const created = rows.filter((r) => !r.existing).length;
-      const updated = rows.length - created;
+      // Rows that change nothing, or are left out, are counted and not written.
+      const todo = rows.filter((r) => r.state !== "SAME" && r.state !== "SKIP");
+      for (const r of todo) await r.apply(tx);
+      const created = todo.filter((r) => !r.existing).length;
+      const updated = todo.length - created;
+      const skipped = rows.filter((r) => r.state === "SKIP").length;
       await tx.importRun.create({ data: { module, fileName: fileName.slice(0, 200), rows: rows.length, created, updated, createdById: actorId } });
-      await audit({ actorId, action: "import", entityType: module, changes: { fileName, created, updated } }, tx);
-      return { created, updated };
+      await audit({ actorId, action: "import", entityType: module, changes: { fileName, created, updated, ...(skipped ? { skipped } : {}) } }, tx);
+      return { created, updated, ...(rows.some((r) => r.state) ? { skipped } : {}) };
     },
     { timeout: 180_000 },
   );

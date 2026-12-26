@@ -51,6 +51,8 @@ export const SETTINGS = {
   requests: z.object({
     incidentPrefix: z.string().max(10).default("INC-"),
     servicePrefix: z.string().max(10).default("SR-"),
+    /** Phase 448: every mail about a request keeps one subject, so mail programs show them as one conversation. */
+    oneMailThread: z.boolean().default(true),
     /** Let technicians pick a priority other than the impact x urgency matrix result. */
     allowPriorityOverride: z.boolean().default(true),
     /** A public note from a technician counts as the first response. */
@@ -61,6 +63,8 @@ export const SETTINGS = {
     notePublicByDefault: z.boolean().default(false),
     /** New notes email the assigned technician by default (the box can be unticked per note). */
     noteEmailTechnician: z.boolean().default(true),
+    /** Phase 445: a Speak button on replies and notes; the technician's browser types the words. */
+    voiceTyping: z.boolean().default(true),
     /** "Quick incident" for technicians: a short incident form in the New menu (Alt+Q). */
     quickIncident: z.boolean().default(false),
     /** Technicians appear in the requester list of the request form (the reference's default). */
@@ -205,6 +209,8 @@ export const SETTINGS = {
      */
     allowEscalate: z.boolean().default(true),
     escalateToManager: z.boolean().default(true),
+    /** Phase 447: the request is assigned to that manager too, so it moves up with the escalation. */
+    escalateTransfer: z.boolean().default(true),
     escalationUserIds: z.preprocess(
       (v) => (v === undefined ? undefined : (Array.isArray(v) ? v : [v]).filter((x) => x !== "")),
       z.array(z.string().min(1).max(64)).max(50).default([]),
@@ -294,6 +300,8 @@ export const SETTINGS = {
      * only way before Phase 131, so the default).
      */
     schedule: z.enum(["EVERY", "NTH_ALL", "NTH_REQUESTER"]).default("NTH_REQUESTER"),
+    /** Phase 451: at which moment: once the request is closed, or already when it is resolved. */
+    sendWhen: z.enum(["CLOSED", "RESOLVED"]).default("CLOSED"),
     /** The N of the two counted schedules (1 = every request). */
     everyNth: z.number().int().min(1).max(100).default(1),
     /** Days the survey link stays valid. */
@@ -576,6 +584,13 @@ export const SETTINGS = {
     main: z.string().regex(/^#[0-9a-f]{6}$/i).nullable().default(null),
     mark: z.string().regex(/^#[0-9a-f]{6}$/i).nullable().default(null),
   }),
+  /**
+   * Phase 442: requests raised before this day (YYYY-MM-DD, in the organisation's zone) send customers no
+   * automatic mail. Apart from `notifications`, which the junk filter's form writes whole. Null: no limit.
+   */
+  customerMail: z.object({
+    raisedFrom: z.iso.date().nullable().default(null),
+  }),
   /** What `npm run db:seed:sample` created, so Setup can remove it again. */
   sampleData: z.object({
     loadedAt: z.string().nullable().default(null),
@@ -600,6 +615,8 @@ export const SETTINGS = {
         /** Ask the technician to confirm the requester accepted the fix before resolving. */
         confirmAcknowledgement: z.boolean().default(false),
         requireClosureComments: z.boolean().default(false),
+        /** Phase 450: which requests close only once their RCA report is uploaded. */
+        rca: z.enum(["NONE", "INCIDENT", "ALL"]).default("NONE"),
         /** Move the request on its own when every task (and / or checklist) is finished. */
         autoComplete: z.enum(["NONE", "RESOLVED", "CLOSED"]).default("NONE"),
         autoCompleteWhen: z.enum(["TASKS", "CHECKLISTS", "BOTH"]).default("TASKS"),

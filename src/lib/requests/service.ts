@@ -31,6 +31,7 @@ import { evaluateRules, type RuleOutcome, type SettableField } from "./rules";
 import { activeSettable } from "@/lib/automation/active-values";
 import { computeDueDates, matchSla, pauseClock, pickableSla, resumeClock, serviceSla, type SlaState } from "./sla";
 import { maybeSendSurvey } from "./survey";
+import { rcaAsked, rcaMissing, RCA_NEEDED, RCA_REQUESTER } from "./rca";
 import { createApprovalStages, createTemplateTasks, planApprovals } from "./template-plan";
 import { runTriggers } from "@/lib/automation/triggers";
 import { runCustomActions } from "@/lib/automation/run";
@@ -443,7 +444,8 @@ export async function createRequest(
     /** The request editor the requester named, when the template has the Editor field. */
     editorId?: string | null;
     /** Raised by email: the addresses the email was sent to and copied to. */
-    email?: { to: string[]; cc: string[] };
+    /** Phase 448: `messageId` and `subject` are the email's own: the answers go out in its thread. */
+  email?: { to: string[]; cc: string[]; messageId?: string | null; subject?: string };
     /** The portal: the standard fields the template's requester view let the requester fill in. */
     portalFields?: readonly string[];
     /** The rich-text editor's formatting (Phase 169). */
@@ -583,7 +585,12 @@ export async function createRequest(
       if (auto) f.technicianId = auto;
 
       // SLA.
-      const status = await tx.status.findUniqueOrThrow({ where: { id: String(f.statusId) } });
+      let status = await tx.status.findUniqueOrThrow({ where: { id: String(f.statusId) } });
+      // Phase 450: one a template or a business rule makes closed at once waits, resolved, for its RCA report.
+      if (status.systemKey === "closed" && (await rcaAsked(tx, { kind: data.kind, mergedIntoId: null, approvalStatus: "NOT_CONFIGURED" }))) {
+        status = await statusByKey(tx, "resolved");
+        f.statusId = status.id;
+      }
       // Service requests may take the SLA picked on the form (Request settings).
       const srMode = data.kind === "SERVICE_REQUEST" ? settings.srSlaMode : "CONDITION";
       const pickedSla = srMode === "CONDITION" ? null : await pickableSla(tx, data.slaId, (f.siteId as string) ?? null);
@@ -634,6 +641,9 @@ export async function createRequest(
           emailsToNotify: (f.emailsToNotify as string[] | undefined) ?? [],
           emailTo: f.emailTo as string[],
           emailCc: f.emailCc as string[],
+          // Phase 448: what its mails go by, whatever its subject is changed to later.
+          mailSubject: (options.email?.subject || data.subject).slice(0, 500),
+          mailMessageId: options.email?.messageId ?? null,
           resolution: data.resolution ?? null,
           customFields: custom.values,
           slaId: sla?.id ?? null,
@@ -761,6 +771,8 @@ export async function updateRequest(
     quietStatus?: boolean;
     /** The rich-text editor's formatting (Phase 169); saved even when only the formatting changed. */
     html?: RequestHtml;
+    /** Phase 447: no "assigned" mails (technician and requester): an escalation's own mail tells the new technician. */
+    quietAssign?: boolean;
     /** Phase 259: a hand-off to a backup already decided: the backup is not checked again (one hop). */
     noLeaveMove?: boolean;
     /**
@@ -911,6 +923,12 @@ export async function updateRequest(
     // A person closing a resolved request is checked again: closing may need more (closure code,
     // comments). The auto-close job closes resolved requests as they are.
     const closingNow = newStatus.systemKey === "closed" && before.status.systemKey !== "closed";
+    // Phase 450: no closing without the RCA report, by anyone or anything.
+    if (closingNow && (await rcaMissing(tx, { id, kind: String(next.kind), mergedIntoId: before.mergedIntoId, approvalStatus: before.approvalStatus }))) {
+      const asker = actor.id === before.requesterId ? await tx.user.findUnique({ where: { id: before.requesterId }, select: { userType: true } }) : null;
+      if (asker?.userType === "REQUESTER") throw new RequestError(RCA_REQUESTER, { statusId: [RCA_REQUESTER] });
+      throw new RequestError(`This request cannot be closed yet. ${RCA_NEEDED}`, { statusId: [RCA_NEEDED] });
+    }
     if ((completing && (newStatus.systemKey === "resolved" || newStatus.systemKey === "closed")) || (closingNow && actor.type !== "system")) {
       const errors: Record<string, string[]> = {};
       if (closure.requireResolution && !String(next.resolution ?? "").trim()) errors.resolution = ["Add a resolution before resolving or closing."];
@@ -1123,14 +1141,14 @@ export async function updateRequest(
 
     const full = await loadNotifiable(tx, id);
     const extra = { "actor.name": actor.name };
-    if (full.technicianId && full.technicianId !== before.technicianId && full.technicianId !== actor.id) {
+    if (full.technicianId && full.technicianId !== before.technicianId && full.technicianId !== actor.id && !options.quietAssign) {
       await notifyRequest(tx, "request.assigned.technician", full, [full.technician?.email], settings, extra);
     }
     // Phase 439: one mail to the requester per change: the status mail names the technician, so
     // "assigned" and "updated" go only to someone who has not just heard.
     const statusTold = newStatus.id !== before.statusId ? await tellStatus(tx, before.status, newStatus, full, settings, extra, { actor, quiet: options.quietStatus }) : [];
     const untoldRequester = () => (statusTold.includes(full.requester.email.toLowerCase()) ? [] : [full.requester.email]);
-    if (full.technicianId && full.technicianId !== before.technicianId) {
+    if (full.technicianId && full.technicianId !== before.technicianId && !options.quietAssign) {
       statusTold.push(...(await notifyRequest(tx, "request.assigned.requester", full, untoldRequester(), settings, extra)));
     }
     // Updates by technicians: the requester, the followers and the group may hear about them.
@@ -1142,7 +1160,7 @@ export async function updateRequest(
     if (newStatus.id !== before.statusId && (newStatus.systemKey === "resolved" || newStatus.systemKey === "closed") && full.emailsToNotify.length) {
       await notifyRequest(tx, newStatus.systemKey === "resolved" ? "request.resolved.cc" : "request.closed.cc", full, full.emailsToNotify, settings, extra);
     }
-    if (newStatus.id !== before.statusId && completing && (newStatus.systemKey === "resolved" || newStatus.systemKey === "closed")) await maybeSendSurvey(tx, id, settings);
+    if (newStatus.id !== before.statusId && (newStatus.systemKey === "resolved" || newStatus.systemKey === "closed")) await maybeSendSurvey(tx, id, settings, newStatus.systemKey);
     if (newStatus.id !== before.statusId && newStatus.systemKey === "closed") {
       await notifyRequest(tx, "request.closed.picked", full, await pickedTechnicianEmails(tx, "request.closed.picked", actor.id), settings, extra);
     }

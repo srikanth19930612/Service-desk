@@ -123,7 +123,8 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
       sla: { select: { name: true } },
       department: { select: { name: true } },
       createdBy: { select: { name: true } },
-      attachments: { where: { commentId: null } },
+      // Not the RCA report (Phase 450), which is the desk's own.
+      attachments: { where: { commentId: null, slot: null } },
       comments: {
         where: PUBLIC_COMMENTS,
         orderBy: { createdAt: "asc" },

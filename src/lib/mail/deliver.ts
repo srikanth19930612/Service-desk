@@ -8,6 +8,9 @@ import { createHash } from "node:crypto";
 import { outgoingConfig, smtpOptions, type OutgoingConfig } from "./config";
 import { graphTransport } from "./graph";
 import { senderHeaders } from "./outbox";
+import { sendRefusals, type MailBounce } from "./bounce";
+import { noteUndelivered } from "./undelivered";
+import { isCustomerMail } from "@/lib/requests/customer-mail";
 
 const MAX_ATTEMPTS = 5;
 
@@ -76,6 +79,7 @@ export async function deliverQueuedEmails(batchSize = 25, given?: Pick<Transport
       data: { status: "SENDING", attempts: { increment: 1 } },
     });
     if (claimed.count === 0) continue;
+    let refused: Omit<MailBounce, "at">[] = [];
 
     try {
       // Files are streamed from storage; one gone since the mail was queued is left out and noted.
@@ -91,8 +95,9 @@ export async function deliverQueuedEmails(batchSize = 25, given?: Pick<Transport
           cc: msg.ccAddresses.length ? msg.ccAddresses : undefined,
           bcc: msg.bccAddresses.length ? msg.bccAddresses : undefined,
           attachments: present.length ? present : undefined,
-          subject: msg.subject,
-          text: msg.textBody ?? undefined,
+          subject: msg.sentSubject ?? msg.subject,
+          // Phase 448: with the request's one subject, a staff mail's text says first what it is about (a customer's has its heading).
+          text: msg.textBody && msg.sentSubject && !(msg.notificationEvent && isCustomerMail(msg.notificationEvent)) ? `${msg.subject}\n\n${msg.textBody}` : (msg.textBody ?? undefined),
           html: msg.htmlBody ? withInstanceName(msg.htmlBody, name) : undefined,
           messageId: msg.messageId ?? undefined,
           inReplyTo: msg.inReplyTo ?? undefined,
@@ -104,6 +109,8 @@ export async function deliverQueuedEmails(batchSize = 25, given?: Pick<Transport
           where: { id: msg.id },
           data: { status: "SENT", sentAt: new Date(), messageId: msg.messageId ?? info.messageId ?? null, lastError: note },
         });
+        // Phase 449: taken for some people, refused for others.
+        refused = sendRefusals(info);
       } else {
         console.log(`[mail:dev] to=${msg.toAddresses.join(",")} subject="${msg.subject}"${present.length ? ` files=${present.length}` : ""}`);
         await db.emailMessage.update({ where: { id: msg.id }, data: { status: "SENT", sentAt: new Date(), lastError: note } });
@@ -112,7 +119,10 @@ export async function deliverQueuedEmails(batchSize = 25, given?: Pick<Transport
     } catch (err) {
       const attempts = msg.attempts + 1;
       // A mail Microsoft 365 refuses as too large fails at once: another try would not mend it.
-      const failed = attempts >= MAX_ATTEMPTS || (err as { permanent?: boolean } | null)?.permanent === true;
+      // Phase 449: nor would it when the server knows none of the addresses.
+      refused = sendRefusals(err);
+      const nobody = refused.length > 0 && refused.every((r) => r.kind === "ADDRESS") && refused.length >= new Set([...msg.toAddresses, ...msg.ccAddresses, ...msg.bccAddresses].map((a) => a.toLowerCase())).size;
+      const failed = attempts >= MAX_ATTEMPTS || nobody || (err as { permanent?: boolean } | null)?.permanent === true;
       const error = String(err instanceof Error ? err.message : err).slice(0, 1000);
       await db.emailMessage.update({
         where: { id: msg.id },
@@ -132,8 +142,14 @@ export async function deliverQueuedEmails(batchSize = 25, given?: Pick<Transport
           type: "ERROR",
           probableCause: error,
         });
-      }
+        // Its request says so too, with the server's own words.
+        if (!refused.length) {
+          const kind = /too large/i.test(error) ? "SIZE" : "OTHER";
+          refused = msg.toAddresses.map((a) => ({ address: a.toLowerCase(), kind, code: null, detail: error.slice(0, 500) }));
+        }
+      } else refused = [];
     }
+    if (refused.length) await noteUndelivered(msg.id, refused).catch((err) => console.error(`[mail] could not note the refusals of ${msg.id}`, err));
   }
   return { processed: due.length, sent };
 }

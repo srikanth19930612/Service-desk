@@ -34,7 +34,8 @@ export const PLACEHOLDERS: Record<string, string> = {
   "follower.name": "The follower added or removed",
   "follower.change": "added or removed",
   "email.subject": "Subject of the email",
-  "email.reason": "Why the email did not become a request",
+  "email.reason": "Why the email did not become a request, or why it did not arrive",
+  "email.address": "The address an email did not reach",
   "cancel.reason": "Why the requester asks to cancel, or why it was refused",
   "group.waiting": "How long the request has waited unpicked",
   "approval.question": "The approver's question (Need more info)",
@@ -42,6 +43,8 @@ export const PLACEHOLDERS: Record<string, string> = {
   "editor.name": "The request's editor",
   "escalation.reason": "Why the requester escalated the request",
   "escalation.to": "Who a requester's escalation went to",
+  "escalation.from": "Who had the request before it was escalated",
+  "request.conversation": "The whole conversation, first message to last, without private notes (escalation mails only)",
   "escalation.note": "The note left when the escalation was marked handled",
 };
 
@@ -287,6 +290,14 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     audience: "Assigned technician",
     subject: "[{{request.ref}}] {{requester.name}} replied: {{request.subject}}",
     body: "{{requester.name}} added a message to {{request.ref}}:\n\n{{comment.body}}\n\n{{request.link}}",
+  },
+  {
+    // Phase 449: a mail server sent it back, or refused it.
+    event: "request.mail_undelivered.technician",
+    label: "Email did not arrive",
+    audience: "Assigned technician",
+    subject: "[{{request.ref}}] Email did not reach {{email.address}}",
+    body: "An email about {{request.ref}} ({{request.subject}}) did not arrive.\n\n{{email.reason}}\n\nIf the address is wrong, correct it on the requester's page. Until then, reach {{requester.name}} another way.\n\n{{request.link}}",
   },
   {
     event: "request.note.technician",
@@ -606,7 +617,7 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     label: "Request escalated by the requester",
     audience: "The technician's manager and the escalation contacts (Setup > Portal settings); else the request's technician or group",
     subject: "[{{request.ref}}] Escalated by {{actor.name}}: {{request.subject}}",
-    body: '{{actor.name}} escalated {{request.ref}} "{{request.subject}}" from the self-service portal.\n\nReason: {{escalation.reason}}\n\nSent to: {{escalation.to}}\nTechnician: {{technician.name}}\nGroup: {{group.name}}\nStatus: {{request.status}}\nPriority: {{request.priority}}\n\nMark the escalation handled on the request page once it is dealt with.\n\n{{request.link}}',
+    body: '{{actor.name}} escalated {{request.ref}} "{{request.subject}}" from the self-service portal.\n\nReason: {{escalation.reason}}\n\nAssigned to: {{technician.name}}\nBefore the escalation: {{escalation.from}}\nSent to: {{escalation.to}}\nGroup: {{group.name}}\nStatus: {{request.status}}\nPriority: {{request.priority}}\n\nMark the escalation handled on the request page once it is dealt with, or pass it to the next manager there.\n\n{{request.link}}\n\nThe whole conversation, from the first message to the last:\n\n{{request.conversation}}',
   },
   {
     // Phase 400: internal, technicians only.
@@ -614,7 +625,7 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
     label: "Request escalated by a technician",
     audience: "The escalating technician's manager, the escalation contacts (Setup > Portal settings) and the technicians and group they picked",
     subject: "[{{request.ref}}] Escalated by {{actor.name}}: {{request.subject}}",
-    body: '{{actor.name}} escalated {{request.ref}} "{{request.subject}}".\n\nReason: {{escalation.reason}}\n\nSent to: {{escalation.to}}\nRequester: {{requester.name}}\nTechnician: {{technician.name}}\nGroup: {{group.name}}\nStatus: {{request.status}}\nPriority: {{request.priority}}\n\nThe requester is not notified. Mark the escalation handled on the request page once it is dealt with.\n\n{{request.link}}',
+    body: '{{actor.name}} escalated {{request.ref}} "{{request.subject}}".\n\nReason: {{escalation.reason}}\n\nAssigned to: {{technician.name}}\nBefore the escalation: {{escalation.from}}\nSent to: {{escalation.to}}\nRequester: {{requester.name}} (not notified)\nGroup: {{group.name}}\nStatus: {{request.status}}\nPriority: {{request.priority}}\n\nMark the escalation handled on the request page once it is dealt with, or pass it to the next manager there.\n\n{{request.link}}\n\nThe whole conversation, from the first message to the last:\n\n{{request.conversation}}',
   },
   {
     // Phase 399: quiet to requesters until an admin switches it on.

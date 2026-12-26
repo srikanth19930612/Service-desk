@@ -16,6 +16,7 @@ import { db } from "@/lib/db";
 import { removedKept, saveUserGroups } from "@/lib/group-members";
 import { changeRequesterRoleId } from "@/lib/portal-changes";
 import { REQUEST_VIEW_SCOPE_KEYS, viewScopeToStore } from "@/lib/portal-view-scope";
+import { moveApprovals, MoveApprovalsError, type MoveResult } from "@/lib/users/move-approvals";
 import { changeToRequester, ToRequesterError, type ToRequesterResult } from "@/lib/users/to-requester";
 import { dbErrorToState, parseForm, zCheckbox, zIdList, zOptionalId, zOptionalText, zText, type FormState } from "@/lib/form";
 import { customerIdForEmail } from "@/lib/customers/service";
@@ -231,4 +232,27 @@ export async function resetTwoFactor(id: string): Promise<FormState> {
   await turnOff(id, { actorId: admin.id, ip: clientIp((await headers()).get("x-forwarded-for")) });
   revalidatePath(`/admin/users/${id}`);
   return { ok: true, message: "Two-factor sign-in was reset, and the user was signed out." };
+}
+
+/** Phase 443: gives what waits on the approval of someone who has left to another person. */
+export async function moveApprovalsAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requireAdmin("admin.users");
+  const outOfReach = await personOutOfReach(id, admin.grants);
+  if (outOfReach) return { error: outOfReach };
+  let result: MoveResult;
+  try {
+    result = await moveApprovals(id, String(formData.get("approverEmail") ?? ""), { id: admin.id, name: admin.name });
+  } catch (err) {
+    if (err instanceof MoveApprovalsError) return err.fieldErrors ? { fieldErrors: err.fieldErrors } : { error: err.message };
+    throw err;
+  }
+  revalidatePath("/", "layout");
+  const { to, moved, returned, left } = result;
+  const parts = [
+    moved ? `${moved} moved to ${to}.` : null,
+    returned ? `${returned} given back to the approver who had delegated ${returned === 1 ? "it" : "them"}.` : null,
+    left.length ? `Still with them: ${left.slice(0, 10).map((l) => `${l.name} (${l.why})`).join(", ")}${left.length > 10 ? ` and ${left.length - 10} more` : ""}.` : null,
+  ].filter(Boolean);
+  const message = parts.join(" ") || "Nothing was waiting on their approval any more.";
+  return moved || returned || !left.length ? { ok: true, message } : { error: message };
 }

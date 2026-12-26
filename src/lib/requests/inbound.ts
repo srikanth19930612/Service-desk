@@ -17,6 +17,8 @@ import { takeReply } from "./follow-up";
 import { replyOutcome } from "./reopen";
 import { linkRequestAsset } from "@/lib/cmdb/links";
 import { ownAddresses } from "@/lib/mail/server";
+import type { BounceReport } from "@/lib/mail/bounce";
+import { takeBounce } from "@/lib/mail/undelivered";
 import { senderRefusal, type SenderAuth } from "@/lib/mail/sender-auth";
 import { customerIdForEmail } from "@/lib/customers/service";
 
@@ -170,6 +172,12 @@ async function processOne(msg: EmailMessage): Promise<{ requestId?: string; prob
   const own = await ownAddresses();
   const mail = await getSetting("mail");
   // Phase 338: the automatic senders listed in Setup (monitoring alerts) still raise requests.
+  // Phase 449: a returned mail is no request, but it says that one of ours did not arrive.
+  const report = ((msg.headers ?? {}) as { bounce?: BounceReport }).bounce;
+  if (report) {
+    const said = await takeBounce(report);
+    if (said) return { ignored: said };
+  }
   const loop = loopReason(msg, own, mail.automatedSenders);
   if (loop) return { ignored: loop };
 
@@ -315,7 +323,7 @@ async function processOne(msg: EmailMessage): Promise<{ requestId?: string; prob
       ...(Object.keys(customFields).length ? { customFields } : {}),
     },
     actor,
-    { source: "email", files, email: { to: msg.toAddresses, cc: msg.ccAddresses } },
+    { source: "email", files, email: { to: msg.toAddresses, cc: msg.ccAddresses, messageId: msg.messageId, subject: msg.subject } },
   );
   await noteSkipped(created.id, skipped, actor);
   // Portal setting: the requester's own assets are included with requests raised by email.

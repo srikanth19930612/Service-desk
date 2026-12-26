@@ -3,6 +3,7 @@ import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form"
 import { Card, Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { getSetting } from "@/lib/settings";
 import { choiceLabel } from "@/lib/kept-choices";
 import { APPROVAL_PARTIES, CI_PEOPLE, MODULE_PLACEHOLDERS, NOTIFICATION_EVENTS, PLACEHOLDERS, pickedFor, ruleText } from "@/lib/requests/notification-events";
 import { isCustomerMail } from "@/lib/requests/customer-mail";
@@ -43,6 +44,7 @@ export default async function NotificationEdit({ params }: PageProps<"/admin/not
             ).map((r) => ({ value: r.key, label: choiceLabel(r.name, r.isActive) }))
           : [];
   const mod = def.module ?? "request";
+  const { oneMailThread } = await getSetting("requests");
   const placeholders = mod === "request" ? PLACEHOLDERS : MODULE_PLACEHOLDERS[mod];
 
   return (
@@ -115,7 +117,16 @@ export default async function NotificationEdit({ params }: PageProps<"/admin/not
               <FieldError name="repeatDays" />
             </Field>
           ) : null}
-          <Field label="Subject" name="subject">
+          {/* Phase 448: a request's mails share one subject; this one names the mail inside the desk. */}
+          <Field
+            label="Subject"
+            name="subject"
+            hint={
+              (def.module ?? "request") === "request" && oneMailThread
+                ? "Shown in the bell and on the request. The email itself keeps the request's one subject, so all its emails stay in one conversation (Request settings)."
+                : undefined
+            }
+          >
             <Input name="subject" defaultValue={text.subject} />
             <FieldError name="subject" />
           </Field>

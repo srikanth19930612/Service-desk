@@ -4,7 +4,7 @@
 // as vendor contracts are: no new right, so a desk that is already running needs no new role.
 import { Prisma } from "@/generated/prisma/client";
 import { audit } from "@/lib/audit";
-import { db } from "@/lib/db";
+import { db, within } from "@/lib/db";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { scopeFor } from "@/lib/permissions";
@@ -230,8 +230,12 @@ function percent(v: string | number | null | undefined): Prisma.Decimal | null |
   return Number.isFinite(n) && n >= 0 && n <= 100 ? new Prisma.Decimal(n.toFixed(2)) : "bad";
 }
 
-/** Creates a contract (id null) or changes one. Changing its term or its visits a year plans the visits not yet done again. */
-export async function saveServiceContract(actorId: string, id: string | null, input: ServiceContractInput): Promise<ServiceContractResult> {
+/**
+ * Creates a contract (id null) or changes one. Changing its term or its visits a year plans the
+ * visits not yet done again. Inside a caller's own transaction (`outer`, Phase 460) a refusal
+ * writes nothing, and the caller decides whether the rest goes on.
+ */
+export async function saveServiceContract(actorId: string, id: string | null, input: ServiceContractInput, outer?: Prisma.TransactionClient): Promise<ServiceContractResult> {
   if (input.endDate.getTime() < input.startDate.getTime()) return refused("endDate", "The end date is before the start date.");
   const amount = input.value === null || input.value === undefined || input.value === "" ? null : Number(input.value);
   if (amount !== null && (!Number.isFinite(amount) || amount < 0 || amount >= 1e12)) return refused("value", "Enter an amount such as 125000.00.");
@@ -264,7 +268,7 @@ export async function saveServiceContract(actorId: string, id: string | null, in
     if (n != null && (!Number.isInteger(n) || n < 0 || n > max)) return refused(field, `Enter a whole number from 0 to ${max}.`);
   }
 
-  return db.$transaction(async (tx) => {
+  return within(outer, async (tx) => {
     const current = id ? await tx.serviceContract.findUnique({ where: { id }, include: { _count: { select: { requests: true } } } }) : null;
     if (id && !current) return refused("name", "This contract no longer exists.");
     const customer = await tx.customer.findUnique({ where: { id: input.customerId }, select: { id: true, name: true, isActive: true, accountManagerId: true } });
@@ -502,6 +506,38 @@ export async function renewServiceContract(actorId: string, id: string, endDate:
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") return refused("endDate", "This contract has already been renewed.");
     throw err;
   }
+}
+
+/**
+ * Phase 460: ties a contract to the earlier one it follows on from, where both were made on their
+ * own (imported): the earlier one shows its renewal and is no longer announced as ending. Gives
+ * the reason when they cannot be tied.
+ */
+export async function linkRenewal(tx: Prisma.TransactionClient, actorId: string, id: string, earlierId: string): Promise<string | null> {
+  const rows = await tx.serviceContract.findMany({ where: { id: { in: [id, earlierId] } }, select: { id: true, number: true, customerId: true, startDate: true, renewedFromId: true, renewedBy: { select: { id: true, number: true } } } });
+  const [now, old] = [rows.find((c) => c.id === id), rows.find((c) => c.id === earlierId)];
+  if (!now || !old || now === old) return "The earlier contract no longer exists.";
+  if (now.renewedFromId === old.id) return null;
+  if (now.customerId !== old.customerId) return `${serviceContractRef(old.number)} is another customer's contract.`;
+  if (now.startDate.getTime() <= old.startDate.getTime()) return `${serviceContractRef(old.number)} did not start before this contract.`;
+  if (now.renewedFromId) return "This contract already follows on from another one.";
+  if (old.renewedBy) return `${serviceContractRef(old.number)} has already been renewed, by ${serviceContractRef(old.renewedBy.number)}.`;
+  await tx.serviceContract.update({ where: { id }, data: { renewedFromId: old.id } });
+  await audit({ actorId, action: "renew", entityType: "ServiceContract", entityId: old.id, changes: { renewal: serviceContractRef(now.number) } }, tx);
+  await audit({ actorId, action: "update", entityType: "ServiceContract", entityId: now.id, changes: { renewalOf: serviceContractRef(old.number) } }, tx);
+  return null;
+}
+
+/**
+ * Phase 460: takes the announcements that are due already as made, so that loading a year's
+ * contracts sends no mail the next night: a contract inside its reminder period (it still shows as
+ * Ending soon) and a visit within the week. What comes due later is announced as always.
+ */
+export async function holdReminders(tx: Prisma.TransactionClient, id: string, now = new Date()): Promise<void> {
+  const c = await tx.serviceContract.findUnique({ where: { id }, select: { startDate: true, endDate: true, canceledAt: true, notifyDaysBefore: true, remindedForEnd: true } });
+  if (!c) return;
+  if (serviceContractState(c, now) === "EXPIRING" && c.remindedForEnd?.getTime() !== c.endDate.getTime()) await tx.serviceContract.update({ where: { id }, data: { remindedForEnd: c.endDate } });
+  await tx.serviceVisit.updateMany({ where: { contractId: id, doneOn: null, remindedAt: null, plannedFor: { lte: new Date(now.getTime() + VISIT_DUE_DAYS * DAY_MS) } }, data: { remindedAt: now } });
 }
 
 /** Cancels a contract from now: requests made after this no longer fall under it. */

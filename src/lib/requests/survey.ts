@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import type { FormState } from "@/lib/form";
 import { getSetting, type SettingValue } from "@/lib/settings";
 import { SURVEY_PAGE_TEXT, type SurveyTexts } from "@/lib/survey-translation";
-import { NOTIFY_INCLUDE, notifyRequest } from "./notify";
+import { isHeldAsOld, NOTIFY_INCLUDE, notifyRequest } from "./notify";
 
 type Tx = Prisma.TransactionClient | typeof db;
 
@@ -23,15 +23,20 @@ export type SurveySchedule = "EVERY" | "NTH_ALL" | "NTH_REQUESTER";
 export const surveyEvery = (schedule: SurveySchedule, everyNth: number) => (schedule === "EVERY" ? 1 : everyNth);
 
 /**
- * Sends a survey for a request that has just been resolved or closed, once per request.
+ * Sends a survey for a request that has just been resolved or closed, once per request. Phase 451:
+ * when it is closed, unless the settings ask for it already when it is resolved (one closed at once
+ * gets it either way); never for one closed because it was merged into another.
  * Runs inside the transaction that completed the request.
  */
-export async function maybeSendSurvey(tx: Tx, requestId: string, prefixes: SettingValue<"requests">) {
+export async function maybeSendSurvey(tx: Tx, requestId: string, prefixes: SettingValue<"requests">, at: "resolved" | "closed") {
   const survey = await getSetting("survey", tx);
-  if (!survey.enabled) return;
+  if (!survey.enabled || (at === "resolved" && survey.sendWhen === "CLOSED")) return;
   const existing = await tx.surveyResponse.findUnique({ where: { requestId }, select: { id: true } });
   if (existing) return;
   const request = await tx.request.findUniqueOrThrow({ where: { id: requestId }, include: NOTIFY_INCLUDE });
+  if (request.mergedIntoId) return;
+  // Phase 442: its mail would be held back, so there is no survey to wait for.
+  if (await isHeldAsOld(tx, "survey.requester", request)) return;
   // Every request needs no count; the counted schedules count the desk's completed requests or the requester's.
   const completed =
     survey.schedule === "EVERY"

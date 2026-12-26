@@ -463,7 +463,10 @@ export function SidePanel({
                           <a href={`/attachments/${a.id}`} className="text-indigo-700 hover:underline">
                             {a.fileName}
                           </a>{" "}
-                          <span className="text-xs text-slate-400">{formatSize(a.size)}</span>
+                          <span className="text-xs text-slate-400">
+                            {a.slot === "rca" ? "RCA report, " : ""}
+                            {formatSize(a.size)}
+                          </span>
                           {/* Phase 316: a request's own files can be removed, as a problem's can (Phase 179).
                               Formless: with spot edit on, these rows sit inside the properties form. */}
                           {canEdit ? (

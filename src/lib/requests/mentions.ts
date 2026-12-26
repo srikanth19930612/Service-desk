@@ -31,7 +31,8 @@ export function markMentionsHtml(html: string, names: Set<string>) {
   });
 }
 
-async function mayView(tx: Tx, userId: string, requestId: string) {
+/** Whether this person may open the request, by their roles now. */
+export async function mayView(tx: Tx, userId: string, requestId: string) {
   const ctx = await loadUserContext(userId);
   const where = ctx ? oneRequestWhere(ctx, "view", requestId) : null;
   return where ? (await tx.request.count({ where })) > 0 : false;

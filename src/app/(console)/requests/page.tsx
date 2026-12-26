@@ -466,8 +466,17 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
       />
     ) : null;
 
+  // Phase 447: the person escalated a request they may no longer open, now that a manager has it.
+  const escalatedAway = typeof sp.escalated === "string" && /^\d{1,10}$/.test(sp.escalated) ? sp.escalated : null;
   return (
     <ListScreen
+      above={
+        escalatedAway ? (
+          <p role="status" data-escalated-away className="rounded-t-xl border-b border-green-200 bg-green-50 px-4 py-3 text-sm text-green-900 md:px-6">
+            Request {escalatedAway} is escalated and now with the manager. It has left your requests.
+          </p>
+        ) : undefined
+      }
       selector={
         <ViewSelector
           title={groupView ? groupView.name : VIEWS[p.view]}

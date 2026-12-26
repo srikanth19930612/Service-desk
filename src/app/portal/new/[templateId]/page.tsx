@@ -15,6 +15,7 @@ import { db } from "@/lib/db";
 import { editorCandidatesWhere, loadPortalProfile, peopleInScope, visibleTemplates } from "@/lib/portal";
 import { parseApprovalConfig, parseQuestions } from "@/lib/requests/catalog";
 import { formFieldProps, formFieldsFor, templateOverrides } from "@/lib/requests/custom-fields";
+import { eventIsOn } from "@/lib/requests/event-on";
 import { formRulesForPage } from "@/lib/requests/form-rules-page";
 import { parseDefaults, parseFieldConfig } from "@/lib/requests/form-fields";
 import { helpCardOf } from "@/lib/requests/template-help";
@@ -52,6 +53,8 @@ export default async function PortalNewRequest({ params, searchParams }: PagePro
   const config = parseFieldConfig(template.fieldConfig);
   const formRules = await formRulesForPage(template.kind, template.id, config, customDefs);
   const needsApproval = parseApprovalConfig(template.approvalConfig).length > 0;
+  // Phase 443: a mail is promised only while the rule that sends it is on.
+  const mailsDecision = needsApproval && (await eventIsOn("request.approval.decided.requester"));
   // The template's requester view: which fields requesters see, where, and which only show.
   const layout = requesterLayoutOf(template.requesterLayout);
   const shown = requesterShown(layout);
@@ -66,7 +69,7 @@ export default async function PortalNewRequest({ params, searchParams }: PagePro
   // The line under the header: what the service is, whether it needs approval and what it costs.
   const hintLines = [
     template.description,
-    needsApproval ? "This request needs approval before work starts. We will email you when it is approved." : null,
+    needsApproval ? `This request needs approval before work starts. ${mailsDecision ? "We will email you when it is decided." : "You can follow it under Requests."}` : null,
     portal.showCosts && template.cost ? `Cost: ${money(template.cost)}${template.costNote ? ` · ${template.costNote}` : ""}` : null,
   ].filter((line): line is string => Boolean(line));
   const helpCard = helpCardOf(template);

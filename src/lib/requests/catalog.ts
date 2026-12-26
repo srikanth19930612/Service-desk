@@ -19,6 +19,10 @@ export const QuestionSchema = z.object({
   required: z.boolean().default(false),
   help: z.string().max(500).optional(),
   options: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
+  /** Phase 452: what a choice means, by choice; shown with the drop-down. */
+  optionHelp: z.record(z.string().max(200), z.string().trim().max(300)).optional(),
+  /** Phase 452: asked only when an earlier question was answered with one of these. */
+  showWhen: z.object({ id: z.string().min(1).max(40), values: z.array(z.string().min(1).max(200)).min(1).max(50) }).optional(),
   /** Phase 252: the answer holds personally identifiable information (PII)... */
   pii: z.boolean().optional(),
   /** ...and is erased when the requester is anonymized (set in Privacy settings). */
@@ -87,13 +91,67 @@ export type Answer = { id: string; label: string; value: string };
 export const answerField = (questionId: string) => `answer.${questionId}`;
 export const isAnswerField = (field: string) => field.startsWith("answer.");
 
+/** The answers a question can be waited on for: its choices, or yes and no. */
+export const answersOf = (q: Question): string[] => (q.type === "YES_NO" ? ["Yes", "No"] : q.type === "SELECT" || q.type === "MULTI" ? (q.options ?? []) : []);
+
+/**
+ * Phase 452: the questions to ask, given the answers so far (each question's answers as a list). One
+ * waiting on a question that is itself not asked is not asked either. Shared by the form and its check.
+ */
+export function askedQuestions(questions: Question[], answers: (q: Question) => string[]): Question[] {
+  const given = new Map<string, string[]>();
+  const asked: Question[] = [];
+  for (const q of questions) {
+    if (q.showWhen && !q.showWhen.values.some((v) => given.get(q.showWhen!.id)?.includes(v))) continue;
+    asked.push(q);
+    given.set(q.id, answers(q));
+  }
+  return asked;
+}
+
+/** What stops a condition from ever working: it waits on a later question, or an answer that is gone. */
+export function questionProblem(questions: Question[]): string | null {
+  for (const [i, q] of questions.entries()) {
+    if (!q.showWhen) continue;
+    const on = questions.slice(0, i).find((x) => x.id === q.showWhen!.id);
+    if (!on || q.showWhen.values.some((v) => !answersOf(on).includes(v))) return `"${q.label}" is asked only for an answer that is no longer on the form above it. Set "Ask it" again.`;
+  }
+  return null;
+}
+
+/** The questions as they are kept: a description only for the choices there are. */
+export function tidyQuestions(questions: Question[]): Question[] {
+  return questions.map(({ optionHelp, options, help, ...q }) => {
+    const choice = q.type === "SELECT" || q.type === "MULTI";
+    const kept = choice ? Object.fromEntries((options ?? []).flatMap((o) => (optionHelp?.[o] ? [[o, optionHelp[o]]] : []))) : {};
+    return { ...q, ...(help?.trim() ? { help: help.trim() } : {}), ...(choice ? { options: [...new Set(options ?? [])] } : {}), ...(Object.keys(kept).length ? { optionHelp: kept } : {}) };
+  });
+}
+
+/**
+ * Phase 452: the choices a stored answer names. Several are kept as one text with commas between them,
+ * and a choice may have a comma of its own, so the text is read by the choices, longest first.
+ */
+export function pickedChoices(q: Question, value: string): string[] {
+  let rest = `, ${value}, `;
+  const found = new Set<string>();
+  for (const o of [...(q.options ?? [])].sort((a, b) => b.length - a.length)) {
+    if (!rest.includes(`, ${o}, `)) continue;
+    found.add(o);
+    rest = rest.replace(`, ${o}, `, ", ");
+  }
+  return (q.options ?? []).filter((o) => found.has(o));
+}
+
 /** Validates form input for the template questions (fields named q_<id>). */
 export function readAnswers(questions: Question[], form: FormData): { answers: Answer[]; errors: Record<string, string[]> } {
   const answers: Answer[] = [];
   const errors: Record<string, string[]> = {};
-  for (const q of questions) {
+  const posted = (q: Question) => form.getAll(`q_${q.id}`).map((v) => String(v).trim()).filter(Boolean);
+  // Phase 452: a question that waits on another answer is only asked, and only kept, when it was given.
+  for (const q of askedQuestions(questions, (x) => (x.type === "YES_NO" ? posted(x).map((v) => (v === "yes" ? "Yes" : "No")) : posted(x)))) {
     const key = `q_${q.id}`;
-    const raw = form.getAll(key).map((v) => String(v).trim()).filter(Boolean);
+    const raw = posted(q);
     let value = q.type === "MULTI" ? raw.join(", ") : (raw[0] ?? "");
     if (q.type === "YES_NO" && value) value = value === "yes" ? "Yes" : "No";
     if (!value) {

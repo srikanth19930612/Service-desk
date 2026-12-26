@@ -32,6 +32,19 @@ export const PREVIOUS_TEXTS: Record<string, { subject: string; body: string }[]>
       body: "Hello {{requester.name}},\n\nYour request {{request.ref}} is now closed. Thank you for contacting the service desk.",
     },
   ],
+  // Before Phase 447.
+  "request.escalated": [
+    {
+      subject: "[{{request.ref}}] Escalated by {{actor.name}}: {{request.subject}}",
+      body: '{{actor.name}} escalated {{request.ref}} "{{request.subject}}" from the self-service portal.\n\nReason: {{escalation.reason}}\n\nSent to: {{escalation.to}}\nTechnician: {{technician.name}}\nGroup: {{group.name}}\nStatus: {{request.status}}\nPriority: {{request.priority}}\n\nMark the escalation handled on the request page once it is dealt with.\n\n{{request.link}}',
+    },
+  ],
+  "request.escalated_by_technician": [
+    {
+      subject: "[{{request.ref}}] Escalated by {{actor.name}}: {{request.subject}}",
+      body: '{{actor.name}} escalated {{request.ref}} "{{request.subject}}".\n\nReason: {{escalation.reason}}\n\nSent to: {{escalation.to}}\nRequester: {{requester.name}}\nTechnician: {{technician.name}}\nGroup: {{group.name}}\nStatus: {{request.status}}\nPriority: {{request.priority}}\n\nThe requester is not notified. Mark the escalation handled on the request page once it is dealt with.\n\n{{request.link}}',
+    },
+  ],
   "request.escalation_handled.requester": [
     {
       subject: "[{{request.ref}}] Your escalation was handled: {{request.subject}}",

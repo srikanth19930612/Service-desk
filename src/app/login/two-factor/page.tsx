@@ -1,4 +1,3 @@
-import { AuthFrame } from "@/components/auth-frame";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
@@ -27,7 +26,7 @@ export default async function TwoFactorPage() {
   if (stage === "enrol" && !setup && !mailStep) redirect("/login");
 
   return (
-    <AuthFrame>
+    <>
       <h1 className="text-[1.625rem] font-semibold tracking-[-0.03em] text-sd-title">Two-factor sign-in</h1>
       {stage === "verify" ? (
         <p className="mt-1 mb-6 text-[0.875rem] text-sd-muted">Open the authenticator app on your phone and enter the code it shows for {instance.name}.</p>
@@ -58,9 +57,9 @@ export default async function TwoFactorPage() {
         <p className="mt-1 mb-6 text-[0.875rem] text-sd-muted">No code is needed for your account any more.</p>
       )}
       <CodeForm stage={mailStep ? "mail" : setup ? "enrol" : stage === "verify" ? "verify" : "none"} />
-      <Link href="/login" className="mt-5 block text-center text-[0.8125rem] font-medium text-indigo-700 hover:underline">
+      <Link href="/login" className="mt-5 block w-fit text-sm font-medium text-indigo-700 hover:underline">
         Sign in as someone else
       </Link>
-    </AuthFrame>
+    </>
   );
 }

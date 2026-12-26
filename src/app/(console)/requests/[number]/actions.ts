@@ -7,7 +7,7 @@ import { changeEditor } from "@/lib/requests/editors";
 import { askForInfo } from "@/lib/requests/need-info";
 import { delegateApproval, takeBackApproval } from "@/lib/requests/approval-delegation";
 import { acceptCancelFlag, rejectCancelFlag } from "@/lib/requests/cancel-flags";
-import { closeEscalation, describeRecipients, isEscalationRecipient, raiseTechnicianEscalation } from "@/lib/requests/escalations";
+import { closeEscalation, describeRecipients, isEscalationRecipient, passEscalationUp, raiseTechnicianEscalation } from "@/lib/requests/escalations";
 import { getSetting } from "@/lib/settings";
 
 import { fromLocalInput } from "@/lib/local-time";
@@ -17,6 +17,7 @@ import { isSpanError, worklogSpan } from "@/lib/requests/worklog-entry";
 import { readResolutionWorklog } from "@/lib/requests/resolution-extras";
 import { recordHistory } from "@/lib/requests/history";
 import { removeRequestFile } from "@/lib/requests/files";
+import { addRcaReport } from "@/lib/requests/rca";
 import { deleteNote, editNote } from "@/lib/requests/note-edits";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -133,9 +134,34 @@ export async function deleteNoteAction(commentId: string): Promise<FormState> {
   return { ok: true, message: "Note deleted." };
 }
 
+const rcaFilesOf = (formData: FormData) => formData.getAll("rcaFile").filter((f): f is File => f instanceof File && f.size > 0);
+
+/** Phase 450: the RCA report's own form (Details). */
+export async function addRcaAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user, request } = await guard(id, "edit");
+  if (!request) return { error: "You cannot edit this request." };
+  const r = await addRcaReport(id, rcaFilesOf(formData), user);
+  if ("error" in r) return { fieldErrors: { rcaFile: [r.error] } };
+  refresh(request.number);
+  return { ok: true, message: "RCA report uploaded." };
+}
+
+/** Phase 450: a report chosen on a form that closes the request is kept first, so the closing finds it. */
+async function takeRca(id: string, number: number, user: CurrentUser, formData: FormData): Promise<FormState> {
+  const files = rcaFilesOf(formData);
+  if (!files.length) return undefined;
+  const r = await addRcaReport(id, files, user);
+  if ("error" in r) return { fieldErrors: { rcaFile: [r.error] } };
+  // Kept even when the closing is then refused for something else: the page no longer asks for it.
+  refresh(number);
+  return undefined;
+}
+
 export async function quickUpdate(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const { user, request } = await guard(id, "edit");
   if (!request) return { error: "You cannot edit this request." };
+  const rcaProblem = await takeRca(id, request.number, user, formData);
+  if (rcaProblem) return rcaProblem;
   const raw = formToObject(formData);
   // The properties panel's in-place editing can be switched off (Close and Cancel still use this).
   if (raw.spotEdit && !(await getSetting("requests")).spotEdit) return { error: "Change the request with Edit." };
@@ -248,6 +274,10 @@ export async function resolveRequest(id: string, _: FormState, formData: FormDat
     description: String(formData.get("wlDescription") ?? ""),
   });
   if ("error" in wl) return { fieldErrors: { wlMinutes: [wl.error] } };
+  const editor = await guard(id, "edit");
+  if (!editor.request) return { error: "You cannot edit this request." };
+  const rcaProblem = await takeRca(id, editor.request.number, editor.user, formData);
+  if (rcaProblem) return rcaProblem;
   const state = await applyResolution(id, formData);
   if (!state?.ok) return state;
   const { user, request } = await guard(id, "edit");
@@ -833,26 +863,52 @@ export async function rejectCancelFlagAction(id: string, _: FormState, formData:
   return { ok: true, message: "The request stays open." };
 }
 
+/** The request's number when the signed-in technician may deal with its escalation, else null. */
+async function mayHandleEscalation(id: string): Promise<number | null> {
+  const { user, request } = await guard(id, "edit");
+  if (request) return request.number;
+  const viewed = await guard(id, "view");
+  const r = viewed.request ? await db.request.findUnique({ where: { id }, select: { number: true, escalationToIds: true, escalationToGroupId: true, archivedAt: true } }) : null;
+  return r && !r.archivedAt && (await isEscalationRecipient(db, r, user.id)) ? r.number : null;
+}
+
 /**
  * Phase 399: marks a requester's escalation handled. Whoever may edit the request may, and so may
  * the people it went to (a manager may have no edit right on it), while they can still open it.
  */
 export async function handleEscalationAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
-  const { user, request } = await guard(id, "edit");
-  let number = request?.number;
-  if (!request) {
-    const viewed = await guard(id, "view");
-    const r = viewed.request ? await db.request.findUnique({ where: { id }, select: { number: true, escalationToIds: true, escalationToGroupId: true, archivedAt: true } }) : null;
-    if (!r || r.archivedAt || !(await isEscalationRecipient(db, r, user.id))) return { error: "You cannot edit this request." };
-    number = r.number;
-  }
+  const { user } = await guard(id, "view");
+  const number = await mayHandleEscalation(id);
+  if (number === null) return { error: "You cannot edit this request." };
   try {
     await closeEscalation(id, String(formData.get("note") ?? ""), actorOf(user));
   } catch (err) {
     return fail(err);
   }
-  refresh(number!);
+  refresh(number);
   return { ok: true, message: "Escalation marked handled." };
+}
+
+/** Phase 447: a request that moved out of what the person may see: back to the list, which says where it went, not to a missing page. */
+async function leaveIfMoved(id: string, number: number) {
+  if (!(await guard(id, "view")).request) redirect(`/requests?escalated=${number}`);
+}
+
+/** Phase 447: the open escalation goes to the next manager up. The same people may do it as may mark it handled. */
+export async function passEscalationAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { user } = await guard(id, "view");
+  const number = await mayHandleEscalation(id);
+  if (number === null) return { error: "You cannot edit this request." };
+  let message: string;
+  try {
+    const next = await passEscalationUp(id, String(formData.get("reason") ?? ""), { ...actorOf(user), id: user.id });
+    message = `Escalated to ${next.name}.`;
+  } catch (err) {
+    return fail(err);
+  }
+  await leaveIfMoved(id, number);
+  refresh(number);
+  return { ok: true, message };
 }
 
 /** Phase 400: a technician who may edit the request escalates it (internal: the requester is not told). */
@@ -863,13 +919,16 @@ export async function escalateAction(id: string, _: FormState, formData: FormDat
     userIds: formData.getAll("userIds").map(String).filter(Boolean).slice(0, 50),
     groupId: String(formData.get("groupId") ?? ""),
   };
+  let message: string;
   try {
     const to = await raiseTechnicianEscalation(id, String(formData.get("reason") ?? ""), picks, { ...actorOf(user), id: user.id });
-    refresh(request.number);
-    return { ok: true, message: `Escalated to ${describeRecipients(to)}.` };
+    message = `Escalated to ${describeRecipients(to)}.`;
   } catch (err) {
     return fail(err);
   }
+  await leaveIfMoved(id, request.number);
+  refresh(request.number);
+  return { ok: true, message };
 }
 
 /** Hand the editor's update to someone else while the request waits for it. */

@@ -16,9 +16,11 @@ export default async function PortalSettingsPage() {
   const [survey, technicians, groups] = await Promise.all([
     getSetting("survey"),
     // Phase 399: the escalation contacts to choose from (and any picked before who is now inactive).
-    db.user.findMany({ where: { userType: "TECHNICIAN", OR: [{ isActive: true }, { id: { in: portal.escalationUserIds } }] }, orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true }, take: 1000 }),
+    db.user.findMany({ where: { userType: "TECHNICIAN", OR: [{ isActive: true }, { id: { in: portal.escalationUserIds } }] }, orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true, reportingToId: true }, take: 1000 }),
     db.technicianGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } }),
   ]);
+  // Phase 447: escalations stop at a technician with nobody above them.
+  const unmanaged = technicians.filter((t) => t.isActive && !t.reportingToId).map((t) => t.name);
   return (
     <div className="space-y-8">
       <PageHeader title="Portal settings" description="What requesters can do in the self-service portal, the knowledge base, and the satisfaction survey." />
@@ -70,7 +72,14 @@ export default async function PortalSettingsPage() {
           <fieldset className="space-y-2 rounded border border-sd-border p-3" data-escalation-settings>
             <legend className="px-1 text-sm font-medium text-slate-700">Escalations</legend>
             <Checkbox name="allowEscalate" label="Requesters can escalate their open requests, giving a reason" defaultChecked={portal.allowEscalate} />
-            <Checkbox name="escalateToManager" label="Send escalations to the technician's manager (Reporting to, on the technician's own page)" defaultChecked={portal.escalateToManager} />
+            <Checkbox name="escalateToManager" label="Send escalations to the technician's manager (Reports to, on the technician's own page)" defaultChecked={portal.escalateToManager} />
+            <Checkbox name="escalateTransfer" label="Assign the request to that manager too" defaultChecked={portal.escalateTransfer} />
+            {portal.escalateToManager && unmanaged.length ? (
+              <p className="text-[0.8rem] text-sd-muted" data-unmanaged>
+                No manager set for {unmanaged.slice(0, 10).join(", ")}
+                {unmanaged.length > 10 ? ` and ${unmanaged.length - 10} more` : ""}. Their escalations go only to the contacts and the group below. Choose Reports to on each person&apos;s page in Setup &gt; Users.
+              </p>
+            ) : null}
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Escalation contacts" name="escalationUserIds" id="escalationUserIds" hint="Technicians who get every escalation, a requester's or a technician's.">
                 <CheckList
@@ -94,7 +103,7 @@ export default async function PortalSettingsPage() {
               </Field>
             </div>
             <p className="text-[0.8rem] text-sd-muted">
-              {"A requester's escalation goes to the assigned technician's manager (when ticked) and to these contacts. With none of them set up or active, it goes to the request's technician, else its group. Requesters are never mailed about it; they see it on the request's Escalation tab. A technician's own escalation (Escalate, on the request page) goes to their manager, these contacts and anyone they pick."}
+              {"A requester's escalation goes to the assigned technician's manager (when ticked) and to these contacts. With none of them set up or active, it goes to the request's technician, else its group. Requesters are never mailed about it; they see it on the request's Escalation tab. A technician's own escalation (Escalate, on the request page) goes to the same manager, these contacts and anyone they pick. Each mail carries the whole conversation. When the manager cannot deal with it, they pass it to their own manager from the request page, and so on up; a manager on leave is passed over."}
             </p>
           </fieldset>
           <Checkbox name="allowRecipients" label="Requesters can add people to keep informed when they reply" defaultChecked={portal.allowRecipients} />
@@ -188,8 +197,19 @@ export default async function PortalSettingsPage() {
       <Card className="p-5">
         <h2 className="mb-4 font-semibold">Satisfaction survey</h2>
         <ActionForm action={saveSettingsForm.bind(null, "survey")}>
-          <Checkbox name="enabled" label="Email a survey when a request is resolved or closed" defaultChecked={survey.enabled} />
+          <Checkbox name="enabled" label="Email the requester for feedback when a request is finished" defaultChecked={survey.enabled} />
           <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="When to send it" name="sendWhen" hint="Once per request, in the same email conversation.">
+              <Select
+                name="sendWhen"
+                defaultValue={survey.sendWhen}
+                options={[
+                  { value: "CLOSED", label: "When the request is closed" },
+                  { value: "RESOLVED", label: "Already when it is resolved" },
+                ]}
+              />
+              <FieldError name="sendWhen" />
+            </Field>
             <Field label="Send a survey" name="schedule">
               <Select
                 name="schedule"

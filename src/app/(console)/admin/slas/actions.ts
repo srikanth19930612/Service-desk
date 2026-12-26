@@ -37,7 +37,11 @@ const EscalationSchema = z.object({
   notifyGroup: z.boolean(),
   notifyUserIds: z.array(z.string()),
   reassignToId: z.string().nullable(),
+  toManager: z.boolean(),
 });
+
+/** Phase 447: "Reassign to" the manager above whoever has the request, rather than one named person. */
+const TO_MANAGER = "manager";
 
 const ESCALATION_SLOTS = [
   ["RESPONSE", 1],
@@ -92,10 +96,11 @@ export async function saveSla(id: string | null, _: FormState, formData: FormDat
       notifyTechnician: raw[`${key}_tech`] === "on",
       notifyGroup: raw[`${key}_group`] === "on",
       notifyUserIds: (Array.isArray(ids) ? ids : ids ? [ids] : []).map(String).filter(Boolean),
-      reassignToId: String(raw[`${key}_reassign`] ?? "") || null,
+      reassignToId: [TO_MANAGER, ""].includes(String(raw[`${key}_reassign`] ?? "")) ? null : String(raw[`${key}_reassign`]),
+      toManager: raw[`${key}_reassign`] === TO_MANAGER,
     });
     if (!e.success) return { fieldErrors: { [key]: ["Check this escalation."] } };
-    if (!e.data.notifyTechnician && !e.data.notifyGroup && e.data.notifyUserIds.length === 0 && !e.data.reassignToId) {
+    if (!e.data.notifyTechnician && !e.data.notifyGroup && e.data.notifyUserIds.length === 0 && !e.data.reassignToId && !e.data.toManager) {
       return { fieldErrors: { [key]: ["Choose who to notify or whom to reassign to."] } };
     }
     escalations.push(e.data);

@@ -3,7 +3,7 @@
 // Server only; the rules about domains are in ./domains (pure).
 import { Prisma } from "@/generated/prisma/client";
 import { audit } from "@/lib/audit";
-import { db } from "@/lib/db";
+import { db, within } from "@/lib/db";
 import { cleanDomain, domainOf, domainRefusal, lookupDomains, PUBLIC_MAIL_DOMAINS } from "./domains";
 
 type Tx = Prisma.TransactionClient | typeof db;
@@ -39,8 +39,12 @@ export type CustomerResult = { ok: true; id: string } | { error: string; fieldEr
 
 const refused = (field: string, message: string): CustomerResult => ({ error: "Check the highlighted fields.", fieldErrors: { [field]: [message] } });
 
-/** Creates a customer (id null) or changes one: its details, its mail domains and its sites. */
-export async function saveCustomer(actorId: string, id: string | null, input: CustomerInput): Promise<CustomerResult> {
+/**
+ * Creates a customer (id null) or changes one: its details, its mail domains and its sites. Inside
+ * a caller's own transaction (`outer`, Phase 460) a refusal writes nothing, but the caller decides
+ * whether the rest goes on; a name taken at that very moment is thrown.
+ */
+export async function saveCustomer(actorId: string, id: string | null, input: CustomerInput, outer?: Prisma.TransactionClient): Promise<CustomerResult> {
   const domains = [...new Set(input.domains)];
   for (const d of domains) {
     if (cleanDomain(d) !== d) return refused("domains", `Not a mail domain: ${d.slice(0, 80)}. Write it like acme.com.`);
@@ -49,7 +53,7 @@ export async function saveCustomer(actorId: string, id: string | null, input: Cu
   }
   const siteIds = [...new Set(input.siteIds)];
   try {
-    return await db.$transaction(async (tx) => {
+    return await within(outer, async (tx) => {
       if (id && !(await tx.customer.findUnique({ where: { id }, select: { id: true } }))) return refused("name", "This customer no longer exists.");
       const taken = await tx.customerDomain.findFirst({ where: { domain: { in: domains }, ...(id ? { customerId: { not: id } } : {}) }, select: { domain: true, customer: { select: { name: true } } } });
       if (taken) return refused("domains", `${taken.domain} already belongs to ${taken.customer.name}.`);
@@ -220,6 +224,14 @@ export async function sitesWithoutCustomer(): Promise<SiteToConvert[]> {
   return sites.map((s) => ({ id: s.id, name: s.name, people: s._count.users, requests: s._count.requests, existing: byName.get(s.name.toLowerCase()) ?? null }));
 }
 
+/** Gives a customer the requesters of a site that is now its own, and their requests, where they have no customer. */
+export async function joinSite(tx: Prisma.TransactionClient, actorId: string, customerId: string, site: { id: string; name: string }): Promise<{ people: number; requests: number }> {
+  const people = await tx.user.updateMany({ where: { siteId: site.id, customerId: null, userType: "REQUESTER" }, data: { customerId } });
+  const requests = await tx.$executeRaw`UPDATE "Request" SET "customerId" = ${customerId} WHERE ${REQUESTS_TO_MARK(customerId)}`;
+  await audit({ actorId, action: "customer.from_site", entityType: "Customer", entityId: customerId, changes: { site: site.name, people: people.count, requests } }, tx);
+  return { people: people.count, requests };
+}
+
 /**
  * Makes a customer from each chosen site that has none (or joins the site to the customer of the
  * same name), and gives that customer the site's requesters and requests that have no customer.
@@ -237,11 +249,9 @@ export async function customersFromSites(actorId: string, siteIds: string[]): Pr
         total.customers++;
       }
       await tx.site.update({ where: { id: site.id }, data: { customerId: customer.id } });
-      const people = await tx.user.updateMany({ where: { siteId: site.id, customerId: null, userType: "REQUESTER" }, data: { customerId: customer.id } });
-      const requests = await tx.$executeRaw`UPDATE "Request" SET "customerId" = ${customer.id} WHERE ${REQUESTS_TO_MARK(customer.id)}`;
-      await audit({ actorId, action: "customer.from_site", entityType: "Customer", entityId: customer.id, changes: { site: site.name, people: people.count, requests } }, tx);
+      const { people, requests } = await joinSite(tx, actorId, customer.id, site);
       total.sites++;
-      total.people += people.count;
+      total.people += people;
       total.requests += requests;
     });
   }

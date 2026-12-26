@@ -56,6 +56,7 @@ const HISTORY = {
   "purchase.payment_removed": "Payment removed",
   "purchase.closed": "Closed",
   "purchase.approval_reminded": "Approvers reminded",
+  "purchase.approval_moved": "Approval moved to someone else",
   "purchase.note_added": "Note added",
   "purchase.emailed_owner": "Emailed the owner",
   "purchase.emailed_vendor": "Emailed the vendor",

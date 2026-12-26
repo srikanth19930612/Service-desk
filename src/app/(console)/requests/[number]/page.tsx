@@ -22,6 +22,9 @@ import { isOverdueNow, markSeenByTechnician } from "@/lib/requests/queries";
 import { formatRef } from "@/lib/requests/ref";
 import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
 import { filledTemplates } from "@/lib/requests/response-templates";
+import { rcaMissing } from "@/lib/requests/rca";
+import { BOUNCE_TEXT } from "@/lib/mail/bounce";
+import { undeliverable } from "@/lib/mail/undelivered";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime, formatDuration } from "@/lib/time";
 import { timerMinutesNow } from "@/lib/requests/service-extras";
@@ -29,8 +32,8 @@ import { assetWhereFor } from "@/lib/assets/scope";
 import { timerActionOf } from "@/lib/requests/request-timer";
 import { conversationOrderFor } from "@/lib/requests/conversation-order-store";
 import { elapsedText, workingOf, workingText } from "@/lib/requests/worklog-timer";
-import { acceptCancelFlagAction, autoStartTimerAction, cancelStatusScheduleAction, changeEditorAction, escalateAction, handleEscalationAction, pickUp, quickUpdate, rejectCancelFlagAction, unarchive } from "./actions";
-import { describeRecipients, ESCALATION_REASON_MAX, isEscalationRecipient, technicianEscalationRecipients } from "@/lib/requests/escalations";
+import { acceptCancelFlagAction, autoStartTimerAction, cancelStatusScheduleAction, changeEditorAction, escalateAction, handleEscalationAction, passEscalationAction, pickUp, quickUpdate, rejectCancelFlagAction, unarchive } from "./actions";
+import { describeRecipients, ESCALATION_REASON_MAX, isEscalationRecipient, managerAbove, technicianEscalationRecipients } from "@/lib/requests/escalations";
 import { CheckList } from "@/components/check-list";
 import { AutoStartTimer } from "./auto-start-timer";
 import { requestMark } from "@/lib/requests/live";
@@ -166,6 +169,9 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   const following = request.followers.some((f) => f.userId === user.id);
   const overdue = isOverdueNow(request);
   const paused = Boolean(request.slaPausedAt) && request.status.statusType !== "COMPLETED";
+  // Phase 450: the report still to upload before it can be closed. Phase 449: people its mails do not reach.
+  const rcaWanted = await rcaMissing(db, request);
+  const unreached = [...(await undeliverable([request.requester.email, ...request.emailsToNotify]))];
   const closedId = allOptions.status.find((s) => s.systemKey === "closed")?.value ?? "";
   const canceledId = allOptions.status.find((s) => s.systemKey === "canceled")?.value ?? "";
   const completable = request.status.statusType !== "COMPLETED" && Boolean(closedId) && Boolean(canceledId);
@@ -192,10 +198,12 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
   // Phase 400: a technician who may edit an open request escalates it; the Setup list it goes to
   // before anything is picked (their manager, the escalation contacts and group), in words.
   const canEscalate = canEdit && !escalationOpen && completable && !request.mergedInto;
-  const portalSettings = canEscalate ? await getSetting("portal") : null;
-  const escalationDefault = portalSettings
-    ? describeRecipients(await technicianEscalationRecipients(db, request, user.id, portalSettings, { userIds: [], groupId: "" }))
-    : "";
+  const portalSettings = canEscalate || canHandleEscalation ? await getSetting("portal") : null;
+  const escalationGoesTo = canEscalate && portalSettings ? await technicianEscalationRecipients(db, request, user.id, portalSettings, { userIds: [], groupId: "" }) : null;
+  const escalationDefault = escalationGoesTo ? describeRecipients(escalationGoesTo) : "";
+  // Phase 447: the manager who gets the request with it, and the one an open escalation can be passed up to.
+  const escalationMovesTo = portalSettings?.escalateTransfer ? escalationGoesTo?.manager?.name : undefined;
+  const nextUp = canHandleEscalation && portalSettings?.escalateToManager && !request.archivedAt ? await managerAbove(db, request, user.id) : null;
   const setupGroupName = portalSettings?.escalationGroupId ? (options.group.find((g) => g.value === portalSettings.escalationGroupId)?.label ?? null) : null;
   // Admin-defined entries of the Actions menu (Admin > Custom menu).
   const menuItems = canEdit ? await db.customMenuItem.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }], select: { id: true, label: true } }) : [];
@@ -278,6 +286,12 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
                     </Field>
                     <FcrBox suggested={suggestedFcr(request)} id="close-fcr" />
                     <AcknowledgeBox show={closureRules.request.confirmAcknowledgement} id="close-ack" />
+                    {rcaWanted ? (
+                      <Field label="RCA report" name="rcaFile" id="close-rca" hint="Needed before this request can be closed.">
+                        <input id="close-rca" type="file" name="rcaFile" className="block w-full text-xs" />
+                        <FieldError name="rcaFile" />
+                      </Field>
+                    ) : null}
                     <FieldError name="statusId" />
                     <FieldError name="closureCodeId" />
                     {seenField}
@@ -331,7 +345,8 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
                 <div className={cx(groupPopover, "w-[22rem]")}>
                   <ActionForm action={escalateAction.bind(null, request.id)} submitLabel="Escalate" className="space-y-2">
                     <p className="text-xs text-slate-600">
-                      {escalationDefault ? <>It goes to {escalationDefault}, and anyone you pick.</> : <>Nobody is set up to get escalations: pick who it goes to.</>} The requester is not notified.
+                      {escalationDefault ? <>It goes to {escalationDefault}, and anyone you pick.</> : <>Nobody is set up to get escalations: pick who it goes to.</>} They get the whole conversation by email.
+                      {escalationMovesTo ? <> The request is assigned to {escalationMovesTo}.</> : null} The requester is not notified.
                     </p>
                     <Field label="Why are you escalating it?" name="reason" id="escalate-reason">
                       <Textarea id="escalate-reason" name="reason" rows={3} maxLength={ESCALATION_REASON_MAX} required />
@@ -452,8 +467,19 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
         </>
       }
       band={
-        (request.cancelRequestedAt && request.status.statusType !== "COMPLETED") || escalationOpen || editorWaiting || request.archivedAt || request.mergedInto || request.followUpOf || request.followUps.length || request.statusSchedule ? (
+        unreached.length || (request.cancelRequestedAt && request.status.statusType !== "COMPLETED") || escalationOpen || editorWaiting || request.archivedAt || request.mergedInto || request.followUpOf || request.followUps.length || request.statusSchedule ? (
           <div className="space-y-1 rounded-lg bg-amber-50 px-4 py-3 text-[0.8125rem] text-amber-900">
+            {unreached.map(([address, b]) => (
+              <div key={address} data-band="undelivered">
+                <span className="font-medium">Emails do not reach {address}.</span> {BOUNCE_TEXT[b.kind]} (Since {formatDateTime(new Date(b.at), tz)}
+                {b.code ? `, code ${b.code}` : ""}.){" "}
+                {address === request.requester.email.toLowerCase() && can(user, "admin.users", "manage") ? (
+                  <Link href={`/admin/users/${request.requesterId}?from=requesters`} className="underline">
+                    Correct the address
+                  </Link>
+                ) : null}
+              </div>
+            ))}
             {request.statusSchedule ? (
               <div className="flex flex-wrap items-center gap-2" data-band="status-schedule">
                 <span>
@@ -517,14 +543,31 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
               <div className="flex flex-wrap items-center gap-2" data-band="escalation">
                 <span>
                   <span className="font-medium">
-                    Escalated by {request.escalationRaisedBy?.name ?? (request.escalationByTechnician ? "a technician" : "the requester")}
-                    {request.escalationByTechnician ? " (technician)" : null}
+                    Escalated by {request.escalationRaisedBy?.name ?? (request.escalationByTechnician ? "the service desk" : "the requester")}
+                    {request.escalationByTechnician && request.escalationRaisedBy ? " (technician)" : null}
                   </span>{" "}
                   on {formatDateTime(request.escalationRaisedAt, tz)}:{" "}
                   <span className="whitespace-pre-wrap">{request.escalationReason}</span>
                   {" "}
                   ({escalationTo ? `sent to ${escalationTo}` : "nobody was told"}).
                 </span>
+                {nextUp ? (
+                  <details name="record-actions" className="relative" data-pass-up>
+                    <summary className={cx(groupItem, "rounded border border-sd-input")}>Escalate to {nextUp.name}</summary>
+                    <div className={groupPopover}>
+                      <ActionForm action={passEscalationAction.bind(null, request.id)} submitLabel="Escalate" className="space-y-2">
+                        <p className="text-xs text-slate-600">
+                          {nextUp.name} is the next manager up and gets the whole conversation by email.
+                          {portalSettings?.escalateTransfer ? <> The request is assigned to them.</> : null} The requester is not notified.
+                        </p>
+                        <Field label="Why does it go further up?" name="reason" id="pass-up-reason">
+                          <Textarea id="pass-up-reason" name="reason" rows={3} maxLength={ESCALATION_REASON_MAX} required />
+                          <FieldError name="reason" />
+                        </Field>
+                      </ActionForm>
+                    </div>
+                  </details>
+                ) : null}
                 {canHandleEscalation ? (
                   <details name="record-actions" className="relative">
                     <summary className={cx(groupItem, "rounded border border-sd-input")}>Mark handled</summary>
@@ -667,6 +710,7 @@ export default async function RequestDetailPage({ params, searchParams }: PagePr
           canReply={canEdit}
           notePublicByDefault={settings.notePublicByDefault}
           noteEmailTechnician={settings.noteEmailTechnician}
+          voiceTyping={settings.voiceTyping}
           timeZone={tz}
           templates={canEdit ? await filledTemplates(request.id, "REPLY", user) : []}
           compose={compose}

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { forgetGraphTokens } from "@/lib/mail/graph";
-import { fetchEntraUsers, planSync, type DeskUser, type EntraUser } from "./entra-sync";
+import { planSync, type DeskUser, type EntraUser } from "./entra-plan";
+import { fetchEntraUsers } from "./entra-sync";
 
 const oid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const entra = (n: number, over: Partial<EntraUser> = {}): EntraUser => ({

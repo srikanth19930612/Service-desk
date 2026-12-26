@@ -26,6 +26,15 @@ export const CLEARED_DETAILS = {
   mobile: null,
   jobTitle: null,
   employeeId: null,
+  // Phase 480: office, address and other mail address.
+  officeLocation: null,
+  company: null,
+  streetAddress: null,
+  city: null,
+  state: null,
+  postalCode: null,
+  country: null,
+  otherEmail: null,
   description: null,
   smsEmail: null,
   entraOid: null,
@@ -43,7 +52,7 @@ export const CLEARED_DETAILS = {
 };
 
 /** Keys of a person's audit entries that hold their details. */
-export const USER_DETAIL_KEYS = ["name", "email", "firstName", "lastName", "phone", "mobile", "jobTitle", "employeeId", "description", "smsEmail"] as const;
+export const USER_DETAIL_KEYS = ["name", "email", "firstName", "lastName", "phone", "mobile", "jobTitle", "employeeId", "officeLocation", "company", "streetAddress", "city", "state", "postalCode", "country", "otherEmail", "description", "smsEmail"] as const;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 const filled = (v: unknown) => v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && v.length === 0);

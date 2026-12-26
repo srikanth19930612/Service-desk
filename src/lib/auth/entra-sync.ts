@@ -4,219 +4,144 @@
 // Entra object ID once linked, else once by the user name (UPN) equalling the desk email; the
 // email attribute never decides. See docs/MICROSOFT-ENTRA-SIGN-IN.md, "Sync users".
 // SEC-21: the same rule as at sign-in decides which accounts link by user name (entra-link-rule.ts).
+// Phase 480: also their manager, office, address and missing departments. What a run would do is
+// worked out in entra-plan.ts; this file reads Entra, writes the plan to the desk, and previews it.
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { forgetGraphToken, GraphError, GraphThrottledError, graphEndpoints, graphToken } from "@/lib/mail/graph";
 import { getSetting, saveSetting, type SettingValue } from "@/lib/settings";
-import { GUID } from "./entra";
+import type { SyncDetails } from "./entra-details";
+import { byName, detailsOf, nameKey, newId, peopleAfter, planManagers, planSync, type DeskUser, type EntraManager, type EntraUser, type ManagerPlan, type SyncPlan } from "./entra-plan";
 import { entraConfig } from "./entra-settings";
-import { LINKED_MAIL, linksByUserName, type PasswordSignIn } from "./entra-link-rule";
+import { LINKED_MAIL } from "./entra-link-rule";
 import { mailOwner } from "./owner-mail";
 import { hasSetupRights } from "./setup-rights";
 import { customerIdForEmail } from "@/lib/customers/service";
 
 const TIMEOUT_MS = 30_000;
-/** A sync never turns off more than this share of the linked accounts at once (a wrong group). */
-const MAX_TURN_OFF_SHARE = 0.25;
-const MAX_TURN_OFF_FLOOR = 5;
+/** With managers, Graph sends 100 people a page however many are asked for. */
+const MAX_PAGES = 5000;
+const SELECT = "id,displayName,userPrincipalName,accountEnabled,userType,jobTitle,mobilePhone,businessPhones,employeeId,department,givenName,surname,mail,officeLocation,companyName,streetAddress,city,state,postalCode,country";
+const WITH_MANAGER = "$expand=manager($select=id,displayName,accountEnabled)";
 
-export type EntraUser = {
-  id: string;
-  displayName: string | null;
-  userPrincipalName: string | null;
-  accountEnabled: boolean | null;
-  userType: string | null;
-  jobTitle: string | null;
-  mobilePhone: string | null;
-  businessPhones: string[] | null;
-  employeeId: string | null;
-  department: string | null;
-};
-
-export type DeskUser = {
-  id: string;
-  email: string;
-  entraOid: string | null;
-  userType: "TECHNICIAN" | "REQUESTER";
-  name: string;
-  isActive: boolean;
-  jobTitle: string | null;
-  phone: string | null;
-  mobile: string | null;
-  employeeId: string | null;
-  departmentId: string | null;
-  /** Holds Setup rights: never turned off by a sync. */
-  admin: boolean;
-};
-
-/** passwordSignIn: Setup > Sign in with Microsoft's rule; without it, as if passwords were for everyone. */
-export type SyncOptions = { createUsers: boolean; updateProfiles: boolean; turnOffLeavers: boolean; passwordSignIn?: PasswordSignIn };
-type Profile = { name?: string; jobTitle?: string | null; phone?: string | null; mobile?: string | null; employeeId?: string | null; departmentId?: string | null };
-
-export type SyncPlan = {
-  create: { entra: EntraUser; email: string; profile: Profile }[];
-  link: { userId: string; oid: string; technician: boolean }[];
-  update: { userId: string; changes: Profile }[];
-  turnOff: { userId: string; why: "disabled" | "gone" }[];
-  /** Kept on although they left: administrators, or too many at once. */
-  kept: { userId: string; why: string }[];
-  conflicts: { email: string; why: string }[];
-  skipped: number;
-  note: string | null;
-  /**
-   * Object IDs missing from this run. Missing from Entra (or the group) turns an account off only
-   * when the run before missed it too: a group read through Graph's advanced queries can lag
-   * behind recent changes, and nothing turns an account back on.
-   */
-  missing: string[];
-};
-
-/** The run stops when most users come back without a user name: the app cannot read profiles. */
-export class UnreadableUsersError extends Error {}
-
-const clip = (v: string | null | undefined, n: number) => (v ? v.trim().slice(0, n) || null : null);
-
-function profileOf(e: EntraUser, departments: Map<string, string>): Profile {
-  return {
-    name: clip(e.displayName, 200) ?? undefined,
-    jobTitle: clip(e.jobTitle, 200),
-    phone: clip(e.businessPhones?.[0], 50),
-    mobile: clip(e.mobilePhone, 50),
-    employeeId: clip(e.employeeId, 100),
-    // Only a department the desk already has, by name; Entra's free text never makes new ones.
-    departmentId: e.department ? (departments.get(e.department.trim().toLowerCase()) ?? null) : null,
-  };
-}
-
-/** The differences between a desk account and its Entra user (empty Entra values clear nothing). */
-function changesFor(d: DeskUser, p: Profile): Profile {
-  const out: Profile = {};
-  if (p.name && p.name !== d.name) out.name = p.name;
-  for (const k of ["jobTitle", "phone", "mobile", "employeeId", "departmentId"] as const) if (p[k] && p[k] !== d[k]) out[k] = p[k];
-  return out;
-}
+type Credentials = { tenant: string; clientId: string; secret: string };
 
 /**
- * What a sync would do, without doing it. Pure: the Entra users fetched (complete, or the sync
- * stops before this), the desk's accounts, its departments by lower-cased name, and the options.
+ * Every user of the tenant, or of one group (nested groups included), with their manager when
+ * asked for. Graph does not give managers with a group's members ($expand does not go with the
+ * advanced query a group needs, and may be ignored without a word), so for a group they are read
+ * from the list of users and put beside the members.
  */
-export function planSync(entra: EntraUser[], desk: DeskUser[], departments: Map<string, string>, o: SyncOptions, missingBefore: ReadonlySet<string> = new Set()): SyncPlan {
-  const plan: SyncPlan = { create: [], link: [], update: [], turnOff: [], kept: [], conflicts: [], skipped: 0, note: null, missing: [] };
-  // Members come back with only their id when the app may read the group but not users
-  // (GroupMember.Read.All without User.Read.All): nothing can be matched, so stop instead of
-  // reading everyone as gone.
-  const unnamed = entra.filter((e) => !e.userPrincipalName).length;
-  if (entra.length && unnamed * 2 > entra.length) throw new UnreadableUsersError(`${unnamed} of ${entra.length} users came back without a user name. Grant the app the application permission User.Read.All (with admin consent).`);
-  const byOid = new Map(desk.filter((d) => d.entraOid).map((d) => [d.entraOid!, d]));
-  const byEmail = new Map(desk.map((d) => [d.email.toLowerCase(), d]));
-  const seen = new Set<string>();
-
-  for (const e of entra) {
-    const oid = e.id?.toLowerCase();
-    const upn = e.userPrincipalName?.trim().toLowerCase() ?? "";
-    // Present in Entra, whatever else: a skipped user is never read as gone.
-    if (oid && GUID.test(oid)) seen.add(oid);
-    // Guests belong to other organisations, as at sign-in.
-    if (!oid || !GUID.test(oid) || e.userType === "Guest" || upn.includes("#ext#") || !upn.includes("@")) {
-      plan.skipped++;
-      continue;
-    }
-    const profile = profileOf(e, departments);
-    let d = byOid.get(oid);
-    if (!d) {
-      const named = byEmail.get(upn);
-      if (named?.entraOid && named.entraOid !== oid) {
-        plan.conflicts.push({ email: upn, why: "The desk account is linked to another Entra user." });
-        continue;
-      }
-      if (named && !linksByUserName(named, o.passwordSignIn ?? "everyone")) {
-        plan.conflicts.push({ email: upn, why: "A technician or administrator: links from My account, not by user name." });
-        continue;
-      }
-      if (named) {
-        plan.link.push({ userId: named.id, oid, technician: named.userType === "TECHNICIAN" });
-        d = named;
-      }
-    }
-    if (d) {
-      if (o.updateProfiles) {
-        const changes = changesFor(d, profile);
-        if (Object.keys(changes).length) plan.update.push({ userId: d.id, changes });
-      }
-      if (o.turnOffLeavers && e.accountEnabled === false && d.isActive) plan.turnOff.push({ userId: d.id, why: "disabled" });
-      continue;
-    }
-    if (o.createUsers && e.accountEnabled !== false) plan.create.push({ entra: e, email: upn, profile });
-  }
-
-  if (o.turnOffLeavers) {
-    // Linked accounts whose Entra user is gone (deleted, or out of the synced group): turned off
-    // when the run before missed them too; this run's misses are kept for the next one.
-    for (const d of desk) {
-      if (!d.entraOid || !d.isActive || seen.has(d.entraOid)) continue;
-      plan.missing.push(d.entraOid);
-      if (missingBefore.has(d.entraOid)) plan.turnOff.push({ userId: d.id, why: "gone" });
-    }
-    // Administrators are never turned off by a sync: Setup must stay reachable.
-    const admins = new Set(desk.filter((d) => d.admin).map((d) => d.id));
-    plan.kept.push(...plan.turnOff.filter((t) => admins.has(t.userId)).map((t) => ({ userId: t.userId, why: "Has Setup rights; turn it off by hand." })));
-    plan.turnOff = plan.turnOff.filter((t) => !admins.has(t.userId));
-    const linkedActive = desk.filter((d) => d.entraOid && d.isActive).length;
-    const limit = Math.max(MAX_TURN_OFF_FLOOR, Math.floor(linkedActive * MAX_TURN_OFF_SHARE));
-    if (plan.turnOff.length > limit) {
-      plan.kept.push(...plan.turnOff.map((t) => ({ userId: t.userId, why: "Too many at once" })));
-      plan.note = `${plan.turnOff.length} accounts would be turned off, more than ${limit}; none were. Check the group, then turn them off by hand or sync again.`;
-      plan.turnOff = [];
-    }
-  }
-  return plan;
+export async function fetchEntraUsers(c: Credentials, groupId: string | null, managers = false): Promise<EntraUser[]> {
+  if (!groupId) return readPages<EntraUser>(c, `/users?$select=${SELECT}&$top=999${managers ? `&${WITH_MANAGER}` : ""}`);
+  const members = await readPages<EntraUser>(c, `/groups/${encodeURIComponent(groupId)}/transitiveMembers/microsoft.graph.user?$select=${SELECT}&$top=999&$count=true`, true);
+  if (!managers) return members;
+  const all = await readPages<{ id: string; manager?: EntraManager | null }>(c, `/users?$select=id&$top=999&${WITH_MANAGER}`);
+  const managerOf = new Map(all.map((u) => [u.id.toLowerCase(), u.manager ?? null]));
+  return members.map((m) => ({ ...m, manager: managerOf.get(m.id.toLowerCase()) }));
 }
 
-const SELECT = "id,displayName,userPrincipalName,accountEnabled,userType,jobTitle,mobilePhone,businessPhones,employeeId,department";
-
-/** Every user of the tenant, or of one group (nested groups included), page by page. */
-export async function fetchEntraUsers(c: { tenant: string; clientId: string; secret: string }, groupId: string | null): Promise<EntraUser[]> {
+/** One list from Microsoft Graph, page by page. `group`: a group's members. */
+async function readPages<T>(c: Credentials, path: string, group = false): Promise<T[]> {
   const conn = { tenant: c.tenant, clientId: c.clientId, secret: c.secret, mailbox: "", cloud: "global" as const };
   const token = await graphToken(conn);
   const graph = graphEndpoints().graph;
-  let url: string | null = groupId
-    ? `${graph}/v1.0/groups/${encodeURIComponent(groupId)}/transitiveMembers/microsoft.graph.user?$select=${SELECT}&$top=999&$count=true`
-    : `${graph}/v1.0/users?$select=${SELECT}&$top=999`;
-  const users: EntraUser[] = [];
+  let url: string | null = `${graph}/v1.0${path}`;
+  const rows: T[] = [];
   for (let page = 0; url; page++) {
-    if (page > 500) throw new GraphError("Microsoft Graph kept returning pages; stopped after 500.");
+    if (page > MAX_PAGES) throw new GraphError(`Microsoft Graph kept returning pages; stopped after ${MAX_PAGES}.`);
     // Only follow next links Graph gives on its own address.
     if (!url.startsWith(`${graph}/`)) throw new GraphError("Microsoft Graph sent a next page on another address.");
     let res: Response;
     try {
       // The group's OData cast needs the advanced query headers.
-      res = await fetch(url, { headers: { authorization: `Bearer ${token}`, ...(groupId ? { ConsistencyLevel: "eventual" } : {}) }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      res = await fetch(url, { headers: { authorization: `Bearer ${token}`, ...(group ? { ConsistencyLevel: "eventual" } : {}) }, signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch (err) {
       throw new GraphError(`Microsoft Graph could not be reached (${err instanceof Error ? err.message : String(err)}).`);
     }
     if (res.status === 429) throw new GraphThrottledError("Microsoft Graph asked to slow down; the sync runs again later.");
-    const body = (await res.json().catch(() => ({}))) as { value?: EntraUser[]; "@odata.nextLink"?: string; error?: { code?: string; message?: string } };
+    const body = (await res.json().catch(() => ({}))) as { value?: T[]; "@odata.nextLink"?: string; error?: { code?: string; message?: string } };
     if (!res.ok) {
       // The kept token may predate the permissions or their consent: the next run asks for a new one.
       if (res.status === 401 || res.status === 403) forgetGraphToken(conn);
       const why = body.error?.message ?? body.error?.code ?? `HTTP ${res.status}`;
-      const hint = res.status === 403 ? " Grant the app the application permission User.Read.All (and GroupMember.Read.All for a group), with admin consent." : res.status === 404 && groupId ? " Check the group's object ID." : "";
+      const hint = res.status === 403 ? " Grant the app the application permission User.Read.All (and GroupMember.Read.All for a group), with admin consent." : res.status === 404 && group ? " Check the group's object ID." : "";
       throw new GraphError(`Microsoft Graph refused the request: ${why}.${hint}`, res.status);
     }
-    users.push(...(body.value ?? []));
+    rows.push(...(body.value ?? []));
     url = body["@odata.nextLink"] ?? null;
   }
-  return users;
+  return rows;
 }
 
 async function deskUsers(): Promise<DeskUser[]> {
   const rows = await db.user.findMany({
-    select: { id: true, email: true, entraOid: true, userType: true, name: true, isActive: true, jobTitle: true, phone: true, mobile: true, employeeId: true, departmentId: true, roles: { select: { role: { select: { permissions: { select: { module: true, action: true } } } } } } },
+    select: {
+      id: true,
+      email: true,
+      entraOid: true,
+      userType: true,
+      name: true,
+      isActive: true,
+      firstName: true,
+      lastName: true,
+      jobTitle: true,
+      phone: true,
+      mobile: true,
+      employeeId: true,
+      officeLocation: true,
+      company: true,
+      streetAddress: true,
+      city: true,
+      state: true,
+      postalCode: true,
+      country: true,
+      otherEmail: true,
+      departmentId: true,
+      siteId: true,
+      reportingToId: true,
+      roles: { select: { role: { select: { permissions: { select: { module: true, action: true } } } } } },
+    },
   });
   return rows.map(({ roles, ...u }) => ({ ...u, admin: hasSetupRights(roles.flatMap((r) => r.role.permissions)) }));
 }
 
-export type SyncResult = { created: number; linked: number; updated: number; turnedOff: number; kept: number; conflicts: number; skipped: number; fetched: number; note: string | null };
+type Switches = SettingValue<"entraSync">;
+
+/** Everything a sync needs, read before anything is written: Entra, then the desk. */
+async function readBoth(config: Credentials, settings: Switches) {
+  const entra = await fetchEntraUsers(config, settings.groupId || null, settings.managers);
+  const [desk, departments, sites, state, { passwordSignIn }] = await Promise.all([
+    deskUsers(),
+    db.department.findMany({ select: { id: true, name: true } }),
+    db.site.findMany({ where: { isActive: true }, select: { id: true, name: true } }),
+    getSetting("entraSyncState"),
+    getSetting("entraSignIn"),
+  ]);
+  const plan = (known: { id: string; name: string }[]) => planSync(entra, desk, byName(known), { ...settings, passwordSignIn }, new Set(state.missing), byName(sites));
+  return { entra, desk, departments, plan };
+}
+
+/** Makes the departments Entra names and the desk lacks, without a site; the names made. */
+async function makeDepartments(names: string[], by: { actorId: string | null }) {
+  return db.$transaction(async (tx) => {
+    // One run at a time: two would each make the same department, and the desk could tell neither apart.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(480480)`;
+    const known = new Set((await tx.department.findMany({ select: { name: true } })).map((d) => nameKey(d.name)));
+    const made: string[] = [];
+    for (const name of names) {
+      if (known.has(nameKey(name))) continue;
+      const d = await tx.department.create({ data: { name } });
+      await audit({ ...actor(by), action: "create", entityType: "Department", entityId: d.id, changes: { name, by: "sync" } }, tx);
+      made.push(name);
+    }
+    return made;
+  });
+}
+
+const actor = (by: { actorId: string | null }) => ({ actorId: by.actorId, actorType: by.actorId ? ("user" as const) : ("system" as const) });
+
+export type SyncResult = { created: number; linked: number; updated: number; managers: number; departmentsMade: number; turnedOff: number; kept: number; conflicts: number; skipped: number; fetched: number; note: string | null };
 
 /** Fetches, plans and applies one sync; records its outcome (Setup shows the last one). */
 export async function runEntraSync(by: { actorId: string | null } = { actorId: null }): Promise<SyncResult | { notRun: string }> {
@@ -231,24 +156,19 @@ export async function runEntraSync(by: { actorId: string | null } = { actorId: n
   }
   if (!config) return { notRun: "not set up" };
   try {
-    const entra = await fetchEntraUsers(config, settings.groupId || null);
-    const [desk, departments] = await Promise.all([deskUsers(), db.department.findMany({ select: { id: true, name: true } })]);
-    // A department name used in more than one site matches none: the desk cannot tell which.
-    const names = new Map<string, string | null>();
-    for (const d of departments) {
-      const k = d.name.trim().toLowerCase();
-      names.set(k, names.has(k) ? null : d.id);
+    const read = await readBoth(config, settings);
+    let plan = read.plan(read.departments);
+    let made: string[] = [];
+    if (settings.createDepartments && plan.unknownDepartments.length) {
+      made = await makeDepartments(plan.unknownDepartments.map((d) => d.name), by);
+      plan = read.plan(await db.department.findMany({ select: { id: true, name: true } }));
     }
-    const byName = new Map([...names].filter((e): e is [string, string] => e[1] !== null));
-    const before = await getSetting("entraSyncState");
-    const { passwordSignIn } = await getSetting("entraSignIn");
-    const plan = planSync(entra, desk, byName, { ...settings, passwordSignIn }, new Set(before.missing));
     const requester = await db.role.findUnique({ where: { name: "Requester" }, select: { id: true } });
     let created = 0;
     for (const c of plan.create) {
       // Created between the fetch and now (a sign-in): leave it to the next sync.
       if (await db.user.findFirst({ where: { OR: [{ email: c.email }, { entraOid: c.entra.id.toLowerCase() }] }, select: { id: true } })) continue;
-      await db.user.create({ data: { email: c.email, name: c.profile.name ?? c.email, userType: "REQUESTER", customerId: await customerIdForEmail(db, c.email), entraOid: c.entra.id.toLowerCase(), jobTitle: c.profile.jobTitle, phone: c.profile.phone, mobile: c.profile.mobile, employeeId: c.profile.employeeId, departmentId: c.profile.departmentId, ...(requester ? { roles: { create: { roleId: requester.id } } } : {}) } });
+      await db.user.create({ data: { ...c.profile, email: c.email, name: c.profile.name ?? c.email, userType: "REQUESTER", customerId: await customerIdForEmail(db, c.email), entraOid: c.entra.id.toLowerCase(), ...(requester ? { roles: { create: { roleId: requester.id } } } : {}) } });
       created++;
     }
     for (const l of plan.link) {
@@ -256,23 +176,59 @@ export async function runEntraSync(by: { actorId: string | null } = { actorId: n
       const { count } = await db.user.updateMany({ where: { id: l.userId, entraOid: null }, data: { entraOid: l.oid } });
       if (count !== 1 || !l.technician) continue;
       // SEC-21: a technician linked by user name is told (requesters are not: the first sync links many).
-      await audit({ actorId: by.actorId, actorType: by.actorId ? "user" : "system", action: "user.entra_linked", entityType: "User", entityId: l.userId, changes: { entraOid: l.oid, by: "sync" } });
+      await audit({ ...actor(by), action: "user.entra_linked", entityType: "User", entityId: l.userId, changes: { entraOid: l.oid, by: "sync" } });
       await mailOwner(l.userId, LINKED_MAIL.subject, LINKED_MAIL.paragraphs("by the nightly user sync"));
     }
     for (const u of plan.update) await db.user.update({ where: { id: u.userId }, data: u.changes });
     for (const t of plan.turnOff) {
       await db.$transaction([db.user.update({ where: { id: t.userId }, data: { isActive: false } }), db.session.deleteMany({ where: { userId: t.userId } })]);
-      await audit({ actorId: by.actorId, actorType: by.actorId ? "user" : "system", action: "user.entra_turned_off", entityType: "User", entityId: t.userId, changes: { reason: t.why === "disabled" ? "Disabled in Entra" : "No longer in Entra (or the group)" } });
+      await audit({ ...actor(by), action: "user.entra_turned_off", entityType: "User", entityId: t.userId, changes: { reason: t.why === "disabled" ? "Disabled in Entra" : "No longer in Entra (or the group)" } });
     }
-    const result: SyncResult = { created, linked: plan.link.length, updated: plan.update.length, turnedOff: plan.turnOff.length, kept: plan.kept.length, conflicts: plan.conflicts.length, skipped: plan.skipped, fetched: entra.length, note: plan.note };
-    await record({ at: new Date().toISOString(), ok: true, error: null, missing: settings.turnOffLeavers ? plan.missing : [], result: { ...result, conflictEmails: plan.conflicts.slice(0, 20).map((c) => c.email), missingNow: plan.missing.length } });
-    await audit({ actorId: by.actorId, actorType: by.actorId ? "user" : "system", action: "entra.sync", entityType: "Setting.entraSync", changes: result });
+    // Phase 480: managers last, when everyone is added, linked and turned off.
+    const people = await db.user.findMany({ select: { id: true, entraOid: true, reportingToId: true, userType: true, isActive: true } });
+    const managers: ManagerPlan = settings.managers ? planManagers(read.entra, people) : { set: [], has: 0, left: [] };
+    for (const m of managers.set) await setManager(m, by);
+    const details = detailsOf(plan, managers, people, settings, made);
+    const result: SyncResult = { created, linked: plan.link.length, updated: plan.update.length, managers: managers.set.length, departmentsMade: made.length, turnedOff: plan.turnOff.length, kept: plan.kept.length, conflicts: plan.conflicts.length, skipped: plan.skipped, fetched: read.entra.length, note: plan.note };
+    await record({ at: new Date().toISOString(), ok: true, error: null, missing: settings.turnOffLeavers ? plan.missing : [], result: { ...result, conflictEmails: plan.conflicts.slice(0, 20).map((c) => c.email), missingNow: plan.missing.length, details } });
+    await audit({ ...actor(by), action: "entra.sync", entityType: "Setting.entraSync", changes: result });
     return result;
   } catch (err) {
     // A failed run neither confirms nor forgets anyone missing.
     await record({ at: new Date().toISOString(), ok: false, error: String((err as Error).message ?? err).slice(0, 500), result: null, missing: (await getSetting("entraSyncState")).missing });
     throw err;
   }
+}
+
+/** Sets who someone reports to, unless it was changed by hand since the run read it. */
+async function setManager(m: ManagerPlan["set"][number], by: { actorId: string | null }) {
+  await db.$transaction(async (tx) => {
+    const { count } = await tx.user.updateMany({ where: { id: m.id, reportingToId: m.was }, data: { reportingToId: m.managerId } });
+    if (count) await audit({ ...actor(by), action: "user.entra_manager", entityType: "User", entityId: m.id, changes: { reportingToId: m.managerId, was: m.was, by: "sync" } }, tx);
+  });
+}
+
+export type SyncPreview = { settings: Switches; created: number; linked: number; updated: number; turnedOff: number; fetched: number; skipped: number; conflicts: number; note: string | null; details: SyncDetails; /** The people about to be added, by the id the details name them by. */ names: Record<string, string> };
+
+/**
+ * What the next sync would do, with managers, missing departments and sites counted whether their
+ * switches are on or not; with `adding`, the people without a desk account too. Reads only: not even
+ * the last run's outcome changes.
+ */
+export async function previewEntraSync({ adding = false }: { adding?: boolean } = {}): Promise<SyncPreview | { notRun: string }> {
+  const settings = await getSetting("entraSync");
+  const config = await entraConfig({ evenWhenOff: true });
+  if (!config) return { notRun: "not set up" };
+  const read = await readBoth(config, { ...settings, createUsers: settings.createUsers || adding, managers: true, sites: true });
+  return { settings, ...previewOf(read, settings) };
+}
+
+export function previewOf(read: { entra: EntraUser[]; desk: DeskUser[]; departments: { id: string; name: string }[]; plan: (known: { id: string; name: string }[]) => SyncPlan }, on: { managers: boolean; createDepartments: boolean; sites: boolean }): Omit<SyncPreview, "settings"> {
+  const made = read.plan(read.departments).unknownDepartments.map((d) => d.name);
+  const plan = read.plan([...read.departments, ...made.map((name) => ({ id: `new:${nameKey(name)}`, name }))]);
+  const people = peopleAfter(read.desk, plan);
+  const details = detailsOf(plan, planManagers(read.entra, people), people, on, made);
+  return { created: plan.create.length, linked: plan.link.length, updated: plan.update.length, turnedOff: plan.turnOff.length, fetched: read.entra.length, skipped: plan.skipped, conflicts: plan.conflicts.length, note: plan.note, details, names: Object.fromEntries(plan.create.map((c) => [newId(c.entra.id), c.profile.name ?? c.email])) };
 }
 
 /** The worker's daily run: only when Setup turned the daily sync on. */

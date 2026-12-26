@@ -3314,7 +3314,7 @@ Second half of the Entra work (Phase 162 was sign-in).
 - Profiles: the name, job title, first business phone, mobile and employee ID are copied, and a department the desk already has, matched by name (a name used in more than one site matches none). An empty Entra value clears nothing. Email addresses are never changed.
 - Leavers: a linked, active account whose Entra user is disabled is turned off at once. One that is deleted or out of the group is turned off only when two runs in a row miss it, because a group read through Graph's advanced queries can lag behind recent changes. The misses are kept between runs. A turned-off account's sessions end, and an audit entry is written (user.entra_turned_off). A user Graph returned is never read as missing, even one the sync skips. Accounts with Setup rights are never turned off by a sync. A run that would turn off more than a quarter of the linked active accounts (at least 5) turns off none and says so. Nobody is turned back on by a sync.
 - The plan (planSync) is pure and unit-tested; the run is tested against a stand-in for Microsoft's sign-in and Graph, not yet against a real tenant.
-- Not built: turning accounts back on, technicians or roles from Entra groups, managers (reporting to), photos, delta queries.
+- Not built: turning accounts back on, technicians or roles from Entra groups, photos, delta queries. Managers, office, address and missing departments came with Phase 480.
 
 ## Phase 164 — Two-factor sign-in
 After the right password, a person who uses two-factor sign-in types a six-digit code from an authenticator app (Microsoft Authenticator, Google Authenticator and others), so a stolen password alone does not open the account.
@@ -10534,6 +10534,22 @@ No migration.
 - **Schema:** `Category.sortOrder`, `SubCategory.sortOrder`, `Item.sortOrder`, `Item.kind`, `CustomField.categoryChoices`, `CustomField.portalPlacedOnly`. Migration `20270103090000_phase490_requester_dropdowns`.
 - **Not covered:** the name, work email and organisation are the signed-in person's and are not asked for. The mobile number is free text: its digits are not checked. A site that is not listed is typed in a field of its own and is not made into a site. The limits stay the desk's (subject 250 characters, ten files of 10 MB). A renamed value is taken as a new one by a later load of the old file.
 - **Tests:** `category-choices.test.ts` (12), `category-load.test.ts` (5), `src/lib/phase490.int.test.ts` (14), `e2e/phase490.spec.ts` (2).
+
+## Phase 480 — The sync from Microsoft brings managers, phones and everything else (built)
+
+- **Why:** the owner reported that the directory has managers, phone numbers and more, and the desk did not. The manager was never asked for. Office, company, address and first and last name were never read. A department the desk did not have was dropped without a word. Nothing showed what a run left out.
+- **What is copied** (`src/lib/auth/entra-plan.ts`): first and last name, office, company, street, city, state, postal code, country, and the mail address when it is not the account's own, besides what Phase 163 copied. Values are cut to what the person's form accepts. New columns on `User`: `officeLocation`, `company`, `streetAddress`, `city`, `state`, `postalCode`, `country`, `otherEmail`. They are on the person's page (Office and address); office, city and company are in a request's Requester details when known. Anonymizing clears them.
+- **Which value wins:** Microsoft's when both have one, managers included. An empty value there changes nothing. The site is the exception: only an empty one is filled in, because it decides what a technician sees.
+- **Managers** (`planManagers`): in a second pass, when everyone is added, linked and turned off. Matched by Entra object ID only. Left out and listed: turned off in Microsoft, not among the people synced, not in the desk or not linked, turned off in the desk, the person themself, and any line that would close a circle, lines set by hand included. A person changed by hand while the run was going is left alone. Audit: `user.entra_manager`, with ids only.
+  - Graph does not expand the manager in the advanced query a group's members need, and may ignore it without a word. For a group the managers come from a second read, of `/users` with `$expand=manager`, joined by object ID. Everything is read before anything is written. With the switch off, managers are not asked for.
+- **Departments:** compared without regard to case or doubled spaces. A missing one is made once, without a site, only for people the sync has. A name several departments share is listed, not guessed.
+- **Site:** requesters without one get the site with exactly their office's name. Technicians never do.
+- **New switches, all off at first:** `managers`, `createDepartments`, `sites` (setting `entraSync`).
+- **Preview the next sync** (`/admin/sign-in/preview`): the same plan as the run, with the three switches counted as if on. While adding people is off they are left out, and `?adding=1` counts and names them. It writes nothing, not even who was missing. A run keeps the same details with its outcome (`entraSyncState.result.details`): numbers per detail, up to 50 names per list, desk people by id only.
+- **Escalations:** both list the active technicians with no active technician anywhere above them, whose escalations go to the contacts and the group, and the managers who are not technicians. The preview names the request templates that ask the manager to approve.
+- **Migration** `20270102090000_phase480_directory_details`: eight empty columns.
+- **Not covered:** an office that is not a site's exact name is not matched to one (a table of offices and sites could come later). Mail from the other address is not matched to the person. Fax and home phones are not read. Roles, technicians and photos do not come from Microsoft.
+- **Tests:** `entra-plan.test.ts` (18), `phase480.int.test.ts` (7) against a stand-in for Graph, `e2e/phase480.spec.ts` (2).
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

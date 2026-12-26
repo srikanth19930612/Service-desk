@@ -17,6 +17,10 @@ export const REQUEST_DETAIL_INCLUDE = {
       // Phase 236: the side panel's Requester details.
       employeeId: true,
       reportingTo: { select: { name: true } },
+      // Phase 480: where they sit, from the directory or typed by hand.
+      officeLocation: true,
+      company: true,
+      city: true,
     },
   },
   technician: { select: { id: true, name: true } },

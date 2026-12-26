@@ -25,7 +25,7 @@ export default async function PrivacySettingsPage() {
         <p>Anonymizing a person, from their page under Technicians or Requesters:</p>
         <ul className="list-disc space-y-1 pl-5">
           <li>replaces their name with other text and their email address with one no mail reaches;</li>
-          <li>clears their first and last name, phone, mobile, job title, employee ID, description and SMS address, and they can no longer sign in;</li>
+          <li>clears their first and last name, phone, mobile, job title, employee ID, office, address, other mail address, description and SMS address, and they can no longer sign in;</li>
           <li>erases the fields ticked below, on the person and on every request they raised, history included;</li>
           <li>keeps everything else on those requests (conversations, notes, attachments and history) for audits.</li>
         </ul>

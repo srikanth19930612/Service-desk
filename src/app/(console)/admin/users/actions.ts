@@ -32,6 +32,18 @@ const UserSchema = z.object({
   firstName: zOptionalText(100),
   lastName: zOptionalText(100),
   description: zOptionalText(2000),
+  // Phase 480: office and address, which a sync from Microsoft fills in too.
+  officeLocation: zOptionalText(200),
+  company: zOptionalText(200),
+  streetAddress: zOptionalText(500),
+  city: zOptionalText(100),
+  state: zOptionalText(100),
+  postalCode: zOptionalText(40),
+  country: zOptionalText(100),
+  otherEmail: z
+    .union([z.literal(""), z.email({ error: "Enter a valid email address." })])
+    .optional()
+    .transform((v) => (v ? v.trim().toLowerCase() : null)),
   /** Technicians: the address their carrier turns into a text message. */
   smsEmail: z
     .union([z.literal(""), z.email({ error: "Enter a valid email address." })])

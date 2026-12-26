@@ -5,7 +5,8 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { dailyEntraSync, runEntraSync, type EntraUser } from "@/lib/auth/entra-sync";
+import type { EntraUser } from "@/lib/auth/entra-plan";
+import { dailyEntraSync, runEntraSync } from "@/lib/auth/entra-sync";
 import { db } from "@/lib/db";
 import { forgetGraphTokens } from "@/lib/mail/graph";
 import { sealSecret } from "@/lib/secret-box";
@@ -16,6 +17,8 @@ const TENANT = "0d0d0d0d-1111-2222-3333-444444444444";
 const CLIENT = "c3c3c3c3-aaaa-bbbb-cccc-dddddddddddd";
 const GROUP = "9a9a9a9a-1111-2222-3333-444444444444";
 const KEY = Buffer.alloc(32, 5).toString("base64");
+/** Managers, new departments and sites have their own tests (phase480.int.test.ts). */
+const PHASE_480_OFF = { managers: false, createDepartments: false, sites: false };
 const env = { key: process.env.SETTINGS_SECRET_KEY, login: process.env.MICROSOFT_LOGIN_URL, graph: process.env.MICROSOFT_GRAPH_URL };
 const started = new Date();
 
@@ -91,7 +94,7 @@ describe("syncing the whole tenant", () => {
     const finance = await db.department.create({ data: { name: "P163 Finance" } });
     const existing = await db.user.create({ data: { email: `p1@${DOMAIN}`, name: "Old name", userType: "TECHNICIAN" } });
     people = [person(1, { displayName: "Ana Tech", jobTitle: "Engineer", department: "p163 finance" }), person(2, { businessPhones: ["+91 40 1"] }), person(3, { userType: "Guest" }), person(4, { accountEnabled: false })];
-    await saveSetting("entraSync", { daily: false, groupId: "", createUsers: true, updateProfiles: true, turnOffLeavers: false });
+    await saveSetting("entraSync", { daily: false, groupId: "", createUsers: true, updateProfiles: true, turnOffLeavers: false, ...PHASE_480_OFF });
     // SEC-21: a technician links by user name only while passwords are kept for administrators.
     const signIn = await getSetting("entraSignIn");
     expect(await runEntraSync()).toMatchObject({ linked: 0, conflicts: 1 });
@@ -119,7 +122,7 @@ describe("syncing the whole tenant", () => {
   it("turns off leavers, keeps administrators on, and holds back a run that would turn off too many", async () => {
     // Six linked people; then 2 is disabled and 6 is deleted in Entra.
     people = [1, 2, 3, 4, 5, 6].map((n) => person(n));
-    await saveSetting("entraSync", { daily: false, groupId: "", createUsers: true, updateProfiles: false, turnOffLeavers: false });
+    await saveSetting("entraSync", { daily: false, groupId: "", createUsers: true, updateProfiles: false, turnOffLeavers: false, ...PHASE_480_OFF });
     await runEntraSync();
     const admin = await db.user.findUniqueOrThrow({ where: { email: `p1@${DOMAIN}` } });
     await db.user.update({ where: { id: admin.id }, data: { roles: { create: { roleId: (await db.role.findUniqueOrThrow({ where: { name: "Administrator" } })).id } } } });
@@ -127,7 +130,7 @@ describe("syncing the whole tenant", () => {
     await db.session.create({ data: { tokenHash: `p163-${Date.now()}`, userId: leaver.id, expiresAt: new Date(Date.now() + 3600_000) } });
 
     people = [person(2, { accountEnabled: false }), person(3), person(4), person(5)];
-    await saveSetting("entraSync", { daily: false, groupId: "", createUsers: true, updateProfiles: false, turnOffLeavers: true });
+    await saveSetting("entraSync", { daily: false, groupId: "", createUsers: true, updateProfiles: false, turnOffLeavers: true, ...PHASE_480_OFF });
     // The first run turns off the disabled one; the missing ones (1, an administrator, and 6)
     // wait for a second run to agree.
     expect(await runEntraSync()).toMatchObject({ turnedOff: 1, kept: 0 });
@@ -159,7 +162,7 @@ describe("one group, the daily switch, and refusals", () => {
   it("reads only the group's members, with the advanced query header", async () => {
     people = [person(7), person(8)];
     groupMembers = [oid(8)];
-    await saveSetting("entraSync", { daily: false, groupId: GROUP, createUsers: true, updateProfiles: false, turnOffLeavers: false });
+    await saveSetting("entraSync", { daily: false, groupId: GROUP, createUsers: true, updateProfiles: false, turnOffLeavers: false, ...PHASE_480_OFF });
     const r = await runEntraSync();
     expect(r).toMatchObject({ fetched: 1, created: 1 });
     const call = seen.findLast((s) => s.path.includes("/transitiveMembers/"));
@@ -169,9 +172,9 @@ describe("one group, the daily switch, and refusals", () => {
   });
 
   it("runs nightly only when Setup says so, and keeps Graph's refusal for Setup to show", async () => {
-    await saveSetting("entraSync", { daily: false, groupId: "", createUsers: true, updateProfiles: false, turnOffLeavers: false });
+    await saveSetting("entraSync", { daily: false, groupId: "", createUsers: true, updateProfiles: false, turnOffLeavers: false, ...PHASE_480_OFF });
     expect(await dailyEntraSync()).toEqual({ notRun: "off" });
-    await saveSetting("entraSync", { daily: true, groupId: "", createUsers: true, updateProfiles: false, turnOffLeavers: false });
+    await saveSetting("entraSync", { daily: true, groupId: "", createUsers: true, updateProfiles: false, turnOffLeavers: false, ...PHASE_480_OFF });
     refuse = true;
     await expect(dailyEntraSync()).rejects.toThrow(/User\.Read\.All/);
     const state = await getSetting("entraSyncState");

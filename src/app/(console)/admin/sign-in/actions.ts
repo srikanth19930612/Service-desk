@@ -45,6 +45,10 @@ export async function saveEntraSyncAction(_: FormState, formData: FormData): Pro
     createUsers: formData.get("createUsers") === "on",
     updateProfiles: formData.get("updateProfiles") === "on",
     turnOffLeavers: formData.get("turnOffLeavers") === "on",
+    // Phase 480.
+    managers: formData.get("managers") === "on",
+    createDepartments: formData.get("createDepartments") === "on",
+    sites: formData.get("sites") === "on",
   };
   if (next.daily && !(await getSetting("entraSignIn")).secret) return { error: "Fill in the tenant, the application and its secret above first: the sync uses the same app." };
   await saveSetting("entraSync", next);
@@ -60,7 +64,7 @@ export async function runEntraSyncAction(): Promise<FormState> {
     const r = await runEntraSync({ actorId: admin.id });
     revalidatePath("/admin/sign-in");
     if ("notRun" in r) return { error: r.notRun === "secret" ? "The client secret cannot be opened. Enter it again above." : "Fill in the tenant, the application and its secret above first." };
-    return { ok: true, message: `Synced ${r.fetched} Entra users: ${r.created} added, ${r.linked} linked, ${r.updated} updated, ${r.turnedOff} turned off.` };
+    return { ok: true, message: `Synced ${r.fetched} Entra users: ${r.created} added, ${r.linked} linked, ${r.updated} updated, ${r.turnedOff} turned off${r.managers ? `, ${r.managers} managers filled in or changed` : ""}${r.departmentsMade ? `, ${r.departmentsMade} departments made` : ""}.` };
   } catch (err) {
     revalidatePath("/admin/sign-in");
     return { error: String((err as Error).message ?? err).slice(0, 500) };

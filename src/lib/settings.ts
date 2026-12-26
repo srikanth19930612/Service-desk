@@ -7,6 +7,7 @@ import { CriteriaSchema } from "@/lib/requests/criteria";
 import { DATE_TIME_FORMATS } from "@/lib/date-format";
 import { PEOPLE_SCOPE_KEYS } from "@/lib/portal-scope";
 import { alertLevelsSchema } from "@/lib/dashboards/insights";
+import { SyncDetailsSchema } from "@/lib/auth/entra-details";
 
 const statusKey = z.enum(["open", "in_progress", "on_hold", "resolved", "closed", "canceled"]);
 
@@ -413,6 +414,14 @@ export const SETTINGS = {
     createUsers: z.boolean().default(false),
     updateProfiles: z.boolean().default(true),
     turnOffLeavers: z.boolean().default(false),
+    // Phase 480. All off at first: managers decide who approves and who gets escalations, so an
+    // administrator looks at the preview before a nightly run fills them in.
+    /** Fill in Reports to from the directory's manager. */
+    managers: z.boolean().default(false),
+    /** Make a department the directory names and the desk does not have. */
+    createDepartments: z.boolean().default(false),
+    /** Give a requester without a site the site that has their office's name. */
+    sites: z.boolean().default(false),
   }),
   /**
    * Phase 164: who must use two-factor sign-in (a code from an authenticator app after the
@@ -497,6 +506,11 @@ export const SETTINGS = {
         note: z.string().nullable(),
         conflictEmails: z.array(z.string()).default([]),
         missingNow: z.number().default(0),
+        /** Phase 480: people given another manager, and departments made. */
+        managers: z.number().default(0),
+        departmentsMade: z.number().default(0),
+        /** Phase 480: what was filled in, what was left out and why (src/lib/auth/entra-plan.ts). */
+        details: SyncDetailsSchema.nullable().default(null),
       })
       .nullable()
       .default(null),

@@ -65,13 +65,57 @@ The same page can keep the desk's people in step with Entra. It uses the same ap
 3. In the desk, under "Sync users from Entra":
    - **Group (object ID):** sync only this group's members, nested groups included, or leave it empty to sync everyone in the organisation. A group named for the desk's users is a good fit; it keeps service accounts and rooms out.
    - **Add Entra users who have no desk account:** they become requesters, with the Requester role and no password, so they sign in with Microsoft. It is off at first: without a group, the first run would add every member of the organisation, service accounts included.
-   - **Update names, job titles, phones, employee IDs and departments:** a department is set only when the desk already has one with that name.
+   - **Update names, job titles, phones, employee IDs, office, address and departments:** a department is set only when the desk already has one with that name, unless **Make departments…** below is on. The table under step 4 lists every detail.
+   - **Fill in Reports to from the manager in Microsoft:** off at first. Reports to decides who approves a request and where an escalation goes, so look at the preview first (step 4).
+   - **Make departments the desk does not have yet:** off at first. They are made without a site.
+   - **Give a requester without a site the site named like their office:** off at first. The office in Microsoft must be the site's exact name. A technician's site is never changed, because it decides which requests they see.
    - **Turn off linked accounts…:** a linked account whose Entra user is disabled is turned off at once, and its sessions end. One whose Entra user is deleted or out of the group is turned off only when two runs in a row miss it, because Microsoft's group index can lag behind recent changes.
    - **Sync every night:** runs at 02:45 UTC.
 
-   Press **Sync now** to run it at once. The page shows the outcome of the last run, or Microsoft's reason when it was refused.
+   Press **Sync now** to run it at once. The page shows the outcome of the last run, or Microsoft's reason when it was refused. **What the last sync filled in, and what it left out** gives the numbers per detail and the reasons.
 
    A refused run ("Insufficient privileges", for example just before admin consent was granted) drops the app token the desk kept, and so does saving the sign-in settings. The next run asks Entra for a new token, so permissions granted since count at once instead of after the old token expires.
+4. **Preview the next sync** shows what a sync would do now, and changes nothing: how many people would be added, how many would get a manager, a phone or a department, who is left out and why, and which technicians would have nobody above them for escalations. It counts the three switches above as if they were on, and says which are off. While **Add Entra users who have no desk account** is off, those people are not counted; select **Show who would be added** to see their names and what they would get, before you switch it on.
+
+### What is copied
+
+| In Microsoft (Graph name) | In the desk |
+| --- | --- |
+| Display name, first name, last name (`displayName`, `givenName`, `surname`) | Full name, First name, Last name |
+| Job title (`jobTitle`) | Job title |
+| Business phone (`businessPhones`; Microsoft keeps one per person) | Phone |
+| Mobile phone (`mobilePhone`) | Mobile |
+| Employee ID (`employeeId`) | Employee ID |
+| Department (`department`) | Department, by name |
+| Manager (`manager`) | Reports to, with its own switch |
+| Office location (`officeLocation`) | Office, as text; and an empty Site, with its own switch |
+| Company, street, city, state, postal code, country | the same fields under Office and address |
+| Mail (`mail`), when it is not the address the desk has | Other mail address, to read only |
+
+**Which value wins:**
+- When both have a value, Microsoft's wins, the manager included. Change it there, or it comes back at the next sync.
+- An empty value in Microsoft never wipes one typed in the desk.
+- The site is the exception: it is filled in only when it is empty.
+- The email address of the account, its customer and its roles are never changed.
+
+**Managers** are filled in last, once everyone is added and linked, so a manager added in the same run counts too. They are matched by their Entra user, never by name. A manager is left out, and Reports to stays as it was, when they:
+- are turned off in Microsoft;
+- are not among the people synced (outside the group), or have no linked desk account;
+- have a desk account that is turned off;
+- are the person themself, or would make the reporting lines go round in a circle, together with lines set by hand.
+
+The app needs no new permission for this: User.Read.All, which the sync has already, covers it.
+
+### A detail that stays empty
+
+The desk shows how many people have each detail in Microsoft. When that number is low, the detail is missing in Microsoft itself:
+
+1. Open one person in the Microsoft Entra admin center (Users > the person > Properties). Empty there: the sync has nothing to copy.
+2. When your people come from your own Active Directory, open the same person in Active Directory Users and Computers:
+   - Telephone number is on the General tab, Mobile on the Telephones tab, and Job Title, Department, Company and Manager on the Organization tab;
+   - the employee ID has no field of its own: turn on View > Advanced Features, then open Attribute Editor > `employeeID`.
+3. Empty there too: nobody has filled it in yet. Fill it in, and it follows by itself: Entra Connect copies changes every 30 minutes, and the desk picks them up at the next sync.
+4. Filled there but empty in Microsoft: Entra Connect is not copying it. On the server that runs Microsoft Entra Connect, open it and choose Configure > Customize synchronization options, and go to Optional features. With **Azure AD app and attribute filtering** (Microsoft Entra app and attribute filtering) ticked, check on the page after it that the attribute is not left out: `telephoneNumber`, `mobile`, `title`, `department`, `physicalDeliveryOfficeName`, `company`, `manager`, `employeeID`. A manager also needs both people to be synced.
 
 Accounts are matched as at sign-in: by the Entra user once linked, otherwise by user name (UPN)
 equal to the desk email, under the same rule for technicians and administrators. A desk account
@@ -94,7 +138,7 @@ Email addresses are never changed, and nobody is turned back on by a sync.
   - It must not be expired, and the nonce must match the one sent.
 - **Errors:** they return to the sign-in page with the desk's own short message. The full reason goes to the audit log (`login.entra_failed`), for example a wrong or expired secret (AADSTS7000215).
 - **Signing out** ends the desk's session only, not the Microsoft one.
-- **Audit entries:** `login.entra`, `user.entra_linked`, `user.entra_created`, `login.entra_refused`, `login.entra_failed`, `login.password_refused`, `user.entra_link_started` and `user.entra_link_refused`.
+- **Audit entries:** `login.entra`, `user.entra_linked`, `user.entra_created`, `user.entra_manager` (a sync changed Reports to), `login.entra_refused`, `login.entra_failed`, `login.password_refused`, `user.entra_link_started` and `user.entra_link_refused`.
 
 ## Sources
 
@@ -105,3 +149,7 @@ Email addresses are never changed, and nobody is turned back on by a sync.
 - List users (User.Read.All, `$select`, pages of up to 999): https://learn.microsoft.com/graph/api/user-list?view=graph-rest-1.0
 - List group transitive members (GroupMember.Read.All, `ConsistencyLevel: eventual`): https://learn.microsoft.com/graph/api/group-list-transitivemembers?view=graph-rest-1.0
 - Paging with `@odata.nextLink`: https://learn.microsoft.com/graph/paging
+- A user's manager with `$expand`: https://learn.microsoft.com/graph/api/user-list-manager?view=graph-rest-1.0 and https://learn.microsoft.com/graph/query-parameters. That page does not list application permissions for one user's manager; the list of users with `$expand=manager` works with User.Read.All (tried on 26 December 2026).
+- `$expand` does not go with the advanced queries a group's members need: https://learn.microsoft.com/graph/aad-advanced-queries
+- What Entra Connect copies from Active Directory: https://learn.microsoft.com/entra/identity/hybrid/connect/reference-connect-sync-attributes-synchronized
+- Leaving attributes out in Entra Connect: https://learn.microsoft.com/entra/identity/hybrid/connect/how-to-connect-install-custom

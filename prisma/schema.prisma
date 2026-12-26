@@ -544,6 +544,18 @@ model User {
   mobile                     String?
   jobTitle                   String?
   employeeId                 String?
+  /// Phase 480: where the person sits and how else to reach them, as the directory (Microsoft Entra ID)
+  /// has it, or typed by hand. officeLocation is the directory's own words; the desk's site is siteId.
+  officeLocation             String?
+  company                    String?
+  streetAddress              String?
+  city                       String?
+  state                      String?
+  postalCode                 String?
+  country                    String?
+  /// Phase 480: their mail address when it is not the one they sign in with. For people to read: the
+  /// desk writes to `email`, and neither signs in nor matches mail by this one.
+  otherEmail                 String?
   siteId                     String?
   site                       Site?                      @relation(fields: [siteId], references: [id], onDelete: SetNull)
   departmentId               String?

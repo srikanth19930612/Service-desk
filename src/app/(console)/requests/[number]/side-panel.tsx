@@ -606,6 +606,10 @@ export function SidePanel({
     ["Mobile", requester.mobile],
     ["Job title", requester.jobTitle],
     ["Site", requester.site?.name],
+    // Phase 480: only when known, so a desk without them keeps its short list.
+    ...(requester.officeLocation ? [["Office", requester.officeLocation] as [string, string]] : []),
+    ...(requester.city ? [["City", requester.city] as [string, string]] : []),
+    ...(requester.company ? [["Company", requester.company] as [string, string]] : []),
     ["Department", requester.department?.name],
     ["Reporting manager", requester.reportingTo?.name],
   ];

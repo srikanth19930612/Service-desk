@@ -33,7 +33,8 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
   const user = isNew ? null : await db.user.findUnique({ where: { id }, include: { roles: { include: { role: { select: { name: true } } } }, technicianGroups: { include: { group: { select: { id: true, name: true, isActive: true } } } } } });
   // Phase 293: the person's own site and manager stay listed (marked) once switched off, so a save
   // keeps them instead of clearing them.
-  const [sites, departments, roles, groups, managers] = await Promise.all([
+  const [entraSync, sites, departments, roles, groups, managers] = await Promise.all([
+    getSetting("entraSync"),
     db.site.findMany({ where: listedOrChosen({ isActive: true }, user?.siteId ? [user.siteId] : []), orderBy: { name: "asc" } }),
     db.department.findMany({ orderBy: { name: "asc" }, include: { site: true } }),
     // Phase 364: "Change requester" is a requester's role (the box below), not one of these.
@@ -52,6 +53,8 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
     userType === "REQUESTER"
       ? await db.customer.findMany({ where: listedOrChosen({ isActive: true }, user?.customerId ? [user.customerId] : []), orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } })
       : [];
+  // Phase 480: a linked person's details come from Microsoft at each sync.
+  const fromMicrosoft = Boolean(user?.entraOid);
   const roleIds = new Set(user?.roles.map((r) => r.roleId));
   const groupIds = new Set(user?.technicianGroups.map((g) => g.groupId));
   // Phase 311: memberships of switched-off groups, which the boxes cannot show, each with a Remove box.
@@ -206,7 +209,11 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
               defaultValue={user?.departmentId ?? ""}
             />
           </Field>
-          <Field label="Reports to" name="reportingToId" hint="Used for manager approvals and escalations.">
+          <Field
+            label="Reports to"
+            name="reportingToId"
+            hint={`Used for manager approvals and escalations.${fromMicrosoft && entraSync.managers ? " Filled in from the manager in Microsoft at each sync: change it there." : ""}`}
+          >
             <Select
               name="reportingToId"
               options={managers.map((m) => ({ value: m.id, label: choiceLabel(m.name, m.isActive) }))}
@@ -232,6 +239,39 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
             </Field>
           ) : null}
         </div>
+
+        {/* Phase 480: a sync from Microsoft fills these in too. */}
+        <fieldset className="rounded-lg border border-slate-200 p-4">
+          <legend className="px-1 text-sm font-medium">Office and address</legend>
+          {fromMicrosoft && entraSync.updateProfiles ? <p className="mb-3 text-xs text-slate-500">This person comes from Microsoft: at each sync a detail filled in there replaces the one here. Change it there.</p> : null}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Office" name="officeLocation" hint="Room, floor or building, as text. The Site above is what rules and permissions use.">
+              <Input name="officeLocation" defaultValue={user?.officeLocation ?? undefined} maxLength={200} />
+            </Field>
+            <Field label="Company" name="company">
+              <Input name="company" defaultValue={user?.company ?? undefined} maxLength={200} />
+            </Field>
+            <Field label="Street" name="streetAddress">
+              <Input name="streetAddress" defaultValue={user?.streetAddress ?? undefined} maxLength={500} />
+            </Field>
+            <Field label="City" name="city">
+              <Input name="city" defaultValue={user?.city ?? undefined} maxLength={100} />
+            </Field>
+            <Field label="State or province" name="state">
+              <Input name="state" defaultValue={user?.state ?? undefined} maxLength={100} />
+            </Field>
+            <Field label="Postal code" name="postalCode">
+              <Input name="postalCode" defaultValue={user?.postalCode ?? undefined} maxLength={40} />
+            </Field>
+            <Field label="Country" name="country">
+              <Input name="country" defaultValue={user?.country ?? undefined} maxLength={100} />
+            </Field>
+            <Field label="Other mail address" name="otherEmail" hint="Only to read: the desk writes to the address above, and mail from this one is not matched to them.">
+              <Input name="otherEmail" type="email" defaultValue={user?.otherEmail ?? undefined} />
+              <FieldError name="otherEmail" />
+            </Field>
+          </div>
+        </fieldset>
 
         {userType === "TECHNICIAN" ? (
           <div className="grid gap-6 sm:grid-cols-2">

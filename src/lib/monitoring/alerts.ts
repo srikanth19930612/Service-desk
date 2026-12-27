@@ -15,7 +15,7 @@ type Tx = Prisma.TransactionClient;
 /** Runs in a row a problem must be seen before anyone hears: one timeout is not a problem. */
 export const RUNS_BEFORE_ALERT = 2;
 /** Who hears: the people who can open the status page (Setup > Data), and can sign in to do so. */
-export const WATCH_GRANT = { module: "admin.data", action: "manage" } as const;
+export const WATCH_GRANT = { module: "admin.data", action: "manage", scope: "ALL" } as const;
 
 export async function watchRecipients(tx: Tx | typeof db = db) {
   return tx.user.findMany({

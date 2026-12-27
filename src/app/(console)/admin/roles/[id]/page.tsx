@@ -3,7 +3,7 @@ import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form"
 import { Field, Input, PageHeader, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { MODULES } from "@/lib/permissions";
+import { isSetupRight, MODULES } from "@/lib/permissions";
 import { deleteRole, saveRole } from "../actions";
 
 const ACTIONS = [...new Set(Object.values(MODULES).flat())];
@@ -33,7 +33,8 @@ export default async function RoleEdit({ params }: PageProps<"/admin/roles/[id]"
   if (!isNew && !role) notFound();
   const readOnly = role?.isSystem ?? false;
   const scopeOf = (module: string, action: string) =>
-    role?.permissions.find((p) => p.module === module && p.action === action)?.scope ?? "";
+    // A right on Setup below "All", kept from before Phase 502, gives nothing and reads as none.
+    role?.permissions.find((p) => p.module === module && p.action === action && !(isSetupRight(module) && p.scope !== "ALL"))?.scope ?? "";
 
   return (
     <div>
@@ -83,7 +84,7 @@ export default async function RoleEdit({ params }: PageProps<"/admin/roles/[id]"
                             aria-label={`${module} ${a}`}
                             className="rounded border border-slate-300 px-1 py-0.5 text-xs"
                           >
-                            {SCOPE_OPTIONS.map((o) => (
+                            {SCOPE_OPTIONS.filter((o) => !isSetupRight(module) || o.value === "" || o.value === "ALL").map((o) => (
                               <option key={o.value} value={o.value}>
                                 {o.label}
                               </option>
@@ -99,7 +100,7 @@ export default async function RoleEdit({ params }: PageProps<"/admin/roles/[id]"
           </div>
           <p className="text-xs text-slate-500">
             Scope limits which records an action applies to: Own (their own or assigned to them), Group (their technician
-            groups), Site (their sites), All. Admin areas only use “manage”.
+            groups), Site (their sites), All. Admin areas are Setup, which is about the whole desk: they only use “manage”, for All or not at all.
           </p>
         </fieldset>
       </ActionForm>

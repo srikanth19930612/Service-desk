@@ -15,6 +15,9 @@ const nextConfig: NextConfig = {
   experimental: {
     // Request forms carry attachments (max 10 MB per file, 25 MB per submission).
     serverActions: { bodySizeLimit: "26mb" },
+    // The same for src/proxy.ts, which runs in front of the pages: its own limit is 10 MB, and what is
+    // beyond it was cut off, so the form failed on an error page and the text typed was lost.
+    proxyClientMaxBodySize: "26mb",
     // The dev MCP endpoint writes every request to .next/dev/logs; on this machine the file
     // watcher reacts to that file and reloads open pages in a loop. We do not use it.
     mcpServer: false,

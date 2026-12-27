@@ -330,7 +330,7 @@ export function RequestFields({
         );
       case "attachments":
         return showAttachments ? (
-          <Field label="Attachments" name="files" hint={portal ? "Screenshots or documents. Up to 10 files, 10 MB each." : "Up to 10 files, 10 MB each, 25 MB in total."}>
+          <Field label="Attachments" name="files" hint={portal ? "Screenshots or documents. Up to 10 files, 10 MB each, 25 MB together." : "Up to 10 files, 10 MB each, 25 MB together."}>
             <FileDrop id="files" />
             <FieldError name="files" />
           </Field>

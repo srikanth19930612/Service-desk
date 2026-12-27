@@ -52,6 +52,7 @@ describe("how an account is described", () => {
       ]),
     ).toEqual(["Users", "Data"]);
     expect(setupAreasOf([{ module: "requests", action: "edit" }])).toEqual([]);
+    expect(setupAreasOf([{ module: "admin.users", action: "manage", scope: "SITE" }])).toEqual([]);
   });
 
   it("is counted without names", () => {

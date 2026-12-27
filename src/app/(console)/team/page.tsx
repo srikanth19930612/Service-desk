@@ -2,6 +2,7 @@ import { ActionForm, FieldError } from "@/components/action-form";
 import { Card, Field, PageHeader, Select, Table, Td, Textarea } from "@/components/ui";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { opensSetup } from "@/lib/permissions";
 import { onlineTechnicians, recentBroadcasts } from "@/lib/presence";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
@@ -9,7 +10,7 @@ import { broadcastAction } from "./actions";
 
 export default async function TeamPage() {
   const user = await requireUser();
-  const isAdmin = user.grants.some((g) => g.module.startsWith("admin."));
+  const isAdmin = opensSetup(user.grants);
   const mayBroadcast = isAdmin || can(user, "requests", "assign");
   const now = new Date();
   const { availabilityMode } = await getSetting("requests");

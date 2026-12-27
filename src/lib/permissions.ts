@@ -34,6 +34,15 @@ export const ALL_PERMISSIONS = Object.entries(MODULES).flatMap(([module, actions
   actions.map((action) => ({ module, action })),
 );
 
+/**
+ * Setup (the "admin." rights) is about the whole desk: customers, people, mail, keys, exports. No page
+ * in it shows only a site's or a group's part, so a right on it counts at the scope "All" alone.
+ */
+export const isSetupRight = (module: string) => module.startsWith("admin.");
+
+/** Phase 506: whether any of these rights opens a part of Setup. Below "All" none does (scopeFor), so no gear leads there. */
+export const opensSetup = (grants: readonly { module: string; scope: string }[]) => grants.some((g) => isSetupRight(g.module) && g.scope === "ALL");
+
 /** Phase 422: the role that opens the password vault. */
 export const PASSWORD_KEEPER_ROLE = "Password keeper";
 
@@ -53,9 +62,10 @@ export const SYSTEM_ROLES: {
   },
   {
     name: "Site Administrator",
-    description: "Administers the sites they are assigned to.",
+    description: "Works everything at the sites they are assigned to. No access to Setup.",
     // Not the password vault: that right is given on purpose, with the "Password keeper" role.
-    grants: ALL_PERMISSIONS.filter((p) => p.module !== "passwords").map((p) => ({ ...p, scope: "SITE" })),
+    // Not Setup either (Phase 502): it had these rights at its sites, which opened Setup for every customer.
+    grants: ALL_PERMISSIONS.filter((p) => p.module !== "passwords" && !isSetupRight(p.module)).map((p) => ({ ...p, scope: "SITE" })),
   },
   {
     name: "Technician",
@@ -119,11 +129,15 @@ export type Grant = { module: string; action: string; scope: Scope };
 
 const SCOPE_RANK: Record<Scope, number> = { OWN: 0, GROUP: 1, SITE: 2, ALL: 3 };
 
-/** Returns the widest scope granted for (module, action), or null when not granted. */
+/**
+ * Returns the widest scope granted for (module, action), or null when not granted. Phase 502: a right
+ * on Setup below "All" is not granted at all; before, any scope opened Setup as a whole.
+ */
 export function scopeFor(grants: Grant[], module: string, action: string): Scope | null {
   let best: Scope | null = null;
   for (const g of grants) {
     if (g.module !== module || g.action !== action) continue;
+    if (isSetupRight(module) && g.scope !== "ALL") continue;
     if (!best || SCOPE_RANK[g.scope] > SCOPE_RANK[best]) best = g.scope;
   }
   return best;

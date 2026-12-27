@@ -24,6 +24,7 @@ import { requestWhereFor } from "@/lib/requests/scope";
 import { searchModulesFor } from "@/lib/search-modules";
 import { getSetting } from "@/lib/settings";
 import { resolveNav } from "@/lib/appearance";
+import { opensSetup } from "@/lib/permissions";
 import { instanceSettings } from "@/lib/instance";
 import { BrandMark } from "@/components/brand-mark";
 
@@ -33,7 +34,7 @@ import { BrandMark } from "@/components/brand-mark";
  * the two are one tinted frame, and pages lie on it as white sheets. The caller checks who may see it.
  */
 export async function ConsoleShell({ user, children }: { user: CurrentUser; children: ReactNode }) {
-  const isAdmin = user.grants.some((g) => g.module.startsWith("admin."));
+  const isAdmin = opensSetup(user.grants);
   const now = new Date();
   const viewable = requestWhereFor(user, "view");
   const [unread, recent, online, navSetting, appearance, me, requestSettings, approvals, myOpen] = await Promise.all([

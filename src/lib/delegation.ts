@@ -8,6 +8,8 @@
 // no delegation of their own is covered by the holder of the organization role the settings name.
 import type { Prisma } from "@/generated/prisma/client";
 import { audit } from "@/lib/audit";
+import { domainOf, PUBLIC_MAIL_DOMAINS } from "@/lib/customers/domains";
+import { customerIdForEmail } from "@/lib/customers/service";
 import { db } from "@/lib/db";
 import { holdersFor } from "@/lib/org-roles";
 import { LEAVE_ONLY } from "@/lib/requests/leave-delegation";
@@ -26,6 +28,30 @@ export class DelegationError extends Error {
 
 /** A delegate who can act: active, can sign in, not anonymized. */
 const ABLE_DELEGATE: Prisma.UserWhereInput = { isActive: true, loginEnabled: true, anonymizedAt: null };
+
+/** Phase 504: said for an address nobody has and for a person of another company alike, so the answer tells nothing. */
+export const NOBODY_TO_COVER = "No active person you may hand this to has that email address.";
+
+/**
+ * Phase 504: whether `delegateId` may be handed an approval of `delegatorId`: they read the request
+ * and decide it. A technician may; anyone else only within the same company. A person's company is
+ * the customer they, or their site, or their mail domain belong to. Two people of no customer, on a
+ * desk that has customers, must at least write from the same company mail domain.
+ */
+export async function mayCover(tx: Tx, delegatorId: string, delegateId: string): Promise<boolean> {
+  const select = { userType: true, email: true, customerId: true, site: { select: { customerId: true } } } as const;
+  const from = await tx.user.findUnique({ where: { id: delegatorId }, select });
+  const to = await tx.user.findUnique({ where: { id: delegateId }, select });
+  if (!from || !to) return false;
+  if (to.userType === "TECHNICIAN") return true;
+  const companyOf = async (p: typeof from) => p.customerId ?? p.site?.customerId ?? (await customerIdForEmail(tx, p.email));
+  const fromCompany = await companyOf(from);
+  const toCompany = await companyOf(to);
+  if (fromCompany || toCompany) return fromCompany === toCompany;
+  if (!(await tx.customer.findFirst({ select: { id: true } }))) return true;
+  const domain = domainOf(from.email);
+  return domain !== null && !PUBLIC_MAIL_DOMAINS.has(domain) && domain === domainOf(to.email);
+}
 
 const running = (now: Date) => ({ startsAt: { lte: now }, endsAt: { gt: now } });
 
@@ -217,6 +243,7 @@ export async function delegationRefusal(userType: string, tx: Tx = db) {
   return null;
 }
 
+/** `delegateId` is "" for an address nobody has: it goes through the same checks in the same order, so the answers cannot differ (Phase 506). */
 export async function addDelegation(delegatorId: string, input: { delegateId: string; startsAt: Date; endsAt: Date; reason: string | null }) {
   // Phase 257: only when delegation is on and the person's kind may set it up.
   const delegator = await db.user.findUnique({ where: { id: delegatorId }, select: { userType: true } });
@@ -227,6 +254,7 @@ export async function addDelegation(delegatorId: string, input: { delegateId: st
   if (input.endsAt.getTime() - input.startsAt.getTime() > 366 * 86_400_000) errors.endsAt = ["Delegate for a year at most."];
   if (input.delegateId === delegatorId) errors.delegateId = ["Choose someone else."];
   if (Object.keys(errors).length) throw new DelegationError("Check the highlighted fields.", errors);
+  if (!(await mayCover(db, delegatorId, input.delegateId))) throw new DelegationError("Check the highlighted fields.", { delegateId: [NOBODY_TO_COVER] });
   const delegate = await db.user.findUnique({ where: { id: input.delegateId }, select: { isActive: true, loginEnabled: true } });
   if (!delegate?.isActive || !delegate.loginEnabled) throw new DelegationError("Choose an active person who can sign in.", { delegateId: ["Choose an active person who can sign in."] });
   // Only one delegation may run at a time for each person. (Chains do not pass on: a delegate

@@ -702,10 +702,9 @@ export async function delegateApprovalAction(id: string, approvalId: string, _: 
   const email = String(formData.get("delegateEmail") ?? "").trim().toLowerCase();
   if (!email) return { fieldErrors: { delegateEmail: ["Enter their email address."] } };
   const delegate = await db.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } }, select: { id: true } });
-  if (!delegate) return { fieldErrors: { delegateEmail: ["No active person has that email address."] } };
   let name = "";
   try {
-    name = (await delegateApproval(approvalId, delegate.id, { id: user.id, name: user.name, type: "user" })).name;
+    name = (await delegateApproval(approvalId, delegate?.id ?? "", { id: user.id, name: user.name, type: "user" })).name;
   } catch (err) {
     return fail(err);
   }

@@ -29,6 +29,8 @@ describe("requestWhereFor", () => {
         { shares: { some: { userId: "u1" } } },
         { groupId: { in: ["g1"] } },
         { groupId: null, technicianId: null },
+        // Phase 504: handed to a member of the group, in no group itself.
+        { groupId: null, technician: { technicianGroups: { some: { groupId: { in: ["g1"] } } } } },
       ],
     });
   });
@@ -36,6 +38,7 @@ describe("requestWhereFor", () => {
   it("never lets GROUP scope delete unrouted requests", () => {
     const deleter = { ...user("GROUP"), grants: [{ module: "requests", action: "delete", scope: "GROUP" as const }] };
     expect(requestWhereFor(deleter, "delete")?.OR).not.toContainEqual({ groupId: null, technicianId: null });
+    expect(JSON.stringify(requestWhereFor(deleter, "delete"))).not.toContain("technicianGroups");
   });
 
   it("limits SITE scope to the user's sites", () => {

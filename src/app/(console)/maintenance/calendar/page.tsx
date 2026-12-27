@@ -2,8 +2,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { DateTime } from "luxon";
 import { PageHeader } from "@/components/ui";
-import { can, requireUser } from "@/lib/auth/session";
+import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { scheduleWhereFor } from "@/lib/maintenance/scope";
 import { runsBetween } from "@/lib/maintenance/service";
 import { appTimeZone } from "@/lib/time";
 import { firstWeekday } from "@/lib/instance";
@@ -17,7 +18,8 @@ type Run = { id: string; name: string; kind: "REQUEST" | "CHANGE" | "TASK"; at: 
 
 export default async function MaintenanceCalendar({ searchParams }: PageProps<"/maintenance/calendar">) {
   const user = await requireUser();
-  if (!can(user, "maintenance", "view")) redirect("/forbidden");
+  const scope = scheduleWhereFor(user, "view");
+  if (!scope) redirect("/forbidden");
   const zone = appTimeZone();
   const sp = await searchParams;
   const asked = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? DateTime.fromFormat(sp.month, "yyyy-MM", { zone }) : null;
@@ -28,7 +30,7 @@ export default async function MaintenanceCalendar({ searchParams }: PageProps<"/
   const last = month.endOf("month").startOf("day");
   const gridEnd = last.plus({ days: 7 - ((last.weekday - first + 7) % 7) });
 
-  const schedules = await db.maintenanceSchedule.findMany({ where: { isActive: true }, orderBy: { name: "asc" } });
+  const schedules = await db.maintenanceSchedule.findMany({ where: { AND: [scope, { isActive: true }] }, orderBy: { name: "asc" } });
   const runs: Run[] = schedules.flatMap((s) =>
     runsBetween(s, gridStart.toJSDate(), gridEnd.toJSDate()).map((d) => ({ id: s.id, name: s.name, kind: s.kind, at: DateTime.fromJSDate(d, { zone }) })),
   );

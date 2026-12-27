@@ -14,6 +14,7 @@ import { contractWhereFor } from "@/lib/contracts/service";
 import { db } from "@/lib/db";
 import type { MaintenanceKind, Prisma } from "@/generated/prisma/client";
 import { MAINTENANCE_MODULES, maintenanceRef, MODULE_KIND, prefixesOf, type MaintenanceModule } from "@/lib/maintenance/list";
+import { scheduleWhereFor } from "@/lib/maintenance/scope";
 import { scopeFor } from "@/lib/permissions";
 import { problemWhereFor } from "@/lib/problems/scope";
 import { projectWhereFor } from "@/lib/projects/service";
@@ -273,13 +274,14 @@ export async function searchEverything(user: CurrentUser, rawQuery: string, perG
   // Phase 405: maintenance schedules. Their numbers run per kind (a request, a change and a task
   // schedule can each be number 1), so a reference is matched with the prefix of its kind, and the
   // list, which shows one kind at a time, is linked once per kind that has a match.
-  if (wants("maintenance") && scopeFor(user.grants, "maintenance", "view")) {
+  const schedules = scheduleWhereFor(user, "view");
+  if (wants("maintenance") && schedules) {
     groups.push(
       (async () => {
         const prefixes = prefixesOf(await getSetting("maintenance"));
         const kinds = Object.keys(prefixes) as MaintenanceKind[];
         const numberOf = ref ? kinds.filter((k) => prefixFits(ref.prefix, prefixes[k])).map((k) => ({ kind: k, number: ref.number })) : [];
-        const where: Prisma.MaintenanceScheduleWhereInput = { OR: [{ name: contains(words) }, { subject: contains(words) }, ...numberOf] };
+        const where: Prisma.MaintenanceScheduleWhereInput = { AND: [schedules, { OR: [{ name: contains(words) }, { subject: contains(words) }, ...numberOf] }] };
         const [rows, perKind] = await Promise.all([
           db.maintenanceSchedule.findMany({ where, orderBy: [{ kind: "asc" }, { number: "desc" }], take, select: { id: true, kind: true, number: true, name: true, isActive: true } }),
           db.maintenanceSchedule.groupBy({ by: ["kind"], where, _count: { _all: true } }),

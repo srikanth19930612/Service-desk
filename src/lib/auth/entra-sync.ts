@@ -100,7 +100,7 @@ async function deskUsers(): Promise<DeskUser[]> {
       departmentId: true,
       siteId: true,
       reportingToId: true,
-      roles: { select: { role: { select: { permissions: { select: { module: true, action: true } } } } } },
+      roles: { select: { role: { select: { permissions: { select: { module: true, action: true, scope: true } } } } } },
     },
   });
   return rows.map(({ roles, ...u }) => ({ ...u, admin: hasSetupRights(roles.flatMap((r) => r.role.permissions)) }));

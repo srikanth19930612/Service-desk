@@ -3,6 +3,7 @@
 import { createContext, Fragment, startTransition, use, useActionState, useEffect, useRef, useState, type ReactNode, type SubmitEventHandler } from "react";
 import { useFormStatus } from "react-dom";
 import type { FormState } from "@/lib/form";
+import { tooMuchToSend } from "@/lib/upload-limits";
 import { showFieldErrors } from "./form-errors";
 import { Button, cx, FormError, groupItem, listToolButton, menuItem } from "./ui";
 
@@ -43,6 +44,10 @@ export function ActionForm({
     return { ...result, gen: (prev?.gen ?? 0) + (ok ? 1 : 0) };
   }, undefined);
   const form = useRef<HTMLFormElement>(null);
+  // Phase 502: files the server could not take are told here, before anything is sent: a request over
+  // the limit is cut off on the way, and the answer would be an error page without the text typed.
+  const [tooMuch, setTooMuch] = useState<FormState>(undefined);
+  const shown = tooMuch ?? state;
   // The problems no field on the page shows, with the answer they came with.
   const [unplaced, setUnplaced] = useState<{ of: GenState; lines: string[] } | null>(null);
   useEffect(() => {
@@ -52,9 +57,9 @@ export function ActionForm({
     if (lines.length) startTransition(() => setUnplaced({ of: state, lines }));
   }, [state]);
   return (
-    <FormStateContext value={state}>
+    <FormStateContext value={shown}>
       <PendingContext value={pending}>
-      <UnplacedContext value={unplaced && unplaced.of === state ? unplaced.lines : []}>
+      <UnplacedContext value={!tooMuch && unplaced && unplaced.of === state ? unplaced.lines : []}>
       <form
         ref={form}
         action={formAction}
@@ -62,6 +67,9 @@ export function ActionForm({
           e.preventDefault();
           const submitter = (e.nativeEvent as SubmitEvent).submitter;
           const data = new FormData(e.currentTarget, submitter instanceof HTMLButtonElement || submitter instanceof HTMLInputElement ? submitter : undefined);
+          const error = tooMuchToSend(data);
+          setTooMuch(error ? { error } : undefined);
+          if (error) return;
           startTransition(() => formAction(data));
         }}
         className={className ?? "max-w-2xl space-y-4"}

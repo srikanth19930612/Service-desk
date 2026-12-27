@@ -284,7 +284,7 @@ async function moveBatches(tx: Tx, consumableId: string, m: Extract<z.output<typ
 /** Asset administrators: told when stock runs low until the rule is saved with its own people. */
 async function stockKeepers(tx: Tx) {
   const users = await tx.user.findMany({
-    where: { isActive: true, userType: "TECHNICIAN", roles: { some: { role: { permissions: { some: { module: "admin.assets" } } } } } },
+    where: { isActive: true, userType: "TECHNICIAN", roles: { some: { role: { permissions: { some: { module: "admin.assets", scope: "ALL" } } } } } },
     select: { email: true },
   });
   return users.map((u) => u.email);

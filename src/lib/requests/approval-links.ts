@@ -31,7 +31,7 @@ export const recordButtonsText = (kind: EmailRecord, number: number) => `Approve
 export const approvalButtonsText = (number: number) => recordButtonsText("request", number);
 
 const buttonHtml = (label: string, url: string, colour: string) =>
-  `<a href="${escapeHtml(url)}" style="background:${colour};color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;display:inline-block;margin:0 8px 8px 0">${label}</a>`;
+  `<a class="btn" href="${escapeHtml(url)}" style="background:${colour};color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;display:inline-block;margin:0 8px 8px 0">${label}</a>`;
 
 /** The two buttons of the HTML mail, built from the record's kind and number alone (never from template values). */
 export function recordButtonsHtml(kind: EmailRecord, number: number) {

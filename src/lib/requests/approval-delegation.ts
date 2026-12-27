@@ -3,13 +3,14 @@
 // delegates (one hop: whoever received it cannot pass it on), and only while the Delegation
 // settings allow it; the approver can take it back at any time, whatever the settings.
 import { db } from "@/lib/db";
+import { mayCover, NOBODY_TO_COVER } from "@/lib/delegation";
 import { DECIDABLE_REQUEST } from "@/lib/my-approvals";
 import { getSetting } from "@/lib/settings";
 import { recordHistory } from "./history";
 import { NOTIFY_INCLUDE, notifyRequest } from "./notify";
 import { RequestError, type Actor } from "./service";
 
-/** Delegates `approvalId` to `delegateId`, or to someone else again; told to the delegate. */
+/** Delegates `approvalId` to `delegateId` ("": an address nobody has, refused like another company's), or to someone else again; told to the delegate. */
 export async function delegateApproval(approvalId: string, delegateId: string, actor: Actor & { id: string }) {
   const rules = await getSetting("delegation");
   if (!rules.enabled || !rules.adHoc) throw new RequestError("Ad-hoc delegation of approvals is turned off.");
@@ -20,6 +21,7 @@ export async function delegateApproval(approvalId: string, delegateId: string, a
     const live = await tx.approval.count({ where: { id: approvalId, status: "PENDING", stage: { isActive: true, request: DECIDABLE_REQUEST } } });
     if (!live) throw new RequestError("This approval is no longer waiting for a decision.");
     if (delegateId === actor.id) throw new RequestError("Choose someone else.", { delegateEmail: ["Choose someone else."] });
+    if (!(await mayCover(tx, actor.id, delegateId))) throw new RequestError("Check the highlighted fields.", { delegateEmail: [NOBODY_TO_COVER] });
     const delegate = await tx.user.findFirst({ where: { id: delegateId, isActive: true, loginEnabled: true, anonymizedAt: null }, select: { id: true, name: true, email: true } });
     if (!delegate) throw new RequestError("Choose an active person who can sign in.", { delegateEmail: ["Choose an active person who can sign in."] });
     await tx.approval.update({ where: { id: approvalId }, data: { delegatedToId: delegate.id, delegatedAt: new Date() } });

@@ -18,6 +18,7 @@ import { replyOutcome } from "./reopen";
 import { linkRequestAsset } from "@/lib/cmdb/links";
 import { ownAddresses } from "@/lib/mail/server";
 import type { BounceReport } from "@/lib/mail/bounce";
+import { REFUSED_START, refusedForSender, refusedForTechnician, type RefusedFile } from "@/lib/mail/refused-files";
 import { takeBounce } from "@/lib/mail/undelivered";
 import { senderRefusal, type SenderAuth } from "@/lib/mail/sender-auth";
 import { customerIdForEmail } from "@/lib/customers/service";
@@ -128,14 +129,21 @@ const toldOfReopening = async (requestId: string, to: string, since: Date) =>
     where: { direction: "OUTBOUND", entityType: "Request", entityId: requestId, notificationEvent: { in: ["request.reopened.requester", "request.reopened_from_cancel.requester"] }, toAddresses: { has: to.toLowerCase() }, createdAt: { gte: since } },
   })) > 0;
 
-async function sendReplyReceipt(requestId: string, to: string) {
+async function sendReplyReceipt(requestId: string, to: string, refusedFiles: RefusedFile[] = []) {
+  // Phase 504: a file that was not taken is told once an hour too, whatever plain receipt went before.
   const recent = await db.emailMessage.count({
-    where: { direction: "OUTBOUND", entityType: "Request", entityId: requestId, notificationEvent: "request.reply_receipt.requester", createdAt: { gt: new Date(Date.now() - 3_600_000) } },
+    where: { direction: "OUTBOUND", entityType: "Request", entityId: requestId, notificationEvent: "request.reply_receipt.requester", createdAt: { gt: new Date(Date.now() - 3_600_000) }, ...(refusedFiles.length ? { textBody: { contains: REFUSED_START } } : {}) },
   });
   if (recent) return;
   const full = await db.request.findUnique({ where: { id: requestId }, include: NOTIFY_INCLUDE });
   if (!full) return;
-  await notifyRequest(db, "request.reply_receipt.requester", full, [to], await getSetting("requests"), {}, { autoReply: true });
+  await notifyRequest(db, "request.reply_receipt.requester", full, [to], await getSetting("requests"), {}, { autoReply: true, lastLine: refusedForSender(refusedFiles) });
+}
+
+/** Phase 504: an internal note naming the files a mail lost, so the technician can ask for them. */
+async function noteRefusedFiles(requestId: string, files: RefusedFile[]) {
+  const body = refusedForTechnician(files);
+  if (body) await db.requestComment.create({ data: { requestId, kind: "NOTE", isPublic: false, body } });
 }
 
 export async function processInboundEmails(batch = 50) {
@@ -189,7 +197,8 @@ async function processOne(msg: EmailMessage): Promise<{ requestId?: string; prob
 
   // Replies to problem, change, release or knowledge-base emails are not new requests.
   const other = await otherEntityReply(msg);
-  const headers = (msg.headers ?? {}) as { fromName?: string | null; attachments?: StoredFile[] };
+  const headers = (msg.headers ?? {}) as { fromName?: string | null; attachments?: StoredFile[]; refusedFiles?: RefusedFile[] };
+  const refusedFiles = headers.refusedFiles ?? [];
   if (other && PROBLEM_EMAIL_TYPES.has(other.type) && other.id) {
     const problemId = await problemResponse(msg, other.id, msg.textBody ?? "", headers.fromName ?? null);
     if (problemId) return { problemId };
@@ -252,12 +261,14 @@ async function processOne(msg: EmailMessage): Promise<{ requestId?: string; prob
             emailTo: msg.toAddresses,
             emailCc: msg.ccAddresses,
             copyTo: msg.ccAddresses.filter((a) => !own.includes(a)),
+            refusedFiles,
           });
           landed = reply.requestId;
           // A new request has a mail of its own; so has a reopened one, where the writer got it.
-          if (reply.did !== "CREATED" && !viaMailingList(msg) && !programAnswer(msg) && !(reply.did === "REOPENED" && (await toldOfReopening(landed, from, began)))) await sendReplyReceipt(landed, from);
+          if (reply.did !== "CREATED" && !viaMailingList(msg) && !programAnswer(msg) && (refusedFiles.length || !(reply.did === "REOPENED" && (await toldOfReopening(landed, from, began))))) await sendReplyReceipt(landed, from, refusedFiles);
         }
       }
+      await noteRefusedFiles(landed, refusedFiles);
       if (parsed && commandUser && (parsed.commands.length || parsed.ignoredCount)) {
         const resolved = await resolveCommands(parsed.commands, existing);
         const skipped = await applyCommandsToRequest(existing.id, resolved, commandUser, actor);
@@ -323,8 +334,9 @@ async function processOne(msg: EmailMessage): Promise<{ requestId?: string; prob
       ...(Object.keys(customFields).length ? { customFields } : {}),
     },
     actor,
-    { source: "email", files, email: { to: msg.toAddresses, cc: msg.ccAddresses, messageId: msg.messageId, subject: msg.subject } },
+    { source: "email", files, email: { to: msg.toAddresses, cc: msg.ccAddresses, messageId: msg.messageId, subject: msg.subject, refusedFiles } },
   );
+  await noteRefusedFiles(created.id, refusedFiles);
   await noteSkipped(created.id, skipped, actor);
   // Portal setting: the requester's own assets are included with requests raised by email.
   if ((await getSetting("portal")).emailAssets) {

@@ -29,7 +29,7 @@ export async function accountForEntra(claims: EntraClaims, options: EntraAccount
   }
 
   const username = claims.username && claims.username.includes("@") ? claims.username : null;
-  const byName = username ? await db.user.findUnique({ where: { email: username }, include: { roles: { select: { role: { select: { permissions: { select: { module: true, action: true } } } } } } } }) : null;
+  const byName = username ? await db.user.findUnique({ where: { email: username }, include: { roles: { select: { role: { select: { permissions: { select: { module: true, action: true, scope: true } } } } } } } }) : null;
   if (byName) {
     // Already the account of another Microsoft user: never moved to this one.
     if (byName.entraOid && byName.entraOid !== claims.oid) await fail("linked_elsewhere", byName.id, "Linked to another Microsoft account.");

@@ -8,6 +8,7 @@ import { imapOptions, incomingConfig } from "./config";
 import { authResultsHeaders, senderAuthOf } from "./sender-auth";
 import { fetchUnreadMime, GraphThrottledError } from "./graph";
 import { readBounce } from "./bounce";
+import type { RefusedFile } from "./refused-files";
 
 const addresses = (a: AddressObject | AddressObject[] | undefined) =>
   (Array.isArray(a) ? a : a ? [a] : []).flatMap((x) => x.value.map((v) => v.address?.toLowerCase() ?? "")).filter(Boolean);
@@ -109,13 +110,17 @@ export async function storeInbound(source: Buffer, fallbackKey: string, scan?: S
   // takes it whole.
   const files: StoredFile[] = [];
   const skipped: string[] = [];
+  // Phase 504: why each was left out, for the technician and the sender.
+  const refused: RefusedFile[] = [];
   const candidates: { name: string; type: string; content: Buffer }[] = [];
   const sender = addresses(parsed.from)[0] ?? "an unknown sender";
   for (const a of parsed.attachments ?? []) {
     const name = a.filename ?? "attachment";
     const candidate = new File([new Uint8Array(a.content)], name, { type: a.contentType });
-    if (a.size > MAX_FILE_BYTES || validateFiles([candidate])) skipped.push(name);
-    else candidates.push({ name, type: a.contentType, content: a.content });
+    if (a.size > MAX_FILE_BYTES || validateFiles([candidate])) {
+      skipped.push(name);
+      refused.push({ name, why: a.size > MAX_FILE_BYTES ? "larger than 10 MB" : "this type of file is not allowed" });
+    } else candidates.push({ name, type: a.contentType, content: a.content });
   }
   const waits = () => new MailWaitsError("The malware scanner does not answer: a mail with files waits in the mailbox until it does.");
   if (candidates.some((a) => a.content.length > 0)) {
@@ -128,7 +133,10 @@ export async function storeInbound(source: Buffer, fallbackKey: string, scan?: S
     );
     if (verdicts.state === "wait") throw waits();
     for (const [i, a] of candidates.entries()) {
-      if (verdicts.leftOut.has(i)) skipped.push(a.name);
+      if (verdicts.leftOut.has(i)) {
+        skipped.push(a.name);
+        refused.push({ name: a.name, why: "stopped by the virus check" });
+      }
       // Scanned just above.
       else files.push(await saveBuffer(a.name, a.type, a.content, { scan: false }));
     }
@@ -137,6 +145,7 @@ export async function storeInbound(source: Buffer, fallbackKey: string, scan?: S
   }
   headers.attachments = files;
   if (skipped.length) headers.skippedAttachments = skipped;
+  if (refused.length) headers.refusedFiles = refused;
 
   await db.emailMessage.create({
     data: {

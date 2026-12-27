@@ -16,7 +16,7 @@ import { rcaMissing } from "./rca";
 import { evaluateCriteria, type CriteriaSubject } from "./criteria";
 import { getSetting } from "@/lib/settings";
 import type { MailFile } from "@/lib/storage";
-import { carriedPictures, mailReadyHtml } from "@/lib/rich-text/mail-html";
+import { carriedPictures, mailReadyHtml, withNote } from "@/lib/rich-text/mail-html";
 import { sanitizeRichHtml } from "@/lib/rich-text/sanitize";
 import { approvalButtonsHtml, approvalButtonsText, approvalDecisionUrl, BUTTONS_PLACEHOLDER } from "./approval-links";
 
@@ -91,6 +91,8 @@ export async function notifyRequest(
     attachments?: MailFile[];
     /** Formatted values (Phase 169) for placeholders in `extra`, such as comment.body: sanitized HTML. */
     htmlValues?: Record<string, string | null | undefined>;
+    /** Phase 504: words of the desk at the end of the mail, whatever its template says. */
+    lastLine?: string;
   } = {},
 ): Promise<string[]> {
   const recipients = [...new Set(to.filter((x): x is string => Boolean(x)).map((x) => x.toLowerCase()))];
@@ -138,7 +140,7 @@ export async function notifyRequest(
           notificationEvent: event,
         },
         // A button that the people on copy could not use is left out for all of them.
-        (person) => render(person, group === opens && !options.cc?.length),
+        (person) => withLastLine(render(person, group === opens && !options.cc?.length), options.lastLine),
         tx,
       );
     }
@@ -162,12 +164,15 @@ export async function notifyRequest(
       const values = placeholderValues(request, prefixes, extra, person);
       const subject = renderTemplate(subjectTpl, values).replace(/\s+/g, " ").trim();
       const text = renderTemplate(bodyTpl, values);
-      return { subject, text, html: renderEmailHtml(subject, htmlParagraphs(bodyTpl, values, htmlValues, request.number, carried)) };
+      return withLastLine({ subject, text, html: renderEmailHtml(subject, htmlParagraphs(bodyTpl, values, htmlValues, request.number, carried)) }, options.lastLine);
     },
     tx,
   );
   return recipients;
 }
+
+/** A rendered mail with `line` at the end of its words, in both of its parts. */
+const withLastLine = <M extends { text: string; html: string }>(mail: M, line = ""): M => (line ? { ...mail, text: `${mail.text.trimEnd()}\n\n${line}`, html: withNote(mail.html, line) } : mail);
 
 /** Phase 439: how a mail to the customer reads and looks, for a reader who can open the portal or not. */
 async function customerRenderer(

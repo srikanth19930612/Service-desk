@@ -4,7 +4,7 @@ import { appTimeZone } from "@/lib/time";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { DateTime } from "luxon";
-import { can, requireUser } from "@/lib/auth/session";
+import { can, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { formToObject, type FormState } from "@/lib/form";
 import {
@@ -20,12 +20,21 @@ import {
   setScheduleActive,
   type MaintenanceInput,
 } from "@/lib/maintenance/service";
+import { oneScheduleWhere, scheduleWhereFor } from "@/lib/maintenance/scope";
 import { assetWhereFor } from "@/lib/assets/scope";
 import { removeFiles, saveFiles, checkFiles } from "@/lib/storage";
 
+const NOT_YOURS: FormState = { error: "You cannot change maintenance schedules." };
+
+/** Phase 506: the schedule is one the person may change (lib/maintenance/scope.ts), not merely that they may change some. */
+async function mayChange(user: CurrentUser, id: string) {
+  const where = oneScheduleWhere(user, "edit", id);
+  return Boolean(where && (await db.maintenanceSchedule.findFirst({ where, select: { id: true } })));
+}
+
 export async function saveMaintenanceAction(id: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  if (!can(user, "maintenance", "edit")) return { error: "You cannot change maintenance schedules." };
+  if (id ? !(await mayChange(user, id)) : !can(user, "maintenance", "edit")) return NOT_YOURS;
   const raw = formToObject(formData);
   const s = (k: string) => (String(raw[k] ?? "").trim() === "" ? null : String(raw[k]).trim());
   const zone = s("timeZone") ?? appTimeZone();
@@ -92,7 +101,7 @@ export async function saveMaintenanceAction(id: string | null, _: FormState, for
 
 export async function deleteMaintenanceAction(id: string): Promise<FormState> {
   const user = await requireUser();
-  if (!can(user, "maintenance", "edit")) return { error: "You cannot change maintenance schedules." };
+  if (!(await mayChange(user, id))) return NOT_YOURS;
   await deleteSchedule(id);
   await db.auditLog.create({ data: { actorId: user.id, action: "maintenance.deleted", entityType: "MaintenanceSchedule", entityId: id } });
   revalidatePath("/maintenance");
@@ -101,7 +110,7 @@ export async function deleteMaintenanceAction(id: string): Promise<FormState> {
 
 export async function generateNowAction(id: string): Promise<FormState> {
   const user = await requireUser();
-  if (!can(user, "maintenance", "edit")) return { error: "You cannot change maintenance schedules." };
+  if (!(await mayChange(user, id))) return NOT_YOURS;
   let what: string;
   try {
     what = await generateNow(id, user.id);
@@ -122,7 +131,7 @@ export async function generateNowAction(id: string): Promise<FormState> {
 /** Suspend or Activate, from the list's row menu or the record's Actions. */
 export async function setMaintenanceActiveAction(id: string, active: boolean): Promise<FormState> {
   const user = await requireUser();
-  if (!can(user, "maintenance", "edit")) return { error: "You cannot change maintenance schedules." };
+  if (!(await mayChange(user, id))) return NOT_YOURS;
   try {
     await setScheduleActive(id, active, user.id);
   } catch (err) {
@@ -137,10 +146,11 @@ export async function setMaintenanceActiveAction(id: string, active: boolean): P
 /** Deletes the schedules ticked on the list; the records they raised stay. */
 export async function deleteMaintenancesAction(_: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  if (!can(user, "maintenance", "edit")) return { error: "You cannot change maintenance schedules." };
+  const scope = scheduleWhereFor(user, "edit");
+  if (!scope) return NOT_YOURS;
   const ids = [...new Set(formData.getAll("ids").map(String).filter(Boolean))];
   if (!ids.length) return { error: "Select the schedules to delete." };
-  const found = await db.maintenanceSchedule.findMany({ where: { id: { in: ids } }, select: { id: true } });
+  const found = await db.maintenanceSchedule.findMany({ where: { AND: [scope, { id: { in: ids } }] }, select: { id: true } });
   for (const { id } of found) {
     await deleteSchedule(id);
     await db.auditLog.create({ data: { actorId: user.id, action: "maintenance.deleted", entityType: "MaintenanceSchedule", entityId: id } });
@@ -152,7 +162,7 @@ export async function deleteMaintenancesAction(_: FormState, formData: FormData)
 /** Adds or changes a task the schedule adds to each request it raises. */
 export async function saveMaintenanceTaskAction(scheduleId: string, taskId: string | null, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  if (!can(user, "maintenance", "edit")) return { error: "You cannot change maintenance schedules." };
+  if (!(await mayChange(user, scheduleId))) return NOT_YOURS;
   const raw = formToObject(formData);
   const s = (k: string) => (String(raw[k] ?? "").trim() === "" ? null : String(raw[k]).trim());
   try {
@@ -184,7 +194,7 @@ export async function saveMaintenanceTaskAction(scheduleId: string, taskId: stri
 /** Copies a task template into the schedule's tasks. */
 export async function addMaintenanceTaskFromTemplateAction(scheduleId: string, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  if (!can(user, "maintenance", "edit")) return { error: "You cannot change maintenance schedules." };
+  if (!(await mayChange(user, scheduleId))) return NOT_YOURS;
   const templateId = String(formData.get("taskTemplateId") ?? "");
   if (!templateId) return { fieldErrors: { taskTemplateId: ["Choose a task template."] } };
   try {
@@ -199,7 +209,7 @@ export async function addMaintenanceTaskFromTemplateAction(scheduleId: string, _
 
 export async function deleteMaintenanceTaskAction(scheduleId: string, taskId: string): Promise<FormState> {
   const user = await requireUser();
-  if (!can(user, "maintenance", "edit")) return { error: "You cannot change maintenance schedules." };
+  if (!(await mayChange(user, scheduleId))) return NOT_YOURS;
   await deleteMaintenanceTask(scheduleId, taskId, user.id);
   revalidatePath(`/maintenance/${scheduleId}`);
   return { ok: true, message: "Task removed." };
@@ -208,7 +218,7 @@ export async function deleteMaintenanceTaskAction(scheduleId: string, taskId: st
 /** Moves a task one place up or down the order the tasks are added in. */
 export async function moveMaintenanceTaskAction(scheduleId: string, taskId: string, direction: "up" | "down"): Promise<FormState> {
   const user = await requireUser();
-  if (!can(user, "maintenance", "edit")) return { error: "You cannot change maintenance schedules." };
+  if (!(await mayChange(user, scheduleId))) return NOT_YOURS;
   await moveMaintenanceTask(scheduleId, taskId, direction);
   revalidatePath(`/maintenance/${scheduleId}`);
   return { ok: true };

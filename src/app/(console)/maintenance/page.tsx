@@ -30,6 +30,7 @@ import {
   stateFilterOf,
   stateWhere,
 } from "@/lib/maintenance/list";
+import { scheduleWhereFor } from "@/lib/maintenance/scope";
 import { pageNumber, trailingRecordNumber } from "@/lib/record-number";
 import { colourApplies, colourColumnsOf, colourStyle, ROW_COLOUR_LISTS, rowColour } from "@/lib/row-colours";
 import { rowColoursFor } from "@/lib/row-colours-store";
@@ -47,7 +48,8 @@ const select = "h-[1.6667rem] rounded border border-sd-input bg-white px-1.5 tex
 /** The reference's Maintenance list: one module at a time, filtered by state, site and request type. */
 export default async function MaintenancePage({ searchParams }: PageProps<"/maintenance">) {
   const user = await requireUser();
-  if (!can(user, "maintenance", "view")) redirect("/forbidden");
+  const scope = scheduleWhereFor(user, "view");
+  if (!scope) redirect("/forbidden");
   const sp = await searchParams;
   const canEdit = can(user, "maintenance", "edit");
   const adding = sp.new === "1" && canEdit;
@@ -67,6 +69,7 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
 
   const where: Prisma.MaintenanceScheduleWhereInput = {
     AND: [
+      scope,
       { kind },
       state === "all" ? {} : stateWhere(state),
       // A request schedule's site is the one it sets; otherwise its group's.
@@ -87,6 +90,9 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
     db.maintenanceSchedule.count({ where }),
     db.site.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
+  // Phase 506: a role may see more schedules than it may change; only those get the tick box and the menu.
+  const editScope = scheduleWhereFor(user, "edit");
+  const mine = new Set(editScope && rows.length ? (await db.maintenanceSchedule.findMany({ where: { AND: [editScope, { id: { in: rows.map((r) => r.id) } }] }, select: { id: true } })).map((r) => r.id) : []);
   const list = `maintenance.${mod}` as const;
   const [columns, colours, colourValues, prefixes] = await Promise.all([listColumnsFor(user.id, list), rowColoursFor(user.id, list), colourValuesFor(list), getSetting("maintenance").then(prefixesOf)]);
   const template = layout === "template";
@@ -230,7 +236,12 @@ export default async function MaintenancePage({ searchParams }: PageProps<"/main
                 : [["Created Time", formatDateTime(m.createdAt)], ["Priority", m.priority?.name ?? "—"], ["Owner", m.technician?.name ?? m.group?.name ?? "—"]];
           return (
             <tr key={m.id} data-row={ref}>
-              {canEdit ? (
+              {canEdit && !mine.has(m.id) ? (
+                <>
+                  <Td style={tint("select")} />
+                  <Td style={tint("actions")} />
+                </>
+              ) : canEdit ? (
                 <>
                   <Td style={tint("select")}>
                     <input type="checkbox" form={FORM} name="ids" value={m.id} aria-label={`Select ${ref}`} className="h-4 w-4 accent-indigo-600" />

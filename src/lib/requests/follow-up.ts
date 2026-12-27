@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { withPictures, type PostedPicture } from "@/lib/rich-text/picture-files";
 import { htmlFor } from "@/lib/rich-text/sanitize";
 import { getSetting } from "@/lib/settings";
+import type { RefusedFile } from "@/lib/mail/refused-files";
 import { removeFiles, type StoredFile } from "@/lib/storage";
 import { formatRef } from "./ref";
 import { replyOutcome, type ReplyOutcome } from "./reopen";
@@ -76,6 +77,8 @@ export type Reply = {
   emailCc?: string[];
   /** Email: the other people on the mail, kept informed of a new request. */
   copyTo?: string[];
+  /** Phase 504: email: files that were not kept, told in the new request's first mail. */
+  refusedFiles?: RefusedFile[];
 };
 
 /** Where the reply went: on a request as a message, on it while reopening it, or to a new request. */
@@ -166,7 +169,7 @@ async function followUp(reply: Reply, old: Target): Promise<ReplyResult> {
         files: [...reply.files, ...pictures.map((p) => p.file)],
         html: bodyHtml ? { description: bodyHtml } : undefined,
         followUpOf: { id: old.id, writer: reply.email },
-        ...(reply.channel === "email" ? { email: { to: reply.emailTo ?? [], cc: reply.emailCc ?? [] } } : {}),
+        ...(reply.channel === "email" ? { email: { to: reply.emailTo ?? [], cc: reply.emailCc ?? [], refusedFiles: reply.refusedFiles } } : {}),
       },
     );
     return { requestId: created.id, number: created.number, did: "CREATED" };

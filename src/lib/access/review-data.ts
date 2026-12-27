@@ -48,7 +48,7 @@ export async function accessRows(now = new Date()): Promise<AccessRow[]> {
       totpEnabledAt: true,
       createdAt: true,
       lastLoginAt: true,
-      roles: { select: { role: { select: { name: true, permissions: { select: { module: true, action: true } } } } } },
+      roles: { select: { role: { select: { name: true, permissions: { select: { module: true, action: true, scope: true } } } } } },
     },
   });
   const rows = users.map((u): AccessRow => {

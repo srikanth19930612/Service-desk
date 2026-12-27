@@ -169,9 +169,8 @@ export async function addDelegationAction(_: FormState, formData: FormData): Pro
   if (Number.isNaN(endsAt.getTime())) errors.endsAt = ["Pick a date and time."];
   if (Object.keys(errors).length) return { fieldErrors: errors };
   const delegate = await db.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } }, select: { id: true } });
-  if (!delegate) return { fieldErrors: { delegateEmail: ["No active person has that email address."] } };
   try {
-    await addDelegation(me.id, { delegateId: delegate.id, startsAt, endsAt, reason: String(formData.get("reason") ?? "").trim().slice(0, 200) || null });
+    await addDelegation(me.id, { delegateId: delegate?.id ?? "", startsAt, endsAt, reason: String(formData.get("reason") ?? "").trim().slice(0, 200) || null });
   } catch (err) {
     if (err instanceof DelegationError) return { error: err.message, fieldErrors: err.fieldErrors?.delegateId ? { delegateEmail: err.fieldErrors.delegateId } : err.fieldErrors };
     throw err;

@@ -9,6 +9,7 @@ import { nextCounters } from "./counters";
 import { checkMove, moverOf, transitionsForTemplate } from "./life-cycle";
 import { db } from "@/lib/db";
 import { getSetting, type SettingValue } from "@/lib/settings";
+import { refusedForSender, type RefusedFile } from "@/lib/mail/refused-files";
 import { removeFiles, type StoredFile } from "@/lib/storage";
 import { pickTechnician } from "./assign";
 import { loadCalendar } from "./calendar";
@@ -473,7 +474,8 @@ export async function createRequest(
     editorId?: string | null;
     /** Raised by email: the addresses the email was sent to and copied to. */
     /** Phase 448: `messageId` and `subject` are the email's own: the answers go out in its thread. */
-  email?: { to: string[]; cc: string[]; messageId?: string | null; subject?: string };
+    /** Phase 504: `refusedFiles` came with the email and were not kept: the first mail back says so. */
+    email?: { to: string[]; cc: string[]; messageId?: string | null; subject?: string; refusedFiles?: RefusedFile[] };
     /** The portal: the standard fields the template's requester view let the requester fill in. */
     portalFields?: readonly string[];
     /** The rich-text editor's formatting (Phase 169). */
@@ -747,9 +749,10 @@ export async function createRequest(
       const byName = { "actor.name": actor.name };
       const writer = followUpOf && followUpOf.writer.toLowerCase() !== full.requester.email.toLowerCase() ? followUpOf.writer.toLowerCase() : null;
       const whose = { ...byName, "reply.whose": writer ? `a reply from ${actor.name}` : "your reply" };
-      const followed = followUpOf ? await notifyRequest(tx, "request.followup.requester", full, [full.requester.email], settings, whose) : [];
-      if (!followed.length) await notifyRequest(tx, "request.created.requester", full, [full.requester.email], settings, byName);
-      if (writer) followed.push(...(await notifyRequest(tx, "request.followup.requester", full, [writer], settings, { ...whose, "requester.name": actor.name, "reply.whose": "your reply" })));
+      const refused = { lastLine: refusedForSender(options.email?.refusedFiles ?? []) };
+      const followed = followUpOf ? await notifyRequest(tx, "request.followup.requester", full, [full.requester.email], settings, whose, writer ? {} : refused) : [];
+      if (!followed.length) await notifyRequest(tx, "request.created.requester", full, [full.requester.email], settings, byName, writer ? {} : refused);
+      if (writer) followed.push(...(await notifyRequest(tx, "request.followup.requester", full, [writer], settings, { ...whose, "requester.name": actor.name, "reply.whose": "your reply" }, refused)));
       const copied = full.emailsToNotify.filter((e) => !followed.includes(e.toLowerCase()));
       if (copied.length) await notifyRequest(tx, "request.created.cc", full, copied, settings, byName);
       let told: string[] = [];

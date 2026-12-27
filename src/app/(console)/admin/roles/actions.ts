@@ -8,7 +8,7 @@ import { beyond, grantsOfRoles, rightsText } from "@/lib/auth/rights-ceiling";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { dbErrorToState, formToObject, zOptionalText, zText, type FormState } from "@/lib/form";
-import { MODULES } from "@/lib/permissions";
+import { isSetupRight, MODULES } from "@/lib/permissions";
 
 const RoleSchema = z.object({ name: zText(), description: zOptionalText() });
 const SCOPES = ["ALL", "SITE", "GROUP", "OWN"] as const;
@@ -28,6 +28,8 @@ export async function saveRole(id: string | null, _: FormState, formData: FormDa
   for (const [module, actions] of Object.entries(MODULES)) {
     for (const action of actions) {
       const value = raw[`perm:${module}:${action}`];
+      // Setup is given for the whole desk or not at all.
+      if (isSetupRight(module) && value !== "ALL") continue;
       if (typeof value === "string" && (SCOPES as readonly string[]).includes(value)) {
         grants.push({ module, action, scope: value as (typeof SCOPES)[number] });
       }

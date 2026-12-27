@@ -26,5 +26,7 @@ describe("who must use two-factor sign-in", () => {
     expect(hasSetupRights([{ module: "admin.users", action: "manage" }])).toBe(true);
     expect(hasSetupRights([{ module: "admin.users", action: "view" }, { module: "requests", action: "manage" }])).toBe(false);
     expect(hasSetupRights([])).toBe(false);
+    expect(hasSetupRights([{ module: "admin.users", action: "manage", scope: "SITE" }])).toBe(false);
+    expect(hasSetupRights([{ module: "admin.users", action: "manage", scope: "ALL" }])).toBe(true);
   });
 });

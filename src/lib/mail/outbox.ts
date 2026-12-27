@@ -152,6 +152,13 @@ export async function enqueueEmail(email: OutgoingEmail, tx: Tx = db) {
 const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+/** Phase 504: phones show the mail at their own width, and a dark mail program gets dark paper, as the customers' mails do. */
+const STAFF_STYLES = (() => {
+  const dark = (p: string) =>
+    `${p}.page{background-color:#10131a!important;color:#e8ebf1!important}${p}.card{background-color:#1a1f29!important;border-color:#323a4b!important}${p}.ink,${p}.ink p,${p}.ink li,${p}.ink td,${p}.ink th{color:#e8ebf1!important}${p}.ink th{background-color:#2c3342!important}${p}.ink a{color:#a5b4fc!important}${p}.ink a.btn{color:#ffffff!important}${p}.soft{color:#a7b0c0!important}`;
+  return `body{margin:0;-webkit-text-size-adjust:100%}.ink{word-break:break-word}.ink img{max-width:100%;height:auto}@media only screen and (max-width:480px){.page{padding:0!important}.card{border:0!important;border-radius:0!important;padding:20px 18px!important}}@media (prefers-color-scheme:dark){${dark("")}}${dark("[data-ogsc] ")}`;
+})();
+
 /**
  * Wraps paragraphs in a minimal, email-client-safe HTML layout. A paragraph is plain text
  * (escaped here, its line breaks kept) or `{ html }`: formatted text that was sanitized when it was saved (Phase 169).
@@ -161,8 +168,8 @@ export function renderEmailHtml(title: string, paragraphs: (string | { html: str
   const button = action
     ? `<p style="margin:20px 0"><a href="${escapeHtml(action.url)}" style="background:#4f46e5;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;display:inline-block">${escapeHtml(action.label)}</a></p>`
     : "";
-  return `<!doctype html><html><body style="font-family:Arial,sans-serif;color:#0f172a;background:#f8fafc;padding:24px">
-<div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:24px">
-<h2 style="margin:0 0 16px;font-size:18px">${escapeHtml(title)}</h2>${body}${FILES_NOTE_PLACE}${button}
-<p style="margin:24px 0 0;color:#64748b;font-size:12px">${nameSpan()}</p></div></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${escapeHtml(title)}</title><style>${STAFF_STYLES}</style></head><body class="page" style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#0f172a;background-color:#f8fafc;padding:24px">
+<div class="card" style="max-width:560px;margin:0 auto;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:10px;padding:24px">
+<div class="ink"><h2 style="margin:0 0 16px;font-size:18px">${escapeHtml(title)}</h2>${body}${FILES_NOTE_PLACE}</div>${button}
+<p class="soft" style="margin:24px 0 0;color:#64748b;font-size:12px">${nameSpan()}</p></div></body></html>`;
 }

@@ -9,6 +9,13 @@ export type ScopedUser = { id: string; grants: Grant[]; groupIds: string[]; site
 /** A request in no group and with no technician: the desk's unrouted queue. */
 export const UNROUTED: Prisma.RequestWhereInput = { groupId: null, technicianId: null };
 
+/**
+ * Phase 504: a request in no group that a member of these groups works on. Everybody of the group
+ * could open it until it was given to one of them; without this it was gone for the others from that
+ * moment, for the one who gave it away too.
+ */
+export const heldByColleague = (groupIds: string[]): Prisma.RequestWhereInput => ({ groupId: null, technician: { technicianGroups: { some: { groupId: { in: groupIds } } } } });
+
 /** Prisma filter for requests the user may perform `action` on, or null for no access at all. */
 export function requestWhereFor(user: ScopedUser, action: string, options: { includeArchived?: boolean } = {}): Prisma.RequestWhereInput | null {
   const scope = scopeFor(user.grants, "requests", action);
@@ -33,7 +40,7 @@ export function requestWhereFor(user: ScopedUser, action: string, options: { inc
       // Requests no one has routed yet (no group, no technician) are every group's to pick up, so a
       // portal request without a template, category or rule group still reaches the desk. Deleting
       // stays limited to the technician's own groups.
-      return { ...base, OR: [...own, { groupId: { in: user.groupIds } }, ...(action === "delete" ? [] : [UNROUTED])] };
+      return { ...base, OR: [...own, { groupId: { in: user.groupIds } }, ...(action === "delete" ? [] : [UNROUTED, ...(user.groupIds.length ? [heldByColleague(user.groupIds)] : [])])] };
     case "OWN":
       return { ...base, OR: own };
     default:

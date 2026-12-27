@@ -4,10 +4,9 @@ import { randomBytes } from "node:crypto";
 import { lstat, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { assertStorable, assertStorableBytes, uploadRefusal } from "@/lib/scan/service";
+import { MAX_FILE_BYTES, MAX_FILES, MAX_TOTAL_BYTES } from "@/lib/upload-limits";
 
-export const MAX_FILE_BYTES = 10 * 1024 * 1024;
-export const MAX_TOTAL_BYTES = 25 * 1024 * 1024;
-export const MAX_FILES = 10;
+export { MAX_FILE_BYTES, MAX_FILES, MAX_TOTAL_BYTES } from "@/lib/upload-limits";
 
 // Executable and script types are refused outright, and so are web pages a browser would run
 // once downloaded and opened, and disk images and installers that carry programs (Phase 161,

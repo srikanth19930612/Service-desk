@@ -110,7 +110,7 @@ async function erasure() {
 async function lastAdministrator(userId: string) {
   const people = await db.user.findMany({
     where: { isActive: true, anonymizedAt: null, OR: [{ id: userId }, { roles: { some: {} } }] },
-    select: { id: true, roles: { select: { role: { select: { permissions: { select: { module: true, action: true } } } } } } },
+    select: { id: true, roles: { select: { role: { select: { permissions: { select: { module: true, action: true, scope: true } } } } } } },
   });
   const admins = people.filter((p) => hasSetupRights(p.roles.flatMap((r) => r.role.permissions)));
   return admins.some((p) => p.id === userId) && admins.length === 1;

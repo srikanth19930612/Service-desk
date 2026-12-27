@@ -16,7 +16,7 @@ export default async function TwoFactorSettingsPage() {
     getSetting("twoFactor"),
     db.user.findMany({
       where: { isActive: true, loginEnabled: true },
-      select: { userType: true, totpEnabledAt: true, roles: { select: { role: { select: { permissions: { select: { module: true, action: true } } } } } } },
+      select: { userType: true, totpEnabledAt: true, roles: { select: { role: { select: { permissions: { select: { module: true, action: true, scope: true } } } } } } },
     }),
     outgoingConfig(),
   ]);

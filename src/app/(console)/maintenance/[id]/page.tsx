@@ -6,7 +6,7 @@ import { ActionGroup, BackButton, MetaChip, MetaField, MetaSep, ModuleIcon, Prop
 import { Badge, Table, Td } from "@/components/ui";
 import { HistoryTab } from "@/components/work-tabs";
 import { TASK_STATUS_LABEL, activityWhereFor } from "@/lib/activities";
-import { can, requireUser } from "@/lib/auth/session";
+import { requireUser } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
 import { db } from "@/lib/db";
 import { firstWeekday } from "@/lib/instance";
@@ -24,6 +24,7 @@ import {
   SCHEDULE_TYPE,
   STATE_COLOUR,
 } from "@/lib/maintenance/list";
+import { oneScheduleWhere } from "@/lib/maintenance/scope";
 import { runsBetween } from "@/lib/maintenance/service";
 import { formatRef } from "@/lib/requests/ref";
 import { requestWhereFor } from "@/lib/requests/scope";
@@ -56,13 +57,15 @@ type Generated = { key: string; ref: string; title: string; href: string; reques
 /** The reference's maintenance record: details, the records it raised and its history, with a month calendar beside. */
 export default async function MaintenanceSchedulePage({ params, searchParams }: PageProps<"/maintenance/[id]">) {
   const user = await requireUser();
-  if (!can(user, "maintenance", "view")) redirect("/forbidden");
   const { id } = await params;
+  const where = oneScheduleWhere(user, "view", id);
+  if (!where) redirect("/forbidden");
   const sp = await searchParams;
   const named = { select: { id: true, name: true, email: true } };
-  const m = await db.maintenanceSchedule.findUnique({ where: { id }, include: { requester: named, technician: named, group: { select: { name: true } }, priority: { select: { name: true } } } });
+  const m = await db.maintenanceSchedule.findFirst({ where, include: { requester: named, technician: named, group: { select: { name: true } }, priority: { select: { name: true } } } });
   if (!m) notFound();
-  const canEdit = can(user, "maintenance", "edit");
+  const editable = oneScheduleWhere(user, "edit", id);
+  const canEdit = Boolean(editable && (await db.maintenanceSchedule.findFirst({ where: editable, select: { id: true } })));
   const ref = maintenanceRef(m, prefixesOf(await getSetting("maintenance")));
   const state = maintenanceState(m);
   const tab = sp.tab === "generated" || sp.tab === "history" || (sp.tab === "tasks" && m.kind === "REQUEST") ? sp.tab : "details";

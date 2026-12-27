@@ -10551,6 +10551,29 @@ No migration.
 - **Not covered:** an office that is not a site's exact name is not matched to one (a table of offices and sites could come later). Mail from the other address is not matched to the person. Fax and home phones are not read. Roles, technicians and photos do not come from Microsoft.
 - **Tests:** `entra-plan.test.ts` (18), `phase480.int.test.ts` (7) against a stand-in for Graph, `e2e/phase480.spec.ts` (2).
 
+## Phase 502 — Setup only for the whole desk, and files over 10 MB together (built, not released)
+
+Two faults found by a full self-test on 27 December 2026.
+
+- **Setup had no scope.** The Site Administrator held every Setup right at the scope Site, and Setup asked only whether the right was there: such a person could open and change every customer, person, mail setting and export. Setup has no page that shows only a site's part, so a right on it (`admin.*`) now counts at the scope **All** alone (`scopeFor`, `isSetupRight` in `lib/permissions.ts`), for every page, action, export and menu entry. The role Site Administrator no longer gets these rights; on a desk that stores them already they open nothing and show as none on the role's page. A role is given a Setup area for All or not at all.
+- **Who counts as an administrator** follows the same rule (`hasSetupRights`): password sign-in kept for administrators, two-factor for administrators, accounts an Entra sync never switches off, the access review, and the last administrator, who cannot be anonymized. The desk's own alerts and low-stock mails go to people who can open those pages.
+- **Forms with files over 10 MB together** ended on an error page and the text was lost: `src/proxy.ts` runs in front of the pages with a limit of its own, 10 MB. It now takes 26 MB, as the pages do (`experimental.proxyClientMaxBodySize`). A form with more than 25 MB of files and pasted pictures says so before it sends, and keeps the text (`tooMuchToSend` in `lib/upload-limits.ts`).
+- **Schema:** none.
+- **Tests:** `src/lib/phase502.int.test.ts` (2), `upload-limits.test.ts` (2), `permissions.test.ts`, `e2e/phase502.spec.ts` (2: every Setup page by its address as a Site Administrator; 28 MB, 11 MB and three photos of 4 MB on the portal form).
+## Phase 504 — Four more faults of the self-test (built, not released)
+
+- **An approval stays inside the company.** An approver could hand one approval, or all of them for a period, to a person of another customer, who then read the request and could decide it. `mayCover` in `lib/delegation.ts`: to a technician, or to someone of the same company (the customer of the person, their site or their mail domain); two people of no customer, on a desk with customers, must share a company mail domain. The refusal says the same as for an address nobody has.
+- **A request in no group stays with the group.** Everybody of a group could open a request nobody had, and lost it when one of them got it, whoever handed it over included. A request without a group now belongs to the groups of its technician too (`heldByColleague` in `requests/scope.ts`), for everything but deleting. A request with a group of its own is as before.
+- **A file an email lost is told.** Too large, of a refused type or stopped by the virus check: an internal note on the request names each with the reason, and the first mail back to the sender says so (`lib/mail/refused-files.ts`). On a reply the sender hears it where "Email reply received" is switched on, once an hour at most. No new mail is sent for it.
+- **The desk's own mails to technicians and approvers** fit a phone and a dark page, as the customers' mails did (`renderEmailHtml`).
+
+## Phase 506 — What the re-test left (built, not released)
+
+- **Maintenance keeps to the scope of the right.** The right alone counted before, so a role for one customer's sites saw, suspended and deleted every customer's schedules. `scheduleWhereFor` in `lib/maintenance/scope.ts` limits the list, the record, the calendar, the search and every action. At "Site" a schedule belongs to the site it sets, else its requester's, else its group's; at "Group" to its group; the ones a person added or carries out are always theirs. New schedules are not limited by site, as new requests are not. A row that may be seen but not changed has no tick box or menu.
+- **No gear that leads nowhere.** `opensSetup` in `lib/permissions.ts`: the Setup gear and the team page's broadcasts ask for a Setup right at the scope "All", the only one that opens Setup since Phase 502.
+- **One answer when handing approvals on.** An address nobody has goes through the same checks in the same order as another company's person, so neither the words, nor how often they show, nor a wrong date beside them tells the two apart.
+- **Approve, Reject and Sign off keep white words on a dark page** (class `btn` in the staff mails).
+
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose
   stack with PostgreSQL (no published port), a migrate step the app waits for, volumes for

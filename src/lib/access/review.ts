@@ -4,6 +4,8 @@
 // keys and records a review.
 
 /** A review is due this many days after the last one. */
+import { isSetupGrant, type Grant } from "@/lib/auth/setup-rights";
+
 export const REVIEW_EVERY_DAYS = 90;
 /** An account nobody signed in to for this long is flagged. */
 export const STALE_DAYS = 90;
@@ -64,9 +66,9 @@ const AREA_LABELS: Record<string, string> = {
   "admin.assets": "Assets",
 };
 
-/** The Setup areas a set of permissions opens, as labels in Setup's own order. Pure. */
-export function setupAreasOf(permissions: { module: string; action: string }[]): string[] {
-  const held = new Set(permissions.filter((p) => p.action === "manage").map((p) => p.module));
+/** The Setup areas a set of permissions opens, as labels in Setup's own order (Phase 502: at the scope All only). Pure. */
+export function setupAreasOf(permissions: Grant[]): string[] {
+  const held = new Set(permissions.filter(isSetupGrant).map((p) => p.module));
   return Object.keys(AREA_LABELS)
     .filter((m) => held.has(m))
     .map((m) => AREA_LABELS[m]);

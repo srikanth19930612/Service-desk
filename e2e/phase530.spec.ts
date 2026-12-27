@@ -1,10 +1,10 @@
-// Phase 446: the pages before the desk are a ticket: the stub has the logo and the desk's name and
-// stays light in the dark theme; the form is the other part, in the theme's own colours.
+// Phase 530 (in place of the ticket of Phase 446): the pages before the desk are one white card on
+// dark grey, with the logo at the top. The card looks the same in the light and the dark theme.
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN_EMAIL } from "./fixtures";
 import { signIn } from "./helpers";
 
-const SHOTS = process.env.P446_SHOTS;
+const SHOTS = process.env.P530_SHOTS;
 
 /** A logo made for paper: a red band and a navy one, on nothing. */
 const paperLogo = async (page: Page) =>
@@ -28,21 +28,21 @@ const paperLogo = async (page: Page) =>
   );
 
 /** How light a colour is, 0 to 1, from what the browser draws. */
-const lightness = (page: Page, selector: string) =>
-  page.locator(selector).evaluate((el) => {
+const lightness = (page: Page, selector: string, of: "backgroundColor" | "color" = "backgroundColor") =>
+  page.locator(selector).first().evaluate((el, of) => {
     const g = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true })!;
-    g.fillStyle = getComputedStyle(el).backgroundColor;
+    g.fillStyle = getComputedStyle(el)[of];
     g.fillRect(0, 0, 1, 1);
     const [r, gr, b] = g.getImageData(0, 0, 1, 1).data;
     return (r + gr + b) / 765;
-  });
+  }, of);
 const look = (page: Page, theme: string) =>
   page.evaluate((t) => {
     document.documentElement.dataset.theme = t;
     document.documentElement.dataset.accent = "teal";
   }, theme);
 
-test("the ticket shows the whole logo in both themes and fits every screen", async ({ page, browser }) => {
+test("the card is white on dark grey in both themes, shows the logo and fits every screen", async ({ page, browser }) => {
   test.setTimeout(240_000);
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
   const microsoft = page.locator("form").filter({ has: page.getByLabel("Directory (tenant) ID") });
@@ -74,24 +74,27 @@ test("the ticket shows the whole logo in both themes and fits every screen", asy
         await visitor.setViewportSize({ width, height });
         await visitor.goto("/login");
         await look(visitor, theme);
-        await expect(visitor.locator(".ticket-stub img")).toBeVisible();
+        await expect(visitor.locator(".sign-in-card img")).toBeVisible();
+        // The logo comes with the page, not after it.
+        await expect(visitor.locator(".sign-in-card img")).toHaveAttribute("loading", "eager");
         await expect(visitor.getByRole("heading", { level: 1, name: /^Sign in to / })).toBeVisible();
         await expect(visitor.getByRole("link", { name: "Sign in with Microsoft" })).toBeInViewport({ ratio: 1 });
         await expect(visitor.getByRole("button", { name: "Sign in", exact: true })).toBeInViewport({ ratio: 1 });
         expect(await visitor.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${theme} ${width}px`).toBeLessThanOrEqual(0);
-        expect(await lightness(visitor, ".ticket-stub"), `stub, ${theme}`).toBeGreaterThan(0.9);
-        const form = await lightness(visitor, ".ticket-body");
-        if (theme === "dark") expect(form).toBeLessThan(0.25);
-        else expect(form).toBeGreaterThan(0.95);
-        if (SHOTS) await visitor.screenshot({ path: `${SHOTS}/p446-${theme}-${width}.png` });
+        expect(await lightness(visitor, ".sign-in-page"), `page, ${theme}`).toBeLessThan(0.3);
+        for (const white of [".sign-in-card", "#email", "#password"]) expect(await lightness(visitor, white), `${white}, ${theme}`).toBeGreaterThan(0.98);
+        for (const dark of [".sign-in-card h1", ".sign-in-card label", ".sign-in-card a", "#email"]) expect(await lightness(visitor, dark, "color"), `${dark}, ${theme}`).toBeLessThan(0.45);
+        if (SHOTS) await visitor.screenshot({ path: `${SHOTS}/p530-${theme}-${width}.png` });
       }
     }
     await visitor.setViewportSize({ width: 1440, height: 900 });
     for (const path of ["forgot-password", "reset-password"]) {
       await visitor.goto(`/${path}`);
       await look(visitor, "dark");
-      await expect(visitor.locator(".ticket-stub img")).toBeVisible();
-      if (SHOTS) await visitor.screenshot({ path: `${SHOTS}/p446-${path}.png` });
+      await expect(visitor.locator(".sign-in-card img")).toBeVisible();
+      expect(await lightness(visitor, ".sign-in-card")).toBeGreaterThan(0.98);
+      expect(await lightness(visitor, ".sign-in-card h1", "color")).toBeLessThan(0.45);
+      if (SHOTS) await visitor.screenshot({ path: `${SHOTS}/p530-${path}.png` });
     }
 
     // The password can be read back before it is sent, and is hidden to begin with.
@@ -107,7 +110,7 @@ test("the ticket shows the whole logo in both themes and fits every screen", asy
     await visitor.getByLabel("Email").fill("nobody@e2e.test");
     await visitor.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(visitor.getByText("Incorrect email or password.")).toBeVisible();
-    if (SHOTS) await visitor.screenshot({ path: `${SHOTS}/p446-error.png` });
+    if (SHOTS) await visitor.screenshot({ path: `${SHOTS}/p530-error.png` });
     await visitor.context().close();
   } finally {
     await offer(false);

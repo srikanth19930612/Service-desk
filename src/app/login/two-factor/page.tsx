@@ -27,7 +27,7 @@ export default async function TwoFactorPage() {
 
   return (
     <>
-      <h1 className="text-[1.625rem] font-semibold tracking-[-0.03em] text-sd-title">Two-factor sign-in</h1>
+      <h1 className="text-2xl font-extrabold tracking-[-0.025em] text-sd-title">Two-factor sign-in</h1>
       {stage === "verify" ? (
         <p className="mt-1 mb-6 text-[0.875rem] text-sd-muted">Open the authenticator app on your phone and enter the code it shows for {instance.name}.</p>
       ) : mailStep ? (
@@ -57,7 +57,7 @@ export default async function TwoFactorPage() {
         <p className="mt-1 mb-6 text-[0.875rem] text-sd-muted">No code is needed for your account any more.</p>
       )}
       <CodeForm stage={mailStep ? "mail" : setup ? "enrol" : stage === "verify" ? "verify" : "none"} />
-      <Link href="/login" className="mt-5 block w-fit text-sm font-medium text-indigo-700 hover:underline">
+      <Link href="/login" className="mx-auto mt-5 block w-fit text-sm font-medium text-indigo-700 hover:underline">
         Sign in as someone else
       </Link>
     </>

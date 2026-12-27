@@ -11,9 +11,9 @@ export default async function ResetPasswordPage({ searchParams }: PageProps<"/re
   const { token } = await searchParams;
   return (
     <>
-      <h1 className="text-[1.625rem] font-semibold tracking-[-0.03em] text-sd-title">Choose a new password</h1>
+      <h1 className="text-2xl font-extrabold tracking-[-0.025em] text-sd-title">Choose a new password</h1>
       <ResetForm legacyToken={typeof token === "string" && TOKEN.test(token) ? token : null} />
-      <Link href="/login" className="mt-5 block w-fit text-sm font-medium text-indigo-700 hover:underline">
+      <Link href="/login" className="mx-auto mt-5 block w-fit text-sm font-medium text-indigo-700 hover:underline">
         Back to sign in
       </Link>
     </>

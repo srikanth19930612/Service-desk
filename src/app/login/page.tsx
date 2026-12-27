@@ -30,10 +30,11 @@ export default async function LoginPage({
 
   return (
     <>
-      {/* The stub shows the desk's name; the heading says it to a screen reader. */}
-      <h1 className="mb-6 text-[1.625rem] font-semibold tracking-[-0.03em] text-sd-title">
-        Sign in<span className="sr-only"> to {instance.name}</span>
+      <h1 className="text-2xl font-extrabold tracking-[-0.025em] text-sd-title [overflow-wrap:anywhere]">
+        <span className="sr-only">Sign in to </span>
+        {instance.name}
       </h1>
+      <p className="mt-1 mb-6 text-sm text-sd-muted">Sign in to continue</p>
       {reset ? (
         <p role="status" className="mb-4 rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
           Your password was changed. Sign in with the new password.
@@ -47,7 +48,7 @@ export default async function LoginPage({
       {microsoft ? (
         <>
           {/* A plain link: the jump to Microsoft is a redirect of a GET, never a form post. */}
-          <a href={start} className="flex min-h-11 w-full items-center justify-center gap-2.5 rounded-md bg-slate-900 px-4 py-2.5 text-sm font-semibold text-sd-surface transition-colors hover:bg-slate-800">
+          <a href={start} className="flex min-h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-sd-input bg-white px-4 py-2.5 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-50">
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
               <rect x="0" y="0" width="7.5" height="7.5" fill="#f25022" />
               <rect x="8.5" y="0" width="7.5" height="7.5" fill="#7fba00" />
@@ -64,11 +65,11 @@ export default async function LoginPage({
         </>
       ) : null}
       <LoginForm next={next} />
-      <Link href="/forgot-password" className="mt-5 block w-fit text-sm font-medium text-indigo-700 hover:underline">
+      <Link href="/forgot-password" className="mx-auto mt-5 block w-fit text-sm font-medium text-indigo-700 hover:underline">
         Forgot password?
       </Link>
       {noticeShown(notice) ? (
-        <Link href="/privacy-notice" className="mt-2 block w-fit text-sm text-sd-muted hover:underline">
+        <Link href="/privacy-notice" className="mx-auto mt-2 block w-fit text-sm text-sd-muted hover:underline">
           {notice.title}
         </Link>
       ) : null}

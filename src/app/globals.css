@@ -1085,61 +1085,51 @@ tr[data-peeking] > td:first-child {
 }
 
 /*
- * Phase 446: the ticket of the pages before the desk (components/auth-frame.tsx). Two pieces of
- * paper with a bite out of each corner where they meet, and a row of holes between them. The stub
- * keeps one light colour in both themes.
+ * Phase 530: the card of the pages before the desk (components/auth-frame.tsx): white on dark grey,
+ * the same in both themes. In a dark theme the colours used on the card go back to their light values.
  */
-.ticket {
-  --bite: 0.75rem;
-  filter: drop-shadow(0 18px 30px rgb(0 0 0 / 0.28));
+.sign-in-page {
+  background-color: #33363b;
 }
-.ticket-stub {
-  --cut: #0000 var(--bite), #000 calc(var(--bite) + 0.5px);
-  background-color: var(--accent-50);
-  border-radius: 1.25rem 1.25rem 0 0;
-  -webkit-mask: radial-gradient(circle at 0 100%, var(--cut)) left / 51% 100% no-repeat, radial-gradient(circle at 100% 100%, var(--cut)) right / 51% 100% no-repeat;
-  mask: radial-gradient(circle at 0 100%, var(--cut)) left / 51% 100% no-repeat, radial-gradient(circle at 100% 100%, var(--cut)) right / 51% 100% no-repeat;
+.sign-in-card {
+  background-color: #fff;
+  color: var(--color-sd-text);
 }
-.ticket-name {
-  color: oklch(19% 0.035 264);
+:root[data-theme="dark"] .sign-in-card,
+:root[data-theme="system"] .sign-in-card {
+  color-scheme: light;
+  --color-sd-surface: oklch(100% 0 0);
+  --color-sd-canvas: oklch(97% 0.007 264);
+  --color-sd-border: oklch(91% 0.012 264);
+  --color-sd-input: oklch(86% 0.016 264);
+  --color-sd-text: oklch(24% 0.03 264);
+  --color-sd-muted: oklch(50% 0.03 264);
+  --color-sd-title: oklch(19% 0.035 264);
+  --color-slate-50: oklch(98.3% 0.005 264);
+  --color-slate-100: oklch(96.3% 0.01 264);
+  --color-slate-200: oklch(92.6% 0.013 264);
+  --color-slate-300: oklch(87% 0.017 264);
+  --color-slate-400: oklch(51.5% 0.028 264);
+  --color-slate-500: oklch(49.5% 0.03 264);
+  --color-slate-600: oklch(46.5% 0.032 264);
+  --color-slate-700: oklch(38% 0.032 264);
+  --color-slate-800: oklch(28.5% 0.03 264);
+  --color-slate-900: oklch(21.5% 0.03 264);
+  --color-indigo-50: var(--accent-50);
+  --color-indigo-200: var(--accent-200);
+  --color-indigo-700: var(--accent-700);
+  --color-red-50: oklch(97.1% 0.013 17.38);
+  --color-red-700: oklch(50.5% 0.213 27.518);
+  --color-green-50: oklch(98.2% 0.018 155.826);
+  --color-green-800: oklch(44.8% 0.119 151.328);
+  --color-amber-50: oklch(98.7% 0.022 95.277);
+  --color-amber-800: oklch(47.3% 0.137 46.201);
 }
-.ticket-line {
-  color: oklch(42% 0.03 264);
-}
-.ticket-body {
-  --cut: #0000 var(--bite), #000 calc(var(--bite) + 0.5px);
-  position: relative;
-  background-color: var(--color-sd-surface);
-  border-radius: 0 0 1.25rem 1.25rem;
-  -webkit-mask: radial-gradient(circle at 0 0, var(--cut)) left / 51% 100% no-repeat, radial-gradient(circle at 100% 0, var(--cut)) right / 51% 100% no-repeat;
-  mask: radial-gradient(circle at 0 0, var(--cut)) left / 51% 100% no-repeat, radial-gradient(circle at 100% 0, var(--cut)) right / 51% 100% no-repeat;
-}
-.ticket-body::before {
-  content: "";
-  position: absolute;
-  inset: 1px calc(var(--bite) + 0.375rem) auto;
-  height: 4px;
-  background: radial-gradient(circle, var(--color-sd-hero-from) 1.75px, #0000 2.25px) center / 10px 4px repeat-x;
-}
-@media (min-width: 1024px) {
-  .ticket-stub {
-    border-radius: 1.25rem 0 0 1.25rem;
-    -webkit-mask: radial-gradient(circle at 100% 0, var(--cut)) top / 100% 51% no-repeat, radial-gradient(circle at 100% 100%, var(--cut)) bottom / 100% 51% no-repeat;
-    mask: radial-gradient(circle at 100% 0, var(--cut)) top / 100% 51% no-repeat, radial-gradient(circle at 100% 100%, var(--cut)) bottom / 100% 51% no-repeat;
-  }
-  .ticket-body {
-    border-radius: 0 1.25rem 1.25rem 0;
-    -webkit-mask: radial-gradient(circle at 0 0, var(--cut)) top / 100% 51% no-repeat, radial-gradient(circle at 0 100%, var(--cut)) bottom / 100% 51% no-repeat;
-    mask: radial-gradient(circle at 0 0, var(--cut)) top / 100% 51% no-repeat, radial-gradient(circle at 0 100%, var(--cut)) bottom / 100% 51% no-repeat;
-  }
-  .ticket-body::before {
-    inset: calc(var(--bite) + 0.375rem) auto calc(var(--bite) + 0.375rem) 0;
-    width: 6px;
-    height: auto;
-    background: radial-gradient(circle, var(--color-sd-hero-from) 1.75px, #0000 2.25px) center / 6px 10px repeat-y;
-  }
-}
+:root[data-theme="dark"] .sign-in-card .bg-white,
+:root[data-theme="system"] .sign-in-card .bg-white { background-color: #fff; }
+:root[data-theme="dark"] .sign-in-card .text-red-600,
+:root[data-theme="system"] .sign-in-card .text-red-600 { color: oklch(57.7% 0.245 27.325); }
 /* Edge draws its own eye in a password field; ours says Show. */
-.ticket input::-ms-reveal {
+.sign-in-card input::-ms-reveal {
   display: none;
 }

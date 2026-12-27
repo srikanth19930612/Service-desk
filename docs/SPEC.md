@@ -10421,7 +10421,7 @@ Phase 444 and set aside on its own branch, because the service is paid. This one
 No migration. With it: `sanitize-html` 2.18.2, `domutils` 4.1.2 and `mysql2` 3.26.7 for known holes; the older
 `domutils` inside `mailparser` was timed and is accepted until 31 January 2027 (`scripts/audit-deps.mjs`).
 
-## Phase 446 — The sign-in page as a ticket (built)
+## Phase 446 — The sign-in page as a ticket (built; the look replaced by Phase 530)
 
 Asked for on 2026-12-26 with a picture: in the dark theme half of the logo could not be seen, and the panel
 beside the form showed a made-up list and chart.
@@ -10620,3 +10620,22 @@ workflow designer itself was not opened.
 Still to read before their stage starts: incident / service request template form
 designer, life-cycle editor, SLA escalation detail, report builder. Asset and CMDB screens
 were not re-inspected (see `08-assets-cmdb.md`).
+
+## Phase 530 — The sign-in page as one white card on dark grey (built)
+
+Asked for on 2026-12-27: a simple sign-in page. The person chose from pictures: the card used until 25 December,
+on a dark grey background, with today's green.
+
+- **One frame** (`src/components/auth-frame.tsx`), still shared by sign in, two-factor, forgotten password and new
+  password: a white card in the middle of a dark grey page, with the organisation's logo (or the first letter of
+  the desk's name) at the top. The ticket of Phase 446 and its styles are gone.
+- **The sign-in page** shows the desk's name as its heading, then "Sign in to continue". A screen reader hears
+  "Sign in to" and the name. **Sign in with Microsoft** has an outline, so the green button is the only filled one.
+- **The same in both themes.** The card stays white in the dark theme, so a logo drawn for paper is seen whole
+  (the reason for Phase 446). The colours used on it go back to their light values there (`.sign-in-card` in
+  `globals.css`); a new colour used on these pages has to be added to that list.
+- Kept from Phase 446: **Show** in the password field, and fields and buttons 44px high.
+- What a sign-in checks, its messages and its links are unchanged.
+- Tests: `e2e/phase530.spec.ts` (in place of `phase446.spec.ts`).
+
+No migration.

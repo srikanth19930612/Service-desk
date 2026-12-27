@@ -13,7 +13,7 @@ export function LoginForm({ next }: { next?: string }) {
     <form ref={form} action={action} className="space-y-4" noValidate>
       {next ? <input type="hidden" name="next" value={next} /> : null}
       <div>
-        <label htmlFor="email" className="block text-sm font-medium text-sd-title">
+        <label htmlFor="email" className="block text-sm font-semibold text-sd-title">
           Email
         </label>
         <input
@@ -22,14 +22,14 @@ export function LoginForm({ next }: { next?: string }) {
           type="email"
           autoComplete="username"
           required
-          className="mt-1.5 block min-h-11 w-full rounded-md border border-sd-input bg-white px-3.5 py-2.5 text-base text-sd-title focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/15 sm:text-sm"
+          className="mt-1.5 block min-h-11 w-full rounded-lg border border-sd-input bg-white px-3.5 py-2.5 text-base text-sd-title focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/15 sm:text-sm"
         />
         {state?.fieldErrors?.email ? (
           <p data-field-error="email" className="mt-1 text-xs text-red-600">{state.fieldErrors.email[0]}</p>
         ) : null}
       </div>
       <div>
-        <label htmlFor="password" className="block text-sm font-medium text-sd-title">
+        <label htmlFor="password" className="block text-sm font-semibold text-sd-title">
           Password
         </label>
         <div className="relative mt-1.5">
@@ -39,9 +39,9 @@ export function LoginForm({ next }: { next?: string }) {
             type={shown ? "text" : "password"}
             autoComplete="current-password"
             required
-            className="block min-h-11 w-full rounded-md border border-sd-input bg-white pl-3.5 pr-16 py-2.5 text-base text-sd-title focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/15 sm:text-sm"
+            className="block min-h-11 w-full rounded-lg border border-sd-input bg-white pl-3.5 pr-16 py-2.5 text-base text-sd-title focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/15 sm:text-sm"
           />
-          <button type="button" aria-pressed={shown} aria-controls="password" onClick={() => setShown(!shown)} className="absolute inset-y-0 right-0 rounded-md px-3.5 text-sm font-medium text-indigo-700 hover:underline">
+          <button type="button" aria-pressed={shown} aria-controls="password" onClick={() => setShown(!shown)} className="absolute inset-y-0 right-0 rounded-lg px-3.5 text-sm font-medium text-indigo-700 hover:underline">
             {shown ? "Hide" : "Show"}
           </button>
         </div>
@@ -57,7 +57,7 @@ export function LoginForm({ next }: { next?: string }) {
       <button
         type="submit"
         disabled={pending}
-        className="min-h-11 w-full rounded-md bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 disabled:opacity-60"
+        className="min-h-11 w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 disabled:opacity-60"
       >
         {pending ? "Signing in…" : "Sign in"}
       </button>

@@ -37,7 +37,7 @@ export function ResetForm({ legacyToken }: { legacyToken: string | null }) {
     <form ref={form} action={action} className="mt-6 space-y-4">
       <input type="hidden" name="token" value={token} />
       <div>
-        <label htmlFor="password" className="block text-sm font-medium text-slate-700">
+        <label htmlFor="password" className="block text-sm font-semibold text-sd-title">
           New password
         </label>
         <input
@@ -46,7 +46,7 @@ export function ResetForm({ legacyToken }: { legacyToken: string | null }) {
           type="password"
           autoComplete="new-password"
           required
-          className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+          className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
         />
         {state?.fieldErrors?.password?.map((e) => (
           <p key={e} data-field-error="password" className="mt-1 text-xs text-red-600">
@@ -55,7 +55,7 @@ export function ResetForm({ legacyToken }: { legacyToken: string | null }) {
         ))}
       </div>
       <div>
-        <label htmlFor="confirm" className="block text-sm font-medium text-slate-700">
+        <label htmlFor="confirm" className="block text-sm font-semibold text-sd-title">
           Confirm password
         </label>
         <input
@@ -64,7 +64,7 @@ export function ResetForm({ legacyToken }: { legacyToken: string | null }) {
           type="password"
           autoComplete="new-password"
           required
-          className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+          className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
         />
         {state?.fieldErrors?.confirm ? (
           <p data-field-error="confirm" className="mt-1 text-xs text-red-600">{state.fieldErrors.confirm[0]}</p>
@@ -77,7 +77,7 @@ export function ResetForm({ legacyToken }: { legacyToken: string | null }) {
       ) : null}
       <button
         disabled={pending}
-        className="w-full rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+        className="w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
       >
         {pending ? "Saving…" : "Save password"}
       </button>

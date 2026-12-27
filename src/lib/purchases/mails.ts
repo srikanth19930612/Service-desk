@@ -7,6 +7,8 @@
 // order's owner or its vendor's address: the form never chooses the recipient.
 import * as z from "zod";
 import { db } from "@/lib/db";
+import { dayText } from "@/lib/history-values";
+import { todayIso } from "@/lib/time";
 import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
 import { formatMoney } from "@/lib/money";
 import { notifyEvent } from "@/lib/notify-event";
@@ -17,7 +19,7 @@ import { orderTotal, PurchaseError, purchaseRef, stepApprovers } from "./service
 
 type Actor = { id: string; name: string };
 const link = (id: string) => ({ label: "Open the order", url: `${appUrl()}/purchases/${id}` });
-const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "no date");
+const day = (d: Date | null) => (d ? dayText(d) : "no date");
 /** One reminder an hour at most, so a double click or an impatient owner cannot flood approvers. */
 const REMINDER_GAP_MS = 60 * 60 * 1000;
 
@@ -40,7 +42,7 @@ export async function remindApprovers(id: string, actor: Actor, now = new Date()
   if (!step) throw new PurchaseError("The order is not waiting for approval.");
   const me = (await db.user.findUnique({ where: { id: actor.id }, select: { email: true } }))?.email.toLowerCase();
   const lines = await db.purchaseLine.findMany({ where: { orderId: id }, select: { quantity: true, unitPrice: true, taxRate: true } });
-  const approvers = (await stepApprovers(db, step.approverIds, po.requestedById, { total: orderTotal(lines, po), currency: po.currency })).map((a) => a.email).filter((e) => e.toLowerCase() !== me);
+  const approvers = (await stepApprovers(db, step.approverIds, po.requestedById, { id, total: orderTotal(lines, po), currency: po.currency })).map((a) => a.email).filter((e) => e.toLowerCase() !== me);
   if (!approvers.length) throw new PurchaseError("Nobody else can approve this step.");
   await db.$transaction(async (tx) => {
     // Claimed, so two clicks within the hour send one reminder.
@@ -145,7 +147,7 @@ export async function purchaseConversations(id: string) {
  * is no owner); the invoice is marked whether or not the rule is on.
  */
 export async function sendPaymentOverdueNotices(now = new Date()) {
-  const today = new Date(`${now.toISOString().slice(0, 10)}T00:00:00Z`);
+  const today = new Date(`${todayIso(undefined, now)}T00:00:00Z`);
   const due = await db.$queryRaw<{ id: string }[]>`
     SELECT i.id FROM "PurchaseInvoice" i
     JOIN "PurchaseOrder" o ON o.id = i."orderId"

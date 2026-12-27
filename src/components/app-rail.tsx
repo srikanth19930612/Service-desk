@@ -16,6 +16,7 @@ import {
   ChartColumn,
   CircleCheck,
   Ellipsis,
+  FileText,
   House,
   KeyRound,
   LayoutDashboard,
@@ -86,6 +87,7 @@ export type RailIcon =
   | "alarm"
   | "repeat"
   | "briefcase"
+  | "contract"
   | "link";
 const RAIL_ICON: Record<RailIcon, Icon> = {
   house: House,
@@ -99,6 +101,7 @@ const RAIL_ICON: Record<RailIcon, Icon> = {
   alarm: AlarmClock,
   repeat: Repeat,
   briefcase: Briefcase,
+  contract: FileText,
   link: Link2,
 };
 

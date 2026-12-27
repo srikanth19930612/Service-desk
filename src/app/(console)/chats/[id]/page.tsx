@@ -51,7 +51,7 @@ export default async function ChatPage({ params }: PageProps<"/chats/[id]">) {
               <p className="text-sm">
                 This chat is on{" "}
                 <Link href={`/requests/${chat.request.number}`} className="text-indigo-700 hover:underline">
-                  request #{chat.request.number}
+                  request {initial.requestRef}
                 </Link>
                 .
               </p>

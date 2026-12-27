@@ -15,12 +15,15 @@ export default async function VaultLogPage({ searchParams }: PageProps<"/passwor
   const who = one(sp.who);
   const action = one(sp.action);
   const q = one(sp.q);
+  const siteId = one(sp.site);
   // The log of the logins within reach; entries of logins that are gone show only to those who see all.
   const reach = Object.keys(scope).length ? { credential: scope } : {};
-  const [people, events] = await Promise.all([
+  const [people, sites, events] = await Promise.all([
     db.user.findMany({ where: { credentialEvents: { some: reach } }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.site.findMany({ where: { credentials: { some: scope } }, orderBy: { name: "asc" }, select: { id: true, name: true, customer: { select: { name: true } } } }),
     db.credentialEvent.findMany({
-      where: { AND: [reach, who ? { actorId: who } : {}, Object.hasOwn(EVENT_TEXT, action) ? { action } : {}, q ? { label: { contains: q, mode: "insensitive" } } : {}] },
+      include: { credential: { select: { customer: { select: { name: true } }, site: { select: { name: true } } } } },
+      where: { AND: [reach, siteId ? { credential: { siteId } } : {}, who ? { actorId: who } : {}, Object.hasOwn(EVENT_TEXT, action) ? { action } : {}, q ? { label: { contains: q, mode: "insensitive" } } : {}] },
       orderBy: { at: "desc" },
       take: ROWS,
     }),
@@ -31,6 +34,15 @@ export default async function VaultLogPage({ searchParams }: PageProps<"/passwor
       <form method="get" className="mb-4 flex flex-wrap items-end gap-2" role="search" aria-label="Narrow the log">
         <div className="w-56 max-w-full">
           <Input name="q" defaultValue={q} placeholder="System name" aria-label="System name" />
+        </div>
+        <div className="w-56 max-w-full">
+          <Select
+            name="site"
+            aria-label="Site"
+            options={sites.map((s) => ({ value: s.id, label: s.customer && s.customer.name !== s.name ? `${s.name} (${s.customer.name})` : s.name }))}
+            placeholder="All sites"
+            defaultValue={siteId}
+          />
         </div>
         <div className="w-56 max-w-full">
           <Select name="who" aria-label="Who" options={people.map((p) => ({ value: p.id, label: p.name }))} placeholder="Everyone" defaultValue={who} />
@@ -45,7 +57,7 @@ export default async function VaultLogPage({ searchParams }: PageProps<"/passwor
       {events.length === 0 ? (
         <p className="rounded-md border border-sd-border bg-white p-4 text-sm text-sd-text">Nothing in the log matches.</p>
       ) : (
-        <Table head={["When", "Who", "What", "Login", "Detail", "From"]}>
+        <Table head={["When", "Who", "What", "Login", "Customer and site", "Detail", "From"]}>
           {events.map((e) => (
             <tr key={e.id}>
               <Td className="whitespace-nowrap">{formatDateTime(e.at)}</Td>
@@ -60,6 +72,7 @@ export default async function VaultLogPage({ searchParams }: PageProps<"/passwor
                   e.label
                 )}
               </Td>
+              <Td>{[e.credential?.customer?.name, e.credential?.site?.name].filter((v, i, all) => v && all.indexOf(v) === i).join(" / ") || "—"}</Td>
               <Td>{e.detail ?? "—"}</Td>
               <Td className="whitespace-nowrap">{e.ipAddress ?? "—"}</Td>
             </tr>

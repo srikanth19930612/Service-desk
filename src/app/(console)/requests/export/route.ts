@@ -1,5 +1,5 @@
 import { getCurrentUser } from "@/lib/auth/session";
-import { csvCell } from "@/lib/csv-out";
+import { csvCell, csvMoment } from "@/lib/csv-out";
 import { db } from "@/lib/db";
 import { formatCustomValue, parseValues } from "@/lib/requests/custom-fields";
 import { inIdOrder } from "@/lib/list-table";
@@ -10,6 +10,7 @@ import { isRequestComputedSort } from "@/lib/requests/sort";
 import { requestFieldSortIds, requestSortIds } from "@/lib/requests/sort-ids";
 import { fieldOf } from "@/lib/list-fields";
 import { getSetting } from "@/lib/settings";
+import { todayIso, viewerTimeZone } from "@/lib/time";
 import { listOf, logPii } from "@/lib/privacy/pii-log";
 
 const MAX_ROWS = 10_000;
@@ -41,6 +42,7 @@ export async function GET(request: Request) {
       : db.request.findMany({ where, include, orderBy: requestOrderBy(params), take: MAX_ROWS }),
   ]);
   const now = new Date();
+  const zone = viewerTimeZone();
   const header = ["ID", "Subject", "Kind", "Requester", "Requester email", "Technician", "Group", "Site", "Category", "Status", "Priority", "Created", "Due by", "Overdue", "First response", "Resolved", "Closed", ...customDefs.map((d) => d.label)];
   const lines = [header.map(csvCell).join(",")];
   for (const r of rows) {
@@ -57,12 +59,12 @@ export async function GET(request: Request) {
         r.category?.name,
         r.status.name,
         r.priority?.name,
-        r.createdAt,
-        r.resolutionDueAt,
+        csvMoment(r.createdAt, zone),
+        csvMoment(r.resolutionDueAt, zone),
         isOverdueNow(r, now) ? "Yes" : "No",
-        r.firstRespondedAt,
-        r.resolvedAt,
-        r.closedAt,
+        csvMoment(r.firstRespondedAt, zone),
+        csvMoment(r.resolvedAt, zone),
+        csvMoment(r.closedAt, zone),
         ...customDefs.map((d) => formatCustomValue(d, parseValues(r.customFields)[d.key])),
       ]
         .map(csvCell)
@@ -77,7 +79,7 @@ export async function GET(request: Request) {
   return new Response("﻿" + lines.join("\r\n"), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="requests-${now.toISOString().slice(0, 10)}.csv"`,
+      "Content-Disposition": `attachment; filename="requests-${todayIso(zone, now)}.csv"`,
       "Cache-Control": "no-store",
     },
   });

@@ -9,6 +9,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import type { CurrentUser } from "@/lib/auth/user-context";
 import { db } from "@/lib/db";
+import { dayText } from "@/lib/history-values";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { formatRef } from "@/lib/requests/ref";
@@ -134,7 +135,7 @@ export async function sendOverdueNotices(now = new Date()) {
       {
         "purchase.ref": await ref(db, po.number),
         "purchase.title": po.title,
-        "purchase.requiredBy": po.requiredBy.toISOString().slice(0, 10),
+        "purchase.requiredBy": dayText(po.requiredBy),
         "purchase.status": STATUS_WORDS[po.status] ?? po.status.toLowerCase(),
         "user.name": to.name,
       },

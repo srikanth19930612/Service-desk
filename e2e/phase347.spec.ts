@@ -81,7 +81,7 @@ test("canned replies and files in a live chat, downloadable only by the chat's p
 
   // The request raised from the chat carries a copy of the file.
   await tech.getByRole("button", { name: "Raise a request from this chat" }).click();
-  const link = tech.getByRole("link", { name: /^request #\d+$/ });
+  const link = tech.getByRole("link", { name: /^request [A-Z]+-\d+$/ });
   await expect(link).toBeVisible();
   await link.click();
   await expect(tech.getByRole("heading", { level: 1, name: TOPIC })).toBeVisible({ timeout: 60_000 });

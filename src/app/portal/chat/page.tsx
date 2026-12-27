@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/auth/session";
 import { endChatAction, startChatAction } from "@/lib/chat/actions";
 import { CHAT_MESSAGE_MAX, CHAT_POLL_MS, CHAT_TOPIC_MAX, chatGroups, chatUpdate, onlineRepresentatives, openChatOf, recentChatOf } from "@/lib/chat/service";
 import { db } from "@/lib/db";
+import { requestRefs } from "@/lib/requests/refs";
 import { getSetting } from "@/lib/settings";
 
 /** Phase 345: the requester's live chat: start one, or carry on with the one going. */
@@ -49,6 +50,7 @@ export default async function PortalChat() {
     }),
     db.chatSession.findFirst({ where: { requesterId: user.id, status: "ENDED" }, orderBy: { endedAt: "desc" }, select: { request: { select: { number: true } } } }),
   ]);
+  const refOf = await requestRefs([...own.map((r) => r.number), ...(last?.request ? [last.request.number] : [])]);
   const available = (await onlineRepresentatives(s, null)) > 0;
   // A chat that just ended (the representative may have closed it) stays readable for a while.
   const recentId = (await recentChatOf(user.id))?.id;
@@ -65,7 +67,7 @@ export default async function PortalChat() {
         <p className="mt-2 text-[0.875rem] text-sd-muted">
           Your last chat is on{" "}
           <Link href={`/portal/requests/${last.request.number}`} className="text-indigo-700 hover:underline">
-            request #{last.request.number}
+            request {refOf(last.request.number)}
           </Link>
           .
         </p>
@@ -84,7 +86,7 @@ export default async function PortalChat() {
           ) : null}
           {own.length ? (
             <Field label="About one of your requests (optional)" name="requestNumber">
-              <Select name="requestNumber" options={own.map((r) => ({ value: String(r.number), label: `#${r.number} ${r.subject}` }))} placeholder="— a new question —" />
+              <Select name="requestNumber" options={own.map((r) => ({ value: String(r.number), label: `${refOf(r.number)} ${r.subject}` }))} placeholder="— a new question —" />
               <FieldError name="requestNumber" />
             </Field>
           ) : null}

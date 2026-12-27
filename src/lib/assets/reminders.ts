@@ -2,11 +2,12 @@
 // Asset): one email per rule listing what ends within its days, to the technicians picked on
 // it, sent once per end date (a changed date is reminded again). Run daily by the worker.
 import { db } from "@/lib/db";
+import { dayText } from "@/lib/history-values";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { NOTIFICATION_EVENTS, pickedFor } from "@/lib/requests/notification-events";
 
-const day = (d: Date) => d.toISOString().slice(0, 10);
+const day = (d: Date) => d.toISOString().slice(0, 10); // for the mails' keys; people read dayText
 const DAY = 86_400_000;
 
 /** The rule's days and picked technicians' addresses, or null when it is off or has no days. */
@@ -32,7 +33,7 @@ export async function sendExpiryReminders(now = new Date()) {
       const end = a.warrantyExpiry!;
       if (a.warrantyRemindedFor?.getTime() === end.getTime()) continue;
       const claim = await db.asset.updateMany({ where: { id: a.id, OR: [{ warrantyRemindedFor: null }, { warrantyRemindedFor: { not: end } }] }, data: { warrantyRemindedFor: end } });
-      if (claim.count === 1) lines.push(`${a.tag} ${a.name}, warranty ends ${day(end)}.`);
+      if (claim.count === 1) lines.push(`${a.tag} ${a.name}, warranty ends ${dayText(end)}.`);
     }
     result.assets = lines.length;
     if (lines.length && warranty.to.length) {
@@ -54,7 +55,7 @@ export async function sendExpiryReminders(now = new Date()) {
       const end = l.expiresAt!;
       if (l.remindedForExpiry?.getTime() === end.getTime()) continue;
       const claim = await db.softwareLicense.updateMany({ where: { id: l.id, OR: [{ remindedForExpiry: null }, { remindedForExpiry: { not: end } }] }, data: { remindedForExpiry: end } });
-      if (claim.count === 1) lines.push(`${l.software.name}, ${l.name}, ends ${day(end)}.`);
+      if (claim.count === 1) lines.push(`${l.software.name}, ${l.name}, ends ${dayText(end)}.`);
     }
     result.licences = lines.length;
     if (lines.length && licence.to.length) {

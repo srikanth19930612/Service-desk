@@ -30,7 +30,7 @@ describe("mail paragraphs with formatting", () => {
 
   it("puts formatted paragraphs into the mail as they are and escapes text ones", () => {
     const html = renderEmailHtml("Re: <test>", [{ html: "<p><strong>Done</strong></p>" }, "a < b"]);
-    expect(html).toContain('<div style="margin:0 0 12px"><p><strong>Done</strong></p></div>');
+    expect(html).toMatch(/<div class="ink rich"[^>]*><p><strong>Done<\/strong><\/p><\/div>/);
     expect(html).toContain("a &lt; b");
     expect(html).toContain("Re: &lt;test&gt;");
   });

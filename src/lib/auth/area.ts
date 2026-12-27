@@ -23,6 +23,7 @@ const OUTSIDE_CONSOLE = new Set([
   "attachments",
   "auth",
   "avatars",
+  "customer-logo",
   "favicon.ico",
   "fonts",
   "forbidden",

@@ -19,6 +19,7 @@ import { formRulesForPage } from "@/lib/requests/form-rules-page";
 import { loadRequesterOptions, suggestedPriorities } from "@/lib/requests/options";
 import { formatRef } from "@/lib/requests/ref";
 import { getSetting } from "@/lib/settings";
+import { fileRulesText } from "@/lib/upload-limits";
 import { formatDateTime, viewerTimeZone } from "@/lib/time";
 import { QuestionFields } from "@/components/question-fields";
 import { parseQuestions, type Answer } from "@/lib/requests/catalog";
@@ -83,6 +84,7 @@ export default async function PortalEditRequestPage({ params }: PageProps<"/port
           config={config}
           requester={null}
           showAttachments
+          fileHint={fileRulesText(await getSetting("fileRules"))}
           layout={layout}
           readOnly={layout.readOnly}
           audience="portal"

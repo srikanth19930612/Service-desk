@@ -58,10 +58,11 @@ export async function TasksTab({ requestId, options, canEdit }: { requestId: str
           </div>
         ) : null}
       </div>
-      <Table head={["Task", "Owner", "Due", "Status", ""]} empty="No tasks.">
+      <div className="[&_td]:px-3 [&_th]:px-3">
+      <Table head={["Task", "Owner", "Due", "Status"]} empty="No tasks.">
         {tasks.map((t) => (
           <tr key={t.id}>
-            <Td>
+            <Td className="min-w-[11rem]">
               <div className="font-medium">
                 <Link href={`/tasks/request/${t.id}`} className="text-indigo-700 hover:underline">
                   {t.title}
@@ -75,15 +76,9 @@ export async function TasksTab({ requestId, options, canEdit }: { requestId: str
                   <CustomFieldValues defs={defs} values={parseValues(t.customFields)} />
                 </div>
               ) : null}
-            </Td>
-            <Td>{t.owner?.name ?? "—"}</Td>
-            <Td>{t.dueAt ? formatDateTime(t.dueAt) : "—"}</Td>
-            <Td>
-              <Badge color={STATUS[t.status].color}>{STATUS[t.status].label}</Badge>
-            </Td>
-            <Td className="text-right whitespace-nowrap">
+              {/* Phase 508: under the name; a column of their own left the name a few letters wide beside Properties. */}
               {canEdit ? (
-                <div className="flex justify-end gap-1">
+                <div className="-ml-2 mt-1 flex flex-wrap whitespace-nowrap [&_button]:px-2 sm:[&_button]:h-7">
                   {t.status !== "COMPLETED" ? <ConfirmButton action={setTaskStatus.bind(null, requestId, t.id, "COMPLETED")} label="Complete" variant="ghost" /> : null}
                   {t.status === "OPEN" ? <ConfirmButton action={setTaskStatus.bind(null, requestId, t.id, "IN_PROGRESS")} label="Start" variant="ghost" /> : null}
                   {t.status === "COMPLETED" || t.status === "CANCELED" ? (
@@ -97,18 +92,24 @@ export async function TasksTab({ requestId, options, canEdit }: { requestId: str
                 </div>
               ) : null}
               {canEdit ? (
-                <details className="mt-1 text-left">
-                  <summary className="cursor-pointer text-right text-xs text-indigo-700">Edit details</summary>
-                  <ActionForm action={taskAction.bind(null, requestId, t.id)} submitLabel="Save task" className="mt-2 grid w-[36rem] max-w-full gap-3 whitespace-normal sm:grid-cols-2">
+                <details className="@container">
+                  <summary className="cursor-pointer text-xs text-indigo-700">Edit details</summary>
+                  <ActionForm action={taskAction.bind(null, requestId, t.id)} submitLabel="Save task" className="mt-2 grid gap-3 @lg:grid-cols-2 @max-lg:[&_*]:col-auto!">
                     <TaskLayoutFields layout={layouts.of(t)} variant="request" mode="edit" values={t} idPrefix={`t-${t.id}-`} {...pickers} defs={defs} />
-                    <FormAttachments idPrefix={`t-${t.id}-`} existing={files.get(t.id)} className="sm:col-span-2" />
+                    <FormAttachments idPrefix={`t-${t.id}-`} existing={files.get(t.id)} className="@lg:col-span-2" />
                   </ActionForm>
                 </details>
               ) : null}
             </Td>
+            <Td>{t.owner?.name ?? "—"}</Td>
+            <Td>{t.dueAt ? formatDateTime(t.dueAt) : "—"}</Td>
+            <Td>
+              <Badge color={STATUS[t.status].color}>{STATUS[t.status].label}</Badge>
+            </Td>
           </tr>
         ))}
       </Table>
+      </div>
       {canEdit ? (
         <Card className="p-4">
           <h2 className="mb-3 text-sm font-semibold">Add task</h2>

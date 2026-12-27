@@ -47,7 +47,9 @@ Microsoft's guide to these commands: https://learn.microsoft.com/en-us/exchange/
 
 Do **not** also add Mail.Send or Mail.ReadWrite under the app's API permissions in Entra: an
 unscoped grant there adds to the scoped one, and the app could reach every mailbox again. Changes
-can take a little while to apply.
+can take a little while to apply. The desk needs no restart for them: when Microsoft refuses it, it
+signs in again at the next try (reading: within a minute), and **Test connection** always signs in
+afresh.
 
 For a quick trial in a test tenant only, the Entra way works too: API permissions, Add a
 permission, Microsoft Graph, **Application** permissions, Mail.Send and Mail.ReadWrite, then

@@ -2157,6 +2157,9 @@ export function ruleText(def: NotificationEvent, row: { subject: string; body: s
   return untouched ? { subject: def.subject, body: def.body } : { subject: row.subject, body: row.body };
 }
 
+/** Phase 507: a rendered subject on one line; a list with one thing per line becomes "one, two". */
+export const subjectLine = (text: string) => text.trim().replace(/\s*[\r\n]\s*/g, ", ").replace(/\s+/g, " ");
+
 export function renderTemplate(template: string, values: Record<string, string | null | undefined>) {
   return template.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, key: string) => values[key] ?? "");
 }

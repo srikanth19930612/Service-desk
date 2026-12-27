@@ -63,7 +63,10 @@ const PIECE_BYTES = 3 * 1024 * 1024;
 /** A request that carries a file, or sends a mail with large ones, takes longer than the others. */
 const FILE_TIMEOUT_MS = 120_000;
 
-const tokens = new Map<string, { token: string; expires: number }>();
+/** A token younger than this, refused, is not worth a second try at once: so a poll that stays refused signs in once. */
+const JUST_ISSUED_MS = 60_000;
+
+const tokens = new Map<string, { token: string; issued: number; expires: number }>();
 const fingerprint = (c: GraphConnection) => createHash("sha256").update([c.cloud, c.tenant, c.clientId, c.secret, graphEndpoints(c.cloud).login].join("\n")).digest("hex");
 
 /** Forgets the tokens kept for these settings (a side was saved or cleared). */
@@ -102,7 +105,7 @@ export async function graphToken(c: GraphConnection): Promise<string> {
     const why = body.error_description?.split(/\r?\n/)[0] ?? body.error ?? `HTTP ${res.status}`;
     throw new GraphError(`Microsoft sign-in refused the app: ${why}`, res.status);
   }
-  tokens.set(key, { token: body.access_token, expires: Date.now() + (body.expires_in ?? 3600) * 1000 });
+  tokens.set(key, { token: body.access_token, issued: Date.now(), expires: Date.now() + (body.expires_in ?? 3600) * 1000 });
   return body.access_token;
 }
 
@@ -118,17 +121,39 @@ export function tokenRoles(token: string): string[] {
 
 const user = (c: GraphConnection) => `/users/${encodeURIComponent(c.mailbox)}`;
 
-async function graphFetch(c: GraphConnection, path: string, init: RequestInit = {}, timeout = TIMEOUT_MS): Promise<Response> {
+/** One request with the token kept, or a new one; `older` when that token may predate rights given since. */
+async function graphTry(c: GraphConnection, path: string, init: RequestInit, timeout: number) {
   const token = await graphToken(c);
-  let res: Response;
+  const older = Date.now() - (tokens.get(fingerprint(c))?.issued ?? 0) > JUST_ISSUED_MS;
   try {
-    res = await fetch(`${graphEndpoints(c.cloud).graph}/v1.0${path}`, {
+    const res = await fetch(`${graphEndpoints(c.cloud).graph}/v1.0${path}`, {
       ...init,
       headers: { authorization: `Bearer ${token}`, ...(init.headers as Record<string, string> | undefined) },
       signal: AbortSignal.timeout(timeout),
     });
+    return { res, older };
   } catch (err) {
     throw new GraphError(`Microsoft Graph could not be reached (${err instanceof Error ? err.message : String(err)}).`);
+  }
+}
+
+/**
+ * Phase 454: a refused token is dropped, so the next request signs in again and rights given since
+ * count at once, in every process that keeps tokens (a save in Setup clears only its own). When the
+ * token was an older one, that is tried here, once; a refused request did nothing, so it is safe to
+ * repeat, also when it sends a mail.
+ */
+async function graphFetch(c: GraphConnection, path: string, init: RequestInit = {}, timeout = TIMEOUT_MS): Promise<Response> {
+  const refused = (res: Response) => {
+    if (res.status !== 401 && res.status !== 403) return false;
+    forgetGraphToken(c);
+    return true;
+  };
+  const first = await graphTry(c, path, init, timeout);
+  let res = first.res;
+  if (refused(res) && first.older) {
+    res = (await graphTry(c, path, init, timeout)).res;
+    refused(res);
   }
   if (res.status === 429) throw new GraphThrottledError("Microsoft Graph asked to slow down; the rest waits for the next run.");
   if (!res.ok) {

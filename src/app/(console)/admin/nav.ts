@@ -1,8 +1,11 @@
 // Admin navigation. `module` is the permission required to see the section. Plain data and
 // pure helpers: the Setup layout, the Setup home and the Setup bar all read it.
 
-/** A Setup page; `short` is its name where space is tight (the tree, the tabs, the breadcrumb). */
-export type SetupLink = { href: string; label: string; short?: string };
+/**
+ * A Setup page; `short` is its name where space is tight (the tree, the tabs, the breadcrumb).
+ * `wholeDesk` (Phase 510): only for administrators of the whole desk, not of some sites; the page checks it too.
+ */
+export type SetupLink = { href: string; label: string; short?: string; wholeDesk?: true };
 /** A group of Setup pages as the pages show it (without the permission). */
 export type SetupGroup = { title: string; links: SetupLink[] };
 
@@ -35,6 +38,9 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
       { href: "/admin/user-groups", label: "User groups" },
       { href: "/admin/sign-in", label: "Sign in with Microsoft" },
       { href: "/admin/two-factor", label: "Two-factor sign-in" },
+      { href: "/admin/sign-in-rules", label: "Sign-in and file rules" },
+      // Phase 510: named here whether the vault is on or off; Passwords itself is in the menu only once it is on.
+      { href: "/admin/password-manager", label: "Password manager", wholeDesk: true },
       { href: "/admin/access-review", label: "Access review" },
       { href: "/admin/privacy", label: "Privacy settings" },
     ],

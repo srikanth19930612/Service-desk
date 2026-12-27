@@ -56,6 +56,7 @@ export function VaultImportForm({ unlocked }: { unlocked: boolean }) {
                 <th className="px-4 py-2">System</th>
                 <th className="px-4 py-2">Kind</th>
                 <th className="px-4 py-2">Customer and site</th>
+                <th className="px-4 py-2">Host name</th>
                 <th className="px-4 py-2">Address</th>
                 <th className="px-4 py-2">User name</th>
                 <th className="px-4 py-2">Password</th>
@@ -70,6 +71,7 @@ export function VaultImportForm({ unlocked }: { unlocked: boolean }) {
                   <td className="px-4 py-2">{r.systemName}</td>
                   <td className="px-4 py-2">{r.kind}</td>
                   <td className="px-4 py-2">{[r.customer, r.site].filter((v, i, all) => v && all.indexOf(v) === i).join(" / ")}</td>
+                  <td className="px-4 py-2 whitespace-nowrap">{r.hostname}</td>
                   <td className="px-4 py-2 whitespace-nowrap">{r.address}</td>
                   <td className="px-4 py-2">{r.username}</td>
                   <td className="px-4 py-2 text-sd-muted">••••••••</td>

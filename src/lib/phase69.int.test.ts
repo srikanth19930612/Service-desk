@@ -22,6 +22,7 @@ async function cleanup() {
   await db.purchaseOrder.deleteMany({ where: { id: { in: pos.map((p) => p.id) } } });
   await db.purchaseApprovalLevel.deleteMany({ where: { name: { startsWith: P } } });
   await db.user.deleteMany({ where: { id: { in: users.map((u) => u.id) } } });
+  await db.role.deleteMany({ where: { name: `${P}Approver` } });
 }
 
 const set = (over: Partial<typeof ops>) => saveSetting("operations", { ...ops, ...over });
@@ -31,8 +32,10 @@ const order = (title: string, unitPrice: number, extra: object = {}) =>
 beforeAll(async () => {
   ops = await getSetting("operations");
   await cleanup();
+  // Phase 507: a step asks only people whose role lets them approve the order.
+  const roleId = (await db.role.create({ data: { name: `${P}Approver`, permissions: { create: [{ module: "purchases", action: "approve", scope: "ALL" }] } } })).id;
   const mk = async (k: string) => {
-    const u = await db.user.create({ data: { email: `${k}${MARK}`, name: `P69 ${k}`, userType: "TECHNICIAN" } });
+    const u = await db.user.create({ data: { email: `${k}${MARK}`, name: `P69 ${k}`, userType: "TECHNICIAN", roles: { create: { roleId } } } });
     return { id: u.id, name: u.name, type: "user" as const };
   };
   [requester, b, c, owner] = await Promise.all([mk("requester"), mk("b"), mk("c"), mk("owner")]);

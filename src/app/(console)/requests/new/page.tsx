@@ -1,4 +1,5 @@
 import { getSetting } from "@/lib/settings";
+import { fileRulesText } from "@/lib/upload-limits";
 import { assetWhereFor, oneAssetWhere } from "@/lib/assets/scope";
 import { redirect } from "next/navigation";
 import { ActionForm, FormMessages, SubmitButton } from "@/components/action-form";
@@ -73,6 +74,7 @@ export default async function NewRequestPage({ searchParams }: PageProps<"/reque
           config={config}
           requester={asset?.user ?? carriedRequester ?? null}
           showAttachments
+          fileHint={fileRulesText(await getSetting("fileRules"))}
           assets={assetChoices.map((a) => ({ value: a.id, label: `${a.tag} · ${a.name}` }))}
           slaOptions={kind === "SERVICE_REQUEST" ? await serviceSlaOptions() : undefined}
           layout={formLayoutOf(template?.formLayout)}

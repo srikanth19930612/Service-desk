@@ -3,12 +3,13 @@ import { accessKeys, accessRows } from "@/lib/access/review-data";
 import { API_SCOPES, isScope } from "@/lib/api/keys";
 import { can, getCurrentUser } from "@/lib/auth/session";
 import { csvLine } from "@/lib/csv-out";
+import { todayIso, viewerTimeZone } from "@/lib/time";
 
 const file = (name: string, lines: string[]) =>
   new Response(`\uFEFF${lines.join("\r\n")}\r\n`, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${name}-${new Date().toISOString().slice(0, 10)}.csv"`,
+      "Content-Disposition": `attachment; filename="${name}-${todayIso(viewerTimeZone())}.csv"`,
       "Cache-Control": "private, no-store",
     },
   });

@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/session";
 import { acceptChat, ChatError, chatToExistingRequest, chatToRequest, endChat, postChatMessage, setChatOnline, startChat } from "@/lib/chat/service";
 import type { FormState } from "@/lib/form";
+import { requestRef } from "@/lib/requests/refs";
 import { RequestError } from "@/lib/requests/service";
 
 function asState(err: unknown): FormState {
@@ -80,7 +81,7 @@ export async function chatToRequestAction(chatId: string): Promise<FormState> {
     return asState(err);
   }
   revalidatePath(`/chats/${chatId}`);
-  return { ok: true, message: `Raised request #${number}.` };
+  return { ok: true, message: `Raised request ${await requestRef(number)}.` };
 }
 
 export async function chatToExistingAction(chatId: string, _: FormState, formData: FormData): Promise<FormState> {
@@ -93,5 +94,5 @@ export async function chatToExistingAction(chatId: string, _: FormState, formDat
     return asState(err);
   }
   revalidatePath(`/chats/${chatId}`);
-  return { ok: true, message: `Added to request #${number}.` };
+  return { ok: true, message: `Added to request ${await requestRef(number)}.` };
 }

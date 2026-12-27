@@ -8,6 +8,7 @@
 // request's own mail settings apply as for any new request.
 import type { CurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { requestRef } from "@/lib/requests/refs";
 import { addComment, createRequest, RequestError } from "@/lib/requests/service";
 import { oneRequestWhere } from "@/lib/requests/scope";
 import { getSetting, type SettingValue } from "@/lib/settings";
@@ -147,6 +148,8 @@ export async function chatUpdate(user: Person, id: string, after: number) {
     status: chat.status,
     agentName: chat.agent?.name ?? null,
     requestNumber: chat.request?.number ?? null,
+    /** Phase 509: as people read it ("SR-35"). */
+    requestRef: chat.request ? await requestRef(chat.request.number) : null,
     messages: chat.messages.map((m) => ({
       seq: m.seq,
       body: m.body,

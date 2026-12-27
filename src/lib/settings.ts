@@ -244,20 +244,61 @@ export const SETTINGS = {
      * Phase 364: "changes" likewise; ticked, the tab still shows only to people who may raise
      * changes in the portal or have raised one (lib/portal-changes.ts). Phase 365: "projects"
      * likewise; ticked, the tab shows only to requesters who are an active member of a project
-     * (lib/portal-projects.ts).
+     * (lib/portal-projects.ts). Phase 501: "contracts" likewise; ticked, a customer's service
+     * contracts and visits open to the people who read all of that customer's requests, and unticked
+     * they open to nobody, by their address either (lib/portal-contracts.ts).
      */
     navTabs: z.preprocess(
       (v) => (v === undefined ? undefined : (Array.isArray(v) ? v : [v]).filter((x) => x !== "")),
       z
-        .array(z.enum(["dashboard", "catalog", "requests", "changes", "projects", "assets", "solutions", "announcements", "reminders", "approvals"]))
+        .array(z.enum(["dashboard", "catalog", "requests", "changes", "projects", "contracts", "assets", "solutions", "announcements", "reminders", "approvals"]))
         .default(["catalog", "requests", "assets", "solutions", "announcements", "reminders", "approvals"]),
     ),
     /** Extra links in the portal bar, one per line as "Label | https://…". */
     navLinks: z.string().max(2000).default(""),
+    /**
+     * Phase 503: the desk's own words where the portal had fixed ones. Blank: the standard words
+     * (PORTAL_WORDS in lib/portal-words.ts).
+     */
+    signInText: z.string().trim().max(200).default(""),
+    issueQuestion: z.string().trim().max(60).default(""),
+    issueLabel: z.string().trim().max(40).default(""),
+    serviceQuestion: z.string().trim().max(60).default(""),
+    serviceLabel: z.string().trim().max(40).default(""),
+    knowledgeQuestion: z.string().trim().max(60).default(""),
+    knowledgeLabel: z.string().trim().max(40).default(""),
+    devicesQuestion: z.string().trim().max(60).default(""),
+    devicesLabel: z.string().trim().max(40).default(""),
+    thanksText: z.string().trim().max(300).default(""),
     /** Text under every portal page (empty: no footer). */
     footerText: z.string().max(500).default(""),
     /** Footer links, one per line as "Label | https://…". */
     footerLinks: z.string().max(2000).default(""),
+  }),
+  /**
+   * Phase 503: files people attach (Setup > Sign-in and file rules). Never beyond what the server
+   * takes in one go; program and web page files stay refused whatever is written here.
+   */
+  fileRules: z
+    .object({
+      maxFiles: z.number().int().min(1).max(20).default(10),
+      maxFileMb: z.number().int().min(1).max(25).default(10),
+      maxTotalMb: z.number().int().min(1).max(25).default(25),
+      alsoBlocked: z
+        .string()
+        .trim()
+        .max(300)
+        .regex(/^(\.?[A-Za-z0-9]{1,10}([\s,;]+|$))*$/, { error: "Write file endings like zip, rar, separated by commas." })
+        .default(""),
+    }),
+  /**
+   * Phase 503: how long a sign-in lasts and how long a password is. Only ever as strict as before or
+   * stricter for passwords; a sign-in ends after a day without activity and after two weeks at most.
+   */
+  signInRules: z.object({
+    idleHours: z.number().int().min(1).max(24).default(12),
+    maxDays: z.number().int().min(1).max(14).default(7),
+    minPassword: z.number().int().min(12).max(64).default(12),
   }),
   /** Phase 345: live chat in the portal (Setup › Live chat). Off by default; chat sends no email. */
   chat: z.object({

@@ -50,12 +50,15 @@ async function cleanup() {
   await db.purchaseApprovalLevel.deleteMany({ where: { name: { startsWith: P } } });
   await db.site.deleteMany({ where: { name: { startsWith: P } } });
   await db.user.deleteMany({ where: { id: { in: uids } } });
+  await db.role.deleteMany({ where: { name: `${P}Approver` } });
 }
 
 beforeAll(async () => {
   await cleanup();
+  // Phase 507: a step asks only people whose role lets them approve the order.
+  const roleId = (await db.role.create({ data: { name: `${P}Approver`, permissions: { create: [{ module: "purchases", action: "approve", scope: "ALL" }] } } })).id;
   const mk = async (k: string) => {
-    const u = await db.user.create({ data: { email: `${k}${MARK}`, name: `P15 ${k}`, userType: "TECHNICIAN" } });
+    const u = await db.user.create({ data: { email: `${k}${MARK}`, name: `P15 ${k}`, userType: "TECHNICIAN", roles: { create: { roleId } } } });
     return { id: u.id, name: u.name, type: "user" as const };
   };
   [a, b, c] = await Promise.all([mk("a"), mk("b"), mk("c")]);

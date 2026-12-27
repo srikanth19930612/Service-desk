@@ -12,11 +12,13 @@ import { PortalNav } from "@/components/portal-nav";
 import { UserMenu } from "@/components/user-menu";
 import type { CurrentUser } from "@/lib/auth/session";
 import { avatarSrc } from "@/lib/avatar";
+import { customerLogoUrl, customerLookOf } from "@/lib/customers/look";
 import { pendingApprovalCount } from "@/lib/my-approvals";
 import { unreadCount } from "@/lib/notifications";
 import { instanceSettings } from "@/lib/instance";
 import { parseLinks } from "@/lib/portal";
 import { showsChangesTab } from "@/lib/portal-changes";
+import { showsContractsTab } from "@/lib/portal-contracts";
 import { showsProjectsTab } from "@/lib/portal-projects";
 import { getSetting } from "@/lib/settings";
 
@@ -30,7 +32,8 @@ const when = (on: boolean, item: RailItem): RailItem[] => (on ? [item] : []);
  * reachable by their address.
  */
 export async function PortalShell({ user, children }: { user: CurrentUser; children: ReactNode }) {
-  const [kb, portal, instance, chat] = await Promise.all([getSetting("solutions"), getSetting("portal"), instanceSettings(), getSetting("chat")]);
+  // Phase 503: a customer's people see their company's logo, when it has one.
+  const [kb, portal, instance, chat, look] = await Promise.all([getSetting("solutions"), getSetting("portal"), instanceSettings(), getSetting("chat"), customerLookOf(user.id)]);
   // Phase 339: the portal's own title (Setup > Portal settings), else the instance name, beside the instance's logo.
   const title = portal.title || instance.name;
   const pending = await pendingApprovalCount(user.id);
@@ -40,6 +43,8 @@ export async function PortalShell({ user, children }: { user: CurrentUser; child
   const changesTab = await showsChangesTab(user, portal.navTabs);
   // Phase 365: ticked in Setup, and only for a requester who is an active member of a project.
   const projectsTab = await showsProjectsTab(user, portal.navTabs);
+  // Phase 501: ticked in Setup, and only for a person who reads all of their company's requests.
+  const contractsTab = await showsContractsTab(user);
   const main: RailItem[] = [
     { href: "/portal", label: "Home", icon: "house", exact: true },
     // Phase 358: the person's own figures, off until an administrator ticks the tab.
@@ -48,6 +53,7 @@ export async function PortalShell({ user, children }: { user: CurrentUser; child
     ...when(tabs.has("catalog"), { href: "/portal/catalog", label: "Catalog", icon: "cart", also: ["/portal/new"] }),
     ...when(changesTab, { href: "/portal/changes", label: "Changes", icon: "repeat" }),
     ...when(projectsTab, { href: "/portal/projects", label: "Projects", icon: "briefcase" }),
+    ...when(contractsTab, { href: "/portal/contracts", label: "Contracts", icon: "contract" }),
     ...when(kb.portalSearch && tabs.has("solutions"), { href: "/portal/solutions", label: "Solutions", icon: "book" }),
     ...when(tabs.has("assets"), { href: "/portal/assets", label: "Assets", icon: "monitor" }),
     // Shown while anything waits on the person (request approvals and CAB votes), even with the tab off.
@@ -64,7 +70,7 @@ export async function PortalShell({ user, children }: { user: CurrentUser; child
       <div className="sticky top-0 z-30 bg-sd-frame">
         <header className="flex h-16 items-center gap-3 px-3 md:px-6">
           <Link href="/portal" className="mr-2 flex min-w-0 shrink items-center gap-2.5 text-[1rem] font-extrabold tracking-[-0.015em] text-sd-title">
-            <BrandMark name={title} logo={instance.logo} />
+            <BrandMark name={title} logo={instance.logo} src={look?.logoKey ? customerLogoUrl(look.id, look.logoKey) : null} />
             <span className="truncate">{title}</span>
           </Link>
           <HeaderTools createItems={[]} searchAction="/portal/search" />
@@ -99,11 +105,11 @@ export async function PortalShell({ user, children }: { user: CurrentUser; child
           </div>
         </footer>
       ) : null}
-      {/* Phase 345: live chat's floating button (Setup › Live chat › Docked). */}
+      {/* Phase 345: live chat's floating button (Setup › Live chat › Docked). Phase 508: on a phone it stands at the page's end; floating, it covered a form's Cancel. */}
       {chat.enabled && chat.placement === "docked" ? (
         <Link
           href="/portal/chat"
-          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full bg-indigo-600 px-4 py-3 text-[0.875rem] font-bold text-white shadow-pop hover:bg-indigo-700"
+          className="mx-auto mb-5 inline-flex items-center gap-2 sm:fixed sm:bottom-5 sm:right-5 sm:z-40 sm:mx-0 sm:mb-0 rounded-full bg-indigo-600 px-4 py-3 text-[0.875rem] font-bold text-white shadow-pop hover:bg-indigo-700"
         >
           <MessageCircle className="h-5 w-5" aria-hidden />
           Chat with us

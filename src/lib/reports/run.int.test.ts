@@ -86,6 +86,9 @@ describe("reports", () => {
 
     const bad = await runReport(cfg({ dataset: "requests", type: "summary", groupBy: "passwordHash" }), admin);
     expect(bad).toMatchObject({ ok: false, error: expect.stringMatching(/no longer available/) });
+    // Phase 507: a matrix without its columns says what to choose, not that "undefined" is gone.
+    const half = await runReport(cfg({ dataset: "requests", type: "matrix", groupBy: "status" }), admin);
+    expect(half).toMatchObject({ ok: false, error: expect.stringMatching(/^A matrix report needs a second grouping/) });
     const noAccess = await runReport(cfg({ dataset: "assets", type: "summary", groupBy: "state" }), tech);
     expect(noAccess).toMatchObject({ ok: false, error: expect.stringMatching(/do not have access/) });
   });

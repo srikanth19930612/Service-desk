@@ -3,6 +3,7 @@ import { notifyProblemClosed, notifyProblemGroup, notifyProblemRequestLink } fro
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { requestRef } from "@/lib/requests/refs";
 import { lockRecord, pickUpRefusal } from "@/lib/pick-up";
 import { collidingLines, collisionMessage } from "@/lib/edit-collisions";
 import { appUrl } from "@/lib/mail/outbox";
@@ -273,7 +274,7 @@ async function attachRequest(tx: Tx, problem: { id: string; number: number }, re
   const ref = await problemRef(problem.number);
   await recordWork(tx, { kind: "problem", id: problem.id }, actor, "problem.request_linked", { request: request.number });
   await recordHistory(tx, request.id, actor, "problem.linked", { title: ref });
-  await notifyProblemRequestLink(tx, problem.id, `#${request.number}`, true, actor);
+  await notifyProblemRequestLink(tx, problem.id, await requestRef(request.number, tx), true, actor);
 }
 
 /** Links a request to a problem. Callers check the user can see the problem and edit the request. */
@@ -293,7 +294,7 @@ export async function unlinkRequest(problemId: string, requestId: string, actor:
     await tx.request.update({ where: { id: request.id }, data: { problemId: null } });
     await recordWork(tx, { kind: "problem", id: problemId }, actor, "problem.request_unlinked", { request: request.number });
     await recordHistory(tx, request.id, actor, "problem.unlinked", { title: await problemRef(problem.number) });
-    await notifyProblemRequestLink(tx, problemId, `#${request.number}`, false, actor);
+    await notifyProblemRequestLink(tx, problemId, await requestRef(request.number, tx), false, actor);
   });
 }
 

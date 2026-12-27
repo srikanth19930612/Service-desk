@@ -8,6 +8,8 @@ import { LIVE_TASK } from "@/lib/projects/trash";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { endOfDay } from "@/lib/tasks/progress";
+import { formatRef } from "@/lib/requests/ref";
+import { getSetting } from "@/lib/settings";
 import { appTimeZone, formatDateFor, formatDateTimeFor } from "@/lib/time";
 
 type Due = {
@@ -34,18 +36,20 @@ async function dueTasks(now: Date, zone: string): Promise<Due[]> {
   const dayWindow = { gte: new Date(window.gte.getTime() - 48 * 60 * 60_000), lte: window.lte };
   const base = { notifyBeforeEndMinutes: { not: null }, status: OPEN, ownerId: { not: null } };
   const [requestTasks, workTasks, activities, projectTasks] = await Promise.all([
-    db.requestTask.findMany({ where: { ...base, scheduledEnd: window }, include: { owner: ownerSel, request: { select: { number: true } } } }),
+    db.requestTask.findMany({ where: { ...base, scheduledEnd: window }, include: { owner: ownerSel, request: { select: { number: true, kind: true } } } }),
     db.workTask.findMany({ where: { ...base, scheduledEnd: window }, include: { owner: ownerSel, problem: { select: { number: true } }, change: { select: { number: true } }, release: { select: { number: true } } } }),
     db.activity.findMany({ where: { ...base, scheduledEnd: window }, include: { owner: ownerSel } }),
     db.projectTask.findMany({ where: { ...base, ...LIVE_TASK, dueDate: dayWindow }, include: { owner: ownerSel, project: { select: { title: true } } } }),
   ]);
+  // Phase 509: each by its reference, as its own page has it.
+  const [requests, itsm] = await Promise.all([getSetting("requests"), getSetting("itsm")]);
   const out: Due[] = [];
   for (const t of requestTasks) {
     if (!unsent(t.scheduledEnd, t.endRemindedFor)) continue;
     const end = t.scheduledEnd;
     out.push({
       title: t.title, end, minutes: t.notifyBeforeEndMinutes!, owner: t.owner,
-      parent: `request #${t.request.number}`,
+      parent: `request ${formatRef(t.request, requests)}`,
       url: `${appUrl()}/tasks/request/${t.id}`,
       entity: { entityType: "Request", entityId: t.requestId },
       mark: () => db.requestTask.update({ where: { id: t.id }, data: { endRemindedFor: end } }),
@@ -55,10 +59,10 @@ async function dueTasks(now: Date, zone: string): Promise<Due[]> {
     if (!unsent(t.scheduledEnd, t.endRemindedFor)) continue;
     const end = t.scheduledEnd;
     const [kind, number, entityType, entityId] = t.problem
-      ? ["problem", t.problem.number, "Problem", t.problemId!]
+      ? ["problem", `${itsm.problemPrefix}${t.problem.number}`, "Problem", t.problemId!]
       : t.change
-        ? ["change", t.change.number, "Change", t.changeId!]
-        : ["release", t.release!.number, "Release", t.releaseId!];
+        ? ["change", `${itsm.changePrefix}${t.change.number}`, "Change", t.changeId!]
+        : ["release", `${itsm.releasePrefix}${t.release!.number}`, "Release", t.releaseId!];
     out.push({
       title: t.title, end, minutes: t.notifyBeforeEndMinutes!, owner: t.owner,
       parent: `${kind} ${number}`,

@@ -5,6 +5,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { audit } from "@/lib/audit";
 import { db, within } from "@/lib/db";
 import { cleanDomain, domainOf, domainRefusal, lookupDomains, PUBLIC_MAIL_DOMAINS } from "./domains";
+import { removeLogoFile } from "./look";
 
 type Tx = Prisma.TransactionClient | typeof db;
 
@@ -32,6 +33,28 @@ export async function requestCustomerId(tx: Tx, requesterCustomerId: string | nu
 export async function portalSiteWhere(tx: Tx, userIds: string[]): Promise<Prisma.SiteWhereInput> {
   const people = await tx.user.findMany({ where: { id: { in: userIds } }, select: { siteId: true, customerId: true, site: { select: { customerId: true } } } });
   return { isActive: true, OR: people.flatMap((p) => [{ customerId: p.customerId ?? p.site?.customerId ?? null }, ...(p.siteId ? [{ id: p.siteId }] : [])]) };
+}
+
+/**
+ * Phase 500: exactly these of the customer's requesters read all of its requests in the portal
+ * (their own "Requests they may view"). Someone unticked goes back to the portal setting; a person
+ * with another choice of their own keeps it, and nobody outside the customer is touched.
+ */
+export async function saveCompanyViewers(actorId: string, customerId: string, viewerIds: string[]): Promise<{ changed: number; viewers: number }> {
+  return db.$transaction(async (tx) => {
+    const people = await tx.user.findMany({ where: { customerId, userType: "REQUESTER", anonymizedAt: null }, select: { id: true, requestViewScope: true } });
+    const wanted = new Set(viewerIds);
+    let changed = 0;
+    for (const p of people) {
+      const now = p.requestViewScope === "customer";
+      if (now === wanted.has(p.id)) continue;
+      const requestViewScope = now ? null : "customer";
+      await tx.user.update({ where: { id: p.id }, data: { requestViewScope } });
+      await audit({ actorId, action: "update", entityType: "User", entityId: p.id, changes: { requestViewScope, customerId } }, tx);
+      changed++;
+    }
+    return { changed, viewers: people.filter((p) => wanted.has(p.id)).length };
+  });
 }
 
 export type CustomerInput = {
@@ -103,8 +126,10 @@ export async function deleteCustomer(actorId: string, id: string): Promise<{ ok:
   // Phase 423: its service contracts are records of what was agreed.
   const contracts = await db.serviceContract.count({ where: { customerId: id } });
   if (contracts) return { error: `This customer has ${contracts} service ${contracts === 1 ? "contract" : "contracts"}. Switch it off instead.` };
+  const look = await db.customer.findUnique({ where: { id }, select: { logoKey: true, logoType: true } });
   const gone = await db.customer.deleteMany({ where: { id } });
   if (gone.count) await audit({ actorId, action: "delete", entityType: "Customer", entityId: id });
+  if (gone.count && look?.logoKey) await removeLogoFile(look.logoKey, look.logoType);
   return { ok: true };
 }
 

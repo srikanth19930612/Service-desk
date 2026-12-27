@@ -16,7 +16,7 @@ export default async function WorkTemplatesAdmin() {
           title="Checklists and task templates"
           description="Checklists technicians add to requests, and ready-made tasks they add with one click."
           actions={
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <ButtonLink href="/admin/work-templates/checklist-new">New checklist</ButtonLink>
               <ButtonLink href="/admin/checklist-items" variant="secondary">
                 Checklist items

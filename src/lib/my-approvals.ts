@@ -7,6 +7,7 @@ import { approvalScopeFor, approverIdsFor, type ApprovalScope } from "@/lib/dele
 import { pendingProblemApprovalWhereIn } from "@/lib/problems/approvals";
 import { pendingReleaseApprovalWhereIn } from "@/lib/releases/approvals";
 import { pendingChangeApprovalWhereIn } from "@/lib/changes/approvals";
+import { pendingPurchases } from "@/lib/purchases/pending";
 import { pendingSignOffs } from "@/lib/stage-roles";
 
 /**
@@ -43,18 +44,20 @@ export function pendingCabVoteWhere(ids: string[]): Prisma.CabVoteWhereInput {
 export async function pendingApprovalCount(userId: string): Promise<number> {
   const ids = await approverIdsFor(db, userId);
   const scope = await approvalScopeFor(db, userId);
-  const [approvals, problems, releases, changes, votes, signOffs] = await Promise.all([
+  const [approvals, problems, releases, changes, votes, signOffs, purchases] = await Promise.all([
     db.approval.count({ where: pendingApprovalWhereIn(scope) }),
     db.problemApproval.count({ where: pendingProblemApprovalWhereIn(scope) }),
     db.releaseApproval.count({ where: pendingReleaseApprovalWhereIn(scope) }),
     db.changeApproval.count({ where: pendingChangeApprovalWhereIn(scope) }),
     db.cabVote.count({ where: pendingCabVoteWhere(ids) }),
     pendingSignOffs(userId),
+    // Phase 505: purchase orders whose current step is the person's.
+    pendingPurchases(userId),
   ]);
-  return approvals + problems + releases + changes + votes + signOffs.length;
+  return approvals + problems + releases + changes + votes + signOffs.length + purchases.length;
 }
 
-export type PendingDecision = { key: string; kind: "request" | "problem" | "change" | "release"; number: number; title: string; what: string; at: Date | null };
+export type PendingDecision = { key: string; kind: "request" | "problem" | "change" | "release" | "purchase"; number: number; title: string; what: string; at: Date | null; /** Where it is decided, when that is not the approvals page. */ href?: string };
 
 /**
  * Phase 435: the decisions waiting on this person for Home, the oldest first, with the same filters
@@ -64,13 +67,14 @@ export async function pendingDecisions(userId: string, take: number): Promise<Pe
   const [ids, scope] = await Promise.all([approverIdsFor(db, userId), approvalScopeFor(db, userId)]);
   const oldest = { orderBy: { createdAt: "asc" as const }, take };
   const record = { select: { number: true, title: true } };
-  const [requests, problems, releases, changes, votes, signOffs] = await Promise.all([
+  const [requests, problems, releases, changes, votes, signOffs, purchases] = await Promise.all([
     db.approval.findMany({ where: pendingApprovalWhereIn(scope), ...oldest, select: { id: true, createdAt: true, stage: { select: { request: { select: { number: true, subject: true } } } } } }),
     db.problemApproval.findMany({ where: pendingProblemApprovalWhereIn(scope), ...oldest, select: { id: true, createdAt: true, level: { select: { problem: record } } } }),
     db.releaseApproval.findMany({ where: pendingReleaseApprovalWhereIn(scope), ...oldest, select: { id: true, createdAt: true, level: { select: { release: record } } } }),
     db.changeApproval.findMany({ where: pendingChangeApprovalWhereIn(scope), ...oldest, select: { id: true, createdAt: true, level: { select: { change: record } } } }),
     db.cabVote.findMany({ where: pendingCabVoteWhere(ids), orderBy: { round: { createdAt: "asc" } }, take, select: { id: true, round: { select: { createdAt: true, change: record } } } }),
     pendingSignOffs(userId),
+    pendingPurchases(userId),
   ]);
   const all: PendingDecision[] = [
     ...requests.map((a) => ({ key: a.id, kind: "request" as const, number: a.stage.request.number, title: a.stage.request.subject, what: "Request approval", at: a.createdAt })),
@@ -79,6 +83,7 @@ export async function pendingDecisions(userId: string, take: number): Promise<Pe
     ...changes.map((a) => ({ key: a.id, kind: "change" as const, ...a.level.change, what: "Change approval", at: a.createdAt })),
     ...votes.map((v) => ({ key: v.id, kind: "change" as const, ...v.round.change, what: "CAB vote", at: v.round.createdAt })),
     ...signOffs.map((s) => ({ key: `${s.module}-${s.id}-${s.stage}`, kind: s.module === "CHANGE" ? ("change" as const) : ("release" as const), number: s.number, title: s.title, what: `${s.stageLabel} sign-off`, at: null })),
+    ...purchases.map((p) => ({ key: p.id, kind: "purchase" as const, number: p.number, title: p.title, what: "Purchase order approval", at: p.createdAt, href: `/purchases/${p.id}` })),
   ];
   return all.sort((a, b) => (a.at?.getTime() ?? Infinity) - (b.at?.getTime() ?? Infinity)).slice(0, take);
 }

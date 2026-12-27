@@ -30,7 +30,7 @@ export function Gantt({ tasks, milestones, today }: { tasks: Task[]; milestones:
         <g key={t.toISOString()}>
           <line x1={x(t.getTime())} x2={x(t.getTime())} y1={top - 6} y2={H} className="stroke-slate-200" strokeWidth={1} />
           <text x={x(t.getTime()) + 3} y={14} className="fill-slate-500 text-[0.75rem]">
-            {t.toLocaleString("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" })}
+            {t.toLocaleString("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" }).replace("Sept", "Sep")}
           </text>
         </g>
       ))}

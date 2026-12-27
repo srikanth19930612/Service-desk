@@ -3,6 +3,7 @@
 // only some milestones or tasks, entries about milestones and tasks of that project are left
 // out, so the feed tells no more than the project does.
 import { db } from "@/lib/db";
+import { requestRefs } from "@/lib/requests/refs";
 import type { ScopedUser } from "@/lib/requests/scope";
 import { formatDuration } from "@/lib/time";
 import { projectAccess, projectWhereFor } from "./service";
@@ -105,6 +106,7 @@ export async function projectFeeds(user: ScopedUser, opts: { q?: string; take?: 
 
   // Whether the person sees every milestone and task of a project, worked out once per project.
   const full = new Map<string, boolean>();
+  const refOf = await requestRefs(logs.flatMap((e) => (typeof (e.changes as { request?: unknown } | null)?.request === "number" ? [(e.changes as { request: number }).request] : [])));
   const out: FeedEntry[] = [];
   for (const e of logs) {
     if (out.length >= take) break;
@@ -120,7 +122,7 @@ export async function projectFeeds(user: ScopedUser, opts: { q?: string; take?: 
     const detail =
       data.detail ??
       data.title ??
-      (data.changes?.length ? `Changed: ${data.changes.map((c) => c.label).join(", ")}` : data.request ? `Request #${data.request}` : data.minutes ? formatDuration(data.minutes) : null);
+      (data.changes?.length ? `Changed: ${data.changes.map((c) => c.label).join(", ")}` : data.request ? `Request ${refOf(data.request)}` : data.minutes ? formatDuration(data.minutes) : null);
     out.push({
       id: e.id,
       title: FEED_LABELS[e.action] ?? fallback(e.action),

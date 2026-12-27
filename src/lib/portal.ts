@@ -3,7 +3,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { approvalScopeFor } from "@/lib/delegation";
-import { VIEW_SCOPE_SELECT, widerRequests, type WiderScope } from "@/lib/portal-view-scope";
+import { VIEW_SCOPE_SELECT, widerRequests, type ScopeArea, type WiderScope } from "@/lib/portal-view-scope";
 import { isVisibleTo, parseVisibility } from "@/lib/requests/catalog";
 import { getSetting } from "@/lib/settings";
 import { isPortalVisible } from "@/lib/solutions/service";
@@ -22,7 +22,7 @@ export function parseLinks(text: string): { label: string; href: string }[] {
 export async function loadPortalProfile(userId: string) {
   const user = await db.user.findUniqueOrThrow({
     where: { id: userId },
-    select: { id: true, name: true, email: true, siteId: true, departmentId: true, reportingToId: true, userGroups: { select: { groupId: true } } },
+    select: { id: true, name: true, email: true, siteId: true, departmentId: true, customerId: true, site: { select: { customerId: true } }, reportingToId: true, userGroups: { select: { groupId: true } } },
   });
   return { ...user, userGroupIds: user.userGroups.map((g) => g.groupId) };
 }
@@ -192,8 +192,8 @@ export type ReadReason = "editor" | "approver" | "shared" | "reportee" | WiderSc
 /**
  * Why someone who is neither the requester nor who raised it can read a request, for the note on
  * its page (Phase 339; before, every such note said "your department"). Pure; the first that holds.
- * The last is the person's scope (Phase 357): their department, their department at their site, or
- * their site.
+ * The last is the person's scope (Phase 357): their department, their department at their site,
+ * their site, or their customer.
  */
 export function readReason(
   r: { editorId: string | null; approver: boolean; sharedWith: string[]; reporteeOf: string | null },
@@ -215,11 +215,11 @@ export function readReason(
  */
 export async function colleagueRequests(
   userId: string,
-): Promise<{ scope: WiderScope; where: Prisma.RequestWhereInput; area: { departmentId?: string; siteId?: string } } | null> {
+): Promise<{ scope: WiderScope; where: Prisma.RequestWhereInput; area: ScopeArea } | null> {
   const [portal, user] = await Promise.all([getSetting("portal"), db.user.findUnique({ where: { id: userId }, select: VIEW_SCOPE_SELECT })]);
   const wider = user ? widerRequests(user, portal.showDepartmentRequests) : null;
   if (!wider) return null;
-  // Phase 376: `area` is the department and site compared, for the dashboard's own SQL.
+  // Phase 376: `area` is the department, site or customer compared, for the dashboard's own SQL.
   return { scope: wider.scope, where: { isDeleted: false, ...wider.where, NOT: { OR: [{ requesterId: userId }, { createdById: userId }] } }, area: wider.where };
 }
 
@@ -227,6 +227,9 @@ export async function colleagueRequests(
 export const PUBLIC_COMMENTS: Prisma.RequestCommentWhereInput = {
   OR: [{ kind: { in: ["REPLY", "REQUESTER_MESSAGE"] } }, { kind: "NOTE", isPublic: true }],
 };
+
+/** Phase 509: a request's files a requester sees: its own (not the RCA report, Phase 450) and those of the messages they can read. */
+export const PUBLIC_FILES = { slot: null, OR: [{ commentId: null }, { comment: PUBLIC_COMMENTS }] } satisfies Prisma.AttachmentWhereInput;
 
 /** Requester-friendly status wording (kept in portal-history, which the request's save also reads). */
 export { portalStatus } from "./portal-history";

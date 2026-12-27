@@ -11,7 +11,7 @@ import { db } from "@/lib/db";
 import { canSealSecrets, openSecret, sealSecret, SecretKeyError } from "@/lib/secret-box";
 import { getSetting, saveSetting, SETTINGS, type SettingValue } from "@/lib/settings";
 import { envIncoming, envOutgoing, imapOptions, incomingConfig, mailIdentity, mailSecurityError, outgoingConfig, smtpOptions, type MailSecurity } from "./config";
-import { forgetGraphTokens, graphFolderStatus, graphToken, tokenRoles, type GraphConnection } from "./graph";
+import { forgetGraphToken, forgetGraphTokens, graphFolderStatus, graphToken, tokenRoles, type GraphConnection } from "./graph";
 
 export class MailServerError extends Error {
   constructor(
@@ -305,9 +305,11 @@ async function tryImap(c: Parameters<typeof imapOptions>[0] & { mailbox: string 
 /**
  * Microsoft 365, sending: signs the app in. Whether it may send as the mailbox is only known
  * when it sends; the permission is named when Entra put it in the token (it is not there when
- * it is granted in Exchange, with RBAC for Applications).
+ * it is granted in Exchange, with RBAC for Applications). A test always signs in afresh: a token
+ * kept from before may lack rights given since, or outlive its secret (Phase 454).
  */
 async function tryGraphSend(c: GraphConnection) {
+  forgetGraphToken(c);
   try {
     const roles = tokenRoles(await graphToken(c));
     const note = roles.includes("Mail.Send") ? " The app holds Mail.Send." : " Mail.Send is not in its token: grant it in Entra, or in Exchange with RBAC for Applications; it is checked when the first mail is sent.";
@@ -317,8 +319,9 @@ async function tryGraphSend(c: GraphConnection) {
   }
 }
 
-/** Microsoft 365, reading: signs the app in and opens the folder, reading nothing. */
+/** Microsoft 365, reading: signs the app in, afresh as well, and opens the folder, reading nothing. */
 async function tryGraphRead(c: GraphConnection, folder: string) {
+  forgetGraphToken(c);
   try {
     const f = await graphFolderStatus(c, folder);
     return { ok: true, message: `Incoming: signed in to Microsoft 365; ${f.unread} unread in ${f.name} of ${c.mailbox}.` };

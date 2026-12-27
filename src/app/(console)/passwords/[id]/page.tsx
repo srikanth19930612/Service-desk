@@ -81,7 +81,11 @@ export default async function CredentialPage({ params, searchParams }: PageProps
         />
         <FieldError name="siteId" />
       </Field>
-      <Field label="Address" name="address" hint="An IP address, a host name or a web address.">
+      <Field label="Host name" name="hostname" hint="The device's own name on the network, such as SRV-DC01.">
+        <Input name="hostname" defaultValue={credential?.hostname ?? undefined} maxLength={255} readOnly={!canEdit} spellCheck={false} />
+        <FieldError name="hostname" />
+      </Field>
+      <Field label="Address" name="address" hint="An IP address or a web address.">
         <Input name="address" defaultValue={credential?.address ?? undefined} maxLength={255} readOnly={!canEdit} />
         <FieldError name="address" />
       </Field>

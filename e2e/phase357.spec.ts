@@ -41,7 +41,7 @@ test("an admin sets which requests one requester may view, and the portal follow
     await expect(admin.getByRole("heading", { level: 1, name: "New technician" })).toBeVisible();
     await expect(admin.getByLabel(FIELD)).toHaveCount(0);
 
-    // The requester's page: not set at first, and the four choices of the reference.
+    // The requester's page: not set at first, the four choices of the reference, and the customer's (Phase 500).
     await admin.goto(`/admin/users/${r.requesterId}`);
     const field = admin.getByLabel(FIELD);
     await expect(field).toHaveValue("");
@@ -51,6 +51,7 @@ test("an admin sets which requests one requester may view, and the portal follow
       "Their department's requests at their site",
       "Their department's requests at all sites",
       "All requests of their site",
+      "All requests of their customer (the whole company)",
     ]);
 
     // Not set, with the desk-wide switch off: the requester has no view of colleagues' requests.

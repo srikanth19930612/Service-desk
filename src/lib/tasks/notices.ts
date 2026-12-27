@@ -15,6 +15,7 @@
 // Nobody hears of their own action. Template plans, merges and reminders send nothing here.
 import type { Prisma, TaskStatus } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { dayText } from "@/lib/history-values";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { LIVE_TASK } from "@/lib/projects/trash";
@@ -71,7 +72,7 @@ export function taskEvents(before: TaskShape | null, after: TaskShape) {
   };
 }
 
-const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
+const day = dayText;
 const STATUS: Record<TaskStatus, string> = { OPEN: "open", IN_PROGRESS: "in progress", ON_HOLD: "on hold", COMPLETED: "completed", CANCELED: "canceled" };
 
 /** The record a task belongs to: its label, page, owners and how many of its tasks are open. */

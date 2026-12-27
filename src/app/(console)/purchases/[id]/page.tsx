@@ -304,7 +304,7 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
       {po.status === "PENDING_APPROVAL" && canApprove ? (
         <Card className="p-4">
           <h2 className="mb-2 text-sm font-semibold">Your decision</h2>
-          <ActionForm action={decideAction.bind(null, id)} submitLabel="Submit decision" className="grid gap-3 sm:grid-cols-[12rem_1fr]">
+          <ActionForm action={decideAction.bind(null, id)} submitLabel="Submit decision" className="grid grid-cols-1 gap-3 sm:grid-cols-[12rem_1fr]">
             <Field label="Decision" name="decision" id="po-decision">
               <Select
                 name="decision"
@@ -327,13 +327,27 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
         <p className="text-sm text-slate-500">The current step is for other approvers.</p>
       ) : null}
 
-      <ActionForm action={receiveAction.bind(null, id)} hideSubmit={!(receivable && canEditOrder)} submitLabel="Record received goods" className="space-y-3">
-        <Table head={["Line", "Product", "Part no.", "Quantity", "Unit price", "Tax %", "Amount", "Received", ...(receivable && canEditOrder ? ["Arrived now"] : []), "Assets"]}>
+      <ActionForm action={receiveAction.bind(null, id)} hideSubmit={!(receivable && canEditOrder)} submitLabel="Record received goods" className="space-y-3 [&_td]:px-2 [&_td:first-child]:min-w-[9rem] [&_td:first-child]:pl-4 [&_th]:px-2 [&_th:first-child]:pl-4">
+        {/* Phase 508: product, part number and assets stand under the line; as columns they pushed "Arrived now" out of sight beside Properties. */}
+        <Table head={["Line", "Quantity", "Unit price", "Tax %", "Amount", "Received", ...(receivable && canEditOrder ? ["Arrived now"] : [])]}>
           {po.lines.map((l) => (
             <tr key={l.id}>
-              <Td>{l.description}</Td>
-              <Td>{l.product?.name ?? (l.service ? `${l.service.name} (service)` : "—")}</Td>
-              <Td>{l.partNumber ?? ""}</Td>
+              <Td>
+                <div className="wrap-anywhere">{l.description}</div>
+                {l.product || l.service ? <div className="text-xs text-slate-500">{l.product?.name ?? `${l.service!.name} (service)`}</div> : null}
+                {l.partNumber ? <div className="text-xs text-slate-500">Part no. {l.partNumber}</div> : null}
+                {l.assets.length ? (
+                  <div className="text-xs">
+                    <span className="text-slate-500">Assets </span>
+                    {l.assets.slice(0, 5).map((a) => (
+                      <Link key={a.id} href={`/assets/${a.id}`} className="mr-1 text-indigo-700 hover:underline">
+                        {a.tag}
+                      </Link>
+                    ))}
+                    {l.assets.length > 5 ? `+${l.assets.length - 5} more` : ""}
+                  </div>
+                ) : null}
+              </Td>
               <Td className="tabular-nums">{l.quantity}</Td>
               <Td className="tabular-nums">{money(Number(l.unitPrice))}</Td>
               <Td className="tabular-nums">{Number(l.taxRate) ? `${Number(l.taxRate)}%` : ""}</Td>
@@ -350,14 +364,6 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
                   )}
                 </Td>
               ) : null}
-              <Td className="text-xs">
-                {l.assets.slice(0, 5).map((a) => (
-                  <Link key={a.id} href={`/assets/${a.id}`} className="mr-1 text-indigo-700 hover:underline">
-                    {a.tag}
-                  </Link>
-                ))}
-                {l.assets.length > 5 ? `+${l.assets.length - 5} more` : ""}
-              </Td>
             </tr>
           ))}
         </Table>
@@ -474,7 +480,8 @@ function BillingSection({
       <p className="text-sm text-slate-600">
         Invoiced {money(totals.invoiced)} · paid {money(totals.paid)} · <span className="font-medium">still owed {money(totals.owed)}</span> of {money(totals.total)}
       </p>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="@container">
+      <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-2">
         <Card className="space-y-3 p-4">
           <h3 className="text-sm font-semibold">Invoices</h3>
           <Table head={["Invoice", "Date", "Due", "Amount", ""]} empty="No invoices yet.">
@@ -489,7 +496,7 @@ function BillingSection({
             ))}
           </Table>
           {canEdit && billable ? (
-            <ActionForm action={invoiceAction.bind(null, po.id)} submitLabel="Add invoice" className="grid gap-2 sm:grid-cols-2">
+            <ActionForm action={invoiceAction.bind(null, po.id)} submitLabel="Add invoice" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <Field label="Invoice number" name="number" id="inv-number">
                 <Input id="inv-number" name="number" maxLength={80} />
                 <FieldError name="number" />
@@ -523,7 +530,7 @@ function BillingSection({
             ))}
           </Table>
           {canEdit && billable ? (
-            <ActionForm action={paymentAction.bind(null, po.id)} submitLabel="Add payment" className="grid gap-2 sm:grid-cols-2">
+            <ActionForm action={paymentAction.bind(null, po.id)} submitLabel="Add payment" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <Field label="Paid on" name="paidAt" id="pay-date">
                 <Input id="pay-date" name="paidAt" type="date" />
                 <FieldError name="paidAt" />
@@ -542,6 +549,7 @@ function BillingSection({
             </ActionForm>
           ) : null}
         </Card>
+      </div>
       </div>
     </section>
   );

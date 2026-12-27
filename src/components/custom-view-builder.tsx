@@ -4,7 +4,7 @@
 // operator and value joined by AND or OR, and whether the view is private. Apply filters the
 // list through its address; Save keeps the view and opens it.
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { ListFilterPlus, Minus, Plus } from "lucide-react";
 import { cx } from "@/components/ui";
 import type { BuilderField, ViewModule } from "@/lib/custom-view-catalogues";
@@ -142,9 +142,13 @@ export function CustomViewBuilder({
       <form
         action={formAction}
         onSubmit={(e) => {
+          // Phase 507: sent by hand, as ActionForm does. React empties a form it sent itself, and the drop-downs then showed their first choice.
+          e.preventDefault();
           const p = check();
           setProblem(p);
-          if (p) e.preventDefault();
+          if (p) return;
+          const data = new FormData(e.currentTarget);
+          startTransition(() => formAction(data));
         }}
         aria-label={editing ? "Edit view" : "New custom view"}
         className="absolute left-0 z-40 mt-1.5 w-[min(46rem,calc(100vw-2rem))] space-y-3 rounded-md border border-sd-border bg-white p-3 shadow-pop"

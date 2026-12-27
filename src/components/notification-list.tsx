@@ -36,7 +36,7 @@ export async function NotificationList({ userId, listPath }: { userId: string; l
               <form action={openNotification.bind(null, n.id, listPath)}>
                 <button type="submit" className="flex w-full items-start gap-3 px-4 py-2.5 text-left hover:bg-slate-50 md:px-6">
                   <span aria-hidden className={cx("mt-[0.4rem] h-[6px] w-[6px] shrink-0 rounded-full", n.readAt ? "bg-transparent" : "bg-indigo-600")} />
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-0 flex-1 wrap-anywhere">
                     <span className={cx("block text-[0.8667rem]", n.readAt ? "text-sd-text" : "font-semibold text-sd-title")}>
                       {n.readAt ? null : <span className="sr-only">Unread: </span>}
                       {n.title}

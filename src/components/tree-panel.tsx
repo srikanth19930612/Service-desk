@@ -258,7 +258,8 @@ function TreeItem({ item, depth, currentStyle, fold }: { item: Shown; depth: num
 }
 
 /**
- * A tree of links in one <nav>: a fold-out copy for phones first, then the desktop copy
+ * A tree of links in one <nav>: a fold-out copy for phones and tablets first (Phase 508: beside the
+ * module menu, a tablet had two menus and 185 px left for the page), then the desktop copy
  * (with the optional title and search) last, so tests can take the desktop link with .last().
  */
 export function TreePanel({
@@ -325,7 +326,7 @@ export function TreePanel({
     ) : null;
   return (
     <nav aria-label={label}>
-      <details className="md:hidden">
+      <details className="lg:hidden">
         <summary className="flex h-10 cursor-pointer list-none items-center justify-between px-4 text-[0.8667rem] font-medium text-sd-text">
           {phoneSummary}
           <ChevronDown className="h-4 w-4 text-slate-500 [details[open]>summary>&]:rotate-180" aria-hidden />
@@ -335,7 +336,7 @@ export function TreePanel({
           <TreeList items={all} depth={0} currentStyle={currentStyle} fold={fold} />
         </div>
       </details>
-      <div className="hidden py-2 md:block">
+      <div className="hidden py-2 lg:block">
         {title ? <p className="px-4 pb-2 pt-2 text-[1.0625rem] font-extrabold tracking-[-0.015em] text-sd-title">{title}</p> : null}
         {searchLabel ? (
           <div className="px-3 pb-2">

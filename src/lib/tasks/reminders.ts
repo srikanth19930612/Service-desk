@@ -8,6 +8,8 @@ import { LIVE_TASK } from "@/lib/projects/trash";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { startOfDay } from "@/lib/tasks/progress";
+import { formatRef } from "@/lib/requests/ref";
+import { getSetting } from "@/lib/settings";
 import { appTimeZone, formatDateFor, formatDateTimeFor } from "@/lib/time";
 
 type Due = {
@@ -46,7 +48,7 @@ async function dueTasks(now: Date, zone: string): Promise<Due[]> {
     [
       db.requestTask.findMany({
         where: { ...base, scheduledStart: window },
-        include: { owner: ownerSel, request: { select: { number: true } } },
+        include: { owner: ownerSel, request: { select: { number: true, kind: true } } },
       }),
       db.workTask.findMany({
         where: { ...base, scheduledStart: window },
@@ -67,6 +69,8 @@ async function dueTasks(now: Date, zone: string): Promise<Due[]> {
       }),
     ],
   );
+  // Phase 509: each by its reference, as its own page has it.
+  const [requests, itsm] = await Promise.all([getSetting("requests"), getSetting("itsm")]);
   const out: Due[] = [];
   for (const t of requestTasks) {
     if (
@@ -81,7 +85,7 @@ async function dueTasks(now: Date, zone: string): Promise<Due[]> {
       start,
       notifyBeforeMinutes: t.notifyBeforeMinutes!,
       owner: t.owner,
-      parent: `request #${t.request.number}`,
+      parent: `request ${formatRef(t.request, requests)}`,
       url: `${appUrl()}/requests/${t.request.number}?tab=tasks`,
       entity: { entityType: "Request", entityId: t.requestId },
       mark: () =>
@@ -99,10 +103,10 @@ async function dueTasks(now: Date, zone: string): Promise<Due[]> {
       continue;
     const start = t.scheduledStart;
     const [kind, number, entityType, entityId] = t.problem
-      ? ["problem", t.problem.number, "Problem", t.problemId!]
+      ? ["problem", `${itsm.problemPrefix}${t.problem.number}`, "Problem", t.problemId!]
       : t.change
-        ? ["change", t.change.number, "Change", t.changeId!]
-        : ["release", t.release!.number, "Release", t.releaseId!];
+        ? ["change", `${itsm.changePrefix}${t.change.number}`, "Change", t.changeId!]
+        : ["release", `${itsm.releasePrefix}${t.release!.number}`, "Release", t.releaseId!];
     out.push({
       id: t.id,
       title: t.title,

@@ -17,6 +17,7 @@ const PageSchema = z.object({
   name: zText(100),
   description: zOptionalText(500),
   userGroupIds: zIdList,
+  customerIds: zIdList,
   sortOrder: z.coerce.number().int().min(0).max(9999).default(0),
   columns: z.coerce.number().int().min(1, { error: "Choose 1 to 4 columns." }).max(4, { error: "Choose 1 to 4 columns." }),
   isActive: zCheckbox,
@@ -38,12 +39,14 @@ export async function savePortalPage(id: string | null, _: FormState, formData: 
   const widgets = widgetsFromPositions(d);
   const existing = id ? await db.portalPage.findUnique({ where: { id }, select: { isDefault: true } }) : null;
   if (id && !existing) return { error: "This page no longer exists." };
-  // Only groups that still exist; the default page reaches everyone, so it keeps none.
+  // Only groups and customers that still exist; the default page reaches everyone, so it keeps none.
   const groups = existing?.isDefault || d.userGroupIds.length === 0 ? [] : (await db.userGroup.findMany({ where: { id: { in: d.userGroupIds } }, select: { id: true } })).map((g) => g.id);
+  const customers = existing?.isDefault || d.customerIds.length === 0 ? [] : (await db.customer.findMany({ where: { id: { in: d.customerIds } }, select: { id: true } })).map((c) => c.id);
   const data = {
     name: d.name,
     description: d.description,
     userGroupIds: groups,
+    customerIds: customers,
     sortOrder: d.sortOrder,
     columns: d.columns,
     isActive: d.isActive,
@@ -71,23 +74,23 @@ export async function togglePortalPage(id: string): Promise<FormState> {
   return { ok: true };
 }
 
-/** Makes the page the one for everyone a group page does not match; as in the reference, its groups go. */
+/** Makes the page the one for everyone no other page matches; as in the reference, its groups (and customers) go. */
 export async function setDefaultPortalPage(id: string): Promise<FormState> {
   const admin = await requireAdmin(AREA);
   try {
     await db.$transaction([
       db.portalPage.updateMany({ where: { isDefault: true, id: { not: id } }, data: { isDefault: false } }),
-      db.portalPage.update({ where: { id }, data: { isDefault: true, userGroupIds: [] } }),
+      db.portalPage.update({ where: { id }, data: { isDefault: true, userGroupIds: [], customerIds: [] } }),
     ]);
   } catch (err) {
     return dbErrorToState(err);
   }
-  await audit({ actorId: admin.id, action: "update", entityType: "PortalPage", entityId: id, changes: { isDefault: true, userGroupIds: [] } });
+  await audit({ actorId: admin.id, action: "update", entityType: "PortalPage", entityId: id, changes: { isDefault: true, userGroupIds: [], customerIds: [] } });
   refresh();
   return { ok: true, message: "Set as the default page." };
 }
 
-/** Stops the page being the default: it then reaches nobody until it is shared with groups. */
+/** Stops the page being the default: it then reaches nobody until it is shared with groups or customers. */
 export async function clearDefaultPortalPage(id: string): Promise<FormState> {
   const admin = await requireAdmin(AREA);
   await db.portalPage.updateMany({ where: { id }, data: { isDefault: false } });
@@ -109,6 +112,7 @@ export async function copyPortalPage(id: string): Promise<FormState> {
       name,
       description: src.description,
       userGroupIds: src.userGroupIds,
+      customerIds: src.customerIds,
       sortOrder: src.sortOrder,
       columns: src.columns,
       widgets: src.widgets,

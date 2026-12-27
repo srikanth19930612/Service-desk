@@ -227,7 +227,7 @@ export default async function UserEdit({ params, searchParams }: PageProps<"/adm
             <Field
               label="Requests they may view in the portal"
               name="requestViewScope"
-              hint="Besides their own; they can read these, not reply to, close or cancel them. A choice here takes the place of the portal setting for this person. A department or site choice needs their Department or Site above; without it they see only their own."
+              hint="Besides their own; they can read these, not reply to, close or cancel them. A choice here takes the place of the portal setting for this person. A department, site or customer choice needs their Department, Site or Customer above; without it they see only their own. The customer choice also shows the customer's service contracts while the Contracts tab is ticked in the portal settings."
             >
               <Select
                 name="requestViewScope"

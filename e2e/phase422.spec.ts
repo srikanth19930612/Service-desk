@@ -141,7 +141,8 @@ test("a password keeper unlocks the vault, keeps logins and reads the log; nobod
   // The list finds them, by customer too, and marks nothing as due yet.
   await page.goto(`/passwords?q=${encodeURIComponent(`E2E P422 ${run}`)}`);
   const list = page.getByRole("table");
-  await expect(list.getByRole("row")).toHaveCount(4);
+  // The head, three logins, and a line over each place: the customer's site, and "no customer or site".
+  await expect(list.getByRole("row")).toHaveCount(6);
   await expect(list).toContainText("10.20.0.1:8443");
   await expect(list).not.toContainText("Change due");
   const row = list.getByRole("row").filter({ hasText: name("Gate recorder") });
@@ -164,7 +165,7 @@ test("a password keeper unlocks the vault, keeps logins and reads the log; nobod
   await page.goto(`/passwords?q=${encodeURIComponent(name("Core firewall"))}`);
   await expect(page.getByText("No login matches.")).toBeVisible();
   await page.goto(`/passwords?archived=1&q=${encodeURIComponent(name("Core firewall"))}`);
-  await expect(page.getByRole("table").getByRole("row")).toHaveCount(2);
+  await expect(page.getByRole("table").getByRole("row")).toHaveCount(3);
 
   // Locked again: nothing opens until the next code.
   await page.getByRole("button", { name: "Lock now" }).click();

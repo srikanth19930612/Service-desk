@@ -5,7 +5,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PasswordSchema } from "@/lib/auth/password";
 import { db } from "@/lib/db";
-import { auditDetails, buildEvidencePack, earlierPacks, EVIDENCE_MAX_DAYS, EvidenceError, evidencePeriod, PASSWORD_RULE, shownError } from "@/lib/evidence/pack";
+import { auditDetails, buildEvidencePack, earlierPacks, EVIDENCE_MAX_DAYS, EvidenceError, evidencePeriod, passwordRule, shownError } from "@/lib/evidence/pack";
 import { crc32 } from "@/lib/zip";
 
 const RUN = randomBytes(4).toString("hex");
@@ -184,7 +184,7 @@ describe("what the pack says of the desk's rules", () => {
   });
 
   it("states the password rule the code enforces", () => {
-    expect(PASSWORD_RULE).toBe("at least 12 characters, with a letter and a number");
+    expect(passwordRule(12)).toBe("at least 12 characters, with a letter and a number");
     expect(PasswordSchema.safeParse("abcdefghij1").success).toBe(false);
     expect(PasswordSchema.safeParse("abcdefghijkl").success).toBe(false);
     expect(PasswordSchema.safeParse("123456789012").success).toBe(false);
@@ -234,7 +234,7 @@ describe("a pack", () => {
     expect(textOf(files, "04-roles.csv")).toContain(`${ROLE},No,1,admin.data,manage,ALL`);
     expect(textOf(files, "05-api-keys.csv")).toContain(`P433 ${RUN} monitoring,sdk_p433${RUN},P433 Subject ${RUN},`);
     const system = textOf(files, "01-system.csv");
-    expect(system).toContain(`Signing in,A password must have,"${PASSWORD_RULE}"`);
+    expect(system).toContain(`Signing in,A password must have,"${passwordRule(12)}"`);
     expect(system).toContain("Signing in,Signed out after (hours without activity),12");
     expect(system).toContain("Signing in,Signed out at the latest after (days),7");
     expect(textOf(files, "02-system-status.csv")).toContain("Malware scan,");

@@ -928,12 +928,12 @@ export function StageNav({
   );
 }
 
-/** A titled block of label/value rows, in two columns from small screens up. */
+/** A titled block of label/value rows, in two columns where the block has room for them (Phase 508: its own width, not the screen's). */
 export function DetailSection({ title, children }: { title?: string; children: ReactNode }) {
   return (
-    <div className="border-t border-sd-border pt-5 first:border-0 first:pt-0">
+    <div className="@container border-t border-sd-border pt-5 first:border-0 first:pt-0">
       {title ? <h3 className="mb-2.5 text-[0.875rem] font-semibold text-sd-title">{title}</h3> : null}
-      <div className="grid gap-x-10 gap-y-1.5 sm:grid-cols-2">{children}</div>
+      <div className="grid gap-x-10 gap-y-1.5 @xl:grid-cols-2">{children}</div>
     </div>
   );
 }
@@ -943,7 +943,7 @@ export function DetailRow({ label, children }: { label: ReactNode; children?: Re
   return (
     <div data-empty={isBlank(children) ? "" : undefined} className="grid min-h-7 grid-cols-[9rem_minmax(0,1fr)] items-baseline text-[0.8125rem]">
       <span className="pr-3 text-sd-muted">{label}</span>
-      <div className="min-w-0 text-sd-text">{isBlank(children) ? "—" : children}</div>
+      <div className="min-w-0 wrap-anywhere text-sd-text">{isBlank(children) ? "—" : children}</div>
     </div>
   );
 }
@@ -1139,7 +1139,7 @@ export function RecordScreen({
             <div className="space-y-5 px-5 py-6 md:px-7">{children}</div>
           </div>
         </div>
-        {aside ? <aside className="space-y-4">{aside}</aside> : null}
+        {aside ? <aside className="min-w-0 space-y-4">{aside}</aside> : null}
       </div>
     </div>
   );
@@ -1221,8 +1221,8 @@ export function FormFooter({ children }: { children: ReactNode }) {
  */
 export function TreeScreen({ tree, children }: { tree: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex min-h-[calc(100dvh-7rem)] flex-col gap-4 md:flex-row md:items-start">
-      <aside className="sd-scroll w-full shrink-0 rounded-xl bg-white py-2 shadow-card md:sticky md:top-20 md:max-h-[calc(100dvh-6rem)] md:w-[16rem] md:overflow-y-auto">
+    <div className="flex min-h-[calc(100dvh-7rem)] flex-col gap-4 lg:flex-row lg:items-start">
+      <aside className="sd-scroll w-full shrink-0 rounded-xl bg-white py-2 shadow-card lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:w-[16rem] lg:overflow-y-auto">
         {tree}
       </aside>
       <div className="min-h-[calc(100dvh-7rem)] min-w-0 flex-1 rounded-xl bg-white shadow-card">{children}</div>

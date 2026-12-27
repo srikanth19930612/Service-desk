@@ -1,16 +1,19 @@
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { CheckList } from "@/components/check-list";
+import Image from "next/image";
 import Link from "next/link";
 import { Badge, ButtonLink, Card, Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { can, requireAdmin } from "@/lib/auth/session";
 import { dayText } from "@/lib/history-values";
 import { SERVICE_CONTRACT_STATE_LABEL, serviceContractRef, serviceContractState } from "@/lib/service-contracts/terms";
+import { ACCENTS } from "@/lib/appearance";
+import { customerLogoUrl } from "@/lib/customers/look";
 import { linkedNotice } from "@/lib/customers/notice";
 import { linkPreview } from "@/lib/customers/service";
 import { db } from "@/lib/db";
 import { choiceLabel } from "@/lib/kept-choices";
-import { deleteCustomerAction, linkPeopleAction, saveCustomerAction } from "../actions";
+import { deleteCustomerAction, linkPeopleAction, saveCompanyViewersAction, saveCustomerAction, saveCustomerLookAction } from "../actions";
 
 /** Phase 421: one customer: its details, mail domains and sites, and the people and requests tied to it. */
 export default async function CustomerEdit({ params, searchParams }: PageProps<"/admin/customers/[id]">) {
@@ -40,6 +43,11 @@ export default async function CustomerEdit({ params, searchParams }: PageProps<"
     db.site.findMany({ where: { OR: [{ customerId: null }, ...(customer ? [{ customerId: customer.id }] : [])] }, orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } }),
     customer ? linkPreview(customer.id) : null,
   ]);
+  // Phase 500: its people, to choose who reads the whole company's requests (a right over people).
+  const people =
+    customer && can(user, "admin.users", "manage")
+      ? await db.user.findMany({ where: { customerId: customer.id, userType: "REQUESTER", anonymizedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true, isActive: true, requestViewScope: true }, take: 1000 })
+      : null;
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
   return (
@@ -120,6 +128,47 @@ export default async function CustomerEdit({ params, searchParams }: PageProps<"
           ) : (
             <p className="mt-3 text-sm text-sd-text">Nobody is waiting to be linked: everyone who writes from its mail domains already has a customer.</p>
           )}
+        </Card>
+      ) : null}
+
+      {customer ? (
+        <Card className="mt-6 p-5" data-customer-look>
+          <h2 className="text-base font-semibold text-sd-title">Look of the portal for its people</h2>
+          <p className="mt-1 text-sm text-sd-text">People of {customer.name} see this logo and colour in the portal. The sign-in page and the emails keep the desk&apos;s own.</p>
+          <ActionForm action={saveCustomerLookAction.bind(null, customer.id)} className="mt-3 max-w-3xl space-y-4">
+            <Field label="Logo" name="logo" hint="PNG, JPEG, GIF or WebP, 512 KB at most. Without one, the desk's logo shows.">
+              {customer.logoKey ? (
+                <div className="mb-2 flex items-center gap-3">
+                  <Image src={customerLogoUrl(customer.id, customer.logoKey)} alt="Current logo" width={192} height={40} unoptimized className="h-10 w-auto max-w-[12rem] rounded border border-slate-200 bg-white object-contain p-1" />
+                  <Checkbox name="removeLogo" label="Remove the logo" />
+                </div>
+              ) : null}
+              <input id="logo" name="logo" type="file" accept="image/png,image/jpeg,image/gif,image/webp" className="block text-sm" />
+              <FieldError name="logo" />
+            </Field>
+            <Field label="Colour" name="accent" hint="Someone who picked a colour of their own in My account keeps it.">
+              <Select name="accent" defaultValue={customer.accent ?? ""} options={[{ value: "", label: "The desk's colour" }, ...Object.entries(ACCENTS).map(([value, label]) => ({ value, label }))]} />
+              <FieldError name="accent" />
+            </Field>
+          </ActionForm>
+        </Card>
+      ) : null}
+
+      {people?.length ? (
+        <Card className="mt-6 p-5" data-company-viewers>
+          <h2 className="text-base font-semibold text-sd-title">Who sees all of the company&apos;s requests</h2>
+          <p className="mt-1 text-sm text-sd-text">
+            People ticked here can read every request of {customer!.name} in the portal, at all its sites. They cannot reply to, close or cancel a colleague&apos;s request. While the Contracts tab is ticked in the portal settings, they also read its running service contracts and visits, without prices or internal notes. Everyone else follows the portal settings.
+          </p>
+          <ActionForm action={saveCompanyViewersAction.bind(null, customer!.id)} className="mt-3 max-w-3xl space-y-4">
+            <CheckList
+              id="company-viewers"
+              name="viewerIds"
+              label="Who sees all of the company's requests"
+              options={people.map((p) => ({ value: p.id, label: choiceLabel(`${p.name} (${p.email})`, p.isActive) }))}
+              defaultValue={people.filter((p) => p.requestViewScope === "customer").map((p) => p.id)}
+            />
+          </ActionForm>
         </Card>
       ) : null}
 

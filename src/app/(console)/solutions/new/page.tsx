@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { FormScreen } from "@/components/screens";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { requestRef } from "@/lib/requests/refs";
 import { requestWhereFor } from "@/lib/requests/scope";
 import { getSetting } from "@/lib/settings";
 import { loadTopicTree } from "@/lib/solutions/topics";
@@ -35,7 +36,7 @@ export default async function NewSolutionPage({ searchParams }: PageProps<"/solu
   return (
     <FormScreen
       title="New solution"
-      subtitle={from ? `Written from request #${fromNumber}.` : undefined}
+      subtitle={from ? `Written from request ${await requestRef(fromNumber)}.` : undefined}
       back="/solutions"
       template={{
         options: templates.map((t) => ({ id: t.id, name: t.name })),

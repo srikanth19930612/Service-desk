@@ -412,7 +412,8 @@ export function SidePanel({
                   </option>
                 ))}
               </InlineSelect>
-              {site ? <span className="whitespace-pre"> , {site}</span> : null}
+              {/* Phase 509: no comma after "None". */}
+              {site ? <span className="whitespace-pre">{request.groupId ? " , " : " "}{site}</span> : null}
             </div>
           </PropRow>
         ) : (
@@ -588,7 +589,8 @@ export function SidePanel({
         <div className="py-1 empty:hidden">
           <OverwriteBox href={`/requests/${request.number}`} />
         </div>
-        <span data-reveal className="block py-2">
+        {/* Phase 508: in sight at the screen's foot however long the list of properties is. */}
+        <span data-reveal className="sticky bottom-0 z-10 block border-t border-sd-border bg-white py-2">
           <SubmitButton label="Update" />
         </span>
       </RevealOnChange>

@@ -29,13 +29,16 @@ async function cleanup() {
   await db.vendor.deleteMany({ where: { name: { startsWith: P } } });
   await db.notification.deleteMany({ where: { userId: { in: users.map((u) => u.id) } } });
   await db.user.deleteMany({ where: { id: { in: users.map((u) => u.id) } } });
+  await db.role.deleteMany({ where: { name: `${P}Approver` } });
 }
 
 beforeAll(async () => {
   await cleanup();
+  // Phase 507: a step asks only people whose role lets them approve the order.
+  const roleId = (await db.role.create({ data: { name: `${P}Approver`, permissions: { create: [{ module: "purchases", action: "approve", scope: "ALL" }] } } })).id;
   for (const name of ["actor", "owner", "raiser", "approver", "decider", "outsider"]) {
     people[name] = { id: "", name: `P58 ${name}`, email: `${name}${MARK}` };
-    people[name].id = (await db.user.create({ data: { email: people[name].email, name: people[name].name, userType: "TECHNICIAN" } })).id;
+    people[name].id = (await db.user.create({ data: { email: people[name].email, name: people[name].name, userType: "TECHNICIAN", ...(name === "approver" || name === "decider" ? { roles: { create: { roleId } } } : {}) } })).id;
   }
   vendorId = (await db.vendor.create({ data: { name: `${P}Supplies`, contactName: "Vic Vendor", email: `vendor${MARK}` } })).id;
 });
@@ -84,7 +87,7 @@ describe("PO owner and approvers", () => {
     expect(await mailsTo(po.id, "approver", /Ordered:/)).toHaveLength(1);
     await addInvoice(po.id, { number: "INV-58", invoiceDate: "2026-10-01", dueDate: "2026-10-15", amount: 400 }, people.actor);
     const [invoiceMail] = await mailsTo(po.id, "owner", /Invoice INV-58 received/);
-    expect(invoiceMail.textBody).toContain("2026-10-15");
+    expect(invoiceMail.textBody).toContain("15 Oct 2026");
     await addPayment(po.id, { paidAt: "2026-10-16", amount: 150, reference: "TX-9" }, people.actor);
     expect((await mailsTo(po.id, "owner", /Payment recorded/))[0].textBody).toContain("TX-9");
     await db.purchaseLine.updateMany({ where: { orderId: po.id }, data: { receivedQty: 2 } });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isVisibleTo, readAnswers, resolveApprovers, withUnaskedAnswers, type Question } from "./catalog";
+import { isVisibleTo, parseVisibility, readAnswers, resolveApprovers, withUnaskedAnswers, type Question } from "./catalog";
 
 // Phase 281: the answers to save keep those to questions no longer on the template.
 describe("withUnaskedAnswers", () => {
@@ -63,13 +63,22 @@ describe("readAnswers", () => {
 });
 
 describe("isVisibleTo", () => {
-  const user = { siteId: "s1", departmentId: "d1", userGroupIds: ["g1"] };
+  const user = { siteId: "s1", departmentId: "d1", customerId: "c1", userGroupIds: ["g1"] };
+  const none = { userGroupIds: [], siteIds: [], departmentIds: [], customerIds: [] };
   it("shows templates without restrictions to everyone", () => {
-    expect(isVisibleTo({ userGroupIds: [], siteIds: [], departmentIds: [] }, user)).toBe(true);
+    expect(isVisibleTo(none, user)).toBe(true);
+    expect(isVisibleTo(none, { ...user, customerId: null })).toBe(true);
   });
   it("matches any listed group, site or department", () => {
-    expect(isVisibleTo({ userGroupIds: ["g2"], siteIds: ["s1"], departmentIds: [] }, user)).toBe(true);
-    expect(isVisibleTo({ userGroupIds: ["g2"], siteIds: ["s9"], departmentIds: ["d9"] }, user)).toBe(false);
+    expect(isVisibleTo({ ...none, userGroupIds: ["g2"], siteIds: ["s1"] }, user)).toBe(true);
+    expect(isVisibleTo({ ...none, userGroupIds: ["g2"], siteIds: ["s9"], departmentIds: ["d9"] }, user)).toBe(false);
+  });
+  it("limits a form to the people of a customer (Phase 500)", () => {
+    expect(isVisibleTo({ ...none, customerIds: ["c1"] }, user)).toBe(true);
+    expect(isVisibleTo({ ...none, customerIds: ["c2"] }, user)).toBe(false);
+    expect(isVisibleTo({ ...none, customerIds: ["c2"] }, { ...user, customerId: null })).toBe(false);
+    // Saved before there were customers: read as no customer named.
+    expect(parseVisibility({ siteIds: ["s1"] }).customerIds).toEqual([]);
   });
 });
 

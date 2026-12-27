@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import { connection } from "next/server";
 import { resolveLook } from "@/lib/appearance";
 import { refreshDateTimeFormat } from "@/lib/instance";
+import { customerLookOf } from "@/lib/customers/look";
 import { getSetting } from "@/lib/settings";
 import { getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -47,14 +48,16 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   await connection();
   // The signed-in person's appearance, or the organisation's.
   const user = await getCurrentUser();
-  const [person, org] = await Promise.all([
+  const [person, org, company] = await Promise.all([
     user ? db.user.findUnique({ where: { id: user.id }, select: { uiTheme: true, uiAccent: true, uiFontSize: true, accessibility: true } }) : null,
     getSetting("appearance"),
+    // Phase 503: a customer's colour stands in for the organisation's, for its people.
+    user?.userType === "REQUESTER" ? customerLookOf(user.id) : null,
     // Dates and times on every page follow the organisation's format (Instance settings).
     refreshDateTimeFormat(),
   ]);
   // Signed-out pages follow the organisation's look too.
-  const look = resolveLook(person, org);
+  const look = resolveLook(person, company?.accent ? { ...org, accent: company.accent } : org);
   // Phase 359: the person's accessibility options, whatever the organisation says about appearance.
   // Each one switched on is an attribute here, so the page arrives already drawn that way.
   const access = parseAccessibility(person?.accessibility);

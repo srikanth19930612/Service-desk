@@ -1,9 +1,23 @@
 import { ActionForm, FieldError } from "@/components/action-form";
 import { Card, Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { PEOPLE_SCOPES } from "@/lib/portal-scope";
+import { PORTAL_WORDS, type PortalWord } from "@/lib/portal-words";
 
 // Phase 254: the reference's six choices (users include technicians).
 const SCOPES = Object.entries(PEOPLE_SCOPES).map(([value, label]) => ({ value, label }));
+// Phase 503: the words of the portal an administrator may replace: the box's name and its longest text.
+const WORDS: [PortalWord, string, number][] = [
+  ["issueQuestion", "Issue card: question", 60],
+  ["issueLabel", "Issue card: name", 40],
+  ["serviceQuestion", "Service card: question", 60],
+  ["serviceLabel", "Service card: name", 40],
+  ["knowledgeQuestion", "Knowledge card: question", 60],
+  ["knowledgeLabel", "Knowledge card: name", 40],
+  ["devicesQuestion", "Devices card: question", 60],
+  ["devicesLabel", "Devices card: name", 40],
+  ["signInText", "Text on the sign-in page", 200],
+  ["thanksText", "Note after a request is sent", 300],
+];
 import { requireAdmin } from "@/lib/auth/session";
 import { CheckList } from "@/components/check-list";
 import { db } from "@/lib/db";
@@ -35,12 +49,26 @@ export default async function PortalSettingsPage() {
             <Input name="welcomeText" defaultValue={portal.welcomeText} />
             <FieldError name="welcomeText" />
           </Field>
+          <fieldset className="space-y-3 rounded border border-sd-border p-3" data-portal-words>
+            <legend className="px-1 text-sm font-medium text-slate-700">Words on the portal</legend>
+            <p className="text-[0.8rem] text-sd-muted">Leave a box blank to use the standard words shown in it. In the note after a request is sent, {"{number}"} stands for the request&apos;s number.</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {WORDS.map(([key, label, max]) => (
+                <div key={key} className={max > 60 ? "sm:col-span-2" : undefined}>
+                  <Field label={label} name={key}>
+                    <Input name={key} defaultValue={portal[key]} placeholder={PORTAL_WORDS[key]} maxLength={max} />
+                    <FieldError name={key} />
+                  </Field>
+                </div>
+              ))}
+            </div>
+          </fieldset>
           <Checkbox name="allowClose" label="Requesters can confirm a fix and close their resolved requests" defaultChecked={portal.allowClose} />
           <Checkbox name="allowCancel" label="Requesters can cancel their open requests" defaultChecked={portal.allowCancel} />
           <Checkbox name="showApprovals" label="Show approval progress to requesters" defaultChecked={portal.showApprovals} />
           <Checkbox name="allowOnBehalf" label="Requesters can raise requests for other people" defaultChecked={portal.allowOnBehalf} />
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Raise requests on behalf of" name="onBehalfScope">
+            <Field label="Raise requests on behalf of" name="onBehalfScope" hint="People of another customer are never listed, whichever you pick.">
               <Select name="onBehalfScope" defaultValue={portal.onBehalfScope} options={SCOPES} />
               <FieldError name="onBehalfScope" />
             </Field>
@@ -107,7 +135,7 @@ export default async function PortalSettingsPage() {
             </p>
           </fieldset>
           <Checkbox name="allowRecipients" label="Requesters can add people to keep informed when they reply" defaultChecked={portal.allowRecipients} />
-          <Field label="People they can add" name="recipientScope">
+          <Field label="People they can add" name="recipientScope" hint="People of another customer are never listed, whichever you pick.">
             <Select name="recipientScope" defaultValue={portal.recipientScope} options={SCOPES} />
             <FieldError name="recipientScope" />
           </Field>
@@ -147,6 +175,7 @@ export default async function PortalSettingsPage() {
                   ["requests", "Requests"],
                   ["changes", "Changes"],
                   ["projects", "Projects"],
+                  ["contracts", "Contracts"],
                   ["assets", "Assets"],
                   ["solutions", "Solutions"],
                   ["announcements", "Announcements"],
@@ -162,7 +191,7 @@ export default async function PortalSettingsPage() {
             </div>
             <p className="mt-1 text-[0.8rem] text-sd-muted">
               {
-                "Tabs appear in the requester's tab row, followed by the extra links. Dashboard shows each person their own request figures, and is off until ticked. Changes is off until ticked too, and then shows only to requesters allowed to raise changes (a box on their own form in Setup > Users) and to people who have raised one. Projects is off until ticked as well, and then shows only to requesters who are an active member of a project, with what their project role lets them view. Solutions also needs the knowledge base switch below, Reminders the reminders switch above, and Approvals also shows whenever the person has approvals waiting."
+                "Tabs appear in the requester's tab row, followed by the extra links. Dashboard shows each person their own request figures, and is off until ticked. Changes is off until ticked too, and then shows only to requesters allowed to raise changes (a box on their own form in Setup > Users) and to people who have raised one. Projects is off until ticked as well, and then shows only to requesters who are an active member of a project, with what their project role lets them view. Contracts is off until ticked too: it then shows a customer's running service contracts and visits, without prices or internal notes, to the people ticked under Who sees all of the company's requests on the customer's page. Solutions also needs the knowledge base switch below, Reminders the reminders switch above, and Approvals also shows whenever the person has approvals waiting."
               }
             </p>
           </fieldset>

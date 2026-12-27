@@ -2,7 +2,7 @@
 // Customization. An admin lays out home pages (which widgets, in what order, how many columns,
 // whether the welcome card and the shortcut cards show) and shares each with user groups or makes
 // one the default. A requester gets the first active page, in the admin's order, shared with one of
-// their groups; else the active default page; else the standard home, unchanged.
+// their groups or (Phase 500) with their customer; else the active default page; else the standard home, unchanged.
 //
 // A page only picks and orders widgets: what a widget may show is still decided by the portal's
 // own settings (the tab a widget belongs to, the knowledge base being on, the satisfaction survey
@@ -54,7 +54,7 @@ export function widgetsFromPositions(data: Record<string, unknown>): PortalWidge
     .map((w) => w.k);
 }
 
-type PageLike = { id: string; userGroupIds: string[]; isDefault: boolean; isActive: boolean; sortOrder: number; name: string };
+type PageLike = { id: string; userGroupIds: string[]; customerIds: string[]; isDefault: boolean; isActive: boolean; sortOrder: number; name: string };
 
 /** Pages in the admin's order: sortOrder, then name. Pure. */
 export function inPageOrder<T extends PageLike>(pages: T[]): T[] {
@@ -62,18 +62,18 @@ export function inPageOrder<T extends PageLike>(pages: T[]): T[] {
 }
 
 /**
- * The page a person with these user groups gets: the first active page shared with one of their
- * groups, else the active default page, else none (the standard home). An inactive default does not
+ * The page a person with these user groups and this customer gets: the first active page shared
+ * with one of their groups or with their customer, else the active default page, else none (the standard home). An inactive default does not
  * fall through to another page. Pure.
  */
-export function pickPortalPage<T extends PageLike>(pages: T[], groupIds: readonly string[]): T | null {
+export function pickPortalPage<T extends PageLike>(pages: T[], groupIds: readonly string[], customerId: string | null = null): T | null {
   const active = inPageOrder(pages.filter((p) => p.isActive));
-  return active.find((p) => !p.isDefault && p.userGroupIds.some((g) => groupIds.includes(g))) ?? active.find((p) => p.isDefault) ?? null;
+  return active.find((p) => !p.isDefault && (p.userGroupIds.some((g) => groupIds.includes(g)) || (customerId !== null && p.customerIds.includes(customerId)))) ?? active.find((p) => p.isDefault) ?? null;
 }
 
-/** Who a page reaches, as the admin list shows it. Pure. */
-export function accessLevel(page: { isDefault: boolean; userGroupIds: string[] }): "all" | "groups" | "none" {
-  return page.isDefault ? "all" : page.userGroupIds.length ? "groups" : "none";
+/** Who a page reaches, as the admin list shows it: everyone, the groups and customers it names, or nobody. Pure. */
+export function accessLevel(page: { isDefault: boolean; userGroupIds: string[]; customerIds: string[] }): "all" | "groups" | "none" {
+  return page.isDefault ? "all" : page.userGroupIds.length || page.customerIds.length ? "groups" : "none";
 }
 
 /** What the home lays out: from a page, or the standard home (page null). */
@@ -111,12 +111,12 @@ export function shownWidgets(layout: HomeLayout, allowed: Record<PortalWidget, b
   return layout.widgets.filter((w) => allowed[w]);
 }
 
-const PAGE_SELECT = { id: true, name: true, userGroupIds: true, isDefault: true, isActive: true, sortOrder: true, columns: true, widgets: true, showBanner: true, showTiles: true } as const;
+const PAGE_SELECT = { id: true, name: true, userGroupIds: true, customerIds: true, isDefault: true, isActive: true, sortOrder: true, columns: true, widgets: true, showBanner: true, showTiles: true } as const;
 
-/** The layout of the home for a person in these user groups. */
-export async function homeLayoutFor(groupIds: readonly string[]): Promise<HomeLayout> {
+/** The layout of the home for a person in these user groups, of this customer. */
+export async function homeLayoutFor(groupIds: readonly string[], customerId: string | null = null): Promise<HomeLayout> {
   const pages = await db.portalPage.findMany({ where: { isActive: true }, select: PAGE_SELECT });
-  return layoutOf(pickPortalPage(pages, groupIds));
+  return layoutOf(pickPortalPage(pages, groupIds, customerId));
 }
 
 /** One page's layout, for an admin's preview (active or not); null when there is no such page. */

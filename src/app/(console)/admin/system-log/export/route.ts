@@ -2,6 +2,7 @@ import { can, getCurrentUser } from "@/lib/auth/session";
 import { csvLine } from "@/lib/csv-out";
 import { db } from "@/lib/db";
 import { parseSystemLogParams, systemLogWhere } from "@/lib/system-log";
+import { todayIso, viewerTimeZone } from "@/lib/time";
 
 /** The System log as CSV, with the page's filters. Same access as the page. */
 export async function GET(request: Request) {
@@ -17,7 +18,7 @@ export async function GET(request: Request) {
   return new Response(`﻿${lines.join("\r\n")}\r\n`, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="system-log-${new Date().toISOString().slice(0, 10)}.csv"`,
+      "Content-Disposition": `attachment; filename="system-log-${todayIso(viewerTimeZone())}.csv"`,
       "Cache-Control": "private, no-store",
     },
   });

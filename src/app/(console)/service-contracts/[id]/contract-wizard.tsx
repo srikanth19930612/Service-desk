@@ -364,7 +364,7 @@ export function ContractWizard({
               <Input name="customerName" value={customerName} readOnly />
               <FieldError name="customerId" />
             </F>
-            <F label="Name" name="name" required hint="What you call it, such as AMC 2027-28, head office.">
+            <F label="Name" name="name" required hint="What you call it, such as AMC 2027-28, head office. The customer can read it in the portal.">
               <Input name="name" defaultValue={values.name} required maxLength={200} />
             </F>
             <F label="Contract owner" name="ownerId" required hint="The technician who looks after it and hears when it is about to end.">
@@ -504,10 +504,10 @@ export function ContractWizard({
             <F label="Labour and travel" name="labourTravel" required>
               <Select name="labourTravel" options={Object.entries(LABOUR_COVER).map(([value, label]) => ({ value, label }))} placeholder="— Choose —" defaultValue={values.labourTravel} required />
             </F>
-            <F label="Included services" name="includedServices" required>
+            <F label="Included services" name="includedServices" required hint="The customer can read this in the portal.">
               <Textarea name="includedServices" rows={4} defaultValue={values.includedServices} required maxLength={4000} />
             </F>
-            <F label="Exclusions and limitations" name="exclusions" required>
+            <F label="Exclusions and limitations" name="exclusions" required hint="The customer can read this in the portal.">
               <Textarea name="exclusions" rows={4} defaultValue={values.exclusions} required maxLength={4000} />
             </F>
             <F label="Other scope notes" name="description" className="sm:col-span-2">

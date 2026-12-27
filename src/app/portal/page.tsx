@@ -8,6 +8,7 @@ import { approverIdsFor } from "@/lib/delegation";
 import { pendingApprovalCount } from "@/lib/my-approvals";
 import { frequentTemplates, incidentTemplate, loadPortalProfile, ownTabWhere, SUMMARY_FILTERS, visibleTemplates, type SummaryFilter } from "@/lib/portal";
 import { auditsWaiting, homeConsumables, myAuditQuestions } from "@/lib/portal-assets";
+import { portalWords } from "@/lib/portal-words";
 import { homeLayoutFor, previewLayout, shownWidgets, widgetGridClass, type PortalWidget } from "@/lib/portal-pages";
 import { formatRef } from "@/lib/requests/ref";
 import { pendingSurveysFor } from "@/lib/requests/survey";
@@ -51,6 +52,7 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
     visibleTemplates(profile),
   ]);
   const tabs = new Set(portal.navTabs);
+  const words = portalWords(portal);
   const incident = incidentTemplate(templates);
   const kbTab = kb.portalSearch && tabs.has("solutions");
   // Phase 344: the home page set up for this person's user groups (Setup › Portal home pages), or the
@@ -58,7 +60,7 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
   const sp = await searchParams;
   const previewId = typeof sp.page === "string" && can(user, "admin.portal", "manage") ? sp.page : null;
   const preview = previewId ? await previewLayout(previewId) : null;
-  const layout = preview ?? (await homeLayoutFor(profile.userGroupIds));
+  const layout = preview ?? (await homeLayoutFor(profile.userGroupIds, profile.customerId));
   // A layout only picks and orders: each widget still needs what the portal itself requires.
   // Phase 352: My pending surveys follows the satisfaction survey's own switch, as Popular solutions
   // follows the knowledge base's.
@@ -114,12 +116,12 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
 
   // Each tile's icon colour: fixed hues, not the accent, so the three read apart in both themes.
   const tiles: Tile[] = [
-    ...(incident ? [{ href: `/portal/new/${incident.id}`, Icon: TriangleAlert, question: "Something not working?", label: "Report an issue", tone: "oklch(60% 0.2 25)" }] : []),
-    ...(tabs.has("catalog") ? [{ href: "/portal/catalog", Icon: ShoppingCart, question: "Need something new?", label: "Service request", tone: "oklch(58% 0.12 170)" }] : []),
+    ...(incident ? [{ href: `/portal/new/${incident.id}`, Icon: TriangleAlert, question: words.issueQuestion, label: words.issueLabel, tone: "oklch(60% 0.2 25)" }] : []),
+    ...(tabs.has("catalog") ? [{ href: "/portal/catalog", Icon: ShoppingCart, question: words.serviceQuestion, label: words.serviceLabel, tone: "oklch(58% 0.12 170)" }] : []),
     ...(kbTab
-      ? [{ href: "/portal/solutions", Icon: Lightbulb, question: "Need quick answers?", label: "Knowledge base", tone: "oklch(68% 0.16 75)" }]
+      ? [{ href: "/portal/solutions", Icon: Lightbulb, question: words.knowledgeQuestion, label: words.knowledgeLabel, tone: "oklch(68% 0.16 75)" }]
       : []),
-    ...(tabs.has("assets") ? [{ href: "/portal/assets", Icon: Laptop, question: "Your laptop or phone?", label: "My devices", tone: "oklch(60% 0.19 258)" }] : []),
+    ...(tabs.has("assets") ? [{ href: "/portal/assets", Icon: Laptop, question: words.devicesQuestion, label: words.devicesLabel, tone: "oklch(60% 0.19 258)" }] : []),
   ];
   const first = user.name.split(" ")[0];
 

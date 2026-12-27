@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { FormScreen } from "@/components/screens";
 import { can, requireUser } from "@/lib/auth/session";
 import { changeWhereFor } from "@/lib/changes/scope";
+import { changeRef } from "@/lib/changes/service";
 import { db } from "@/lib/db";
 import { loadReleaseOptions } from "@/lib/releases/options";
 import { releaseTemplateDefaults, releaseTemplateTasks } from "@/lib/releases/templates";
@@ -98,7 +99,7 @@ export default async function NewReleasePage({ searchParams }: PageProps<"/relea
         copy
           ? `Copying release ${copyRef}; the parts you chose are copied to it when you create it.`
           : source
-          ? `Starting from change #${source.number}; it will be linked to this release.`
+          ? `Starting from change ${await changeRef(source.number)}; it will be linked to this release.`
           : fromRequest
             ? `Starting from request ${fromRequestRef}; it will be linked as a request that started this release.`
             : fromProblem

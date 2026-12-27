@@ -50,7 +50,7 @@ describe("portal settings", () => {
     expect(await ids("department")).toEqual([colleague.id]);
     expect(await ids("site")).toEqual([sameSite.id]);
     expect(await ids("all")).toEqual([colleague.id, sameSite.id].sort());
-    expect(peopleInScope({ id: "x", departmentId: null, siteId: null }, "department")).toBeNull();
+    expect(peopleInScope({ id: "x", departmentId: null, siteId: null, customerId: null }, "department")).toBeNull();
 
     // A requester's reminder links to the portal, not the console.
     const r = await createRequest({ kind: "INCIDENT", subject: `${P}remind me`, requesterId: me.id }, { id: me.id, name: me.name, type: "user" });

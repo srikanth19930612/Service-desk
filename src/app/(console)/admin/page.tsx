@@ -3,11 +3,11 @@ import { can, requireUser } from "@/lib/auth/session";
 import { getSetting } from "@/lib/settings";
 import { removeSampleDataAction } from "./actions";
 import { AdminHome } from "./admin-home";
-import { ADMIN_SECTIONS } from "./nav";
+import { setupGroupsFor } from "./groups-for";
 
 export default async function AdminHomePage() {
   const user = await requireUser();
-  const groups = ADMIN_SECTIONS.filter((s) => can(user, s.module, "manage")).map((s) => ({ title: s.title, links: s.links }));
+  const groups = setupGroupsFor(user.grants);
   const sample = await getSetting("sampleData");
   return (
     <div>

@@ -14,7 +14,6 @@ import { FLAG_LABELS, KEY_FLAG_LABELS, readSummary, REVIEW_EVERY_DAYS, signsInWi
 import { accessKeys, accessRows } from "@/lib/access/review-data";
 import { API_SCOPES, isScope } from "@/lib/api/keys";
 import { audit } from "@/lib/audit";
-import { ABSOLUTE_MAX_MS, IDLE_TIMEOUT_MS } from "@/lib/auth/session-limits";
 import { ACCOUNT_LIMITS, CODE_LIMITS } from "@/lib/auth/throttle";
 import { csvLine } from "@/lib/csv-out";
 import { db } from "@/lib/db";
@@ -35,7 +34,7 @@ export const EVIDENCE_MAX_DAYS = 400;
 export const EVIDENCE_RIGHTS = ["admin.data", "admin.users"] as const;
 
 /** The password rule in words, as lib/auth/password.ts enforces it (a test holds the two together). */
-export const PASSWORD_RULE = "at least 12 characters, with a letter and a number";
+export const passwordRule = (min: number) => `at least ${min} characters, with a letter and a number`;
 
 export class EvidenceError extends Error {}
 
@@ -143,10 +142,11 @@ async function auditTable(name: string, shows: string, where: object, period: Ev
 
 async function tables(period: EvidencePeriod, now: Date): Promise<Table[]> {
   const inPeriod = { gte: period.from, lt: period.until };
-  const [version, migrations, checks, twoFactor, retention, backups, scan, channel, privacy, vault, accounts, keys] = await Promise.all([
+  const [version, migrations, checks, signIn, twoFactor, retention, backups, scan, channel, privacy, vault, accounts, keys] = await Promise.all([
     appVersion(),
     migrationFacts(),
     gatherChecks(now),
+    getSetting("signInRules"),
     getSetting("twoFactor"),
     retentionSettings(),
     getSetting("backups"),
@@ -177,10 +177,10 @@ async function tables(period: EvidencePeriod, now: Date): Promise<Table[]> {
       ["Desk", "People who can sign in or be written to", people],
       ["Desk", "Technicians", technicians],
       ["Desk", "Sessions open now", sessions],
-      ["Signing in", "A password must have", PASSWORD_RULE],
+      ["Signing in", "A password must have", passwordRule(signIn.minPassword)],
       ["Signing in", "Passwords are stored as", "bcrypt hashes (cost 12); never readable"],
-      ["Signing in", "Signed out after (hours without activity)", IDLE_TIMEOUT_MS / 3_600_000],
-      ["Signing in", "Signed out at the latest after (days)", ABSOLUTE_MAX_MS / 86_400_000],
+      ["Signing in", "Signed out after (hours without activity)", signIn.idleHours],
+      ["Signing in", "Signed out at the latest after (days)", signIn.maxDays],
       ["Signing in", "Two-factor sign-in is required for", twoFactor.required],
       ["Signing in", "Wrong passwords before an address waits", `${ACCOUNT_LIMITS.perAddress} from one address, ${ACCOUNT_LIMITS.perAccount} for one account, in ${ACCOUNT_LIMITS.minutes} minutes`],
       ["Signing in", "Wrong codes before an account waits", `${CODE_LIMITS.perAccount} in ${CODE_LIMITS.minutes} minutes, then longer each time`],

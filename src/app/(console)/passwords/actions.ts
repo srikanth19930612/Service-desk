@@ -22,6 +22,7 @@ const DetailsSchema = z.object({
   customerId: zOptionalId,
   siteId: zOptionalId,
   assetTag: zOptionalText(100),
+  hostname: zOptionalText(255),
   address: zOptionalText(255),
   port: zOptionalInt,
   username: zOptionalText(200),

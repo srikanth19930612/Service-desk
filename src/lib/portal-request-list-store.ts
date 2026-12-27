@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { chosenColumns, columnsOf, type ListColumn } from "@/lib/list-columns";
 import { saveListColumns } from "@/lib/list-columns-store";
 import { inIdOrder, orderFor, sortedIdsBy, type SortDir } from "@/lib/list-table";
-import { portalStatus } from "@/lib/portal";
+import { portalStatus, PUBLIC_FILES } from "@/lib/portal";
 import { PORTAL_REQUEST_LIST, PORTAL_SORTS, portalLayoutColumns, type PortalSort, type PortalSortKey } from "@/lib/portal-request-list";
 import { portalRequestPageOf } from "@/lib/portal-request-page";
 import { REQUEST_SORT_CANDIDATES } from "@/lib/requests/sort";
@@ -45,8 +45,8 @@ export type PortalListRow = Prisma.RequestGetPayload<{ include: { status: true; 
 function includeFor(columns: readonly string[]): Prisma.RequestInclude {
   const include: Record<string, unknown> = { status: true, technician: { select: { name: true } }, requester: { select: { name: true } } };
   for (const k of NAMED_COLUMNS) if (columns.includes(k)) include[k] = { select: { name: true } };
-  // The files on the request itself, as its page counts them (not those of its messages).
-  if (columns.includes("attachments")) include._count = { select: { attachments: { where: { commentId: null, slot: null } } } };
+  // The request's files and its messages' (Phase 509), as its page counts them.
+  if (columns.includes("attachments")) include._count = { select: { attachments: { where: PUBLIC_FILES } } };
   return include as Prisma.RequestInclude;
 }
 

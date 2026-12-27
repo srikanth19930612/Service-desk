@@ -92,23 +92,24 @@ afterAll(async () => {
 });
 
 describe("the scope in force (pure)", () => {
-  const person = (requestViewScope: string | null, over: Partial<{ userType: "REQUESTER" | "TECHNICIAN"; departmentId: string | null; siteId: string | null }> = {}) => ({
+  const person = (requestViewScope: string | null, over: Partial<{ userType: "REQUESTER" | "TECHNICIAN"; departmentId: string | null; siteId: string | null; customerId: string | null }> = {}) => ({
     userType: "REQUESTER" as const,
     requestViewScope,
     departmentId: "d1",
     siteId: "s1",
+    customerId: "c1",
     ...over,
   });
 
   it("is the person's own setting, else the portal setting", () => {
-    expect(REQUEST_VIEW_SCOPE_KEYS).toEqual(["own", "department_site", "department", "site"]);
+    expect(REQUEST_VIEW_SCOPE_KEYS).toEqual(["own", "department_site", "department", "site", "customer"]);
     expect(viewScopeInForce(person(null), false)).toBe("own");
     expect(viewScopeInForce(person(null), true)).toBe("department");
     expect(viewScopeInForce(person(""), true)).toBe("department");
     for (const scope of REQUEST_VIEW_SCOPE_KEYS) for (const on of [true, false]) expect(viewScopeInForce(person(scope), on)).toBe(scope);
   });
 
-  it("reads a value that is not one of the four as the narrowest scope, not as unset", () => {
+  it("reads a value that is not one of the choices as the narrowest scope, not as unset", () => {
     expect(storedViewScope(null)).toBeNull();
     expect(storedViewScope("")).toBeNull();
     expect(storedViewScope("everything")).toBe("own");
@@ -129,21 +130,24 @@ describe("the scope in force (pure)", () => {
     expect(viewScopeToStore("TECHNICIAN", "site")).toBeNull();
   });
 
-  it("compares the request's department and site fields with the person's own", () => {
+  it("compares the request's department, site and customer fields with the person's own", () => {
     expect(widerRequests(person("own"), true)).toBeNull();
-    expect(widerRequests(person("department"), false)).toEqual({ scope: "department", where: { departmentId: "d1" } });
-    expect(widerRequests(person("department_site"), false)).toEqual({ scope: "department_site", where: { departmentId: "d1", siteId: "s1" } });
-    expect(widerRequests(person("site"), false)).toEqual({ scope: "site", where: { siteId: "s1" } });
+    expect(widerRequests(person("department"), false)).toEqual({ scope: "department", where: { departmentId: "d1", customerId: "c1" } });
+    expect(widerRequests(person("department_site"), false)).toEqual({ scope: "department_site", where: { departmentId: "d1", siteId: "s1", customerId: "c1" } });
+    expect(widerRequests(person("site"), false)).toEqual({ scope: "site", where: { siteId: "s1", customerId: "c1" } });
+    expect(widerRequests(person("customer"), false)).toEqual({ scope: "customer", where: { customerId: "c1" } });
   });
 
-  it("adds nothing when the scope needs a department or site the person lacks", () => {
+  it("adds nothing when the scope needs a department, site or customer the person lacks", () => {
     expect(widerRequests(person("department", { departmentId: null }), true)).toBeNull();
     expect(widerRequests(person("department_site", { departmentId: null }), true)).toBeNull();
     expect(widerRequests(person("department_site", { siteId: null }), true)).toBeNull();
     expect(widerRequests(person("site", { siteId: null }), true)).toBeNull();
+    // Never "every request without a customer".
+    expect(widerRequests(person("customer", { customerId: null }), true)).toBeNull();
     // A scope that needs only what they have still works.
-    expect(widerRequests(person("site", { departmentId: null }), false)?.where).toEqual({ siteId: "s1" });
-    expect(widerRequests(person("department", { siteId: null }), false)?.where).toEqual({ departmentId: "d1" });
+    expect(widerRequests(person("site", { departmentId: null }), false)?.where).toEqual({ siteId: "s1", customerId: "c1" });
+    expect(widerRequests(person("department", { siteId: null }), false)?.where).toEqual({ departmentId: "d1", customerId: "c1" });
   });
 
   it("names the list's view and the page's note after the scope: no department wording for the site scope", () => {

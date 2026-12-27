@@ -557,6 +557,11 @@ select option {
   fieldset {
     min-width: 0;
   }
+  /* Phase 508: nor is a file box, or a drop-down with a long choice, wider than the place it stands in. */
+  input[type="file"],
+  select {
+    max-width: 100%;
+  }
 }
 
 /*

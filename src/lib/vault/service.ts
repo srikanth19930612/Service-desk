@@ -116,6 +116,7 @@ export type CredentialInput = {
   customerId?: string | null;
   siteId?: string | null;
   assetId?: string | null;
+  hostname?: string | null;
   address?: string | null;
   port?: number | null;
   username?: string | null;
@@ -138,6 +139,8 @@ async function checkedInput(tx: Tx, input: CredentialInput, reach: readonly stri
   if (!systemName) errors.systemName = ["Required."];
   else if (systemName.length > 200) errors.systemName = ["At most 200 characters."];
   if (!isCredentialKind(input.kind)) errors.kind = ["Choose a kind from the list."];
+  const hostname = clean(input.hostname);
+  if (hostname && hostname.length > 255) errors.hostname = ["At most 255 characters."];
   const address = clean(input.address);
   if (address && address.length > 255) errors.address = ["At most 255 characters."];
   const username = clean(input.username);
@@ -164,7 +167,7 @@ async function checkedInput(tx: Tx, input: CredentialInput, reach: readonly stri
     if (!asset || (reach && (!asset.siteId || !reach.includes(asset.siteId)))) errors.assetId = ["No asset has this tag."];
   }
   if (Object.keys(errors).length) throw new VaultError("Check the highlighted fields.", errors);
-  return { systemName, kind: input.kind, customerId, siteId, assetId, address, port, username, rotateEveryDays };
+  return { systemName, kind: input.kind, customerId, siteId, assetId, hostname, address, port, username, rotateEveryDays };
 }
 
 function checkedPassword(password: string): string {
@@ -243,7 +246,7 @@ export async function createMany(actor: VaultActor, inputs: NewCredential[], sit
 }
 
 const FIELD_LABELS: Record<string, string> = {
-  systemName: "System name", kind: "Kind", customerId: "Customer", siteId: "Site", assetId: "Asset", address: "Address", port: "Port", username: "User name", rotateEveryDays: "Change every",
+  systemName: "System name", kind: "Kind", customerId: "Customer", siteId: "Site", assetId: "Asset", hostname: "Host name", address: "Address", port: "Port", username: "User name", rotateEveryDays: "Change every",
 };
 
 /** Whether a login at `siteId` would be inside `scope` (which is all logins, or those at some sites). */

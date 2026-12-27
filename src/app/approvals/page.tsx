@@ -1,10 +1,10 @@
-import { moneyFormatter } from "@/lib/money";
+import { formatMoney, moneyFormatter } from "@/lib/money";
 import { ApprovalInfo } from "@/components/approval-info";
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { ListScreen, ModuleIcon, rowTitleLink, ViewSelector } from "@/components/screens";
-import { Card, Field, Input, Select, Textarea } from "@/components/ui";
+import { ButtonLink, Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { impactAnalysis } from "@/lib/cmdb/service";
 import { db } from "@/lib/db";
@@ -12,6 +12,8 @@ import type { LevelKind } from "@/lib/approval-level-delegation";
 import { approvalScopeFor, approverIdsFor, delegatedByScope, delegatorsOf } from "@/lib/delegation";
 import { pendingApprovalWhereIn, pendingCabVoteWhere } from "@/lib/my-approvals";
 import { pendingProblemApprovalWhereIn, RULE_LABEL } from "@/lib/problems/approvals";
+import { pendingPurchases } from "@/lib/purchases/pending";
+import { purchaseRef } from "@/lib/purchases/service";
 import { pendingSignOffs } from "@/lib/stage-roles";
 import { formatRef } from "@/lib/requests/ref";
 import { EMAIL_RECORD_LABEL, focusApprovals, focusOn, focusSignOffs, parseRecordFocus, sectionOrder } from "@/lib/requests/approval-links";
@@ -85,6 +87,8 @@ export default async function MyApprovalsPage({ searchParams }: PageProps<"/appr
   const adHoc = delegation.enabled && delegation.adHoc;
   // Change and release stages waiting for the person's sign-off (Setup > Change / Release roles),
   // and problem approval levels sent to them.
+  // Phase 505: and purchase orders whose current step is theirs, decided on the order's own page.
+  const purchases = await Promise.all((await pendingPurchases(user.id)).map(async (p) => ({ ...p, reference: await purchaseRef(p.number) })));
   const [signOffs, problemApprovals, releaseApprovals, changeApprovals] = await Promise.all([
     pendingSignOffs(user.id),
     db.problemApproval.findMany({
@@ -117,7 +121,7 @@ export default async function MyApprovalsPage({ searchParams }: PageProps<"/appr
   /** Phase 262: who has a delegated problem, change or release approval, for its approver. */
   const delegatedTo = (a: { approverId: string; delegatedTo: { name: string } | null }) =>
     a.approverId === user.id && a.delegatedTo ? <Fact key="delegated" label="Delegated to" value={a.delegatedTo.name} /> : null;
-  const waiting = pending.length + cabVotes.length + signOffs.length + problemApprovals.length + releaseApprovals.length + changeApprovals.length;
+  const waiting = pending.length + cabVotes.length + signOffs.length + problemApprovals.length + releaseApprovals.length + changeApprovals.length + purchases.length;
   const shown = new Set([...pending, ...problemApprovals, ...releaseApprovals, ...changeApprovals].map((a) => a.id));
   const handed = (await handedOn(user.id, { ...settings, ...itsm }, isTechnician)).filter((h) => !shown.has(h.id));
   // Only the person's own pending approvals are looked at: a number that is not among them says nothing
@@ -445,6 +449,25 @@ export default async function MyApprovalsPage({ searchParams }: PageProps<"/appr
         {ordered.map((k) => (
           <Fragment key={k}>{sections[k]}</Fragment>
         ))}
+        {purchases.map((p) => (
+          <Card key={p.id} className="p-4" data-purchase-approval>
+            <CardHead module="purchase" reference={p.reference} title={p.title} href={`/purchases/${p.id}`} />
+            <Facts
+              items={[
+                <span key="what">Purchase order</span>,
+                <Fact key="step" label="Step" value={p.step} />,
+                <Fact key="total" label="Total" value={formatMoney(p.total, p.currency)} />,
+                <Fact key="by" label="Asked by" value={p.requestedBy} />,
+                <Fact key="raised" label="Raised" value={formatDateTime(p.createdAt)} />,
+              ]}
+            />
+            <div className="mt-3">
+              <ButtonLink href={`/purchases/${p.id}`} variant="secondary">
+                Open the order to decide
+              </ButtonLink>
+            </div>
+          </Card>
+        ))}
         {handed.length ? (
           <section aria-label="Your delegated approvals" className="space-y-3.5">
             <h2 className="pt-2 text-[0.8667rem] font-semibold text-sd-title">Your delegated approvals</h2>
@@ -534,7 +557,7 @@ function LevelDelegation({ kind, approval, userId, adHoc }: { kind: LevelKind; a
  * The card's first line: the module icon, the reference and the title. Technicians get a link
  * to the record; requester approvers do not, since the portal only opens their own requests.
  */
-function CardHead({ module, reference, title, href }: { module: "change" | "release" | "problem" | "incident" | "service"; reference: string; title: string; href: string | null }) {
+function CardHead({ module, reference, title, href }: { module: "change" | "release" | "problem" | "incident" | "service" | "purchase"; reference: string; title: string; href: string | null }) {
   return (
     <div className="flex flex-wrap items-start gap-2 text-[0.9333rem]">
       <span className="mt-px flex shrink-0">

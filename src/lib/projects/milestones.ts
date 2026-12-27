@@ -10,6 +10,7 @@
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { dayText } from "@/lib/history-values";
 import { trashDays } from "@/lib/retention";
 import { collidingLines, collisionMessage, type SeenOptions } from "@/lib/edit-collisions";
 import { appUrl } from "@/lib/mail/outbox";
@@ -68,7 +69,7 @@ export function milestoneEvents(before: Shape | null, after: Shape) {
   };
 }
 
-const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "not set");
+const day = (d: Date | null) => (d ? dayText(d) : "not set");
 
 /** The milestone dates the form shows as days. */
 const FORM_DATES = ["startDate", "dueDate", "actualStart", "actualEnd", "projectedEnd"] as const;

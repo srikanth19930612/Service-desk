@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { MAX_VAULT_FILE_BYTES, previewOf, validateVaultImport, type VaultImportPreview } from "@/lib/vault/import";
+import { MAX_VAULT_FILE_BYTES, NOT_UTF8, previewOf, validateVaultImport, vaultFileText, type VaultImportPreview } from "@/lib/vault/import";
 import { createMany, LOCKED, unlockedUntil, VaultError } from "@/lib/vault/service";
 import { requireVault } from "@/lib/vault/session";
 
@@ -22,7 +22,9 @@ export async function importCredentialsAction(_: VaultImportState, formData: For
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) return { error: "Choose a CSV file." };
   if (file.size > MAX_VAULT_FILE_BYTES) return { error: "The file is larger than 2 MB. Split it and import the parts." };
-  const { rows, error } = await validateVaultImport(await file.text(), siteIds);
+  const text = vaultFileText(await file.arrayBuffer());
+  if (text === null) return { error: NOT_UTF8 };
+  const { rows, error } = await validateVaultImport(text, siteIds);
   if (error) return { error };
   const bad = rows.filter((r) => r.errors.length);
   const fresh = rows.filter((r) => !r.kept);

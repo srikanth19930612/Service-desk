@@ -10551,7 +10551,32 @@ No migration.
 - **Not covered:** an office that is not a site's exact name is not matched to one (a table of offices and sites could come later). Mail from the other address is not matched to the person. Fax and home phones are not read. Roles, technicians and photos do not come from Microsoft.
 - **Tests:** `entra-plan.test.ts` (18), `phase480.int.test.ts` (7) against a stand-in for Graph, `e2e/phase480.spec.ts` (2).
 
-## Phase 502 — Setup only for the whole desk, and files over 10 MB together (built, not released)
+## Phase 500 — Customers' people in the portal (built, not released)
+
+The desk serves several customers, so the portal needs to know a person's company. Four choices, each off until it is set:
+
+- **All requests of their customer.** A fifth "Requests they may view in the portal" on a requester, and a tick list "Who sees all of the company's requests" on the customer's page (it needs the right to manage users as well). The person gets the view "My company's requests" in the list, the dashboard and the search, and reads a colleague's request; replying, closing, cancelling and escalating stay with the request's own people. The company is the customer set on the person, never their site's customer, so moving a site to another customer does not change who reads what. Someone without a customer reads only their own.
+- **Requesters of the same customer**, for "Raise requests on behalf of" and "People they can add". The other choices keep their meaning and can list people of other customers; Setup says so.
+- **Forms for a customer.** A template's "Who can use it in the portal" also takes customers.
+- **Home pages for a customer.** A portal home page is shared with user groups, customers or both.
+
+On a colleague's request, an additional field that holds personal details (the mobile number) is left out, as the Requester details card already was. This also holds for the department and site views, which had shown it.
+
+- **Schema:** `PortalPage.customerIds`. `User.requestViewScope` takes `customer`; `RequestTemplate.visibility` takes `customerIds`. Migration `20270104090000_phase500_customer_access`.
+- **Code:** `lib/portal-view-scope.ts`, `lib/portal-dashboard.ts` (`areaSql` refuses a view that compares nothing), `lib/portal-scope.ts`, `lib/requests/catalog.ts`, `lib/portal-pages.ts`, `saveCompanyViewers` in `lib/customers/service.ts`.
+- **Tests:** `src/lib/phase500.int.test.ts` (9, two customers and a person with none), `e2e/phase500.spec.ts` (1), and the pure rules in `portal-scope.test.ts`, `catalog.test.ts`, `phase344.int`, `phase357.int`.
+## Phase 501 — Service contracts and visits in the portal (built, not released)
+
+- **For whom:** the people who read all of their company's requests (Phase 500: ticked on the customer's page). One tick gives both. Nobody else, technicians included, who have the console.
+- **Off until ticked:** the Contracts tab in Setup > Portal settings. Contracts are commercial information, so unlike the other tabs an unticked one is also closed by its address.
+- **What shows:** the contracts running now or starting later: number, name, type, the customer's own reference, the term, the sites, spares, labour, support hours, how to reach the desk, promised uptime and times by priority, included services, what is not included, the systems covered, and the visits coming and done.
+- **What never does:** value, tax, billing, renewal, the description (the desk's remarks, which the spreadsheet upload fills), escalation notes, SLA exceptions, owner, staffing, serial numbers, contact details, the agreement's link, and a visit's note, engineer and request. `lib/portal-contracts.ts` names each field it reads; nothing is read with `include`. The contract form says next to the name, the included services and the exclusions that the customer can read them.
+- **Ended and cancelled contracts are left out:** an ended one may have been renewed without the desk having the new one.
+- **Visits:** one whose day has passed without being marked done reads "Date to be confirmed", never "Missed". "Ending soon" follows the desk's own reminder and is not said to a customer.
+- **Schema:** none. `portal.navTabs` takes `contracts`.
+- **Tests:** `src/lib/phase501.int.test.ts` (8; every private field holds a marker that must not come out), `e2e/phase501.spec.ts` (1, desktop and phone).
+
+## Phase 502 — Setup only for the whole desk, and files over 10 MB together (built)
 
 Two faults found by a full self-test on 27 December 2026.
 
@@ -10560,19 +10585,91 @@ Two faults found by a full self-test on 27 December 2026.
 - **Forms with files over 10 MB together** ended on an error page and the text was lost: `src/proxy.ts` runs in front of the pages with a limit of its own, 10 MB. It now takes 26 MB, as the pages do (`experimental.proxyClientMaxBodySize`). A form with more than 25 MB of files and pasted pictures says so before it sends, and keeps the text (`tooMuchToSend` in `lib/upload-limits.ts`).
 - **Schema:** none.
 - **Tests:** `src/lib/phase502.int.test.ts` (2), `upload-limits.test.ts` (2), `permissions.test.ts`, `e2e/phase502.spec.ts` (2: every Setup page by its address as a Site Administrator; 28 MB, 11 MB and three photos of 4 MB on the portal form).
-## Phase 504 — Four more faults of the self-test (built, not released)
+## Phase 503 — The desk in its owner's words and look (built, not released)
+
+What was fixed in the code and an administrator asked to choose:
+
+- **Words** (Setup > Portal settings, "Words on the portal"): the question and name of each of the four home cards, the text on the sign-in page and the note after a request is sent (`{number}` stands for the request's number). Blank means the standard words, `PORTAL_WORDS` in `lib/portal-words.ts`.
+- **Files** (Setup > Sign-in and file rules, setting `fileRules`): how many at once (1 to 20), the largest (1 to 25 MB), all together (1 to 25 MB, what the server takes in one go) and file types to refuse as well. Programs, scripts and web pages stay refused whatever is written. The same rules judge each file of an incoming mail and a maintenance schedule's files; the text under the file field follows them.
+- **Signing in** (same page, setting `signInRules`): hours without activity (1 to 24, was 12), days at most (1 to 14, was 7), shortest password (12 to 64, was 12). A shorter time holds for the people signed in now too (`sessionOver`), since the end kept with a sign-in was set by the older rule. A longer password counts from the next one a person sets. The evidence pack reads the settings.
+- **A customer's look** (the customer's page in Setup): its own logo and accent colour in the portal, for its requesters while the customer is active; the sign-in page and the mails keep the desk's own. The logo follows the rules of the desk's logo (checked picture types, 512 KB, scanned) and is served at `/customer-logo/[id]` to that customer's people and to who sets customers up; everyone else gets 404. Someone who picked a colour of their own keeps it. Migration `20270105090000_phase503_customer_look`: three empty columns.
+
+Every number starts at what it was, so nothing changes until an administrator saves another one.
+
+## Phase 504 — Four more faults of the self-test (built)
 
 - **An approval stays inside the company.** An approver could hand one approval, or all of them for a period, to a person of another customer, who then read the request and could decide it. `mayCover` in `lib/delegation.ts`: to a technician, or to someone of the same company (the customer of the person, their site or their mail domain); two people of no customer, on a desk with customers, must share a company mail domain. The refusal says the same as for an address nobody has.
 - **A request in no group stays with the group.** Everybody of a group could open a request nobody had, and lost it when one of them got it, whoever handed it over included. A request without a group now belongs to the groups of its technician too (`heldByColleague` in `requests/scope.ts`), for everything but deleting. A request with a group of its own is as before.
 - **A file an email lost is told.** Too large, of a refused type or stopped by the virus check: an internal note on the request names each with the reason, and the first mail back to the sender says so (`lib/mail/refused-files.ts`). On a reply the sender hears it where "Email reply received" is switched on, once an hour at most. No new mail is sent for it.
 - **The desk's own mails to technicians and approvers** fit a phone and a dark page, as the customers' mails did (`renderEmailHtml`).
 
-## Phase 506 — What the re-test left (built, not released)
+## Phase 505 — One company's people only, and purchase orders to approve (built, not released)
+
+- **Whom a requester may involve, and whose requests they may read, stay inside their own company.** A department (or "everyone") may hold people of several customers, and the portal's choices by department, site or everyone did not look at the customer. `ownCompany` in `lib/portal-scope.ts` limits every choice to the person's customer, else their site's; someone of no customer has those of no customer. Technicians still show in the choices of "users". `widerRequests` in `lib/portal-view-scope.ts` limits the department and site views the same way, on the list, the request's page and the dashboard's own SQL. Requests not yet marked with a customer are left out of a customer's views until "Link people" marks them.
+- **Purchase orders waiting for a decision show under My pending approvals**, in its count and on Home (`lib/purchases/pending.ts`), by the same rule as the order's own page: the current step, the person's right and their limit. They are decided on the order.
+
+## Phase 506 — What the re-test left (built)
 
 - **Maintenance keeps to the scope of the right.** The right alone counted before, so a role for one customer's sites saw, suspended and deleted every customer's schedules. `scheduleWhereFor` in `lib/maintenance/scope.ts` limits the list, the record, the calendar, the search and every action. At "Site" a schedule belongs to the site it sets, else its requester's, else its group's; at "Group" to its group; the ones a person added or carries out are always theirs. New schedules are not limited by site, as new requests are not. A row that may be seen but not changed has no tick box or menu.
 - **No gear that leads nowhere.** `opensSetup` in `lib/permissions.ts`: the Setup gear and the team page's broadcasts ask for a Setup right at the scope "All", the only one that opens Setup since Phase 502.
 - **One answer when handing approvals on.** An address nobody has goes through the same checks in the same order as another company's person, so neither the words, nor how often they show, nor a wrong date beside them tells the two apart.
 - **Approve, Reject and Sign off keep white words on a dark page** (class `btn` in the staff mails).
+
+## Phase 507 — Smaller faults of the self-test (built, not released)
+
+- **An order asks only people who can open it.** `stepApprovers` in `lib/purchases/service.ts` leaves out those whose approval right does not reach the order (a role for another site); they were mailed about an order they could not open. When none of a step's named approvers can open it, sending the order says so. Handing a leaver's steps on checks the same.
+- **The day where the person is.** `todayIso` in `lib/time.ts` names exported files and fills "Done on" and a new contract's start; the server's clock is on yesterday until 5:30 am in India. An unpaid invoice is overdue from the desk's own midnight.
+- **Exported times as on the screen**: the request and order lists write "2026-12-27 09:00" in the person's zone (`csvMoment`), which spreadsheets read as a date and time. The logs of Setup keep world time, as their headings say.
+- **Days in mails** read "28 Dec 2026", as on the screen (`dayText`), no longer 2026-12-28; a list in a subject is joined with commas (`subjectLine`).
+- **Requests of two customers are not merged**: the second customer could not read the request the work went on in, nor heard when it was solved.
+- **The member of a group who makes a change is not told of it** (group notices "new" and "updated").
+- **An empty file is told** before the form is sent (`lib/upload-limits.ts`); it was left out without a word.
+- **The custom view builder keeps its rows** when the name is refused; React had emptied the form.
+- **A matrix report without its second grouping** says what to choose. The planned report's mail has the staff mails' layout, for a phone and a dark page.
+
+## Phase 508 — How pages look at the sizes people use (built, not released)
+
+- **One menu at a time on an upright tablet.** The tree of Setup, Assets, CMDB, Solutions and the portal's catalog is a line that opens below 1024 px (`TreePanel`, `TreeScreen`); beside the module menu it left 185 px for the page.
+- **No page wider than a phone.** File boxes and drop-downs are never wider than the place they stand in (base styles); the order form's lines table, the order page, checklist items and work templates keep to the page. A notice with one very long word breaks.
+- **Details in two columns only where there is room**: `DetailSection` looks at its own width, not the screen's. On a laptop a change's right column ran under Properties.
+- **Tables beside Properties**: a task's buttons and its edit form stand under its name. An order's line holds its product, part number and assets, so "Arrived now" is in sight; invoices and payments stand under each other when narrow.
+- **A change in Properties is not lost without a word**: Update stays at the foot of the screen, and a link to another page asks first (`useLeaveQuestion` in `screens-client.tsx`). The tabs of the same request keep the change and do not ask.
+- **The chat button** stands at the page's end on a phone; floating, it covered a form's Cancel.
+
+## Phase 509 — Small things in words (built, not released)
+
+- **Records go by their reference** in the mails about tasks and links, in chats, on the "new from a request" forms and in the history lists: "request SR-35", not "request #35" (`requestRefs` in `lib/requests/refs.ts` for places that know the number alone). Stored history keeps its words: an earlier migration reads "Raised request #12".
+- **September is "Sep"** in the standard date format, as in the lists and charts; the language data writes "Sept" (`standard` in `lib/time.ts`).
+- **The file count of the portal's request page and list** takes in the files of the messages a requester can read (`PUBLIC_FILES`).
+- **Group & Site** has no comma before the site when a request has no group.
+
+## Phase 510 — The password manager: named in Setup, site by site, and no half passwords (built, not released)
+
+- **Why:** the owner did not see the password manager in production. It was there (Phase 422), but a desk without `VAULT_KEY` shows no trace of it: no menu entry, no role, no page. Asked again, he described what he wants to keep: "site 1 having 5 servers, 2 storages, 30 switches and any VMS software, the IP address, user name, host name and passwords", for technicians to use and for the management to watch. A check of the live version from end to end also found faults in the upload and in the written commands.
+- **Setup > Password manager** (`/admin/password-manager`) says on or off, for administrators of the whole desk only: the link is marked `wholeDesk` and `setupGroupsFor` leaves it out for a Site Administrator, and the page checks the scope itself. While off it shows the commands that switch it on; once on, what to do next. It never takes, makes or shows a key. A desk that keeps logins but has no key line any more (after going back to an earlier version) is told to put the saved copy back, not to make a new key, which would open none of them.
+- **The commands** are in `src/lib/vault/switch-on.ts`, and a test holds the deployment guide and the operations guide to them. The ones written before could join the key to the last line of a settings file without a final line end, replaced a key that was already in use when they were run twice, and wrote an empty key when the second block was pasted into a new window. The new ones refuse when a key is there, and check what they wrote. Tried on a separate production stack that was first started with a version from before the vault: the role and the rights are added, the desk is away for about 25 seconds, and the key is in no log.
+- **Site by site:** the list is ordered by customer and site, with a line over each place that counts its logins by kind (counted by the database, so it is right when the list is cut off at its limit). The list and the log can be narrowed to a site; the log names the customer and the site.
+- **Host name** (`Credential.hostname`) beside the address: in the form, the list, the search and the file. **Video management (VMS)** is a kind.
+- **The file:** thirty switches with one name are thirty logins, told apart by host name or address. Before, the second one was refused as a double. A value one of the two does not give says nothing, so a login kept without an address is still found again. A row without a system name takes its host name. Common headings are understood (Hostname, IP, IP address, Username, Device name, Device type). A file with the template's earlier columns still works.
+- **Refused, where before a wrong password was kept in silence:** a file that is not UTF-8 or has zero bytes (a UTF-16 file gave a server error), a line with more values than columns (a comma without quotes cut the password in two and could show the other half as an asset tag), a line with a lost letter (U+FFFD), and what Excel writes for a formula or a long number. Such a line is named by its number and nothing on it is shown.
+- **Schema:** `Credential.hostname`. Migration `20270105100000_phase510_credential_hostname`.
+- **Not covered:** a line with fewer values than columns is taken, as spreadsheets leave off empty values at the end of a line. A hand-typed line that ends soon after a password with a comma without quotes therefore still keeps half of it, and the preview may show the other half in another column. A leading zero that the spreadsheet dropped cannot be seen. No reminder is sent when a password is due; the list marks it. A role with the scope Site reaches the one site set on the person's page: a technician cannot be limited to several sites. Logins are not shown on the pages of an asset or a customer. The restore drill does not check the vault key. The pictures and PDF files of the guides are from before.
+- **Tests:** `src/lib/vault/switch-on.test.ts` (11), `src/lib/phase510.int.test.ts` (5), `e2e/phase510.spec.ts` (2).
+
+## Phase 511 — Staff mails in the desk's look, and two wide tables (built, not released)
+
+- **The mails to technicians and approvers look like the customers'** (`lib/mail/staff-layout.ts`, which `renderEmailHtml` now is): a banner in the organisation's colour with its logo and name, the words on a card, one button. Approve, Reject and Sign off keep their own colours. A mail is made without the settings, so it holds the standard colour and an empty place for the logo; `withMailLook` puts in the organisation's own when it is sent (`lib/mail/deliver.ts`), as is done with the name. Outlook shows no WebP, so such a logo is left out.
+- **Mails written in plain words alone** (an approval's outcome, a delegation, "Email user", a notice about a problem) get the same look in `enqueueEmail`. An address in the words of a staff mail is a link.
+- **The purchase list** lets names and dates take two lines, so the total cost is in sight on a laptop; **the month chart of the team** fits beside the menu, long names are cut with the whole name as a hint, and a late day's little menu opens to the left.
+- **Schema:** none.
+- **Tests:** `phase511.test.ts` (5), `phase511.int.test.ts` (2), `e2e/phase511.spec.ts` (1).
+
+## Phase 454 — A refused Microsoft 365 sign-in is dropped (built, not released)
+
+- **Why:** after the mailbox or its rights were changed in Microsoft, the worker went on with the token it had, for up to an hour, and every mail and poll was refused until it was restarted.
+- **A token Microsoft refuses (401 or 403) is forgotten**, so the next request signs in again. When it was older than a minute, that is tried at once, one time; a refused request did nothing, so repeating it is safe, sending included (`graphFetch` in `lib/mail/graph.ts`). A poll that stays refused signs in once. "Slow down" (429) keeps the token.
+- **Test connection** always signs in afresh.
+- **Schema:** none. **Tests:** `src/lib/phase454.int.test.ts` (11).
 
 ## Go-live (built; see docs/DEPLOYMENT.md)
 - Packaging: one Docker image (web, worker, migrations, non-root) and a production compose

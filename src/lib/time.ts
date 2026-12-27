@@ -21,6 +21,9 @@ export function formatDuration(totalMinutes: number) {
   return sign + parts.join(" ");
 }
 
+/** Phase 509: the standard format. The language data writes "Sept" where the lists, charts and mails have "Sep". */
+const standard = (date: Date, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-IN", options).format(date).replace("Sept", "Sep");
+
 /**
  * A date and time in the organisation's format (Instance settings), in the given zone; `pattern`
  * uses another format instead (a person's own, for a mail sent to them alone).
@@ -28,14 +31,14 @@ export function formatDuration(totalMinutes: number) {
 export function formatDateTime(date: Date | null | undefined, timeZone = viewerTimeZone(), pattern: DateTimeFormat = currentDateTimeFormat()) {
   if (!date) return "—";
   if (pattern !== "default") return formatReportDate(date, pattern, timeZone);
-  return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone }).format(date);
+  return standard(date, { dateStyle: "medium", timeStyle: "short", timeZone });
 }
 
 /** Phase 241: a day without its time, in the same format as formatDateTime ("18 Nov 2026" on the default). */
 export function formatDate(date: Date | null | undefined, timeZone = viewerTimeZone(), pattern: DateTimeFormat = currentDateTimeFormat()) {
   if (!date) return "—";
   if (pattern !== "default") return formatReportDate(date, DATE_ONLY_FORMATS[pattern], timeZone);
-  return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone }).format(date);
+  return standard(date, { dateStyle: "medium", timeZone });
 }
 
 /** Phase 243: a time without its day, in the same format as formatDateTime ("9:12 am" on the default). */
@@ -65,7 +68,7 @@ export function formatDateFor(person: { dateTimeFormat?: string | null; timeZone
 
 /** A format as a picker shows it: the given moment in that pattern. */
 export function dateTimeFormatExample(pattern: DateTimeFormat, date: Date, timeZone = viewerTimeZone()) {
-  if (pattern === "default") return `Standard: ${new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone }).format(date)}`;
+  if (pattern === "default") return `Standard: ${standard(date, { dateStyle: "medium", timeStyle: "short", timeZone })}`;
   return formatReportDate(date, pattern, timeZone);
 }
 
@@ -82,6 +85,9 @@ export function daysAgo(days: number) {
 export function appTimeZone() {
   return process.env.APP_TIME_ZONE || process.env.TZ || "Asia/Kolkata";
 }
+
+/** Phase 507: the day it is now in that zone, as "2026-12-27" (for file names and day boxes; the server's clock is still on yesterday until 5:30 am in India). */
+export const todayIso = (timeZone = appTimeZone(), now = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 
 /**
  * The zone the signed-in person reads and types dates in: their own (My account) on their

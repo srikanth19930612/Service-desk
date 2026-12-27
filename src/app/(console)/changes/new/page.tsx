@@ -5,6 +5,7 @@ import { can, requireUser } from "@/lib/auth/session";
 import { loadChangeOptions } from "@/lib/changes/options";
 import { parseTemplateDefaults, parseTemplateTasks, templateWorkflowAllowed } from "@/lib/changes/templates";
 import { db } from "@/lib/db";
+import { requestRef } from "@/lib/requests/refs";
 import { requestWhereFor } from "@/lib/requests/scope";
 import { saveChange } from "../actions";
 import { ChangeForm } from "../change-form";
@@ -66,7 +67,7 @@ export default async function NewChangePage({ searchParams }: PageProps<"/change
   const hint =
     source || fromProblem || template ? (
       <>
-        {source ? <span className="block">Starting from request #{source.number}; it will be linked as the request that started this change.</span> : null}
+        {source ? <span className="block">Starting from request {await requestRef(source.number)}; it will be linked as the request that started this change.</span> : null}
         {fromProblem ? <span className="block">Starting from problem {problemRef}; it will be linked to this change.</span> : null}
         {template ? (
           <span role="status" className={cx("block", standard && "text-green-700")}>

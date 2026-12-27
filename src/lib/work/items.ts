@@ -6,6 +6,7 @@ import { notifyTaskSaved, notifyTimeLogged, shapeOfProjectTask, shapeOfTask, tas
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { dayText } from "@/lib/history-values";
 import { LIVE_TASK } from "@/lib/projects/trash";
 import { removeFiles } from "@/lib/storage";
 import { appUrl } from "@/lib/mail/outbox";
@@ -184,7 +185,7 @@ async function notifyTaskOwner(tx: Tx, owner: Owner, task: { title: string; owne
   await notifyEvent(
     tx,
     "task.assigned.owner",
-    { "task.title": task.title, "task.parent": parent.label, "task.dueBy": task.dueAt ? task.dueAt.toISOString().slice(0, 10) : "—", "user.name": user.name, "actor.name": actor.name ?? "The service desk" },
+    { "task.title": task.title, "task.parent": parent.label, "task.dueBy": dayText(task.dueAt), "user.name": user.name, "actor.name": actor.name ?? "The service desk" },
     [user.email],
     { entityType: OWNERS[owner.kind].entity, entityId: owner.id, link: { label: "Open it", url: parent.url } },
   );

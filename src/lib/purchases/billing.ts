@@ -3,6 +3,7 @@
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { dayText } from "@/lib/history-values";
 import { formatMoney } from "@/lib/money";
 import { getSetting } from "@/lib/settings";
 import { notifyOrderParties } from "./notices";
@@ -60,7 +61,7 @@ export async function addInvoice(orderId: string, input: z.input<typeof InvoiceS
     await notifyOrderParties(tx, orderId, "purchase.invoice.parties", actor, {
       "invoice.number": row.number,
       "invoice.amount": money(r.data.amount),
-      "invoice.dueDate": r.data.dueDate ? r.data.dueDate.toISOString().slice(0, 10) : "no due date",
+      "invoice.dueDate": r.data.dueDate ? dayText(r.data.dueDate) : "no due date",
     });
     return row;
   });

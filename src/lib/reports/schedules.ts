@@ -2,7 +2,7 @@
 // email holds a short summary and a link that needs sign-in (no public links, no attachments).
 import { loadUserContext } from "@/lib/auth/user-context";
 import { db } from "@/lib/db";
-import { appUrl, enqueueEmail } from "@/lib/mail/outbox";
+import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
 import { scopeFor } from "@/lib/permissions";
 import { formatDateTimeFor } from "@/lib/time";
 import { ReportConfigSchema } from "./config";
@@ -11,7 +11,6 @@ import { cellText, type ReportLook } from "./format";
 import { EMPTY, runReport, type ReportResult } from "./run";
 import { getSetting } from "@/lib/settings";
 import { nextRunAfter, type ScheduleTiming } from "./schedule-time";
-import { nameSpan } from "@/lib/instance";
 import { listOf, logPii, reportPiiFields } from "@/lib/privacy/pii-log";
 
 export class ScheduleError extends Error {}
@@ -57,14 +56,11 @@ export function summaryTable(r: ReportResult, look: ReportLook, max = 25): strin
 
 function emailHtml(title: string, note: string, table: string[][], url: string) {
   const [head, ...rows] = table;
-  const th = head.map((h) => `<th style="text-align:left;padding:6px 8px;border-bottom:1px solid #e2e8f0;font-size:12px;color:#64748b">${esc(h)}</th>`).join("");
-  const tr = rows.map((r) => `<tr>${r.map((c) => `<td style="padding:6px 8px;border-bottom:1px solid #f1f5f9;font-size:13px">${esc(c)}</td>`).join("")}</tr>`).join("");
-  return `<!doctype html><html><body style="font-family:Arial,sans-serif;color:#0f172a;background:#f8fafc;padding:24px">
-<div style="max-width:680px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:24px">
-<h2 style="margin:0 0 8px;font-size:18px">${esc(title)}</h2><p style="margin:0 0 16px;color:#64748b;font-size:13px">${esc(note)}</p>
-<table style="border-collapse:collapse;width:100%"><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>
-<p style="margin:20px 0"><a href="${esc(url)}" style="background:#4f46e5;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;display:inline-block">Open the full report</a></p>
-<p style="margin:16px 0 0;color:#64748b;font-size:12px">${nameSpan()} · sign-in required · you receive this because the report owner scheduled it for you.</p></div></body></html>`;
+  const th = head.map((h) => `<th style="text-align:left;padding:6px 8px;border-bottom:1px solid #cbd5e1;font-size:12px">${esc(h)}</th>`).join("");
+  const tr = rows.map((r) => `<tr>${r.map((c) => `<td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;font-size:13px">${esc(c)}</td>`).join("")}</tr>`).join("");
+  // Phase 507: in the staff mails' own layout, for a phone and a dark page too; a wide table scrolls inside its own box.
+  const box = `<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%"><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table></div>`;
+  return renderEmailHtml(title, [note, { html: box }, "You receive this because the report's owner scheduled it for you. Sign in to open the full report."], { label: "Open the full report", url });
 }
 
 /**

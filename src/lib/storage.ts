@@ -4,7 +4,8 @@ import { randomBytes } from "node:crypto";
 import { lstat, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { assertStorable, assertStorableBytes, uploadRefusal } from "@/lib/scan/service";
-import { MAX_FILE_BYTES, MAX_FILES, MAX_TOTAL_BYTES } from "@/lib/upload-limits";
+import { getSetting } from "@/lib/settings";
+import { extensionsOf, STANDARD_FILE_RULES, type FileRules } from "@/lib/upload-limits";
 
 export { MAX_FILE_BYTES, MAX_FILES, MAX_TOTAL_BYTES } from "@/lib/upload-limits";
 
@@ -27,19 +28,21 @@ export type StoredFile = { storageKey: string; fileName: string; mimeType: strin
 /** Phase 420: a file a mail carries; with `cid` it is a picture the mail's HTML shows in place. */
 export type MailFile = StoredFile & { cid?: string };
 
-/** Returns an error message when the files break the limits, otherwise null. */
-export function validateFiles(files: File[]): string | null {
+/** Returns an error message when the files break the limits, otherwise null. Phase 503: the limits are a setting. */
+export function validateFiles(files: File[], rules: FileRules = STANDARD_FILE_RULES): string | null {
   const real = files.filter((f) => f.size > 0);
-  if (real.length > MAX_FILES) return `Attach at most ${MAX_FILES} files.`;
+  const alsoBlocked = new Set(extensionsOf(rules.alsoBlocked));
+  if (real.length > rules.maxFiles) return `Attach at most ${rules.maxFiles} ${rules.maxFiles === 1 ? "file" : "files"}.`;
   let total = 0;
   for (const f of real) {
-    if (f.size > MAX_FILE_BYTES) return `${f.name} is larger than 10 MB.`;
+    if (f.size > rules.maxFileMb * 1024 * 1024) return `${f.name} is larger than ${rules.maxFileMb} MB.`;
     // SEC-25: the type is judged on the name the file is kept and downloaded under, so a trailing dot
     // or space ("a.exe.") or a name cut short at 150 characters cannot hide it.
-    if (BLOCKED_EXTENSIONS.has(extensionOf(storedName(f.name)))) return `${f.name}: this file type is not allowed.`;
+    const ending = extensionOf(storedName(f.name)).toLowerCase();
+    if (BLOCKED_EXTENSIONS.has(ending) || alsoBlocked.has(ending)) return `${f.name}: this file type is not allowed.`;
     total += f.size;
   }
-  if (total > MAX_TOTAL_BYTES) return "Attachments are larger than 25 MB in total.";
+  if (total > rules.maxTotalMb * 1024 * 1024) return `Attachments are larger than ${rules.maxTotalMb} MB in total.`;
   return null;
 }
 
@@ -49,7 +52,7 @@ export function validateFiles(files: File[]): string | null {
  * or null. A file that passed here is not sent to the scanner again when it is stored.
  */
 export async function checkFiles(files: File[]): Promise<string | null> {
-  return validateFiles(files) ?? (await uploadRefusal(files));
+  return validateFiles(files, await getSetting("fileRules")) ?? (await uploadRefusal(files));
 }
 
 /**

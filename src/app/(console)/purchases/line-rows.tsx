@@ -74,7 +74,8 @@ export function PurchaseLineRows({ lines, options }: { lines: FormLine[]; option
   const full = rows >= PURCHASE_MAX_LINES;
   return (
     <>
-      <div className="overflow-x-auto rounded border border-sd-border bg-white">
+      {/* Phase 508: relative, so that the heading for screen readers alone scrolls with the table and does not widen a phone's page. */}
+      <div className="relative overflow-x-auto rounded border border-sd-border bg-white">
         <table className="min-w-full text-[0.8667rem]">
           <thead className="border-b border-sd-border text-left text-xs font-medium text-sd-muted">
             <tr>

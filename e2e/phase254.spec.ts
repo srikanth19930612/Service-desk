@@ -12,8 +12,8 @@ test("a requesters scope leaves technicians out of Request for, a users scope le
   await signIn(page, E2E_ADMIN_EMAIL, process.env.E2E_ADMIN_PASSWORD!);
   await page.goto("/admin/portal-settings");
   const scope = () => page.getByLabel("Raise requests on behalf of", { exact: true });
-  await expect(scope().locator("option")).toHaveText(["Requesters in same department", "Requesters in same site", "All requesters", "Users in same department", "Users in same site", "All users"]);
-  await expect(page.getByLabel("People they can add", { exact: true }).locator("option")).toHaveCount(6);
+  await expect(scope().locator("option")).toHaveText(["Requesters in same department", "Requesters in same site", "Requesters of the same customer", "All requesters", "Users in same department", "Users in same site", "All users"]);
+  await expect(page.getByLabel("People they can add", { exact: true }).locator("option")).toHaveCount(7);
   const before = { on: await page.getByLabel(ON_BEHALF).isChecked(), scope: await scope().inputValue() };
   const save = async (on: boolean, value: string) => {
     await page.goto("/admin/portal-settings");

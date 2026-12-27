@@ -5,7 +5,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { renderEmailHtml } from "@/lib/mail/outbox";
 import { enqueueEmailFor, type MailPerson } from "@/lib/mail/personal";
-import { NOTIFICATION_EVENTS, renderTemplate } from "@/lib/requests/notification-events";
+import { NOTIFICATION_EVENTS, renderTemplate, subjectLine } from "@/lib/requests/notification-events";
 
 type Tx = Prisma.TransactionClient | typeof db;
 
@@ -46,7 +46,7 @@ export async function notifyEvent(
     { to: recipients, entityType: entity.entityType, entityId: entity.entityId, autoReply: entity.autoReply, notificationEvent: event },
     (person) => {
       const v = typeof values === "function" ? values(person) : values;
-      const subject = renderTemplate(row?.subject ?? def.subject, v).replace(/\s+/g, " ").trim();
+      const subject = subjectLine(renderTemplate(row?.subject ?? def.subject, v));
       const text = renderTemplate(row?.body ?? def.body, v);
       const linked = link ? `${text}\n\n${link.url}` : text;
       const full = buttons ? `${linked}\n\n${buttons.text}` : linked;

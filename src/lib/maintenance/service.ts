@@ -6,18 +6,20 @@ import * as z from "zod";
 import { DateTime } from "luxon";
 import type { MaintenanceKind, Prisma } from "@/generated/prisma/client";
 import { createScheduledActivity } from "@/lib/activities";
-import { createChange } from "@/lib/changes/service";
+import { changeRef, createChange } from "@/lib/changes/service";
 import { occurrences, type WindowDef } from "@/lib/changes/windows";
 import { db } from "@/lib/db";
 import { NUMBER_SEQUENCE } from "./numbering";
 import { parseDefaults } from "@/lib/requests/form-fields";
 import { recordHistory } from "@/lib/requests/history";
+import { requestRef } from "@/lib/requests/refs";
 import { createRequest, SYSTEM_ACTOR } from "@/lib/requests/service";
 import { activeSettable } from "@/lib/automation/active-values";
 import { SETTABLE_FIELDS } from "@/lib/requests/rules";
 import { saveTask } from "@/lib/requests/service-extras";
 import { linkRequestAsset } from "@/lib/cmdb/links";
-import { MAX_FILES, MAX_TOTAL_BYTES, readStoredFile, removeFiles, saveBuffer, storedFiles, type StoredFile } from "@/lib/storage";
+import { getSetting } from "@/lib/settings";
+import { readStoredFile, removeFiles, saveBuffer, storedFiles, type StoredFile } from "@/lib/storage";
 export { storedFiles } from "@/lib/storage";
 
 export class MaintenanceError extends Error {
@@ -185,10 +187,11 @@ export async function saveSchedule(id: string | null, input: MaintenanceInput, a
     data.resolution = null;
     attachments = [];
   }
-  if (attachments.length > MAX_FILES) throw new MaintenanceError(`At most ${MAX_FILES} attachments.`, { files: [`At most ${MAX_FILES} attachments.`] });
+  const { maxFiles, maxTotalMb } = await getSetting("fileRules");
+  if (attachments.length > maxFiles) throw new MaintenanceError(`At most ${maxFiles} attachments.`, { files: [`At most ${maxFiles} attachments.`] });
   // Every request raised gets a copy, so the schedule keeps to the limit of one upload.
-  if (attachments.reduce((n, f) => n + f.size, 0) > MAX_TOTAL_BYTES) {
-    throw new MaintenanceError(`Attachments may total ${Math.round(MAX_TOTAL_BYTES / 1024 / 1024)} MB at most.`, { files: [`Attachments may total ${Math.round(MAX_TOTAL_BYTES / 1024 / 1024)} MB at most.`] });
+  if (attachments.reduce((n, f) => n + f.size, 0) > maxTotalMb * 1024 * 1024) {
+    throw new MaintenanceError(`Attachments may total ${maxTotalMb} MB at most.`, { files: [`Attachments may total ${maxTotalMb} MB at most.`] });
   }
   // A request starts in a status of its own life; completed ones would skip the work.
   if (data.requestFields.statusId) {
@@ -365,6 +368,7 @@ async function copyFiles(files: StoredFile[]) {
   return copies;
 }
 
+/** `label` is what the schedule's history keeps, always in this form ("request #35"). */
 type Raised = { label: string; id: string; number: number | null };
 
 /** Raises the record for one run. Goes through the normal services so SLAs, rules and auto-assign apply. */
@@ -478,7 +482,9 @@ export async function generateNow(id: string, actorId: string, now = new Date())
   }
   await audit(db, s.id, actorId, "maintenance.generated", `Raised ${what.label}`);
   await logRun(s, now, true, what);
-  return what.label;
+  // Phase 509: the person is told its reference.
+  if (what.number === null) return what.label;
+  return s.kind === "CHANGE" ? `change ${await changeRef(what.number)}` : `request ${await requestRef(what.number)}`;
 }
 
 /** Logs a run (the record raised, or why not) and keeps the schedule's last outcome. */

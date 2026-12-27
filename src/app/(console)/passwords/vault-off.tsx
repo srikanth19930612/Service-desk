@@ -9,7 +9,7 @@ export function VaultOff() {
         Passwords are sealed with a key of their own, which lives only in the server&apos;s configuration (<code>VAULT_KEY</code>). No key is set yet, so nothing can be kept here.
       </p>
       <p>
-        The person who looks after the server sets it once: the deployment guide, section &quot;Passwords&quot;, has the two commands. Keep a copy of the key away from the server: without it the kept passwords
+        The person who looks after the server sets it once: an administrator finds the steps under Setup &gt; Password manager, and they are in the deployment guide, section &quot;Passwords&quot;. Keep a copy of the key away from the server: without it the kept passwords
         cannot be read by anyone, ever.
       </p>
     </Card>

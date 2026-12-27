@@ -58,9 +58,11 @@ const SHARED_SAVE_RIGHTS = new Map<string, string>([
   ["assets", "admin.assets"],
   ["operations", "admin.assets"],
   ["appearance", "admin.organization"],
+  ["fileRules", "admin.users"],
+  ["signInRules", "admin.users"],
 ]);
 
-type SharedSaveKey = "requests" | "closure" | "approvals" | "portal" | "survey" | "solutions" | "itsm" | "assets" | "operations" | "appearance";
+type SharedSaveKey = "requests" | "closure" | "approvals" | "portal" | "survey" | "solutions" | "itsm" | "assets" | "operations" | "appearance" | "fileRules" | "signInRules";
 
 export async function saveSettingsForm(key: SharedSaveKey, _: FormState, formData: FormData): Promise<FormState> {
   // Solutions have their own page and action (Setup > Solution configuration).
@@ -75,6 +77,7 @@ export async function saveSettingsForm(key: SharedSaveKey, _: FormState, formDat
   await saveSetting(key, parsed.data as never);
   await audit({ actorId: admin.id, action: "update", entityType: `Setting.${key}`, changes: parsed.data as object });
   if (key === "appearance") revalidatePath("/", "layout");
-  revalidatePath(portalArea ? "/admin/portal-settings" : key === "itsm" ? "/admin/itsm-settings" : key === "assets" ? "/admin/asset-settings" : key === "operations" ? "/admin/operations-settings" : "/admin/request-settings");
+  if (key === "fileRules" || key === "signInRules") revalidatePath("/admin/sign-in-rules");
+  else revalidatePath(portalArea ? "/admin/portal-settings" : key === "itsm" ? "/admin/itsm-settings" : key === "assets" ? "/admin/asset-settings" : key === "operations" ? "/admin/operations-settings" : "/admin/request-settings");
   return { ok: true, message: "Settings saved." };
 }

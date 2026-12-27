@@ -60,6 +60,7 @@ export async function runReport(config: ReportConfig, user: CurrentUser): Promis
   const group2 = config.groupBy2 ? ds.groups.find((g) => g.key === config.groupBy2) : undefined;
   const measure = config.measure === "count" ? null : ds.measures.find((m) => m.key === config.measure);
   if ((config.type === "summary" || config.type === "matrix") && !group) return { ok: false, error: missing("grouping", config.groupBy) };
+  if (config.type === "matrix" && !config.groupBy2) return { ok: false, error: "A matrix report needs a second grouping for its columns. Choose one in \"Then by (matrix columns)\"." };
   if (config.type === "matrix" && !group2) return { ok: false, error: missing("grouping", config.groupBy2) };
   if (config.measure !== "count" && !measure) return { ok: false, error: missing("measure", config.measure) };
   const dateField = config.dateField ?? ds.dates[0]?.key;

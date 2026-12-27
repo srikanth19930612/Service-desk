@@ -53,6 +53,7 @@ export function RequestFields({
   config,
   requester,
   showAttachments,
+  fileHint = "",
   assets,
   slaOptions,
   layout = DEFAULT_FORM_LAYOUT,
@@ -74,6 +75,8 @@ export function RequestFields({
   config: FieldConfig;
   requester: { id: string; name: string; email: string } | null;
   showAttachments: boolean;
+  /** Phase 503: the file limits in words (Setup > Sign-in and file rules). */
+  fileHint?: string;
   /** Assets to link to a new request (the new form only; a request's assets are linked on its page). */
   assets?: { value: string; label: string }[];
   /** Service requests, when Request settings let people pick the SLA: the SLAs to pick from. */
@@ -330,7 +333,7 @@ export function RequestFields({
         );
       case "attachments":
         return showAttachments ? (
-          <Field label="Attachments" name="files" hint={portal ? "Screenshots or documents. Up to 10 files, 10 MB each, 25 MB together." : "Up to 10 files, 10 MB each, 25 MB together."}>
+          <Field label="Attachments" name="files" hint={portal ? `Screenshots or documents. ${fileHint}`.trim() : fileHint}>
             <FileDrop id="files" />
             <FieldError name="files" />
           </Field>

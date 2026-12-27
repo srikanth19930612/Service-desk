@@ -21,11 +21,12 @@ const P = "INTP344 ";
 let groupA = "";
 let groupB = "";
 
-const page = (o: Partial<{ id: string; userGroupIds: string[]; isDefault: boolean; isActive: boolean; sortOrder: number; name: string }>) => ({
+const page = (o: Partial<{ id: string; userGroupIds: string[]; customerIds: string[]; isDefault: boolean; isActive: boolean; sortOrder: number; name: string }>) => ({
   id: o.id ?? o.name ?? "x",
   name: o.name ?? o.id ?? "x",
   userGroupIds: o.userGroupIds ?? [],
   isDefault: o.isDefault ?? false,
+  customerIds: o.customerIds ?? [],
   isActive: o.isActive ?? true,
   sortOrder: o.sortOrder ?? 0,
 });
@@ -57,6 +58,11 @@ describe("which page a requester gets", () => {
     ];
     expect(pickPortalPage(pages, ["g1"])?.name).toBe("a-early");
     expect(pickPortalPage(pages, ["g9"])?.name).toBe("default");
+    // Phase 500: a page shared with their customer counts the same way.
+    const forCustomer = [...pages, page({ name: "customer page", customerIds: ["c1"], sortOrder: 0 })];
+    expect(pickPortalPage(forCustomer, ["g1"], "c1")?.name).toBe("customer page");
+    expect(pickPortalPage(forCustomer, ["g1"], "c2")?.name).toBe("a-early");
+    expect(pickPortalPage(forCustomer, [], null)?.name).toBe("default");
     // Same order number: by name.
     expect(pickPortalPage([page({ name: "zeta", userGroupIds: ["g1"] }), page({ name: "alpha", userGroupIds: ["g1"] })], ["g1"])?.name).toBe("alpha");
   });
@@ -67,7 +73,7 @@ describe("which page a requester gets", () => {
     expect(pickPortalPage([], ["g1"])).toBeNull();
     // A page with no groups that is not the default reaches no one.
     expect(pickPortalPage([page({ name: "draft" })], [])).toBeNull();
-    expect([accessLevel(page({ isDefault: true })), accessLevel(page({ userGroupIds: ["g1"] })), accessLevel(page({}))]).toEqual(["all", "groups", "none"]);
+    expect([accessLevel(page({ isDefault: true })), accessLevel(page({ userGroupIds: ["g1"] })), accessLevel(page({ customerIds: ["c1"] })), accessLevel(page({}))]).toEqual(["all", "groups", "groups", "none"]);
   });
 });
 

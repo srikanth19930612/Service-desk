@@ -61,6 +61,9 @@ const COLUMN_INCLUDE: Record<string, Prisma.PurchaseOrderInclude> = {
 };
 const CARD_INCLUDE = { requestedBy: { select: { name: true } }, vendor: { select: { name: true } }, lines: LINES } satisfies Prisma.PurchaseOrderInclude;
 
+/** Phase 511: columns that stay on one line. The others may take two, so the total cost is in sight on a laptop. */
+const ONE_LINE = new Set(["total", "status", "request"]);
+
 export default async function PurchasesPage({ searchParams }: PageProps<"/purchases">) {
   const user = await requireUser();
   const sp = await searchParams;
@@ -287,7 +290,7 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
                     </Link>
                   )}
                 </Td>
-                <Td className="min-w-[14rem]">
+                <Td className="min-w-[11rem]">
                   {trash ? (
                     <span className="font-semibold text-sd-title">{p.title}</span>
                   ) : (
@@ -298,7 +301,7 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
                 </Td>
                 {trash ? <Td className="whitespace-nowrap">{deletedTime(p)}</Td> : null}
                 {columns.map((col) => (
-                  <Td key={col.key} className={cx("whitespace-nowrap", col.key === "total" && "tabular-nums")}>
+                  <Td key={col.key} className={cx(ONE_LINE.has(col.key) ? "whitespace-nowrap" : "min-w-[7.5rem]", col.key === "total" && "tabular-nums")}>
                     {fieldOf(list.fieldDefs, col.key)
                       ? fieldText(fieldOf(list.fieldDefs, col.key)!, p.customFields) || <span className="text-slate-400">—</span>
                       : col.key === "total"

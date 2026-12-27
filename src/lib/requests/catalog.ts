@@ -55,6 +55,8 @@ export const VisibilitySchema = z.object({
   userGroupIds: z.array(z.string()).default([]),
   siteIds: z.array(z.string()).default([]),
   departmentIds: z.array(z.string()).default([]),
+  /** Phase 500: the people of these customers. */
+  customerIds: z.array(z.string()).default([]),
 });
 export type Visibility = z.infer<typeof VisibilitySchema>;
 
@@ -65,18 +67,19 @@ const safe = <T>(schema: z.ZodType<T>, json: unknown, fallback: T): T => {
 export const parseQuestions = (json: unknown) => safe(QuestionsSchema, json, []);
 export const parseApprovalConfig = (json: unknown) => safe(ApprovalConfigSchema, json, []);
 export const parseTaskTemplates = (json: unknown) => safe(TaskTemplatesSchema, json, []);
-export const parseVisibility = (json: unknown) => safe(VisibilitySchema, json, { userGroupIds: [], siteIds: [], departmentIds: [] });
+export const parseVisibility = (json: unknown) => safe(VisibilitySchema, json, { userGroupIds: [], siteIds: [], departmentIds: [], customerIds: [] });
 
 /**
  * True when a requester may use the template. An empty visibility means everyone;
- * otherwise matching any listed group, site or department is enough.
+ * otherwise matching any listed group, site, department or customer is enough.
  */
-export function isVisibleTo(v: Visibility, user: { siteId: string | null; departmentId: string | null; userGroupIds: string[] }) {
-  if (!v.userGroupIds.length && !v.siteIds.length && !v.departmentIds.length) return true;
+export function isVisibleTo(v: Visibility, user: { siteId: string | null; departmentId: string | null; customerId: string | null; userGroupIds: string[] }) {
+  if (!v.userGroupIds.length && !v.siteIds.length && !v.departmentIds.length && !v.customerIds.length) return true;
   return (
     v.userGroupIds.some((g) => user.userGroupIds.includes(g)) ||
     Boolean(user.siteId && v.siteIds.includes(user.siteId)) ||
-    Boolean(user.departmentId && v.departmentIds.includes(user.departmentId))
+    Boolean(user.departmentId && v.departmentIds.includes(user.departmentId)) ||
+    Boolean(user.customerId && v.customerIds.includes(user.customerId))
   );
 }
 

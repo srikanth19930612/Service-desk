@@ -1,7 +1,8 @@
 // Phase 195: the purchase order list's Data Export (CSV), as the reference has it: all the orders
 // the person may see (up to 10,000), the current view's, or the rows ticked in it. Pure: the route
 // (src/app/(console)/purchases/export/route.ts) reads the orders and hands them here.
-import { csvLine } from "@/lib/csv-out";
+import { csvLine, csvMoment } from "@/lib/csv-out";
+import { todayIso } from "@/lib/time";
 import { formatCustomValue, parseValues, type CustomFieldDef } from "@/lib/requests/custom-fields";
 import { PURCHASE_STATUS_LABEL } from "@/lib/purchases/labels";
 import { itemNames } from "@/lib/purchases/list";
@@ -81,11 +82,13 @@ export type ExportContext = {
   prefix: string;
   /** The desk's currency, for orders without their own. */
   currency: string;
+  /** The zone the person reads times in. */
+  zone: string;
   /** The order's additional fields (Setup), as columns after the order's own. */
   defs: Pick<CustomFieldDef, "key" | "label" | "type" | "options">[];
 };
 
-// Calendar days (required by, expected) as the list shows them; moments in UTC, as the request export writes them.
+// Calendar days (required by, expected) as the list shows them; moments in the person's zone, as the request export writes them.
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
 
 /** One order's line: `total` is its total cost (lines, discount, taxes, shipping, adjustment), `request` the service request's reference. */
@@ -99,12 +102,12 @@ export function purchaseExportRow(p: ExportOrder, total: number, request: string
     p.requestedBy?.name,
     p.owner?.name,
     p.approvedBy?.name,
-    p.createdAt,
+    csvMoment(p.createdAt, ctx.zone),
     day(p.requiredBy),
     day(p.expectedAt),
-    p.orderedAt,
-    p.closedAt,
-    p.updatedAt,
+    csvMoment(p.orderedAt, ctx.zone),
+    csvMoment(p.closedAt, ctx.zone),
+    csvMoment(p.updatedAt, ctx.zone),
     p.costCenter?.name,
     p.glCode?.name,
     itemNames(p.lines ?? [], "costCenter", p.costCenter).join(", "),
@@ -122,5 +125,5 @@ export function purchaseCsv(lines: string[], ctx: Pick<ExportContext, "defs">): 
   return "﻿" + [csvLine([...PURCHASE_EXPORT_HEADER, ...ctx.defs.map((d) => d.label)]), ...lines].join("\r\n");
 }
 
-/** The file's name: the day it was made. */
-export const purchaseExportName = (now: Date) => `purchase-orders-${now.toISOString().slice(0, 10)}.csv`;
+/** The file's name: the day it was made, where the person is. */
+export const purchaseExportName = (now: Date, zone: string) => `purchase-orders-${todayIso(zone, now)}.csv`;

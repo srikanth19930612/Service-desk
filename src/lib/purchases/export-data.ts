@@ -50,7 +50,7 @@ export async function purchaseExportCsv(user: CurrentUser, params: Record<string
     getSetting("requests"),
     recordFieldDefs("PURCHASE"),
   ]);
-  const ctx = { prefix: settings.purchasePrefix, currency: settings.currency, defs };
+  const ctx = { prefix: settings.purchasePrefix, currency: settings.currency, defs, zone };
   return purchaseCsv(
     rows.map((p) => purchaseExportRow(p, orderTotal(p.lines, p), p.request ? formatRef(p.request, requestSettings) : null, ctx)),
     ctx,

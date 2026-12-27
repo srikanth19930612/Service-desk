@@ -254,11 +254,11 @@ function MonthChart({ user, days, rows, zone }: { user: Ctx["user"]; days: Day[]
         <table aria-label="Technician availability" className="min-w-full border-collapse text-[0.8rem]">
           <thead className="text-center text-sd-muted">
             <tr>
-              <th rowSpan={2} className="sticky left-0 z-10 min-w-40 border-b border-sd-border bg-white px-3 py-1 text-left font-medium">
+              <th rowSpan={2} className="sticky left-0 z-10 w-44 min-w-36 border-b border-sd-border bg-white px-3 py-1 text-left font-medium">
                 Technician
               </th>
               {days.map((d) => (
-                <th key={d.toISODate()} scope="col" className="w-7 min-w-7 px-0 pt-1 font-normal">
+                <th key={d.toISODate()} scope="col" className="min-w-[1.375rem] px-0 pt-1 font-normal">
                   {d.toFormat("ccccc")}
                 </th>
               ))}
@@ -281,14 +281,16 @@ function MonthChart({ user, days, rows, zone }: { user: Ctx["user"]; days: Day[]
             ) : null}
             {rows.map((r) => (
               <tr key={r.id} className="border-b border-slate-100 hover:bg-indigo-50/40">
-                <th scope="row" className="sticky left-0 z-10 bg-white px-3 py-1 text-left font-normal text-sd-text">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span aria-hidden className={cx("h-2 w-2 rounded-full", r.online ? "bg-emerald-500" : "bg-slate-300")} />
-                    {r.name}
+                <th scope="row" className="sticky left-0 z-10 max-w-44 bg-white px-3 py-1 text-left font-normal text-sd-text">
+                  <span className="flex items-center gap-1.5">
+                    <span aria-hidden className={cx("h-2 w-2 shrink-0 rounded-full", r.online ? "bg-emerald-500" : "bg-slate-300")} />
+                    <span className="min-w-0 truncate" title={r.name}>
+                      {r.name}
+                    </span>
                     <span className="sr-only">{r.online ? "(online)" : "(offline)"}</span>
                   </span>
                 </th>
-                {r.days.map((c) => {
+                {r.days.map((c, i) => {
                   const mark = markHref(r, c.date);
                   const label = [
                     `${r.name}, ${DateTime.fromISO(c.date).toFormat("d LLL")}`,
@@ -322,7 +324,7 @@ function MonthChart({ user, days, rows, zone }: { user: Ctx["user"]; days: Day[]
                           <summary aria-label={label} className="cursor-pointer list-none hover:bg-indigo-100/60">
                             {cell}
                           </summary>
-                          <div className="absolute left-0 z-20 mt-0.5 w-44 rounded border border-sd-border bg-white py-1 text-left shadow-lg">
+                          <div className={cx("absolute z-20 mt-0.5 w-44 rounded border border-sd-border bg-white py-1 text-left shadow-lg", i > r.days.length / 2 ? "right-0" : "left-0")}>
                             {mark ? (
                               <Link href={mark} className="block px-3 py-1 hover:bg-slate-50">
                                 Mark unavailability

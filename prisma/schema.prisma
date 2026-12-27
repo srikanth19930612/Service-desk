@@ -79,6 +79,10 @@ model Customer {
   /// The technician who looks after this customer.
   accountManagerId String?
   accountManager   User?            @relation("CustomerManager", fields: [accountManagerId], references: [id], onDelete: SetNull)
+  /// Phase 503: its own logo (a stored file) and accent colour in the portal, for its people. Empty: the desk's.
+  logoKey          String?
+  logoType         String?
+  accent           String?
   domains          CustomerDomain[]
   sites            Site[]
   people           User[]           @relation("CustomerPeople")
@@ -826,6 +830,8 @@ model PortalPage {
   description  String?
   /// User groups who get this page (ids of UserGroup; a removed group's id simply never matches).
   userGroupIds String[] @default([])
+  /// Phase 500: customers whose people get this page (ids of Customer; a removed one never matches).
+  customerIds  String[] @default([])
   /// The page for everyone a group page does not match. At most one (kept so by the admin actions).
   isDefault    Boolean  @default(false)
   isActive     Boolean  @default(true)
@@ -943,6 +949,8 @@ model Credential {
   systemName        String
   /// One of the kinds in lib/vault/kinds.ts.
   kind              String             @default("other")
+  /// Phase 510: the device's own name on the network, beside its address.
+  hostname          String?
   address           String?
   port              Int?
   username          String?

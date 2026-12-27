@@ -9,6 +9,7 @@ import { DECIDABLE_REQUEST, isDecidable } from "@/lib/my-approvals";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { dayText } from "@/lib/history-values";
 import { removeFiles } from "@/lib/storage";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
@@ -92,7 +93,7 @@ export async function saveTask(requestId: string, taskId: string | null, input: 
         await notifyEvent(
           tx,
           "task.assigned.owner",
-          { "task.title": task.title, "task.parent": `request ${formatRef(req, settings)}`, "task.dueBy": task.dueAt ? task.dueAt.toISOString().slice(0, 10) : "—", "user.name": owner.name, "actor.name": actor.name },
+          { "task.title": task.title, "task.parent": `request ${formatRef(req, settings)}`, "task.dueBy": dayText(task.dueAt), "user.name": owner.name, "actor.name": actor.name },
           [owner.email],
           { entityType: "Request", entityId: requestId, link: { label: "Open the request", url: `${appUrl()}/requests/${req.number}?tab=tasks` } },
         );
@@ -576,6 +577,11 @@ export async function mergeRequests(parentId: string, childIds: string[], actor:
   return db.$transaction(async (tx) => {
     const settings = await getSetting("requests", tx);
     const parent = await tx.request.findUniqueOrThrow({ where: { id: parentId } });
+    // Phase 507: the other customer's people could not read the request the work goes on in, nor hear when it is solved.
+    if (parent.customerId) {
+      const other = await tx.request.findFirst({ where: { id: { in: children }, customerId: { not: parent.customerId } }, select: { number: true, kind: true } });
+      if (other) throw new RequestError(`${formatRef(other, settings)} belongs to another customer than ${formatRef(parent, settings)}, so they cannot be merged. Work on each, or link them.`);
+    }
     const closed = await statusIdForKey(tx, "closed");
     for (const id of children) {
       await tx.requestTask.updateMany({ where: { requestId: id, status: { notIn: ["COMPLETED", "CANCELED"] } }, data: { status: "CANCELED" } });

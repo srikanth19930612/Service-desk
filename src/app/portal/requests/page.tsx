@@ -16,7 +16,7 @@ import { listDensityFor } from "@/lib/list-refresh-store";
 import { pageSizeOf } from "@/lib/list-table";
 import { colleagueRequests, loadPortalProfile, ownTabWhere, parseSummaryFilter, portalStatus, reporteeOnlyWhere, SUMMARY_FILTERS, visibleTemplates } from "@/lib/portal";
 import { DASHBOARD_FILTERS, dashboardFilterWhere, dashboardVisibility, parseDashboardFilter } from "@/lib/portal-dashboard";
-import { WIDER_VIEW } from "@/lib/portal-view-scope";
+import { isColleagueTab, WIDER_VIEW, type ColleagueTab } from "@/lib/portal-view-scope";
 import { headSort, headWay, isPortalSort, PORTAL_PAGE_SIZE, PORTAL_PAGE_SIZES, PORTAL_REQUEST_LIST, portalListKeep, portalSortOf, portalSortsFor } from "@/lib/portal-request-list";
 import { portalListColumns, portalRequestRows, type PortalListRow } from "@/lib/portal-request-list-store";
 import { portalViewState } from "@/lib/portal-views";
@@ -33,9 +33,9 @@ const dash = <span className="text-slate-400">—</span>;
 /** The columns that hold a date and time, kept on one line. */
 const DATE_COLUMNS = new Set(["createdAt", "lastActivityAt", "dueBy", "responseDueBy", "respondedAt", "resolvedAt", "closedAt"]);
 
-/** "department" and "site" are the one view of the colleagues' requests, keyed by what the person's scope goes by. */
-type Tab = "open" | "closed" | "department" | "site" | "team" | "shared" | "editor";
-type FixedTab = Exclude<Tab, "department" | "site">;
+/** "department", "site" and "customer" are the one view of the colleagues' requests, keyed by what the person's scope goes by. */
+type Tab = "open" | "closed" | ColleagueTab | "team" | "shared" | "editor";
+type FixedTab = Exclude<Tab, ColleagueTab>;
 
 const VIEW: Record<FixedTab, string> = {
   open: "My open requests",
@@ -69,7 +69,7 @@ export default async function MyRequestsPage({ searchParams }: PageProps<"/porta
   const editorCount = await db.request.count({ where: editorWhere });
   const tab: Tab =
     sp.tab === "closed" ? "closed" : colleaguesView && sp.tab === colleaguesView.tab ? colleaguesView.tab : sp.tab === "team" && team ? "team" : sp.tab === "shared" && sharedCount ? "shared" : sp.tab === "editor" && editorCount ? "editor" : "open";
-  const viewLabel = (t: Tab) => (t === "department" || t === "site" ? (colleaguesView?.label ?? "") : VIEW[t]);
+  const viewLabel = (t: Tab) => (isColleagueTab(t) ? (colleaguesView?.label ?? "") : VIEW[t]);
   const page = pageNumber(sp.page);
   // A cell of the home page's summary narrows the open or closed tab it belongs to.
   const asked = parseSummaryFilter(sp.filter);
@@ -87,7 +87,7 @@ export default async function MyRequestsPage({ searchParams }: PageProps<"/porta
   const tabWhere: Prisma.RequestWhereInput =
     custom && cvs.where
       ? cvs.where
-      : (tab === "department" || tab === "site") && colleagues
+      : isColleagueTab(tab) && colleagues
         ? colleagues.where
         : tab === "team" && team
           ? team
@@ -109,7 +109,7 @@ export default async function MyRequestsPage({ searchParams }: PageProps<"/porta
   const size = pageSizeOf(sp.size, PORTAL_PAGE_SIZE, PORTAL_PAGE_SIZES);
   // Until the person chooses their columns the list is as it was: the requester only in the views
   // that hold other people's requests. Their own choice shows in every view.
-  const showRequester = custom || tab === "department" || tab === "site" || tab === "team" || tab === "shared" || tab === "editor";
+  const showRequester = custom || isColleagueTab(tab) || tab === "team" || tab === "shared" || tab === "editor";
   const columns = prefs.chosen ? prefs.shown : prefs.shown.filter((c) => c.key !== "requester" || showRequester);
   const [settings, portal, { total, rows: requests }, templates] = await Promise.all([
     getSetting("requests"),
@@ -264,7 +264,7 @@ export default async function MyRequestsPage({ searchParams }: PageProps<"/porta
           head("subject", "Subject"),
           ...columns.map((c) => head(c.key, c.label)),
         ]}
-        empty={custom ? "No requests match this view." : tab === "department" || tab === "site" ? (colleaguesView?.empty ?? "") : EMPTY[tab]}
+        empty={custom ? "No requests match this view." : isColleagueTab(tab) ? (colleaguesView?.empty ?? "") : EMPTY[tab]}
       >
         {requests.map((r) => (
           <tr key={r.id}>

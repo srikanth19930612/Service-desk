@@ -11,7 +11,7 @@ import { DateTime } from "luxon";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { colleagueRequests, reporteeOnlyWhere } from "@/lib/portal";
-import { WIDER_VIEW } from "@/lib/portal-view-scope";
+import { WIDER_VIEW, type ColleagueTab, type ScopeArea } from "@/lib/portal-view-scope";
 import { portalStatus, type StatusWording } from "@/lib/portal-history";
 import { portalRequestPageOf } from "@/lib/portal-request-page";
 import { getSetting } from "@/lib/settings";
@@ -31,7 +31,7 @@ export function dashboardRequestWhere(userId: string): Prisma.RequestWhereInput 
 }
 
 /** The dashboard's views: the person's own, and the wider ones the portal list also has. */
-export type DashboardView = "mine" | "department" | "site" | "team";
+export type DashboardView = "mine" | ColleagueTab | "team";
 
 /**
  * The requests one view counts, said twice: as a query condition, and as the same condition in SQL
@@ -40,6 +40,16 @@ export type DashboardView = "mine" | "department" | "site" | "team";
  */
 export type DashboardScope = { view: DashboardView; label: string; tab: string; where: Prisma.RequestWhereInput; sql: Prisma.Sql };
 
+/** The columns a scope may compare, as the SQL names them. */
+const AREA_COLUMN: Record<keyof ScopeArea, Prisma.Sql> = { departmentId: Prisma.sql`r."departmentId"`, siteId: Prisma.sql`r."siteId"`, customerId: Prisma.sql`r."customerId"` };
+
+/** A scope's area as SQL. An area that compares nothing would count the whole desk, so it is refused. */
+export function areaSql(area: ScopeArea): Prisma.Sql {
+  const parts = (Object.keys(AREA_COLUMN) as (keyof ScopeArea)[]).flatMap((k) => (area[k] ? [Prisma.sql`${AREA_COLUMN[k]} = ${area[k]}`] : area[k] === null ? [Prisma.sql`${AREA_COLUMN[k]} IS NULL`] : []));
+  if (!area.departmentId && !area.siteId && !area.customerId) throw new Error("A colleagues' view needs a department, a site or a customer.");
+  return Prisma.join(parts, " AND ");
+}
+
 /** The person's own requests (Phase 358). */
 export function ownScope(userId: string): DashboardScope {
   return { view: "mine", label: "My dashboard", tab: "open", where: dashboardRequestWhere(userId), sql: Prisma.sql`r."requesterId" = ${userId} AND NOT r."isDeleted"` };
@@ -47,21 +57,20 @@ export function ownScope(userId: string): DashboardScope {
 
 /**
  * The wider views the person has, in the order of the list's tabs: their colleagues' requests
- * (department, department at site, or site, by their scope) and their team's. Each is the where of
+ * (department, department at site, site, or customer, by their scope) and their team's. Each is the where of
  * the list tab of the same name; the SQL says the same thing, own requests left out as there.
  */
 export async function widerScopes(userId: string): Promise<DashboardScope[]> {
   const [colleagues, team] = await Promise.all([colleagueRequests(userId), reporteeOnlyWhere(userId)]);
   const out: DashboardScope[] = [];
   if (colleagues) {
-    const { departmentId, siteId } = colleagues.area;
     const view = WIDER_VIEW[colleagues.scope];
     out.push({
       view: view.tab,
       label: view.label,
       tab: view.tab,
       where: colleagues.where,
-      sql: Prisma.sql`NOT r."isDeleted"${departmentId ? Prisma.sql` AND r."departmentId" = ${departmentId}` : Prisma.empty}${siteId ? Prisma.sql` AND r."siteId" = ${siteId}` : Prisma.empty} AND NOT (r."requesterId" = ${userId} OR r."createdById" = ${userId})`,
+      sql: Prisma.sql`NOT r."isDeleted" AND ${areaSql(colleagues.area)} AND NOT (r."requesterId" = ${userId} OR r."createdById" = ${userId})`,
     });
   }
   if (team) {

@@ -33,7 +33,7 @@ export default async function ChecklistItemsPage() {
           </tr>
         ))}
       </Table>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card className="p-4">
           <h2 className="mb-3 font-semibold">New checklist item</h2>
           <ActionForm action={saveItemAction.bind(null, null)} submitLabel="Add item">

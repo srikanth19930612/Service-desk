@@ -171,6 +171,7 @@ export function RevealOnChange({
 }) {
   const [changed, setChanged] = useState(false);
   const tracked = useChangedFields();
+  useLeaveQuestion(track && tracked.any);
   return (
     <div
       className={cx(className, !changed && "[&_[data-reveal]]:hidden")}
@@ -220,7 +221,41 @@ function useChangedFields() {
       ))}
     </>
   );
-  return { onChange, fields };
+  return { onChange, fields, any: names.length > 0 };
+}
+
+/**
+ * Phase 508: while `on`, a link to another page asks first (and closing the page has the browser ask):
+ * a status changed in Properties without Update was lost without a word. The tabs of the same page
+ * keep what was changed, so they do not ask.
+ */
+function useLeaveQuestion(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    let leaving = false;
+    const onClick = (e: MouseEvent) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href]") : null;
+      if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+      const to = new URL(a.href, window.location.href);
+      if (to.origin !== window.location.origin || to.pathname === window.location.pathname || to.pathname.startsWith("/attachments/")) return;
+      if (window.confirm("Your change in Properties is not saved yet.\n\nOK leaves this page without it. Cancel stays here, so you can press Update.")) leaving = true;
+      else {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    const onUnload = (e: BeforeUnloadEvent) => {
+      if (!leaving) e.preventDefault();
+    };
+    // Before the page's own handlers, which would already have started the navigation.
+    document.addEventListener("click", onClick, true);
+    window.addEventListener("beforeunload", onUnload);
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      window.removeEventListener("beforeunload", onUnload);
+    };
+  }, [on]);
 }
 
 /** Keys that never pick an option themselves; any other key on the select may change it. */

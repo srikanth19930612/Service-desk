@@ -66,10 +66,11 @@ test("a requester chats with an online representative, who raises a request from
 
   // The representative raises a request from the chat; the requester's chat shows it.
   await tech.getByRole("button", { name: "Raise a request from this chat" }).click();
-  const link = tech.getByRole("link", { name: /^request #\d+$/ });
+  const link = tech.getByRole("link", { name: /^request [A-Z]+-\d+$/ });
   await expect(link).toBeVisible();
-  const number = (await link.textContent())!.replace(/\D/g, "");
-  await expect(mine.getByRole("status")).toContainText(`It is on request #${number}.`, { timeout: 20_000 });
+  const ref = (await link.textContent())!.replace("request ", "").trim();
+  const number = ref.replace(/\D/g, "");
+  await expect(mine.getByRole("status")).toContainText(`It is on request ${ref}.`, { timeout: 20_000 });
 
   // The request carries the chat.
   await link.click();
@@ -87,5 +88,5 @@ test("a requester chats with an online representative, who raises a request from
 
   // Back on the chat page the requester can start again, and is pointed at the request.
   await requester.reload();
-  await expect(requester.getByRole("link", { name: `request #${number}` })).toBeVisible();
+  await expect(requester.getByRole("link", { name: `request ${ref}` })).toBeVisible();
 });

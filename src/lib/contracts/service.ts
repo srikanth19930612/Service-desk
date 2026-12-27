@@ -5,6 +5,7 @@ import { DateTime } from "luxon";
 import * as z from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { dayText } from "@/lib/history-values";
 import { daysBefore, trashDays } from "@/lib/retention";
 import { collidingLines, collisionMessage, type SeenOptions } from "@/lib/edit-collisions";
 import { appUrl } from "@/lib/mail/outbox";
@@ -330,7 +331,7 @@ export async function sendContractReminders(now = new Date()) {
     const told = await notifyContract(
       db,
       "contract.ending.owner",
-      { "contract.ref": await contractRef(c.number), "contract.name": c.name, "contract.vendor": c.vendor ? ` (${c.vendor.name})` : "", "contract.days": `${days} day${days === 1 ? "" : "s"}`, "contract.endDate": end.toISOString().slice(0, 10) },
+      { "contract.ref": await contractRef(c.number), "contract.name": c.name, "contract.vendor": c.vendor ? ` (${c.vendor.name})` : "", "contract.days": `${days} day${days === 1 ? "" : "s"}`, "contract.endDate": dayText(end) },
       c,
       { entityId: c.id, link: { label: "Open the contract", url: `${appUrl()}/contracts/${c.id}` } },
     );
@@ -340,7 +341,6 @@ export async function sendContractReminders(now = new Date()) {
 }
 
 const SYSTEM: Actor = { id: null, name: "System", type: "system" };
-const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 
 /**
  * Raises a service request for the owner N days before a contract ends (the reference's
@@ -370,8 +370,8 @@ export async function raiseContractRequests(now = new Date()) {
       {
         kind: template?.kind ?? "SERVICE_REQUEST",
         templateId: template?.id ?? null,
-        subject: `Contract ${ref} ${c.name} ends on ${isoDay(end)}`,
-        description: `${c.name}${c.vendor ? ` (${c.vendor.name})` : ""} ends on ${isoDay(end)}. Renew it or let it lapse.\n\n${appUrl()}/contracts/${c.id}`,
+        subject: `Contract ${ref} ${c.name} ends on ${dayText(end)}`,
+        description: `${c.name}${c.vendor ? ` (${c.vendor.name})` : ""} ends on ${dayText(end)}. Renew it or let it lapse.\n\n${appUrl()}/contracts/${c.id}`,
         requesterId: requester.id,
       },
       SYSTEM,
@@ -414,7 +414,7 @@ async function notifyAutoRenewed(oldId: string, renewal: { id: string; number: n
       "contract.name": c.name,
       "contract.vendor": c.vendor ? ` (${c.vendor.name})` : "",
       "contract.newRef": await contractRef(renewal.number),
-      "contract.endDate": renewal.endDate ? isoDay(renewal.endDate) : "no end date",
+      "contract.endDate": renewal.endDate ? dayText(renewal.endDate) : "no end date",
     },
     c,
     { entityId: renewal.id, link: { label: "Open the renewal", url: `${appUrl()}/contracts/${renewal.id}` } },

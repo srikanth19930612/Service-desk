@@ -8,7 +8,7 @@ import { dayText } from "@/lib/history-values";
 import { choiceLabel } from "@/lib/kept-choices";
 import { moneyFormatter } from "@/lib/money";
 import { getSetting } from "@/lib/settings";
-import { appTimeZone } from "@/lib/time";
+import { appTimeZone, todayIso, viewerTimeZone } from "@/lib/time";
 import { serviceContractWhereFor } from "@/lib/service-contracts/service";
 import {
   DAY_MS,
@@ -123,7 +123,7 @@ export default async function ServiceContractPage({ params, searchParams }: Page
   const state = contract ? serviceContractState(contract, now) : null;
   const covered = contract && !contract.allSites ? customer.sites.filter((s) => contract.sites.some((x) => x.siteId === s.id)) : customer.sites;
   const siteOptions = covered.map((s) => ({ value: s.id, label: choiceLabel(s.name, s.isActive) }));
-  const start = contract?.startDate ?? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const start = contract?.startDate ?? new Date(`${todayIso(viewerTimeZone(), now)}T00:00:00Z`);
   const end = contract?.endDate ?? new Date(yearOn(start).getTime() - DAY_MS);
   // Whoever would look after a new contract when nobody is chosen: the account manager, else the person adding it.
   const firstOwner = [customer.accountManagerId, user.id].find((x) => x && technicians.some((t) => t.id === x)) ?? "";
@@ -263,7 +263,7 @@ export default async function ServiceContractPage({ params, searchParams }: Page
                               <summary className={summary}>Mark done</summary>
                               <ActionForm action={markVisitDoneAction.bind(null, contract.id, v.id)} submitLabel="Mark done" className="mt-2">
                                 <Field label="Done on" name="doneOn" id={`doneOn-${v.id}`}>
-                                  <Input id={`doneOn-${v.id}`} name="doneOn" type="date" defaultValue={isoDay(now)} required />
+                                  <Input id={`doneOn-${v.id}`} name="doneOn" type="date" defaultValue={todayIso(viewerTimeZone(), now)} required />
                                   <FieldError name="doneOn" />
                                 </Field>
                                 <Field label="Request" name="requestNumber" id={`requestNumber-${v.id}`} hint="Optional. The number of the request it was done under.">

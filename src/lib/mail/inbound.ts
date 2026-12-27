@@ -3,7 +3,7 @@ import { simpleParser, type AddressObject } from "mailparser";
 import { db } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
 import { MailWaitsError, scanConfig, scanMailFiles, type ScanConfig } from "@/lib/scan/service";
-import { MAX_FILE_BYTES, saveBuffer, validateFiles, type StoredFile } from "@/lib/storage";
+import { saveBuffer, validateFiles, type StoredFile } from "@/lib/storage";
 import { imapOptions, incomingConfig } from "./config";
 import { authResultsHeaders, senderAuthOf } from "./sender-auth";
 import { fetchUnreadMime, GraphThrottledError } from "./graph";
@@ -114,12 +114,14 @@ export async function storeInbound(source: Buffer, fallbackKey: string, scan?: S
   const refused: RefusedFile[] = [];
   const candidates: { name: string; type: string; content: Buffer }[] = [];
   const sender = addresses(parsed.from)[0] ?? "an unknown sender";
+  const rules = await getSetting("fileRules");
   for (const a of parsed.attachments ?? []) {
     const name = a.filename ?? "attachment";
     const candidate = new File([new Uint8Array(a.content)], name, { type: a.contentType });
-    if (a.size > MAX_FILE_BYTES || validateFiles([candidate])) {
+    if (validateFiles([candidate], rules)) {
+      const most = Math.min(rules.maxFileMb, rules.maxTotalMb);
       skipped.push(name);
-      refused.push({ name, why: a.size > MAX_FILE_BYTES ? "larger than 10 MB" : "this type of file is not allowed" });
+      refused.push({ name, why: a.size > most * 1024 * 1024 ? `larger than ${most} MB` : "this type of file is not allowed" });
     } else candidates.push({ name, type: a.contentType, content: a.content });
   }
   const waits = () => new MailWaitsError("The malware scanner does not answer: a mail with files waits in the mailbox until it does.");

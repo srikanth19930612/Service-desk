@@ -18,6 +18,7 @@ import { DEFAULT_TASK_LAYOUT, type TaskLayoutShape } from "@/lib/tasks/layout";
 import { taskLayoutsFor } from "@/lib/tasks/layout-store";
 import { formatEffort } from "@/lib/tasks/fields";
 import { db } from "@/lib/db";
+import { requestRefs } from "@/lib/requests/refs";
 import type { FieldChange } from "@/lib/requests/history";
 import { formatDateTime, formatDuration } from "@/lib/time";
 import { historyDateText, isDayField } from "@/lib/history-values";
@@ -127,10 +128,11 @@ export async function TasksTab({
       <p className="text-sm text-slate-500">
         {done} of {tasks.length} tasks finished.
       </p>
-      <Table head={["Task", "Owner", "Due", "Status", ""]} empty="No tasks.">
+      <div className="[&_td]:px-3 [&_th]:px-3">
+      <Table head={["Task", "Owner", "Due", "Status"]} empty="No tasks.">
         {tasks.map((t) => (
           <tr key={t.id}>
-            <Td>
+            <Td className="min-w-[11rem]">
               <div className="font-medium">
                 <Link href={`/tasks/work/${t.id}`} className="text-indigo-700 hover:underline">
                   {t.title}
@@ -155,15 +157,9 @@ export async function TasksTab({
                   <CustomFieldValues defs={defs} values={parseValues(t.customFields)} />
                 </div>
               ) : null}
-            </Td>
-            <Td>{t.owner?.name ?? "—"}</Td>
-            <Td>{t.dueAt ? formatDateTime(t.dueAt) : "—"}</Td>
-            <Td>
-              <Badge color={TASK_STATUS[t.status].color}>{TASK_STATUS[t.status].label}</Badge>
-            </Td>
-            <Td className="text-right whitespace-nowrap">
+              {/* Phase 508: under the name; a column of their own left the name a few letters wide beside Properties. */}
               {canEdit ? (
-                <div className="flex justify-end gap-1">
+                <div className="-ml-2 mt-1 flex flex-wrap whitespace-nowrap [&_button]:px-2 sm:[&_button]:h-7">
                   {t.status !== "COMPLETED" && t.status !== "CANCELED" ? (
                     <ConfirmButton action={taskStatusAction.bind(null, owner.kind, owner.id, t.id, "COMPLETED")} label="Complete" variant="ghost" />
                   ) : (
@@ -179,18 +175,24 @@ export async function TasksTab({
                 </div>
               ) : null}
               {canEdit ? (
-                <details className="mt-1 text-left">
-                  <summary className="cursor-pointer text-right text-xs text-indigo-700">Edit details</summary>
-                  <ActionForm action={updateTaskAction.bind(null, owner.kind, owner.id, t.id)} submitLabel="Save task" className="mt-2 grid w-[36rem] max-w-full gap-3 whitespace-normal sm:grid-cols-2">
+                <details className="@container">
+                  <summary className="cursor-pointer text-xs text-indigo-700">Edit details</summary>
+                  <ActionForm action={updateTaskAction.bind(null, owner.kind, owner.id, t.id)} submitLabel="Save task" className="mt-2 grid gap-3 @lg:grid-cols-2 @max-lg:[&_*]:col-auto!">
                     <WorkTaskFields layout={layouts.of(t)} task={t} idPrefix={`${idp}t-${t.id}-`} technicians={technicians} priorities={priorities} taskTypes={taskTypes} groups={groups} defs={defs} />
-                    <FormAttachments idPrefix={`${idp}t-${t.id}-`} existing={files.get(t.id)} className="sm:col-span-2" />
+                    <FormAttachments idPrefix={`${idp}t-${t.id}-`} existing={files.get(t.id)} className="@lg:col-span-2" />
                   </ActionForm>
                 </details>
               ) : null}
             </Td>
+            <Td>{t.owner?.name ?? "—"}</Td>
+            <Td>{t.dueAt ? formatDateTime(t.dueAt) : "—"}</Td>
+            <Td>
+              <Badge color={TASK_STATUS[t.status].color}>{TASK_STATUS[t.status].label}</Badge>
+            </Td>
           </tr>
         ))}
       </Table>
+      </div>
       {canEdit ? (
         // Phase 197: the record's Actions > Add task comes here (a stage's own form has the stage in its id).
         <Card id={stage ? `add-task-${stage}` : "add-task"} className="scroll-mt-4 p-4">
@@ -351,6 +353,7 @@ export async function HistoryTab({ owner, entity, labels = {} }: { owner?: Owner
     take: 300,
     include: { actor: { select: { name: true } } },
   });
+  const refOf = await requestRefs(entries.flatMap((e) => (typeof (e.changes as { request?: unknown } | null)?.request === "number" ? [(e.changes as { request: number }).request] : [])));
   // Phase 276: only a whole date and time is shown as one (a title can begin like a date). Phase
   // 332: a field holding a day (an order's Required by, a contract's end) shows that day, no time.
   const show = (v: string | null, field: string) => {
@@ -380,7 +383,7 @@ export async function HistoryTab({ owner, entity, labels = {} }: { owner?: Owner
             ) : null}
             {data.title ? <div className="mt-1 text-xs text-slate-500">{data.title}</div> : null}
             {data.detail ? <div className="mt-1 text-xs text-slate-500">{data.detail}</div> : null}
-            {data.request ? <div className="mt-1 text-xs text-slate-500">Request #{data.request}</div> : null}
+            {data.request ? <div className="mt-1 text-xs text-slate-500">Request {refOf(data.request)}</div> : null}
             {data.minutes ? <div className="mt-1 text-xs text-slate-500">{formatDuration(data.minutes)}</div> : null}
           </li>
         );

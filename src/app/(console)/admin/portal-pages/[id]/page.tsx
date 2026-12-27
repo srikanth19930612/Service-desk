@@ -1,8 +1,10 @@
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
+import { CheckList } from "@/components/check-list";
 import { Checkbox, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { choiceLabel, listedOrChosen } from "@/lib/kept-choices";
 import { cleanColumns, cleanWidgets, PAGE_COLUMNS, PORTAL_WIDGET_KEYS, PORTAL_WIDGETS, STANDARD_WIDGETS } from "@/lib/portal-pages";
 import { deletePortalPage, savePortalPage } from "../actions";
 
@@ -19,6 +21,7 @@ export default async function PortalPageEdit({ params }: PageProps<"/admin/porta
     db.portalPage.count(),
   ]);
   if (!isNew && !page) notFound();
+  const customers = await db.customer.findMany({ where: listedOrChosen({ isActive: true }, page?.customerIds ?? []), orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } });
   // A new page starts as the standard home, so the admin changes only what differs.
   const widgets = page ? cleanWidgets(page.widgets) : STANDARD_WIDGETS;
   const chosen = new Set(page?.userGroupIds ?? []);
@@ -42,20 +45,31 @@ export default async function PortalPageEdit({ params }: PageProps<"/admin/porta
           <legend className="text-[0.8125rem] font-semibold text-sd-text">Who gets this page</legend>
           {page?.isDefault ? (
             <p className="mt-1 text-sm text-sd-muted">
-              This is the default page: everyone without a group page gets it. To share it with user groups instead, use Not default on the
-              list first.
+              This is the default page: everyone no other page is shared with gets it. To share it with user groups or customers instead,
+              use Not default on the list first.
             </p>
-          ) : groups.length ? (
+          ) : groups.length || customers.length ? (
             <>
-              <p className="mt-1 text-xs text-sd-muted">Requesters in any of these user groups. With none ticked, the page reaches no one unless it is the default.</p>
-              <div className="mt-2 grid gap-1 sm:grid-cols-3">
-                {groups.map((g) => (
-                  <Checkbox key={g.id} name="userGroupIds" value={g.id} defaultChecked={chosen.has(g.id)} label={g.name} />
-                ))}
-              </div>
+              <p className="mt-1 text-xs text-sd-muted">
+                Requesters in any of these user groups, and the people of any of these customers. With nothing ticked, the page reaches no one unless it is the default.
+              </p>
+              {groups.length ? (
+                <div className="mt-2 grid gap-1 sm:grid-cols-3">
+                  {groups.map((g) => (
+                    <Checkbox key={g.id} name="userGroupIds" value={g.id} defaultChecked={chosen.has(g.id)} label={g.name} />
+                  ))}
+                </div>
+              ) : null}
+              {customers.length ? (
+                <div className="mt-3">
+                  <Field label="Customers" name="customerIds" id="page-customers">
+                    <CheckList id="page-customers" name="customerIds" label="Customers" options={customers.map((c) => ({ value: c.id, label: choiceLabel(c.name, c.isActive) }))} defaultValue={page?.customerIds ?? []} />
+                  </Field>
+                </div>
+              ) : null}
             </>
           ) : (
-            <p className="mt-1 text-sm text-sd-muted">There are no user groups yet. Make this the default page from the list, or add user groups first.</p>
+            <p className="mt-1 text-sm text-sd-muted">There are no user groups or customers yet. Make this the default page from the list, or add one of them first.</p>
           )}
         </fieldset>
         <fieldset>
@@ -85,7 +99,7 @@ export default async function PortalPageEdit({ params }: PageProps<"/admin/porta
             />
             <FieldError name="columns" />
           </Field>
-          <Field label="Order" name="sortOrder" hint="When a requester's groups match several pages, the lowest number wins.">
+          <Field label="Order" name="sortOrder" hint="When several pages match a requester, the lowest number wins.">
             <Input name="sortOrder" type="number" min={0} max={9999} defaultValue={page?.sortOrder ?? count} />
             <FieldError name="sortOrder" />
           </Field>

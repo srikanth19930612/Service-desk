@@ -32,6 +32,7 @@ import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { approverOfWhere, loadPortalProfile, mayEditOwn, peopleInScope, portalStatus, portalVisibleWhere, PUBLIC_COMMENTS, readReason, type ReadReason } from "@/lib/portal";
 import { VIEW_SCOPE_SELECT, widerRequests } from "@/lib/portal-view-scope";
+import { thanksFor } from "@/lib/portal-words";
 import { approvalScopeFor } from "@/lib/delegation";
 import { pendingApprovalWhereIn } from "@/lib/my-approvals";
 import { myReminders } from "@/lib/reminders";
@@ -63,7 +64,7 @@ const TAB_LABEL = Object.fromEntries(PORTAL_TABS) as Record<string, string>;
 
 /**
  * Phase 339: the end of You can read this request because … (the editor has its own note). The
- * last three are the person's scope (Phase 357), so the note names what their scope goes by.
+ * last four are the person's scope (Phase 357), so the note names what their scope goes by.
  */
 const READ_REASON: Record<Exclude<ReadReason, "editor">, string> = {
   approver: "you are asked to approve it",
@@ -72,6 +73,7 @@ const READ_REASON: Record<Exclude<ReadReason, "editor">, string> = {
   department: "it was raised in your department",
   department_site: "it was raised in your department at your site",
   site: "it was raised at your site",
+  customer: "it was raised for your company",
 };
 
 const COMMENT_LABEL: Record<"REPLY" | "REQUESTER_MESSAGE" | "NOTE", string> = { REPLY: "Reply", REQUESTER_MESSAGE: "Message", NOTE: "Note" };
@@ -135,7 +137,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
     },
   });
   if (!request) notFound();
-  const [settings, portal, portalFields, profile, pageSetting] = await Promise.all([
+  const [settings, portal, shownFields, profile, pageSetting] = await Promise.all([
     getSetting("requests"),
     getSetting("portal"),
     // Requesters only see the additional fields shown in the portal.
@@ -150,6 +152,9 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
   // replying, closing and cancelling stay with the person it is for and whoever raised it (the
   // server actions check the same).
   const mine = request.requesterId === user.id || request.createdById === user.id;
+  // Phase 500: contact details stay with the request's own people (as the Requester details card has
+  // it): an additional field that holds personal details, such as the mobile number, is left out for a colleague.
+  const portalFields = mine ? shownFields : shownFields.filter((d) => !d.holdsPii);
   const canEditOwn = mine && !completed && mayEditOwn(portal.editOwn, request.kind);
   // Once they have asked to cancel, the request waits for the technician's answer.
   const canCancel = mine && !completed && portal.allowCancel && !request.cancelRequestedAt;
@@ -240,7 +245,8 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
       case "lastActivityAt":
         return formatDateTime(request.lastActivityAt);
       case "attachments":
-        return <CountBox>{request.attachments.length}</CountBox>;
+        // Phase 509: with the files of its messages, which the page shows too.
+        return <CountBox>{request.attachments.length + request.comments.reduce((n, c) => n + c.attachments.length, 0)}</CountBox>;
       case "dueBy":
         return when(request.resolutionDueAt);
       case "responseDueBy":
@@ -405,7 +411,7 @@ export default async function PortalRequestPage({ params, searchParams }: PagePr
             ))}
             {created ? (
               <p role="status" className="rounded bg-green-50 px-3 py-2 text-[0.8667rem] text-green-800">
-                {follows ? <>Thanks. The earlier request is closed, so your reply is now a new request, {ref}.</> : <>Thanks, your request {ref} has been received. We have emailed you a confirmation.</>}
+                {follows ? <>Thanks. The earlier request is closed, so your reply is now a new request, {ref}.</> : thanksFor(portal, ref)}
               </p>
             ) : added ? (
               <p role="status" className="rounded bg-green-50 px-3 py-2 text-[0.8667rem] text-green-800">

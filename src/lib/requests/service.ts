@@ -405,14 +405,15 @@ export async function groupAddresses(tx: Tx | typeof db, groupId: string) {
  * Who hears of a group's requests for one of its three notices (Setup > Technician groups):
  * nobody when the group has it off; else the technicians it picked, while they are active
  * members; else, with nobody picked, the group's email or all its active members.
+ * Phase 507: never `except`, the member who made the change.
  */
-export async function groupNoticeAddresses(tx: Tx | typeof db, groupId: string, notice: "new" | "updated" | "unpicked") {
+export async function groupNoticeAddresses(tx: Tx | typeof db, groupId: string, notice: "new" | "updated" | "unpicked", except: string | null = null) {
   const g = await tx.technicianGroup.findUnique({ where: { id: groupId }, include: { members: { include: { user: { select: { email: true, isActive: true } } } } } });
   if (!g) return [];
   const [on, ids] = notice === "new" ? [g.notifyNew, g.notifyNewIds] : notice === "updated" ? [g.notifyUpdated, g.notifyUpdatedIds] : [g.notifyUnpicked, g.notifyUnpickedIds];
   if (!on) return [];
-  if (!ids.length) return g.email ? [g.email] : g.members.filter((m) => m.user.isActive).map((m) => m.user.email);
-  return g.members.filter((m) => m.user.isActive && ids.includes(m.userId)).map((m) => m.user.email);
+  if (!ids.length) return g.email ? [g.email] : g.members.filter((m) => m.user.isActive && m.userId !== except).map((m) => m.user.email);
+  return g.members.filter((m) => m.user.isActive && m.userId !== except && ids.includes(m.userId)).map((m) => m.user.email);
 }
 
 /**
@@ -759,7 +760,7 @@ export async function createRequest(
       if (full.technicianId && full.technicianId !== actor.id) {
         told = await notifyRequest(tx, "request.assigned.technician", full, [full.technician?.email], settings, { "actor.name": actor.name });
       } else if (!full.technicianId && full.groupId) {
-        told = await notifyRequest(tx, "request.created.group", full, await groupNoticeAddresses(tx, full.groupId, "new"), settings, { "actor.name": actor.name });
+        told = await notifyRequest(tx, "request.created.group", full, await groupNoticeAddresses(tx, full.groupId, "new", actor.id), settings, { "actor.name": actor.name });
       }
       // The technicians picked on the rule, unless they just heard of it above.
       const picked = (await pickedTechnicianEmails(tx, "request.created.picked", actor.id)).filter((e) => !told.includes(e.toLowerCase()));
@@ -1209,7 +1210,7 @@ export async function updateRequest(
     if (actor.type === "user" && actor.id !== before.requesterId && fieldChanges.length) {
       if (newStatus.id === before.statusId) await notifyRequest(tx, "request.updated.requester", full, untoldRequester(), settings, extra);
       await notifyRequest(tx, "request.updated.followers", full, await followerAddresses(tx, id, actor.id), settings, extra);
-      if (full.groupId) await notifyRequest(tx, "request.updated.group", full, (await groupNoticeAddresses(tx, full.groupId, "updated")).filter((e) => e !== actorEmail(full, actor)), settings, extra);
+      if (full.groupId) await notifyRequest(tx, "request.updated.group", full, await groupNoticeAddresses(tx, full.groupId, "updated", actor.id), settings, extra);
     }
     if (newStatus.id !== before.statusId && (newStatus.systemKey === "resolved" || newStatus.systemKey === "closed") && full.emailsToNotify.length) {
       await notifyRequest(tx, newStatus.systemKey === "resolved" ? "request.resolved.cc" : "request.closed.cc", full, full.emailsToNotify, settings, extra);
@@ -1422,7 +1423,3 @@ async function followerAddresses(tx: Tx, requestId: string, actorId: string | nu
   return rows.filter((r) => r.user.isActive).map((r) => r.user.email);
 }
 
-/** The acting person's address when it is the technician's (so the group mail skips them). */
-function actorEmail(full: { technicianId: string | null; technician: { email: string } | null }, actor: Actor) {
-  return actor.id && full.technicianId === actor.id ? full.technician?.email : undefined;
-}

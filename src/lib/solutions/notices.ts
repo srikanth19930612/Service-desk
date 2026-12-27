@@ -10,6 +10,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { loadUserContext } from "@/lib/auth/user-context";
 import { db } from "@/lib/db";
+import { dayText } from "@/lib/history-values";
 import { appUrl } from "@/lib/mail/outbox";
 import { notifyEvent } from "@/lib/notify-event";
 import { scopeFor } from "@/lib/permissions";
@@ -20,7 +21,7 @@ type Tx = Prisma.TransactionClient | typeof db;
 type Sol = { id: string; number: number; title: string; authorId: string | null; sharedGroupIds: string[]; topicId: string | null; reviewAt: Date | null; expiresAt: Date | null };
 type Who = { id: string | null; name: string };
 
-const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "not set");
+const day = (d: Date | null) => (d ? dayText(d) : "not set");
 
 /** The rule's row, or null when it is switched off (the default where the rule says so). */
 async function ruleOn(tx: Tx, event: string) {

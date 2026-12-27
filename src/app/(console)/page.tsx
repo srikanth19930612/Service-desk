@@ -92,7 +92,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
         <div className="grid items-stretch gap-3 md:grid-cols-2 min-[90rem]:grid-cols-4">
           <HomeList title="Pending approvals" href="/approvals" count={waiting} Icon={CircleCheck} empty="No approvals waiting for you.">
             {approvals.map((a) => (
-              <HomeRow key={a.key} href={`/approvals?${a.kind}=${a.number}`} title={a.title}>
+              <HomeRow key={a.key} href={a.href ?? `/approvals?${a.kind}=${a.number}`} title={a.title}>
                 {a.what}
                 {a.at ? ` · ${formatDateTime(a.at)}` : null}
               </HomeRow>

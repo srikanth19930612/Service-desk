@@ -7,11 +7,12 @@
 // contract's owner or its vendor's address: the form never chooses the recipient.
 import * as z from "zod";
 import { db } from "@/lib/db";
+import { dayText } from "@/lib/history-values";
 import { appUrl, enqueueEmail, renderEmailHtml } from "@/lib/mail/outbox";
 import { NOTIFICATION_EVENTS, renderTemplate } from "@/lib/requests/notification-events";
 import { ContractError, contractRef, notifyContract, type Actor } from "./service";
 
-const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "no end date");
+const day = (d: Date | null) => (d ? dayText(d) : "no end date");
 const link = (id: string) => ({ label: "Open the contract", url: `${appUrl()}/contracts/${id}` });
 
 async function load(id: string) {

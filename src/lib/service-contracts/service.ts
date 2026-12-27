@@ -3,6 +3,7 @@
 // only; the rules about dates are in ./terms (pure). They are governed by the "contracts" right,
 // as vendor contracts are: no new right, so a desk that is already running needs no new role.
 import { Prisma } from "@/generated/prisma/client";
+import { dayText } from "@/lib/history-values";
 import { audit } from "@/lib/audit";
 import { db, within } from "@/lib/db";
 import { appUrl } from "@/lib/mail/outbox";
@@ -667,7 +668,7 @@ export async function sendServiceContractReminders(now = new Date()) {
     const told = await notifyEvent(
       db,
       "serviceContract.ending",
-      { "contract.ref": serviceContractRef(c.number), "contract.name": c.name, "contract.customer": c.customer.name, "contract.days": `${days} day${days === 1 ? "" : "s"}`, "contract.endDate": isoDay(c.endDate) },
+      { "contract.ref": serviceContractRef(c.number), "contract.name": c.name, "contract.customer": c.customer.name, "contract.days": `${days} day${days === 1 ? "" : "s"}`, "contract.endDate": dayText(c.endDate) },
       // Phase 429: and the person named for the renewal.
       await technicianMails([c.ownerId, c.customer.accountManagerId, c.renewalOwnerId]),
       { entityType: "ServiceContract", entityId: c.id, link: { label: "Open the contract", url: `${appUrl()}/service-contracts/${c.id}` } },
@@ -690,7 +691,7 @@ export async function sendServiceContractReminders(now = new Date()) {
         "contract.ref": serviceContractRef(v.contract.number),
         "contract.name": v.contract.name,
         "contract.customer": v.contract.customer.name,
-        "visit.date": isoDay(v.plannedFor),
+        "visit.date": dayText(v.plannedFor),
         "visit.site": v.site ? ` at ${v.site.name}` : "",
       },
       await technicianMails([v.contract.ownerId, v.contract.customer.accountManagerId]),

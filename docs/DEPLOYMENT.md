@@ -550,16 +550,52 @@ freeze windows and maintenance schedules carry their own zones on top of this.
 The desk can keep the logins of customers' systems (Passwords in the menu). It is **off until you
 give it a key of its own**, `VAULT_KEY`, and the rest of the desk runs the same either way.
 
-To switch it on, on the server, in the desk's folder:
+To switch it on, on the server, in the desk's folder. Copy one block at a time and read its answer
+before the next one. **Setup > Password manager** in the desk shows the same commands while it is
+off, to administrators of the whole desk.
+
+**1. Make the key.** It is written into the settings file. A desk that has a key already is left alone:
+a second key would close every password kept so far.
 
 ```sh
-# 1. Make the key and show it ONCE. Write it down now, somewhere that is not this server
-#    and not where this server's backups go (a password manager, a sealed envelope in the safe).
-key="$(openssl rand -base64 32)"; echo "$key"
-# 2. Put it in the settings file and restart the two app containers.
-sed -i "s#^VAULT_KEY=.*#VAULT_KEY=\"$key\"#" .env.deploy; grep -q '^VAULT_KEY=' .env.deploy || echo "VAULT_KEY=\"$key\"" >> .env.deploy; unset key
-docker compose --env-file .env.deploy -f docker-compose.prod.yml up -d web worker
+if grep -q '^VAULT_KEY="\?[^"[:space:]]' .env.deploy; then
+  echo "STOP: this desk already has a vault key. Nothing was changed."
+else
+  sed -i '/^VAULT_KEY=/d' .env.deploy
+  printf '\nVAULT_KEY="%s"\n' "$(openssl rand -base64 32)" >> .env.deploy
+  grep -Ecx 'VAULT_KEY="[A-Za-z0-9+/]{43}="' .env.deploy
+fi
 ```
+
+It must answer `1`. With any other answer stop: nothing is switched on, and the desk runs as before.
+
+**2. Keep a copy of the key.** This shows it:
+
+```sh
+grep '^VAULT_KEY=' .env.deploy
+```
+
+Save the 44 characters between the quotes in two places that are not this server and not where its
+backups go (a password manager, a sealed envelope in the safe). To be sure that a saved copy is right,
+paste this one line alone, then paste the copy; nothing is shown while you paste, and it answers
+`SAME` or `DIFFERENT`:
+
+```sh
+read -rsp "Paste your saved copy of the key: " k; echo; [ "VAULT_KEY=\"$k\"" = "$(grep '^VAULT_KEY=' .env.deploy)" ] && echo "SAME" || echo "DIFFERENT"; unset k
+```
+
+Then type `clear` and close the window: the key stays in its scroll-back until then. It is in no shell
+history and no log, as no command above holds it.
+
+**3. Restart the two app containers** and look at the result:
+
+```sh
+docker compose --env-file .env.deploy -f docker-compose.prod.yml up -d web worker
+scripts/vault-key.sh status
+```
+
+It answers with a line that begins `key=` and eight letters or digits: the key's short name, not the key.
+Passwords is then in the menu of administrators. `The password vault is off` means the key did not arrive.
 
 - **What the restart does.** On a desk that was installed before the vault existed, the first start
   with a key adds the role *Password keeper* and gives administrators the vault's rights (the web
@@ -568,7 +604,32 @@ docker compose --env-file .env.deploy -f docker-compose.prod.yml up -d web worke
   key is not 32 bytes.
 - **Keep the key apart from the backups.** A backup holds the sealed passwords; the key opens them.
   Someone who gets a backup but not the key reads nothing. Someone who loses the key reads nothing
-  either: there is no recovery, the logins would have to be entered again.
+  either: there is no recovery, the logins would have to be entered again. `scripts/backup-copy.sh`
+  and `scripts/backup-offsite.sh` do not carry the key. **A copy of the whole `backups` folder made by
+  hand does**, from the next upgrade on: `backups/upgrade` holds the settings file. Leave it out.
+- **After `scripts/upgrade.sh --back` look for the key.** It puts back the settings file as it was before
+  the last upgrade. A key that was first set after that upgrade is then gone and Passwords is off. The
+  logins are still there: put your saved copy back. **Do not make a new key**, it would open none of them.
+  Setup > Password manager says the same when a desk keeps logins and has no key. Paste these lines, press
+  Enter, then paste the saved copy (nothing is shown) and press Enter. They must answer `DONE`:
+
+```sh
+if grep -q '^VAULT_KEY="\?[^"[:space:]]' .env.deploy; then
+  echo "STOP: the settings file has a key already. Nothing was changed."
+else
+  read -rsp "Paste your saved copy of the key: " k; echo
+  if [[ "$k" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then
+    sed -i '/^VAULT_KEY=/d' .env.deploy
+    printf '\nVAULT_KEY="%s"\n' "$k" >> .env.deploy
+    echo "DONE"
+  else
+    echo "That is not a whole key of 44 characters. Nothing was changed."
+  fi
+  unset k
+fi
+```
+
+  Then restart as in step 3. The line that begins `key=` must end with `unreadable=0`.
 - **Changing the key.** Change it when someone who had it leaves, when it may have been seen, or
   once a year. Never overwrite the key line by hand: the kept passwords would stop opening. It
   is done in three steps, two on the server with `scripts/vault-key.sh` and one in the desk, and
@@ -615,13 +676,21 @@ docker compose --env-file .env.deploy -f docker-compose.prod.yml up -d web worke
     problem and Passwords > Vault key says what cannot be opened. Put the right key in
     `VAULT_KEY_PREVIOUS`, restart, and do step 2. Do not change such a password in the desk
     before then: a change replaces what could not be read.
-- **Who may use it:** give the role *Password keeper* (Setup > Users and roles) to the people who
-  keep logins. Each of them needs two-factor sign-in with an authenticator app (My account): the
-  vault opens only with a fresh code from the app, for ten minutes at a time.
+- **Who may use it:** give the role *Password keeper* (Setup > Users & permissions > Technicians, then the
+  person) to the people who keep logins. Each of them needs two-factor sign-in with an authenticator app (My account): the
+  vault opens only with a fresh code from the app, for ten minutes at a time. Someone who signs in with
+  Microsoft only signs out and in again once after setting up the app.
+- **Technicians who only use the passwords** get a role with the rights *view* and *reveal* of
+  Passwords (vault): *All*, or *Site* for only the one site set on the person's page. They cannot change a login and do not see the
+  log of everyone. *Password keeper* and administrators do.
 - **Bringing a spreadsheet in:** Passwords > Add from a file. The person who owns the spreadsheet
-  uploads it themself; it is read once and not stored. Afterwards, delete the spreadsheet and every
+  uploads it themself; it is read once and not stored. Make the Password column Text in the
+  spreadsheet, or it drops leading zeros and rewrites long numbers. Keep the list as a workbook and save a
+  copy as **CSV UTF-8**; correct rows in the workbook, never in the CSV file: opened in a spreadsheet, a CSV
+  file loses the zeros again, and the desk cannot see it. Open
+  two or three logins and compare them. Afterwards, delete the spreadsheet and every
   copy of it (mail attachments, shared folders, the recycle bin).
-- **What is recorded:** every show, copy, change and import, with the person, the time and the
+- **What is recorded:** every show, copy, change and import, with the person, the site, the time and the
   address, under Passwords > Log. No password is written there or in the application log.
 
 ## 12. Malware scan

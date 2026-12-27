@@ -43,8 +43,8 @@ export type CustomerMail = {
   footnote: string;
 };
 
-const FONT = "font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-const TABLE = `role="presentation" cellpadding="0" cellspacing="0" border="0"`;
+export const FONT = "font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+export const TABLE = `role="presentation" cellpadding="0" cellspacing="0" border="0"`;
 
 export const escapeMail = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -110,7 +110,7 @@ function block(b: MailBlock, colours: MailColours): string {
  * Phones, and mail programs with a dark page. Outlook on the web marks its own dark mode with data-ogsc.
  * On a dark page the button and the stages turn light: the organisation's colour may be a dark one.
  */
-const STYLE_SHEET = (() => {
+export const MAIL_STYLE_SHEET = (() => {
   const dark = (p: string) =>
     [
       `${p}.page{background-color:#10131a!important}`,
@@ -135,15 +135,20 @@ const STYLE_SHEET = (() => {
   );
 })();
 
+/**
+ * The logo's place in the banner. It sits on white, so any logo can be seen on any colour; the name
+ * stays beside it as words, as many mail programs show no pictures until asked.
+ */
+export const logoCell = (logo: string | null) =>
+  logo
+    ? `<td width="42" valign="middle" style="padding:0 12px 0 0"><table ${TABLE}><tr><td bgcolor="#ffffff" style="background-color:#ffffff;padding:4px;border-radius:8px"><img src="${escapeMail(logo)}" height="34" alt="" style="display:block;height:34px;width:auto;max-width:160px;border:0"></td></tr></table></td>`
+    : "";
+
 /** The whole HTML mail. The name stays marked (see nameSpan), so the sender puts in today's. */
 export function renderCustomerMail(mail: CustomerMail): string {
   const { colours } = mail;
   const soft = softOn(colours.main);
-  // The logo sits on white, so any logo can be seen on any colour; the name stays as words, as many
-  // mail programs show no pictures until asked.
-  const logo = mail.logo
-    ? `<td width="42" valign="middle" style="padding:0 12px 0 0"><table ${TABLE}><tr><td bgcolor="#ffffff" style="background-color:#ffffff;padding:4px;border-radius:8px"><img src="${escapeMail(mail.logo)}" height="34" alt="" style="display:block;height:34px;width:auto;max-width:160px;border:0"></td></tr></table></td>`
-    : "";
+  const logo = logoCell(mail.logo);
   const showStages = mail.stage !== null && mail.blocks.some((b) => b.kind === "details");
   const banner =
     `<tr><td class="pad banner" bgcolor="${colours.main}" style="background-color:${colours.main};border-radius:14px 14px 0 0;padding:26px 36px 30px">` +
@@ -153,7 +158,7 @@ export function renderCustomerMail(mail: CustomerMail): string {
     (mail.heading ? `<p style="margin:6px 0 0;${FONT};font-size:15px;line-height:23px;color:${soft};word-break:break-word">${escapeMail(mail.about)}</p>` : "") +
     `</td></tr>`;
   return (
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${escapeMail(mail.subject)}</title><style>${STYLE_SHEET}</style></head>` +
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${escapeMail(mail.subject)}</title><style>${MAIL_STYLE_SHEET}</style></head>` +
     `<body class="page" bgcolor="#edeff4" style="margin:0;padding:0;background-color:#edeff4">` +
     `<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#edeff4">${escapeMail(mail.preview)}</div>` +
     `<table ${TABLE} width="100%" class="page" bgcolor="#edeff4" style="background-color:#edeff4"><tr><td align="center" class="out" style="padding:32px 12px">` +

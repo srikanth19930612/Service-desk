@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { ENTRA_FAILURE_TEXT, type EntraFailure } from "@/lib/auth/entra";
 import { entraOffered } from "@/lib/auth/entra-settings";
 import { getCurrentUser } from "@/lib/auth/session";
+import { portalWords } from "@/lib/portal-words";
 import { noticeShown } from "@/lib/privacy/notice";
 import { getSetting } from "@/lib/settings";
 import { LoginForm } from "./login-form";
@@ -21,7 +22,7 @@ export default async function LoginPage({
   const user = await getCurrentUser();
   if (user) redirect(user.userType === "TECHNICIAN" ? "/" : "/portal");
   const { next, reset, sso } = await searchParams;
-  const [instance, microsoft, entra, notice] = await Promise.all([instanceSettings(), entraOffered(), getSetting("entraSignIn"), getSetting("privacyNotice")]);
+  const [instance, microsoft, entra, notice, portal] = await Promise.all([instanceSettings(), entraOffered(), getSetting("entraSignIn"), getSetting("privacyNotice"), getSetting("portal")]);
   // SEC-26: said to everyone up front, so a refused password never needs its own message.
   const adminsOnly = microsoft && entra.passwordSignIn === "admins";
   // Only our own fixed messages: nothing from the address bar is shown as it came.
@@ -34,7 +35,7 @@ export default async function LoginPage({
         <span className="sr-only">Sign in to </span>
         {instance.name}
       </h1>
-      <p className="mt-1 mb-6 text-sm text-sd-muted">Sign in to continue</p>
+      <p className="mt-1 mb-6 text-sm text-sd-muted [overflow-wrap:anywhere]">{portalWords(portal).signInText}</p>
       {reset ? (
         <p role="status" className="mb-4 rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
           Your password was changed. Sign in with the new password.

@@ -18,7 +18,7 @@ const size = (bytes: number) => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 10
 export function ChatPanel({ chatId, initial, pollMs, maxLength, replies = [] }: { chatId: string; initial: ChatUpdate; pollMs: number; maxLength: number; replies?: ChatReply[] }) {
   const router = useRouter();
   const [messages, setMessages] = useState<Message[]>(initial.messages);
-  const [state, setState] = useState({ status: initial.status, agentName: initial.agentName, requestNumber: initial.requestNumber });
+  const [state, setState] = useState({ status: initial.status, agentName: initial.agentName, requestRef: initial.requestRef });
   const [text, setText] = useState("");
   const [fileNames, setFileNames] = useState<string[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -36,10 +36,10 @@ export function ChatPanel({ chatId, initial, pollMs, maxLength, replies = [] }: 
       });
     }
     setState((prev) => {
-      if (prev.status !== u.status || prev.agentName !== u.agentName || prev.requestNumber !== u.requestNumber) {
+      if (prev.status !== u.status || prev.agentName !== u.agentName || prev.requestRef !== u.requestRef) {
         // Picked up, ended or put on a request: the page around the chat (its buttons) changes too.
         queueMicrotask(() => router.refresh());
-        return { status: u.status, agentName: u.agentName, requestNumber: u.requestNumber };
+        return { status: u.status, agentName: u.agentName, requestRef: u.requestRef };
       }
       return prev;
     });
@@ -113,7 +113,7 @@ export function ChatPanel({ chatId, initial, pollMs, maxLength, replies = [] }: 
           : state.status === "ACTIVE"
             ? `Chatting with ${state.agentName ?? "the desk"}.`
             : "This chat has ended."}
-        {state.requestNumber ? <span className="ml-1">It is on request #{state.requestNumber}.</span> : null}
+        {state.requestRef ? <span className="ml-1">It is on request {state.requestRef}.</span> : null}
       </p>
       <ol ref={list} aria-live="polite" className="h-[22rem] space-y-2 overflow-y-auto px-4 py-3">
         {messages.map((m) => (

@@ -45,7 +45,12 @@ export default async function VaultImportPage() {
             Type is one of: {Object.values(CREDENTIAL_KINDS).join(", ")}. Anything else is kept as {CREDENTIAL_KINDS.other}.
           </li>
           <li>Several logins for one system are fine (admin, read-only, a service account): one row each, with different user names.</li>
-          <li>A login already in the vault (same customer, site, system and user name) is left as it is. Change a password on the login&apos;s own page, so the one before is kept.</li>
+          <li>Thirty switches of one site are thirty rows. They may have the same system name when each has its own host name or address. A row without a system name takes its host name.</li>
+          <li>A login already in the vault (same customer, site, system and user name, and no other host name or address) is left as it is. Change a password on the login&apos;s own page, so the one before is kept.</li>
+          <li>
+            In Excel, make the Password column Text before you fill it (Excel drops leading zeros and rewrites long numbers), keep your list as a workbook, and save a
+            copy as <strong>CSV UTF-8 (Comma delimited)</strong>. Correct a row in the workbook and save the copy again: a CSV file opened in Excel loses the leading zeros once more, and nobody notices.
+          </li>
           <li>Up to {MAX_VAULT_ROWS} rows a file. The file is read once and never stored; the passwords and notes are sealed as they are added and are not shown in the preview.</li>
         </ul>
       </Card>

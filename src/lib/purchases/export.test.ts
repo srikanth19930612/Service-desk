@@ -24,7 +24,7 @@ const order = (over: Partial<ExportOrder> = {}): ExportOrder => ({
   site: { name: "Bengaluru" },
   ...over,
 });
-const ctx = { prefix: "PO-", currency: "INR", defs: [] };
+const ctx = { prefix: "PO-", currency: "INR", defs: [], zone: "Asia/Kolkata" };
 
 describe("the reference's choices", () => {
   it("are all data, the current view and the selected rows, in its words", () => {
@@ -45,7 +45,7 @@ describe("the reference's choices", () => {
 describe("an order's line", () => {
   it("has the order's own columns, its currency or the desk's, and its total", () => {
     expect(purchaseExportRow(order(), 12345.5, "SR-7", ctx)).toBe(
-      "PO-42,Desks for the new floor,Ordered,Acme Furniture,Asha Rao,,Ben Ode,2026-11-10T09:30:00.000Z,2026-11-30,,2026-11-11T08:00:00.000Z,,2026-11-12T10:00:00.000Z,Facilities,,,,Bengaluru,SR-7,INR,12345.50",
+      "PO-42,Desks for the new floor,Ordered,Acme Furniture,Asha Rao,,Ben Ode,2026-11-10 15:00,2026-11-30,,2026-11-11 13:30,,2026-11-12 15:30,Facilities,,,,Bengaluru,SR-7,INR,12345.50",
     );
     expect(purchaseExportRow(order({ currency: "USD" }), 10, null, ctx).split(",").slice(-3)).toEqual(["", "USD", "10.00"]);
   });
@@ -86,6 +86,8 @@ describe("an order's line", () => {
 describe("the file", () => {
   it("is the header alone when nothing matches, and is named for the day", () => {
     expect(purchaseCsv([], { defs: [] })).toBe("﻿" + PURCHASE_EXPORT_HEADER.join(","));
-    expect(purchaseExportName(new Date("2026-11-16T23:00:00Z"))).toBe("purchase-orders-2026-11-16.csv");
+    // 11 pm in London is already the next day in India.
+    expect(purchaseExportName(new Date("2026-11-16T23:00:00Z"), "Asia/Kolkata")).toBe("purchase-orders-2026-11-17.csv");
+    expect(purchaseExportName(new Date("2026-11-16T23:00:00Z"), "Europe/London")).toBe("purchase-orders-2026-11-16.csv");
   });
 });

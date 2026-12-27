@@ -91,7 +91,7 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
   const chosenUsers = chosenApprovers.flatMap((a) => (a.type === "user" ? [a.userId] : []));
   const chosenRoles = chosenApprovers.flatMap((a) => (a.type === "org_role" ? [a.roleId] : []));
   const personPick = { id: true, name: true, email: true, isActive: true } as const;
-  const [options, serviceCategories, userGroupRows, firstPeople, chosenPeople, customFields, lifeCycles, orgRoles, chosenSites] = await Promise.all([
+  const [options, serviceCategories, userGroupRows, firstPeople, chosenPeople, customFields, lifeCycles, orgRoles, chosenSites, customers] = await Promise.all([
     loadRequestOptions(),
     db.serviceCategory.findMany({ where: listedOrChosen({ isActive: true }, template?.serviceCategoryId ? [template.serviceCategoryId] : []), orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     db.userGroup.findMany({ orderBy: { name: "asc" } }),
@@ -101,6 +101,7 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
     db.lifeCycle.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } }),
     db.orgRole.findMany({ where: listedOrChosen({ isActive: true }, chosenRoles), orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } }),
     visibility.siteIds.length ? db.site.findMany({ where: { id: { in: visibility.siteIds }, isActive: false }, select: { id: true, name: true } }) : [],
+    db.customer.findMany({ where: listedOrChosen({ isActive: true }, visibility.customerIds), orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } }),
   ]);
   const userGroups = userGroupRows.map((g) => ({ value: g.id, label: g.name }));
   const people = [...new Map([...firstPeople, ...chosenPeople].map((p) => [p.id, p])).values()]
@@ -230,12 +231,13 @@ export default async function TemplateEdit({ params }: PageProps<"/admin/templat
           <div>
             <h3 className="mb-1 text-sm font-medium">Who can use it in the portal</h3>
             <p className="mb-2 text-xs text-slate-500">Leave all empty for everyone. Otherwise, anyone matching any selection can use it.</p>
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {(
                 [
                   ["visUserGroups", "User groups", userGroups, visibility.userGroupIds],
                   ["visSites", "Sites", siteOptions, visibility.siteIds],
                   ["visDepartments", "Departments", options.department, visibility.departmentIds],
+                  ["visCustomers", "Customers", customers.map((c) => ({ value: c.id, label: choiceLabel(c.name, c.isActive) })), visibility.customerIds],
                 ] as const
               ).map(([name, label, opts, selected]) => (
                 <label key={name} className="block text-sm">

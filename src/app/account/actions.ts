@@ -5,7 +5,7 @@ import { navLayoutFromForm } from "@/lib/nav-tabs";
 import { getSetting } from "@/lib/settings";
 import * as z from "zod";
 import { audit } from "@/lib/audit";
-import { hashPassword, PasswordSchema, verifyPassword } from "@/lib/auth/password";
+import { hashPassword, PasswordSchema, passwordTooShort, verifyPassword } from "@/lib/auth/password";
 import { mailPasswordChanged } from "@/lib/auth/owner-mail";
 import { revokeResetLinks } from "@/lib/auth/reset-tokens";
 import { hashToken, requireUser, SESSION_COOKIE } from "@/lib/auth/session";
@@ -39,6 +39,8 @@ export async function changePassword(_: ChangePasswordState, formData: FormData)
   const me = await requireUser();
   const parsed = ChangeSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors };
+  const short = await passwordTooShort(parsed.data.password);
+  if (short) return { fieldErrors: { password: [short] } };
 
   const user = await db.user.findUniqueOrThrow({ where: { id: me.id } });
   const ip = clientIp((await headers()).get("x-forwarded-for"));

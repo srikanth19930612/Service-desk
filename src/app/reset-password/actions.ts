@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import * as z from "zod";
 import { audit } from "@/lib/audit";
-import { hashPassword, PasswordSchema } from "@/lib/auth/password";
+import { hashPassword, PasswordSchema, passwordTooShort } from "@/lib/auth/password";
 import { mailPasswordChanged } from "@/lib/auth/owner-mail";
 import { claimResetLink, revokeResetLinks } from "@/lib/auth/reset-tokens";
 import { hashToken } from "@/lib/auth/session";
@@ -24,6 +24,8 @@ const ResetSchema = z
 export async function resetPassword(_: ResetState, formData: FormData): Promise<ResetState> {
   const parsed = ResetSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors };
+  const short = await passwordTooShort(parsed.data.password);
+  if (short) return { fieldErrors: { password: [short] } };
 
   const record = await db.passwordResetToken.findUnique({
     where: { tokenHash: hashToken(parsed.data.token) },

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { FormScreen } from "@/components/screens";
 import { can, requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { requestRef } from "@/lib/requests/refs";
 import { loadProblemOptions } from "@/lib/problems/options";
 import { templateDefaults, templateTasks } from "@/lib/problems/templates";
 import { oneRequestWhere, requestWhereFor } from "@/lib/requests/scope";
@@ -42,7 +43,7 @@ export default async function NewProblemPage({ searchParams }: PageProps<"/probl
   return (
     <FormScreen
       title="New problem"
-      subtitle={source ? `Starting from request #${source.number}; it will be linked to this problem.` : "Record the underlying cause behind one or more incidents."}
+      subtitle={source ? `Starting from request ${await requestRef(source.number)}; it will be linked to this problem.` : "Record the underlying cause behind one or more incidents."}
       back="/problems"
       template={{
         // Starting from a request copies the request instead, so no templates are offered.

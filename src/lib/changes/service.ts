@@ -4,6 +4,7 @@ import { actingFor, delegatesOf } from "@/lib/delegation";
 import * as z from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { requestRef } from "@/lib/requests/refs";
 import { lockRecord, pickUpRefusal } from "@/lib/pick-up";
 import { collidingLines, collisionMessage } from "@/lib/edit-collisions";
 import { applyRecordFields } from "@/lib/record-fields";
@@ -1108,7 +1109,7 @@ async function attachRequest(tx: Tx, change: { id: string }, requestId: string, 
   });
   const c = await tx.change.findUniqueOrThrow({ where: { id: change.id }, select: { number: true } });
   await recordWork(tx, owner(change.id), actor, "change.request_linked", { request: request.number });
-  await notifyChangeOwner(tx, change.id, `request #${request.number}`, actor);
+  await notifyChangeOwner(tx, change.id, `request ${await requestRef(request.number, tx)}`, actor);
   await notifyRequestRequester(tx, change.id, request.id, true, actor);
   await recordHistory(tx, request.id, actor, "change.linked", { title: await changeRef(c.number) });
 }
@@ -1125,7 +1126,7 @@ export async function unlinkRequest(changeId: string, requestId: string, actor: 
     await tx.changeRequestLink.delete({ where: { changeId_requestId: { changeId, requestId } } });
     await recordWork(tx, owner(changeId), actor, "change.request_unlinked", { request: link.request.number });
     await recordHistory(tx, requestId, actor, "change.unlinked", { title: await changeRef(link.change.number) });
-    await notifyChangeOwner(tx, changeId, `request #${link.request.number}`, actor, "change.unlinked.owner");
+    await notifyChangeOwner(tx, changeId, `request ${await requestRef(link.request.number, tx)}`, actor, "change.unlinked.owner");
     await notifyRequestRequester(tx, changeId, requestId, false, actor);
   });
 }

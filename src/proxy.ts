@@ -13,7 +13,7 @@ const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password", "/survey"
 
 // Phase 360: a profile picture is a file a person uploaded. Its route answers with a stricter policy
 // of its own (nothing loads, nothing runs); the pages' policy set here would replace it on the way out.
-const OWN_POLICY_PATHS = ["/avatars"];
+const OWN_POLICY_PATHS = ["/avatars", "/customer-logo"];
 
 /**
  * Content Security Policy with a fresh nonce per request. Next.js adds the nonce to its own

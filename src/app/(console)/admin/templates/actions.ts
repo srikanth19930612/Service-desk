@@ -73,7 +73,7 @@ export async function saveTemplate(id: string | null, _: FormState, formData: Fo
     questions: tidyQuestions(questions.data!),
     approvalConfig: approvalConfig.data!,
     taskTemplates: taskTemplates.data!,
-    visibility: { userGroupIds: list("visUserGroups"), siteIds: list("visSites"), departmentIds: list("visDepartments") },
+    visibility: { userGroupIds: list("visUserGroups"), siteIds: list("visSites"), departmentIds: list("visDepartments"), customerIds: list("visCustomers") },
     cost,
     costNote: String(raw.costNote ?? "").trim() || null,
   };

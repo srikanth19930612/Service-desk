@@ -2,13 +2,15 @@ import nodemailer, { type Transporter } from "nodemailer";
 import { db } from "@/lib/db";
 import { storedFilePath, storedFiles } from "@/lib/storage";
 import { logSystem } from "@/lib/system-log";
-import { withInstanceName } from "@/lib/instance";
+import { logoUrl, withInstanceName } from "@/lib/instance";
 import { getSetting } from "@/lib/settings";
 import { createHash } from "node:crypto";
 import { outgoingConfig, smtpOptions, type OutgoingConfig } from "./config";
 import { filesLeftOut, withFilesNote, withoutPictures } from "@/lib/rich-text/mail-html";
 import { GRAPH_PLAIN_FILE_BYTES, graphTransport, LargeMailError, PermanentMailError } from "./graph";
-import { senderHeaders } from "./outbox";
+import { mailColours } from "./mail-colours";
+import { appUrl, senderHeaders } from "./outbox";
+import { withMailLook } from "./staff-layout";
 import { sendRefusals, type MailBounce } from "./bounce";
 import { noteUndelivered } from "./undelivered";
 import { isCustomerMail } from "@/lib/requests/customer-mail";
@@ -81,7 +83,13 @@ export async function deliverQueuedEmails(batchSize = 25, given?: Pick<Transport
     take: batchSize,
   });
   let sent = 0;
-  const name = due.length ? (await getSetting("instance")).name : "";
+  const instance = due.length ? await getSetting("instance") : null;
+  const name = instance?.name ?? "";
+  // Phase 511: the organisation's colour and logo for the staff mails. Outlook shows no WebP.
+  const look = {
+    main: due.length ? mailColours(await getSetting("mailLook"), (await getSetting("appearance")).accent).main : "",
+    logo: instance?.logo && instance.logo.mimeType !== "image/webp" ? `${appUrl()}${logoUrl(instance.logo)}` : null,
+  };
   // Setup > Mail server settings: the name replies go out with, and where they are answered.
   const mail = due.length ? await getSetting("mail") : null;
 
@@ -118,7 +126,7 @@ export async function deliverQueuedEmails(batchSize = 25, given?: Pick<Transport
             attachments: carried.length ? carried.map((f) => ({ filename: f.fileName, path: f.path, contentType: f.mimeType, ...(f.cid ? { cid: f.cid } : {}) })) : undefined,
             subject: msg.sentSubject ?? msg.subject,
             text: names.length ? `${text ?? ""}\n\n${filesLeftOut(names)}` : (text ?? undefined),
-            html: html ? withInstanceName(html, name) : undefined,
+            html: html ? withMailLook(withInstanceName(html, name), look) : undefined,
             messageId: msg.messageId ?? undefined,
             inReplyTo: msg.inReplyTo ?? undefined,
             references: msg.references ?? undefined,

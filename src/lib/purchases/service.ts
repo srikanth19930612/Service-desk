@@ -9,6 +9,7 @@ import { applyRecordFields } from "@/lib/record-fields";
 import * as z from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { createAsset } from "@/lib/assets/service";
+import { toCurrentUser, USER_CONTEXT_INCLUDE } from "@/lib/auth/user-context";
 import { db } from "@/lib/db";
 import { daysBefore, trashDays } from "@/lib/retention";
 import { appUrl } from "@/lib/mail/outbox";
@@ -256,16 +257,29 @@ async function withinLimit(tx: Tx | typeof db, order: OrderAmount): Promise<Pris
   return { OR: [{ poApprovalLimit: null }, { poApprovalLimit: { gte: total } }] };
 }
 
-/** People who may decide a step: its own approvers, or anyone allowed to approve purchases, within their limit. */
-export async function stepApprovers(tx: Tx | typeof db, approverIds: string[], exclude: string, order: OrderAmount) {
+/**
+ * People who may decide a step: its own approvers, or anyone allowed to approve purchases, within their
+ * limit. Phase 507: with the order's `id`, only those whose approval right reaches that order (its site,
+ * say); the others were mailed about an order they could not open.
+ */
+export async function stepApprovers(tx: Tx | typeof db, approverIds: string[], exclude: string, order: OrderAmount & { id?: string }) {
   const where: Prisma.UserWhereInput = approverIds.length
     ? { id: { in: approverIds } }
     : { roles: { some: { role: { permissions: { some: { module: "purchases", action: "approve" } } } } } };
-  return tx.user.findMany({ where: { AND: [where, await withinLimit(tx, order)], isActive: true, userType: "TECHNICIAN", id: { not: exclude } }, select: { email: true } });
+  const people = await tx.user.findMany({ where: { AND: [where, await withinLimit(tx, order)], isActive: true, userType: "TECHNICIAN", id: { not: exclude } }, include: USER_CONTEXT_INCLUDE });
+  const able: { email: string }[] = [];
+  for (const p of people) if (!order.id || (await reaches(tx, toCurrentUser(p), order.id))) able.push({ email: p.email });
+  return able;
+}
+
+/** The person's right to approve reaches this order. */
+async function reaches(tx: Tx | typeof db, user: ScopedUser, orderId: string) {
+  const scope = purchaseWhereFor(user, "approve");
+  return Boolean(scope && (await tx.purchaseOrder.findFirst({ where: { AND: [scope, { id: orderId }] }, select: { id: true } })));
 }
 
 async function askStep(tx: Tx, po: { id: string; number: number; title: string; requestedById: string; currency: string | null }, step: { levelName: string; approverIds: string[] }, total: number, actor: Actor) {
-  const approvers = await stepApprovers(tx, step.approverIds, po.requestedById, { total, currency: po.currency });
+  const approvers = await stepApprovers(tx, step.approverIds, po.requestedById, { id: po.id, total, currency: po.currency });
   if (!approvers.length) return;
   const ref = await purchaseRef(po.number);
   const url = `${appUrl()}/purchases/${po.id}`;
@@ -303,10 +317,16 @@ export async function submitPurchase(id: string, actor: Actor) {
     await move(tx, id, ["DRAFT"], { status: "PENDING_APPROVAL" });
     const total = orderTotal(po.lines, po);
     const chain = await approvalChain(tx, total, po);
+    // Phase 507: named approvers none of whom can open the order would leave it waiting without a word.
+    for (const c of chain) {
+      if (c.approverIds.length && !(await stepApprovers(tx, c.approverIds, po.requestedById, { id, total, currency: po.currency })).length && (await stepApprovers(tx, c.approverIds, po.requestedById, { total, currency: po.currency })).length) {
+        throw new PurchaseError(`None of the approvers of "${c.levelName}" can open this order: their role does not let them approve orders of its site. Ask an administrator to choose others.`);
+      }
+    }
     // With approver limits, every step needs someone who may approve this total.
     if ((await getSetting("operations", tx)).poApproverLimit) {
       for (const c of chain) {
-        if (!(await stepApprovers(tx, c.approverIds, po.requestedById, { total, currency: po.currency })).length) {
+        if (!(await stepApprovers(tx, c.approverIds, po.requestedById, { id, total, currency: po.currency })).length) {
           throw new PurchaseError(`Nobody who may approve "${c.levelName}" has an approval limit that covers this order's total.`);
         }
       }
@@ -346,6 +366,8 @@ export async function movePurchaseSteps(from: { id: string; name: string }, to: 
         if (po.requestedById === to.id) return { name, why: `${to.name} raised it` };
         const mayApprove = await tx.user.count({ where: { id: to.id, userType: "TECHNICIAN", roles: { some: { role: { permissions: { some: { module: "purchases", action: "approve" } } } } } } });
         if (!mayApprove) return { name, why: `${to.name} may not approve purchases` };
+        const person = await tx.user.findUnique({ where: { id: to.id }, include: USER_CONTEXT_INCLUDE });
+        if (!person || !(await reaches(tx, toCurrentUser(person), orderId))) return { name, why: `${to.name}'s role does not reach it` };
         if (!(await mayApproveAmount(tx, to.id, { total, currency: po.currency }))) return { name, why: `its total is above ${to.name}'s approval limit` };
         const already = step.approverIds.includes(to.id);
         const approverIds = [...new Set(step.approverIds.map((x) => (x === from.id ? to.id : x)))];
@@ -371,7 +393,7 @@ export async function canDecideStep(orderId: string, userId: string) {
 }
 
 /** Within the person's approval limit (always, when limits are off). */
-async function mayApproveAmount(tx: Tx | typeof db, userId: string, order: OrderAmount) {
+export async function mayApproveAmount(tx: Tx | typeof db, userId: string, order: OrderAmount) {
   return (await tx.user.count({ where: { AND: [{ id: userId }, await withinLimit(tx, order)] } })) === 1;
 }
 

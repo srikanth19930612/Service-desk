@@ -239,7 +239,8 @@ describe("how far a right reaches", () => {
 });
 
 describe("logins from a file", () => {
-  const HEAD = VAULT_IMPORT_COLUMNS.join(",");
+  // The columns as the template had them before Phase 510 added "Host name": such a file still works.
+  const HEAD = VAULT_IMPORT_COLUMNS.filter((c) => c !== "Host name").join(",");
 
   it("checks every row, shows no password, and adds all or none", async () => {
     const k = await unlocked();

@@ -20,6 +20,7 @@ import { formRulesForPage } from "@/lib/requests/form-rules-page";
 import { parseDefaults, parseFieldConfig } from "@/lib/requests/form-fields";
 import { helpCardOf } from "@/lib/requests/template-help";
 import { getSetting } from "@/lib/settings";
+import { fileRulesText } from "@/lib/upload-limits";
 import { submitPortalRequest } from "../../actions";
 
 export default async function PortalNewRequest({ params, searchParams }: PageProps<"/portal/new/[templateId]">) {
@@ -102,6 +103,7 @@ export default async function PortalNewRequest({ params, searchParams }: PagePro
           config={config}
           requester={null}
           showAttachments
+          fileHint={fileRulesText(await getSetting("fileRules"))}
           assets={shown.includes("assets") ? ownAssets.map((a) => ({ value: a.id, label: `${a.tag} · ${a.name}` })) : undefined}
           fromAsset={asset ? { id: asset.id, name: asset.name, tag: asset.tag } : undefined}
           requestFor={colleagues.length ? { people: colleagues.map((c) => ({ value: c.id, label: c.name })) } : undefined}

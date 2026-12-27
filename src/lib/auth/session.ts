@@ -1,7 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { clientIp } from "./client-ip";
-import { ABSOLUTE_MAX_MS, IDLE_TIMEOUT_MS } from "./session-limits";
+import { sessionLimits, sessionOver } from "./session-limits";
 import { hashToken } from "./session-token";
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
@@ -15,15 +15,15 @@ import { setupAllowedFrom, setupLimited, withoutSetup } from "./setup-address";
 import { toCurrentUser, USER_CONTEXT_INCLUDE, type CurrentUser } from "./user-context";
 
 export const SESSION_COOKIE = "sd_session";
-// Signed out after 12 h without activity, and at most 7 days after sign-in (./session-limits).
+// Signed out after 12 h without activity, and at most 7 days after sign-in, unless Setup says otherwise (./session-limits).
 const TOUCH_INTERVAL_MS = 1000 * 60 * 5;
 
 export { hashToken };
 
 export async function createSession(userId: string) {
   const token = randomBytes(32).toString("base64url");
-  const h = await headers();
-  const expiresAt = new Date(Date.now() + IDLE_TIMEOUT_MS);
+  const [h, limits] = await Promise.all([headers(), sessionLimits()]);
+  const expiresAt = new Date(Date.now() + limits.idleMs);
   await db.session.create({
     data: {
       tokenHash: hashToken(token),
@@ -41,7 +41,7 @@ export async function createSession(userId: string) {
     sameSite: "lax",
     path: "/",
     // The cookie lives up to the absolute cap; the DB row enforces the idle timeout.
-    maxAge: ABSOLUTE_MAX_MS / 1000,
+    maxAge: limits.maxMs / 1000,
   });
 }
 
@@ -60,14 +60,14 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const token = jar.get(SESSION_COOKIE)?.value;
   if (!token) return null;
 
-  const session = await db.session.findUnique({
-    where: { tokenHash: hashToken(token) },
-    include: { user: { include: USER_CONTEXT_INCLUDE } },
-  });
-  if (!session) return null;
-  if (session.expiresAt < new Date() || Date.now() - session.createdAt.getTime() > ABSOLUTE_MAX_MS) {
-    return null;
-  }
+  const [session, limits] = await Promise.all([
+    db.session.findUnique({
+      where: { tokenHash: hashToken(token) },
+      include: { user: { include: USER_CONTEXT_INCLUDE } },
+    }),
+    sessionLimits(),
+  ]);
+  if (!session || sessionOver(session, limits)) return null;
   const { user } = session;
   if (!user.isActive || !user.loginEnabled) return null;
 
@@ -78,7 +78,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (Date.now() - session.lastSeenAt.getTime() > TOUCH_INTERVAL_MS) {
     await db.session.update({
       where: { id: session.id },
-      data: { lastSeenAt: new Date(), expiresAt: new Date(Date.now() + IDLE_TIMEOUT_MS) },
+      data: { lastSeenAt: new Date(), expiresAt: new Date(Date.now() + limits.idleMs) },
     });
   }
 

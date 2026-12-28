@@ -1,12 +1,14 @@
 // Phase 510: every login of a site in one place, and an upload that never keeps half a password.
-// Thirty switches with one name are thirty logins; a login has a host name; a line that cannot be
-// taken apart safely is refused by its number, with nothing of it shown.
+// Thirty switches with one name are thirty logins; a login has a host name; a password that Excel
+// changed is refused by its line, with nothing of it shown. Phase 512: in the desk's own format.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { previewOf, validateVaultImport, VAULT_IMPORT_COLUMNS } from "@/lib/vault/import";
+import { FORMAT_COLUMNS } from "@/lib/vault/format";
+import { previewOf, validateVaultWorkbook } from "@/lib/vault/import";
+import { xlsx } from "@/lib/xlsx";
 
 const P = "INTP510 ";
-const HEAD = VAULT_IMPORT_COLUMNS.join(",");
+const HEAD = FORMAT_COLUMNS.map((c) => c.label);
 const SITE = `${P}Site 1`;
 
 async function cleanup() {
@@ -27,16 +29,17 @@ afterAll(async () => {
   await db.$disconnect();
 });
 
-const row = (name: string, type: string, host: string, address: string, user: string, password: string) => [`${P}Works`, SITE, name && `${P}${name}`, type, host, address, "", user, password, "", "", ""].join(",");
-const check = (lines: string[], head = HEAD) => validateVaultImport([head, ...lines].join("\r\n"), null);
+type Cell = string | number;
+const row = (name: string, type: string, host: string, address: string, user: string, password: Cell): Cell[] => [SITE, type, name && `${P}${name}`, host, address, user, password, ""];
+const check = (rows: Cell[][], headers = HEAD) => validateVaultWorkbook(xlsx([{ name: "Passwords", headers, rows }]), null);
 
 describe("one site's logins from one file", () => {
   it("takes five servers, two storages, thirty switches and the video software", async () => {
     const lines = [
       ...Array.from({ length: 5 }, (_, i) => row("Server", "Server", `SRV-0${i + 1}`, `10.1.1.${i + 1}`, "administrator", `Srv-Pass-${i}`)),
-      ...Array.from({ length: 2 }, (_, i) => row("Storage", "NAS", `NAS-0${i + 1}`, `10.1.2.${i + 1}`, "admin", `Nas-Pass-${i}`)),
+      ...Array.from({ length: 2 }, (_, i) => row("Storage", "Storage", `NAS-0${i + 1}`, `10.1.2.${i + 1}`, "admin", `Nas-Pass-${i}`)),
       ...Array.from({ length: 30 }, (_, i) => row("Access switch", "Switch", "", `10.1.3.${i + 1}`, "admin", `Sw-Pass-${i}`)),
-      row("Genetec Security Center", "Genetec", "VMS-01", "10.1.4.1", "admin", "Vms-Pass-1"),
+      row("Genetec Security Center", "Video management (VMS)", "VMS-01", "10.1.4.1", "admin", "Vms-Pass-1"),
     ];
     const { rows, error } = await check(lines);
     expect(error).toBeUndefined();
@@ -46,9 +49,13 @@ describe("one site's logins from one file", () => {
     expect(rows[37].input).toMatchObject({ kind: "vms", hostname: "VMS-01", address: "10.1.4.1" });
     expect(previewOf(rows[0])).toMatchObject({ hostname: "SRV-01", address: "10.1.1.1", username: "administrator", site: SITE });
     expect(JSON.stringify(rows.map(previewOf))).not.toContain("Pass-");
-    // The same switch twice is still said, and so is one named without its address.
-    const twice = await check([...lines, row("Access switch", "Switch", "", "10.1.3.7", "ADMIN", "x"), row("Storage", "NAS", "", "", "admin", "x")]);
-    expect(twice.rows.flatMap((r) => r.errors.map((e) => [r.line, e]))).toEqual([39, 40].map((l) => [l + 1, "The same system and user name is on an earlier line of this file."]));
+    // The same switch with another password is still said, and so is one named without its address; with the same password it counts once.
+    const twice = await check([...lines, row("Access switch", "Switch", "", "10.1.3.7", "ADMIN", "x"), row("Storage", "Storage", "", "", "admin", "x"), row("Access switch", "Switch", "", "10.1.3.8", "admin", "Sw-Pass-7")]);
+    expect(twice.rows.flatMap((r) => r.errors.map((e) => [r.line, e]))).toEqual([
+      [40, "Line 15 has another password for this one. Keep the line that is right."],
+      [41, "Line 7 has another password for this one. Keep the line that is right."],
+    ]);
+    expect(twice.rows.filter((r) => r.twice).map((r) => r.line)).toEqual([42]);
   });
 
   it("knows a login it already has by its host name or address, and adds another device beside it", async () => {
@@ -59,51 +66,43 @@ describe("one site's logins from one file", () => {
       row("Core switch", "Switch", "", "10.1.5.1", "Admin", "a"),
       row("Core switch", "Switch", "SW-CORE-2", "10.1.5.2", "admin", "a"),
       // Kept before host names, and with no address: the file says where it is; it is the same login.
-      row("Old recorder", "NVR", "NVR-01", "10.1.5.9", "admin", "a"),
+      row("Old recorder", "Camera or recorder", "NVR-01", "10.1.5.9", "admin", "a"),
     ]);
     expect(rows.map((r) => r.kept)).toEqual([true, true, false, true]);
-    expect(rows.map((r) => r.remarks.length)).toEqual([0, 0, 1, 0]);
-    expect(rows[2].remarks[0]).toMatch(/another host name or address/);
+    expect(rows[2].remarks).toEqual([expect.stringMatching(/another host name or IP address/)]);
     expect(rows.flatMap((r) => r.errors)).toEqual([]);
   });
 
-  it("reads the headings people use, and a row named by its host name only", async () => {
-    const { rows, error } = await check([`${SITE},${P}DC-01,10.1.6.1,administrator,Dc-Pass-1`], "Site,Hostname,IP Address,Username,Password");
+  it("takes the format's own column names, in any order, and a row named by its host name only", async () => {
+    const { rows, error } = await check([["Dc-Pass-1", "administrator", "10.1.6.1", `${P}DC-01`, "", "Server", SITE]], ["Password", "User name", "IP address", "Host name", "Name", "Type", "Site"]);
     expect(error).toBeUndefined();
     expect(rows[0].errors).toEqual([]);
     expect(rows[0].input).toMatchObject({ systemName: `${P}DC-01`, hostname: `${P}DC-01`, address: "10.1.6.1", username: "administrator", password: "Dc-Pass-1", siteId });
-    expect((await check(["a,b,c,d"], "System name,IP,Address,Password")).error).toBe('Two columns of this file are the "Address" column. Keep one of them.');
-    expect((await check(["a,b"], "Address,Password")).error).toBe('The file has no "System name" column.');
+    // Other column names, one column twice, or one too few: not the format.
+    for (const [head, said] of [
+      [["Site", "Type", "Server name", "Pwd"], /first line is not the column names/],
+      [["Site", "Type", "Name", "Password", "Password"], /two columns "Password"/],
+      [["Site", "Type", "Password"], /no column "Name"/],
+      [["Site", "Type", "Name", "Password", "Rack"], /The format has no column "Rack"/],
+    ] as const) {
+      const other = await check([["a", "b", "c", "d", "e"]], [...head]);
+      expect(other.error, head.join()).toMatch(/not in the desk's format/);
+      expect(other.notes.join(), head.join()).toMatch(said);
+    }
   });
 });
 
-describe("a line that cannot be read safely", () => {
-  const said = async (line: string) => {
-    const { rows } = await check([line]);
+describe("a password that Excel changed", () => {
+  const said = async (password: Cell) => {
+    const { rows } = await check([row("Gate", "Firewall", "", "10.0.0.1", "admin", password)]);
     expect(rows).toHaveLength(1);
-    return { errors: rows[0].errors, shown: JSON.stringify(previewOf(rows[0])), kept: JSON.stringify(rows[0].input) };
+    return rows[0];
   };
 
-  it("is refused when a comma cut the password in two, with neither half shown", async () => {
-    const cut = await said(`${P}Works,${SITE},${P}Gate,Firewall,,10.0.0.1,,admin,Left-Half,Right-Half,,,`);
-    expect(cut.errors).toEqual([expect.stringMatching(/^This line has 13 values, but the first line names 12 columns\./)]);
-    for (const half of ["Left-Half", "Right-Half", "Gate", "admin"]) {
-      expect(cut.shown).not.toContain(half);
-      expect(cut.kept).not.toContain(half);
-      expect(cut.errors.join()).not.toContain(half);
-    }
-    // In double quotes the same password arrives whole.
-    const { rows } = await check([`${P}Works,${SITE},${P}Gate,Firewall,,10.0.0.1,,admin,"Left-Half,Right-Half",,,`]);
-    expect(rows[0].errors).toEqual([]);
-    expect(rows[0].input.password).toBe("Left-Half,Right-Half");
-  });
-
-  it("is refused when a letter was lost, or when Excel changed the password", async () => {
-    const lost = await said(row("Gate", "Firewall", "", "10.0.0.1", "admin", "Pa\ufffdss-Lost"));
-    expect(lost.errors).toEqual([expect.stringMatching(/^A letter on this line was lost/)]);
-    expect(lost.shown + lost.kept).not.toContain("ss-Lost");
-    for (const spoilt of ["#NAME?", "1.23E+15", "4E+12"]) expect((await said(row("Gate", "Firewall", "", "", "admin", spoilt))).errors).toEqual([expect.stringMatching(/Excel took it/)]);
-    // A real password that only looks a little like it is taken.
-    for (const fine of ["#NAME", "1.23E+15x", "E+12", "1234567890123456"]) expect((await said(row("Gate", "Firewall", "", "", "admin", fine))).errors).toEqual([]);
+  it("is refused, and one that only looks a little like it is taken", async () => {
+    for (const spoilt of ["#NAME?", "1.23E+15", "4E+12"]) expect((await said(spoilt)).errors, spoilt).toEqual([expect.stringMatching(/Excel took it/)]);
+    for (const fine of ["#NAME", "1.23E+15x", "E+12", "1234567890123456", "007123"]) expect(await said(fine), fine).toMatchObject({ errors: [], remarks: [], input: { password: fine } });
+    // Typed into a cell that is not Text, a number loses the 0 it began with: said beside it.
+    expect(await said(7123)).toMatchObject({ errors: [], remarks: [expect.stringMatching(/If it began with 0/)] });
   });
 });

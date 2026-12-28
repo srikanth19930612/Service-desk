@@ -182,6 +182,7 @@ export const ADMIN_SECTIONS: (SetupGroup & { module: string })[] = [
     title: "Automation",
     module: "admin.automation",
     links: [
+      { href: "/automation", label: "Automation manager", wholeDesk: true },
       { href: "/admin/slas", label: "Service level agreements" },
       { href: "/admin/business-rules", label: "Business rules" },
       { href: "/admin/custom-actions", label: "Custom actions" },

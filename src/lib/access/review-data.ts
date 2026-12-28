@@ -4,6 +4,8 @@ import type { Prisma } from "@/generated/prisma/client";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { CHANGE_REQUESTER_ROLE } from "@/lib/permissions";
+import { placesText } from "@/lib/vault/access";
+import { LEVELS } from "@/lib/vault/levels";
 import { accessFlags, keyFlags, setupAreasOf, summarize, type AccessFlag, type KeyFlag } from "./review";
 
 /** Roles every requester may hold: they open the portal and nothing in the console. */
@@ -49,8 +51,11 @@ export async function accessRows(now = new Date()): Promise<AccessRow[]> {
       createdAt: true,
       lastLoginAt: true,
       roles: { select: { role: { select: { name: true, permissions: { select: { module: true, action: true, scope: true } } } } } },
+      passwordAccess: { select: { level: true, allSites: true, customerIds: true, siteIds: true } },
     },
   });
+  // Phase 512: access to Passwords given to the person themself stands beside their roles.
+  const passwords = new Map(await Promise.all(users.flatMap((u) => (u.passwordAccess && u.userType === "TECHNICIAN" ? [placesText(u.passwordAccess).then((where) => [u.id, `Passwords: ${LEVELS[u.passwordAccess!.level]} (${where})`] as const)] : []))));
   const rows = users.map((u): AccessRow => {
     const facts = {
       createdAt: u.createdAt,
@@ -65,7 +70,7 @@ export async function accessRows(now = new Date()): Promise<AccessRow[]> {
       name: u.name,
       email: u.email,
       userType: u.userType === "TECHNICIAN" ? "TECHNICIAN" : "REQUESTER",
-      roles: u.roles.map((r) => r.role.name).sort((a, b) => a.localeCompare(b)),
+      roles: [...u.roles.map((r) => r.role.name).sort((a, b) => a.localeCompare(b)), ...(passwords.has(u.id) ? [passwords.get(u.id)!] : [])],
       ...facts,
       flags: accessFlags(facts, now),
     };

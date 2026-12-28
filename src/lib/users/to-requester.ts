@@ -100,11 +100,12 @@ export async function changeToRequester(userId: string, actor: { id: string; nam
       await projectAudit(m.projectId, "project.member_status", `${person.name}: Inactive`);
     }
 
-    // The person: a requester, with the Requester role only and no technician groups.
+    // The person: a requester, with the Requester role only, no technician groups and no access to Passwords.
     const requesterRole = await tx.role.findUnique({ where: { name: "Requester" }, select: { id: true } });
     await tx.userRole.deleteMany({ where: { userId } });
     if (requesterRole) await tx.userRole.create({ data: { userId, roleId: requesterRole.id } });
     await tx.technicianGroupMember.deleteMany({ where: { userId } });
+    await tx.passwordAccess.deleteMany({ where: { userId } });
     await tx.user.update({ where: { id: userId }, data: { userType: "REQUESTER", poApprovalLimit: null } });
     const result = {
       requests: requests.length,

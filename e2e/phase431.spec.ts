@@ -27,14 +27,14 @@ async function nextCode(key: string) {
 }
 
 async function unlock(page: Page, code: string) {
-  await page.getByLabel("Code from your authenticator app").fill(code);
+  await page.getByLabel("Code from your phone app").fill(code);
   await page.getByRole("button", { name: "Unlock" }).click();
-  await expect(page.locator("[data-vault=open]")).toContainText("The vault is open until");
+  await expect(page.locator("[data-vault=open]")).toContainText("Open until");
 }
 
 test("a keeper seals older values with the key in use, and every password stays what it was", async ({ page, browser }) => {
   test.setTimeout(240_000);
-  answer(task(["make", email, run]));
+  const made = answer(task(["make", email, run]));
   await signIn(page, email, password);
   await page.goto("/account");
   await page.getByRole("button", { name: "Set up two-factor sign-in" }).click();
@@ -47,15 +47,18 @@ test("a keeper seals older values with the key in use, and every password stays 
   // One login with a password and notes.
   await page.goto("/passwords");
   await unlock(page, await nextCode(key));
-  await page.getByRole("link", { name: "Add a login" }).click();
-  await page.getByLabel("System name").fill(system);
+  await page.getByRole("navigation", { name: "Sites" }).getByRole("link", { name: new RegExp(made.site) }).click();
+  await page.getByRole("link", { name: "Add hardware" }).click();
+  await page.getByLabel("Name", { exact: true }).fill(system);
   await page.getByLabel("User name").fill("admin");
   const secret = `Key-Test-${randomBytes(6).toString("hex")}!`;
   await page.getByLabel("Password", { exact: true }).fill(secret);
   const note = `Console PIN ${randomBytes(3).toString("hex")}`;
   await page.getByLabel("Notes").fill(note);
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Added. The password is sealed." })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: `${system} is added.` })).toBeVisible();
+  await page.locator("[data-login]").getByRole("link", { name: system }).click();
+  await expect(page.getByRole("heading", { name: system, level: 1 })).toBeVisible();
   const detail = page.url().replace(/\?.*$/, "");
   await page.getByRole("button", { name: "Lock now" }).click();
   await expect(page.locator("[data-vault=locked]")).toBeVisible();
@@ -63,10 +66,10 @@ test("a keeper seals older values with the key in use, and every password stays 
   // As if both values had been kept before a value named its key.
   expect(answer(task(["older", run])).changed).toBe(2);
 
-  // The key page is reached from the list, counts them and says what sealing again does.
+  // The key page is for whoever looks after the server: named in Setup, not over the list (Phase 512).
   await page.goto("/passwords");
-  await page.getByRole("link", { name: "Vault key" }).click();
-  await expect(page).toHaveURL(/\/passwords\/key$/);
+  await expect(page.getByRole("link", { name: "Vault key" })).toHaveCount(0);
+  await page.goto("/passwords/key");
   await expect(page.getByRole("heading", { name: "Vault key", level: 1 })).toBeVisible();
   const card = page.locator("[data-vault-key]");
   await expect(card).toHaveAttribute("data-vault-key", "older");
@@ -81,7 +84,7 @@ test("a keeper seals older values with the key in use, and every password stays 
   // Locked: nothing is sealed again.
   const seal = card.getByRole("button", { name: "Seal everything with the key in use" });
   await seal.click();
-  await expect(card.getByRole("alert")).toContainText("Unlock the vault first");
+  await expect(card.getByRole("alert")).toContainText("Type the 6-digit code from your phone app first.");
   await expect(card).toHaveAttribute("data-vault-key", "older");
 
   await unlock(page, await nextCode(key));

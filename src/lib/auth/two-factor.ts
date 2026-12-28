@@ -289,12 +289,14 @@ export async function replaceRecoveryCodes(userId: string, ip: string | null) {
 
 /**
  * Turns two-factor sign-in off: by its owner (My account), or by an administrator for someone who
- * lost their phone and codes, which also signs that person out everywhere.
+ * lost their phone and codes, which also signs that person out everywhere. Passwords opened with a
+ * code from the app that is gone close at once, in every browser.
  */
 export async function turnOff(userId: string, by: { actorId: string; ip: string | null }) {
   const reset = by.actorId !== userId;
   await db.user.update({ where: { id: userId }, data: { totpSecret: null, totpEnabledAt: null, totpLastStep: null, recoveryCodes: [] } });
   if (reset) await db.session.deleteMany({ where: { userId } });
+  else await db.session.updateMany({ where: { userId, vaultUnlockedUntil: { not: null } }, data: { vaultUnlockedUntil: null } });
   await clearCodeFailures(userId);
   await audit({ actorId: by.actorId, action: reset ? "two_factor.reset" : "two_factor.disabled", entityType: "User", entityId: userId, ipAddress: by.ip });
   await mailOwner(userId, reset ? "Two-factor sign-in was reset" : "Two-factor sign-in is off", [

@@ -3,18 +3,26 @@
 // Phase 422: the vault's moving parts in the browser. A password reaches this file only as the
 // answer to a click on Show or Copy; it is kept in memory for half a minute and nowhere else.
 import { useEffect, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { Button, Input } from "@/components/ui";
 import { generatePassword, GENERATOR_DEFAULTS, GENERATOR_MAX, GENERATOR_MIN } from "@/lib/vault/generator";
+import { UNLOCK_HOURS } from "@/lib/vault/kinds";
 import { lockAction, revealAction, saveNotesAction, unlockAction } from "./actions";
 
 /** How long a shown password stays on the screen. */
 const SHOWN_SECONDS = 30;
-const DOTS = "••••••••••";
+const DOTS = "••••••••";
 
-/** The vault's state above every vault page: the code box while locked, the time left while open. */
-export function UnlockBar({ until }: { until: string | null }) {
+/**
+ * The state above every page of Passwords: the code box while locked, the time left while open.
+ * `appReady`: whether the person has set up a phone app; without one there is no code to type, so
+ * the bar says how to get one instead. `time`: when it closes, as this person reads times.
+ * `forAccess`: over a page that gives access, which wants a code typed just now even while
+ * Passwords are open; `until` is then how long that code still counts.
+ */
+export function UnlockBar({ until, time, appReady = true, forAccess = false }: { until: string | null; time: string; appReady?: boolean; forAccess?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   // When the unlock runs out the page says so by itself.
@@ -24,34 +32,60 @@ export function UnlockBar({ until }: { until: string | null }) {
     return () => clearTimeout(timer);
   }, [until, router]);
 
+  if (until && forAccess) {
+    return (
+      <p data-vault="fresh" className="mb-3 text-[0.8125rem] text-sd-muted">
+        You can give and change access until <time dateTime={until}>{time}</time>. After that it asks for a new code.
+      </p>
+    );
+  }
   if (until) {
     return (
-      <div data-vault="open" className="mb-4 flex flex-wrap items-center gap-3 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-[0.8125rem] text-green-900">
+      <div data-vault="open" className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem] text-sd-muted">
         <span>
-          The vault is open until{" "}
-          <time dateTime={until} suppressHydrationWarning>
-            {new Date(until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-          </time>
-          . Every password you show or copy is written to the log.
+          Open until <time dateTime={until}>{time}</time>. Each password you show or copy goes to the audit log.
         </span>
-        <Button type="button" variant="secondary" disabled={pending} onClick={() => start(async () => void (await lockAction()))}>
+        <button type="button" disabled={pending} onClick={() => start(async () => void (await lockAction()))} className="rounded font-semibold text-indigo-700 hover:underline disabled:opacity-60">
           Lock now
-        </Button>
+        </button>
+      </div>
+    );
+  }
+  if (!appReady) {
+    return (
+      <div data-vault="no-app" className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-[0.8125rem] text-amber-900">
+        <p>
+          <strong className="font-semibold">Set up your phone app once.</strong> Passwords open with a 6-digit code from an authenticator app on your phone, such as Microsoft Authenticator.{" "}
+          <Link href="/account#two-factor" className="font-semibold underline">
+            Set it up in My account
+          </Link>
+          , then sign out and in again.
+        </p>
       </div>
     );
   }
   return (
-    <div data-vault="locked" className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[0.8125rem] text-amber-900">
-      <p className="mb-2">The vault is locked. Type the 6-digit code from your authenticator app to show, copy, add or change passwords for the next few minutes.</p>
-      <ActionForm action={unlockAction} submitLabel="Unlock" className="flex flex-wrap items-center gap-2">
-        <Input name="code" aria-label="Code from your authenticator app" inputMode="numeric" autoComplete="one-time-code" maxLength={12} placeholder="123456" className="w-32" />
+    <div data-vault="locked" className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[0.8125rem] text-amber-900">
+      <p className="min-w-0 flex-1 basis-72">
+        {forAccess ? (
+          <>
+            <strong className="font-semibold">Giving access needs a new code.</strong> Type the 6-digit code from your phone app.
+          </>
+        ) : (
+          <>
+            <strong className="font-semibold">Passwords are locked.</strong> Type the 6-digit code from your phone app. It opens them for {UNLOCK_HOURS} hours, so once a working day is enough.
+          </>
+        )}
+      </p>
+      <ActionForm action={unlockAction} submitLabel={forAccess ? "Confirm" : "Unlock"} className="flex flex-wrap items-center gap-2">
+        <Input name="code" aria-label="Code from your phone app" inputMode="numeric" autoComplete="one-time-code" maxLength={12} placeholder="123456" className="!mt-0 !w-36" />
       </ActionForm>
     </div>
   );
 }
 
 /** Dots, with Show and Copy. Each press asks the server, which writes it down. */
-/** `inRow`: in a list row the dots and the buttons stay on one line. */
+/** `inRow`: in a list row a password that is shown takes a line of its own over the buttons, so the row does not grow wider. */
 export function SecretButtons({ id, version = null, canReveal, unlocked, name, inRow = false }: { id: string; version?: number | null; canReveal: boolean; unlocked: boolean; name: string; inRow?: boolean }) {
   const router = useRouter();
   const [value, setValue] = useState<string | null>(null);
@@ -69,6 +103,7 @@ export function SecretButtons({ id, version = null, canReveal, unlocked, name, i
   }, [note]);
 
   if (!canReveal) return <span className="text-sd-muted">{DOTS}</span>;
+  const button = inRow ? "!h-8 !px-2.5" : undefined;
   const open = (how: "SHOWN" | "COPIED") =>
     start(async () => {
       const result = await revealAction(id, "password", version, how);
@@ -93,20 +128,20 @@ export function SecretButtons({ id, version = null, canReveal, unlocked, name, i
       }
     });
   return (
-    <span className={`inline-flex items-center gap-2 ${inRow ? "flex-nowrap" : "flex-wrap"}`} data-secret={id}>
-      <code data-secret-value className="max-w-[22rem] break-all rounded bg-slate-100 px-2 py-1 font-mono text-[0.8125rem] text-sd-title">
+    <span className={`inline-flex flex-wrap items-center ${inRow ? "w-52 gap-1.5" : "gap-2"}`} data-secret={id}>
+      <code data-secret-value className={`max-w-[22rem] whitespace-normal break-all rounded bg-slate-100 px-2 py-1 font-mono text-[0.8125rem] text-sd-title ${inRow && value !== null ? "w-full" : ""}`}>
         {value ?? DOTS}
       </code>
       {value === null ? (
-        <Button type="button" variant="secondary" disabled={pending || !unlocked} aria-label={`Show the password of ${name}`} onClick={() => open("SHOWN")}>
+        <Button type="button" variant="secondary" className={button} disabled={pending || !unlocked} aria-label={`Show the password of ${name}`} onClick={() => open("SHOWN")}>
           Show
         </Button>
       ) : (
-        <Button type="button" variant="secondary" aria-label={`Hide the password of ${name}`} onClick={() => setValue(null)}>
+        <Button type="button" variant="secondary" className={button} aria-label={`Hide the password of ${name}`} onClick={() => setValue(null)}>
           Hide
         </Button>
       )}
-      <Button type="button" variant="secondary" disabled={pending || !unlocked} aria-label={`Copy the password of ${name}`} onClick={() => open("COPIED")}>
+      <Button type="button" variant="secondary" className={button} disabled={pending || !unlocked} aria-label={`Copy the password of ${name}`} onClick={() => open("COPIED")}>
         Copy
       </Button>
       {note ? (
@@ -119,7 +154,7 @@ export function SecretButtons({ id, version = null, canReveal, unlocked, name, i
 }
 
 /** A password box with Show and Generate. The value leaves the browser only when the form is saved. */
-export function PasswordInput({ name = "password" }: { name?: string }) {
+export function PasswordInput({ name = "password", id = name }: { name?: string; /** When a page has more than one. */ id?: string }) {
   const [value, setValue] = useState("");
   const [visible, setVisible] = useState(false);
   const [length, setLength] = useState(GENERATOR_DEFAULTS.length);
@@ -130,6 +165,7 @@ export function PasswordInput({ name = "password" }: { name?: string }) {
         {/* A text box drawn as dots, not a password box: the browser's own password manager must not
             offer to keep a customer's firewall password, outside the vault and its log. */}
         <Input
+          id={id}
           name={name}
           type="text"
           value={value}

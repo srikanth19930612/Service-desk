@@ -3,6 +3,7 @@
 // only; the rules about dates are in ./terms (pure). They are governed by the "contracts" right,
 // as vendor contracts are: no new right, so a desk that is already running needs no new role.
 import { Prisma } from "@/generated/prisma/client";
+import { contractKindsAutomated, visitsAutomated } from "@/lib/automation-manager/engine";
 import { dayText } from "@/lib/history-values";
 import { audit } from "@/lib/audit";
 import { db, within } from "@/lib/db";
@@ -658,7 +659,10 @@ export async function sendServiceContractReminders(now = new Date()) {
     where: { canceledAt: null, renewedBy: null, endDate: { gte: new Date(now.getTime() - DAY_MS) } },
     include: { customer: { select: { name: true, accountManagerId: true } } },
   });
+  // Phase 513: an automation that tells of contracts ending takes this over for the kinds it speaks for.
+  const automated = await contractKindsAutomated();
   for (const c of ending) {
+    if (automated.has(c.kind)) continue;
     if (serviceContractState(c, now) !== "EXPIRING") continue;
     if (c.remindedForEnd && c.remindedForEnd.getTime() === c.endDate.getTime()) continue;
     // Claimed first, so two workers do not both send.
@@ -677,7 +681,7 @@ export async function sendServiceContractReminders(now = new Date()) {
   }
 
   let visits = 0;
-  const due = await db.serviceVisit.findMany({
+  const due = (await visitsAutomated()) ? [] : await db.serviceVisit.findMany({
     where: { doneOn: null, remindedAt: null, plannedFor: { gte: new Date(now.getTime() - DAY_MS), lte: new Date(now.getTime() + VISIT_DUE_DAYS * DAY_MS) }, contract: { canceledAt: null } },
     include: { site: { select: { name: true } }, contract: { select: { id: true, number: true, name: true, ownerId: true, customer: { select: { name: true, accountManagerId: true } } } } },
   });

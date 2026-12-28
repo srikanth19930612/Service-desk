@@ -16,7 +16,7 @@ export async function GET(request: Request) {
     take: AUDIT_EXPORT_LIMIT,
     include: { actor: { select: { name: true, email: true } } },
   });
-  const lines = [csvLine(["When (UTC)", "Who", "Email", "Operation", "Record type", "Record id", "Details"])];
+  const lines = [csvLine(["When (UTC)", "Who", "Email", "Operation", "Record type", "Record id", "Details", "From"])];
   for (const r of rows) {
     lines.push(
       csvLine([
@@ -27,6 +27,7 @@ export async function GET(request: Request) {
         r.entityType,
         r.entityId ?? "",
         r.changes ? JSON.stringify(r.changes) : "",
+        r.ipAddress ?? "",
       ]),
     );
   }

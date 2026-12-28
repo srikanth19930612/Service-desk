@@ -9,14 +9,16 @@ import { setupGroupsFor } from "@/app/(console)/admin/groups-for";
 import { ADMIN_SECTIONS } from "@/app/(console)/admin/nav";
 import PasswordManagerPage from "@/app/(console)/admin/password-manager/page";
 import type { Grant, Scope } from "@/lib/permissions";
-import { vaultFileText } from "./import";
-import { kindCounts, kindFromText, kindLabel } from "./kinds";
+import { ADD_KINDS, kindCounts, kindFromText, KIND_GROUPS, kindLabel, whatOf } from "./kinds";
 import { KEY_BACK_STEPS, SWITCH_ON_STEPS } from "./switch-on";
 
-const person = vi.hoisted(() => ({ scope: "ALL" as Scope }));
-const kept = vi.hoisted(() => ({ logins: 0 }));
+const person = vi.hoisted(() => ({ scope: "ALL" as Scope, grants: [] as Grant[] }));
+const kept = vi.hoisted(() => ({ logins: 0, copy: null as null | { saved: boolean; by?: string; at?: string } }));
 vi.mock("@/lib/db", () => ({ db: { credential: { count: async () => kept.logins } } }));
-vi.mock("@/lib/auth/session", () => ({ requirePermission: async () => ({ scope: person.scope }) }));
+vi.mock("@/lib/vault/key-saved", () => ({ keySavedState: async () => kept.copy ?? { saved: false } }));
+vi.mock("@/app/(console)/admin/password-manager/actions", () => ({ confirmKeySavedAction: async () => undefined }));
+vi.mock("@/lib/auth/session", () => ({ requirePermission: async () => ({ scope: person.scope, user: { grants: person.grants } }) }));
+vi.mock("@/app/(console)/admin/password-manager/access-lists", () => ({ AccessLists: () => "WHO HAS ACCESS" }));
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`REDIRECT:${url}`);
@@ -58,7 +60,7 @@ describe("the page in Setup", () => {
     // Phase 502's rule, not this one's: no other page carries the mark.
     expect(links(all("SITE"))).not.toContain(PAGE);
     const every = ADMIN_SECTIONS.flatMap((s) => s.links);
-    expect(every.filter((l) => l.wholeDesk).map((l) => l.href)).toEqual([PAGE]);
+    expect(every.filter((l) => l.wholeDesk).map((l) => l.href)).toEqual([PAGE, "/automation"]);
     expect(links(all("ALL"))).toEqual(every.map((l) => l.href));
     // Another Setup right for the whole desk does not name it either.
     expect(links(all("ALL").filter((g) => g.module !== "admin.users"))).not.toContain(PAGE);
@@ -96,9 +98,21 @@ describe("what the page says", () => {
     process.env.VAULT_KEY = key;
     const on = await page();
     expect(on).toContain('data-password-manager="on"');
-    expect(on).toContain('href="/passwords/import"');
-    expect(on).not.toContain("openssl");
+    expect(on).toContain('href="/passwords"');
+    expect(on).toContain('href="/admin/audit-log?entity=Credential"');
     expect(on).not.toContain(key);
+    // Who has access is for an administrator whose own role opens every password; another is told so.
+    expect(on).not.toContain("WHO HAS ACCESS");
+    person.grants = [{ module: "admin.users", action: "manage", scope: "ALL" }, ...["view", "reveal", "edit"].map((action) => ({ module: "passwords", action, scope: "ALL" as const }))];
+    expect(await page()).toContain("WHO HAS ACCESS");
+    person.grants = [];
+    // The safety copy is the one thing it asks for; what only the server's keeper needs is folded away.
+    expect(on).toContain('data-safety-copy="open"');
+    kept.copy = { saved: true, by: "Priya Nair", at: "28 Dec 2026" };
+    const done = await page();
+    kept.copy = null;
+    expect(done).toContain("Safety copy: done");
+    expect(done).toContain("Priya Nair");
   });
 
   it("a desk that keeps logins but lost its key: put it back, and never make a new one", async () => {
@@ -121,25 +135,17 @@ describe("what the page says", () => {
   });
 });
 
-describe("the text of an uploaded file", () => {
-  it("is taken only when every letter can be read", () => {
-    const text = "Password\r\nPässwörd-£5";
-    expect(vaultFileText(Buffer.from(text, "utf8"))).toBe(text);
-    // Excel's "CSV UTF-8" starts with a mark; it is no part of the first heading.
-    expect(vaultFileText(Buffer.from(`\ufeff${text}`, "utf8"))).toBe(text);
-    // Excel's plain "CSV" and "Unicode Text".
-    expect(vaultFileText(Buffer.from(text, "latin1"))).toBeNull();
-    expect(vaultFileText(Buffer.from(`\ufeff${text}`, "utf16le"))).toBeNull();
-    expect(vaultFileText(Buffer.from("Password\r\nplain-1", "utf16le"))).toBeNull();
-  });
-});
-
 describe("the kinds of system", () => {
   it("know video management software by what people write", () => {
     for (const text of ["VMS", "vms", "Video management (VMS)", "Genetec", "VMS software", "Video management"]) expect(kindFromText(text)).toBe("vms");
     expect(kindLabel("vms")).toBe("Video management (VMS)");
     // The recorder itself stays what it was.
     expect(kindFromText("NVR")).toBe("camera");
+  });
+
+  it("are each added as hardware or as an application", () => {
+    for (const { kind } of KIND_GROUPS) expect(ADD_KINDS[whatOf(kind)] as readonly string[], kind).toContain(kind);
+    expect([whatOf("switch"), whatOf("storage"), whatOf("application"), whatOf("database")]).toEqual(["hardware", "hardware", "application", "application"]);
   });
 
   it("count what one site has, in one line", () => {

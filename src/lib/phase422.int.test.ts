@@ -6,8 +6,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { base32Decode, newTotpSecret, totpCode, totpStep } from "@/lib/auth/totp";
 import { replaceRecoveryCodes, turnOn } from "@/lib/auth/two-factor";
 import { db } from "@/lib/db";
-import { previewOf, validateVaultImport, VAULT_IMPORT_COLUMNS, VAULT_IMPORT_TEMPLATE } from "@/lib/vault/import";
+import { FORMAT_COLUMNS } from "@/lib/vault/format";
+import { passwordFormat, previewOf, validateVaultWorkbook } from "@/lib/vault/import";
 import { ensureVaultRights } from "@/lib/vault/rights";
+import { xlsx } from "@/lib/xlsx";
+import { UNLOCK_HOURS } from "@/lib/vault/kinds";
 import { changeDue, changePassword, createCredential, createMany, LOCKED, NOT_READY, reveal, REVEAL_LIMIT, scopeWhere, setArchived, setNotes, unlockedUntil, unlockVault, updateCredential, VaultError, type VaultActor } from "@/lib/vault/service";
 
 const MARK = "@p422.int.test";
@@ -83,9 +86,16 @@ describe("unlocking the vault", () => {
     const opened = await unlockVault(k.actor, k.code());
     expect(opened).toMatchObject({ ok: true });
     const until = await unlockedUntil(k.actor);
-    expect(until!.getTime() - Date.now()).toBeGreaterThan(9 * 60_000);
-    expect(until!.getTime() - Date.now()).toBeLessThanOrEqual(10 * 60_000);
-    expect(await db.auditLog.count({ where: { actorId: k.user.id, action: "vault.unlocked" } })).toBe(1);
+    // One code for a working day: open until the twelve hours are over, and not a minute longer.
+    expect(UNLOCK_HOURS).toBe(12);
+    expect(until!.getTime() - Date.now()).toBeGreaterThan(12 * 3_600_000 - 60_000);
+    expect(until!.getTime() - Date.now()).toBeLessThanOrEqual(12 * 3_600_000);
+    await db.session.update({ where: { id: k.actor.sessionId }, data: { expiresAt: new Date(Date.now() + 24 * 3_600_000) } });
+    const later = (minutes: number) => new Date(Date.now() + minutes * 60_000);
+    expect(await unlockedUntil(k.actor, later(11))).toEqual(until);
+    expect(await unlockedUntil(k.actor, later(12 * 60 - 2))).toEqual(until);
+    expect(await unlockedUntil(k.actor, later(12 * 60 + 1))).toBeNull();
+    expect(await db.auditLog.findMany({ where: { actorId: k.user.id, action: "vault.unlocked" }, select: { changes: true } })).toEqual([{ changes: { hours: 12 } }]);
 
     // Another session of the same person is still locked, and so is someone else's use of this one.
     const second = await db.session.create({ data: { tokenHash: randomBytes(16).toString("hex"), userId: k.user.id, expiresAt: new Date(Date.now() + 3_600_000) } });
@@ -239,34 +249,33 @@ describe("how far a right reaches", () => {
 });
 
 describe("logins from a file", () => {
-  // The columns as the template had them before Phase 510 added "Host name": such a file still works.
-  const HEAD = VAULT_IMPORT_COLUMNS.filter((c) => c !== "Host name").join(",");
+  /** The desk's format, filled in: Site, Type, Name, Host name, IP address, User name, Password, Notes. */
+  const filled = (...rows: string[][]) => xlsx([{ name: "Passwords", headers: FORMAT_COLUMNS.map((c) => c.label), rows }]);
 
   it("checks every row, shows no password, and adds all or none", async () => {
     const k = await unlocked();
     const plant = await db.site.create({ data: { name: `${P}File Plant` } });
     const acme = await db.customer.create({ data: { name: `${P}File Acme`, code: "INTP422FA", sites: { connect: { id: plant.id } } } });
-    const elsewhere = await db.site.create({ data: { name: `${P}Other Depot`, customer: { create: { name: `${P}File Other` } } } });
+    const loose = await db.site.create({ data: { name: `${P}File Office` } });
 
-    // The file as a person would write it: mixed case, a quoted note with a comma and a new line.
-    const file = [
-      HEAD,
-      `${P}file acme,${P}File Plant,${P}Core firewall,Firewall,10.1.0.1,443,admin,  Fw-Secret 1 ,"Console: rack 2, port 4\nPIN 4411",,90`,
-      `,${P}File Plant,${P}Core firewall,fw,10.1.0.1,443,readonly,Ro-Secret-2,,,`,
-      `INTP422FA,,${P}Mail portal,Website,https://mail.example.test,,postmaster,Pm-Secret-3,,,`,
-      `,,${P}Loose NVR,Toaster,,,,Nvr-Secret-4,,,`,
-    ].join("\r\n");
-    const checked = await validateVaultImport(file, null);
+    // As a person would fill it in: mixed case, a note with a comma and a new line.
+    const file = filled(
+      [`${P}File Plant`, "Firewall", `${P}Core firewall`, "", "10.1.0.1", "admin", "  Fw-Secret 1 ", "Console: rack 2, port 4\nPIN 4411"],
+      [`${P}file plant`, "firewall", `${P}Core firewall`, "", "10.1.0.1", "readonly", "Ro-Secret-2", ""],
+      [`${P}File Plant`, "Cloud or web account", `${P}Mail portal`, "", "https://mail.example.test", "postmaster", "Pm-Secret-3", ""],
+      [`${P}File Office`, "Other", `${P}Loose NVR`, "", "", "", "=Nvr-Secret-4", ""],
+    );
+    const checked = await validateVaultWorkbook(file, null);
     expect(checked.error).toBeUndefined();
     expect(checked.rows.map((r) => r.errors)).toEqual([[], [], [], []]);
     expect(checked.rows.map((r) => r.input.kind)).toEqual(["firewall", "firewall", "cloud", "other"]);
-    expect(checked.rows[3].remarks).toEqual([expect.stringContaining("Toaster")]);
-    // A site says whose it is; the short name finds the customer too.
+    // The site says whose it is.
     expect(checked.rows.map((r) => r.input.customerId)).toEqual([acme.id, acme.id, acme.id, null]);
+    expect(checked.rows.map((r) => r.input.siteId)).toEqual([plant.id, plant.id, plant.id, loose.id]);
     // What the page is given has no password and no note in it.
     const shown = JSON.stringify(checked.rows.map(previewOf));
     for (const secret of ["Fw-Secret", "Ro-Secret-2", "Pm-Secret-3", "Nvr-Secret-4", "PIN 4411", "rack 2"]) expect(shown).not.toContain(secret);
-    expect(checked.rows.map(previewOf)[0]).toMatchObject({ line: 2, action: "Add", address: "10.1.0.1:443", username: "admin", customer: `${P}File Acme`, site: `${P}File Plant` });
+    expect(checked.rows.map(previewOf)[0]).toMatchObject({ line: 2, action: "Add", address: "10.1.0.1", username: "admin", customer: `${P}File Acme`, site: `${P}File Plant` });
 
     expect(await createMany(k.actor, checked.rows.map((r) => r.input), null)).toBe(4);
     const made = await db.credential.findMany({ where: { systemName: { startsWith: P }, createdById: k.user.id }, orderBy: [{ systemName: "asc" }, { username: "asc" }] });
@@ -276,63 +285,61 @@ describe("logins from a file", () => {
       [`${P}Loose NVR`, null],
       [`${P}Mail portal`, "postmaster"],
     ]);
-    // The password as written, spaces and all; the note with its line break.
+    // The password as written, spaces and all; the note with its line break; and one that begins like a formula.
     expect(await reveal(k.actor, made[0].id, { what: "password" }, "SHOWN", ALL)).toBe("  Fw-Secret 1 ");
     expect(await reveal(k.actor, made[0].id, { what: "notes" }, "SHOWN", ALL)).toBe("Console: rack 2, port 4\nPIN 4411");
-    expect(made[0].rotateEveryDays).toBe(90);
+    expect(await reveal(k.actor, made[2].id, { what: "password" }, "SHOWN", ALL)).toBe("=Nvr-Secret-4");
     expect(await db.credentialEvent.count({ where: { actorId: k.user.id, action: "IMPORTED" } })).toBe(4);
     const audit = await db.auditLog.findFirstOrThrow({ where: { actorId: k.user.id, action: "vault.imported" } });
-    expect(audit.changes).toEqual({ added: 4 });
+    expect(audit.changes).toEqual({ added: 4, changed: 0 });
+    // Each line has an entry of its own too, so that it is found by its name (Phase 512).
+    const lines = await db.auditLog.findMany({ where: { actorId: k.user.id, action: "credential.added" } });
+    expect(lines.map((l) => l.entityId).sort()).toEqual(made.map((m) => m.id).sort());
+    expect(lines.find((l) => l.entityId === made[3].id)?.changes).toEqual({ name: `${P}Mail portal`, site: `${P}File Plant`, customer: `${P}File Acme`, detail: "Cloud or web account, from Excel" });
     expect(JSON.stringify(await db.auditLog.findMany({ where: { actorId: k.user.id } }))).not.toContain("Secret");
 
     // The same file again: everything is already kept, nothing is doubled.
-    const again = await validateVaultImport(file, null);
+    const again = await validateVaultWorkbook(file, null);
     expect(again.rows.map((r) => r.kept)).toEqual([true, true, true, true]);
     expect(again.rows.map(previewOf).every((r) => r.action === "Already kept")).toBe(true);
 
-    // One bad row stops the lot, and each problem names its line.
-    const bad = await validateVaultImport(
-      [
-        HEAD,
-        `,,${P}Good one,server,,,root,Ok-1,,,`,
-        `${P}Nobody Ltd,,${P}A,server,,99999,root,Ok-2,,,0`,
-        `${P}File Acme,${P}Other Depot,${P}B,server,,,root,Ok-3,,NO-SUCH-TAG,`,
-        `,,,server,,,root,,,,`,
-        `,,${P}Good one,Server,,,ROOT,Ok-5,,,`,
-      ].join("\n"),
+    // Each problem names its line and says what to do.
+    const bad = await validateVaultWorkbook(
+      filled(
+        [`${P}File Plant`, "Server", `${P}Good one`, "", "", "root", "Ok-1", ""],
+        [`${P}File Plan`, "", `${P}A`, "", "", "root", "Ok-2", ""],
+        ["", "Toaster", `${P}B`, "", "", "root", "Ok-3", ""],
+        [`${P}File Plant`, "Server", "", "", "", "root", "", ""],
+        [`${P}File Plant`, "Server", `${P}Good one`, "", "", "ROOT", "Ok-5", ""],
+      ),
       null,
     );
-    expect(bad.rows.map((r) => [r.line, r.errors.length])).toEqual([[2, 0], [3, 3], [4, 2], [5, 2], [6, 1]]);
-    expect(bad.rows[1].errors.join(" ")).toMatch(/No customer is named.*Port is not a number.*Change every/);
-    expect(bad.rows[2].errors.join(" ")).toMatch(/belongs to another customer.*No asset has the tag/);
-    expect(bad.rows[4].errors).toEqual(["The same system and user name is on an earlier line of this file."]);
+    expect(bad.rows.map((r) => [r.line, r.errors.length])).toEqual([[2, 0], [3, 2], [4, 2], [5, 2], [6, 1]]);
+    expect(bad.rows[1].errors).toEqual([expect.stringMatching(/^No site is named "INTP422 File Plan"\. Do you mean "INTP422 File Plant"\?$/), "Type is missing."]);
+    expect(bad.rows[2].errors).toEqual(["Site is missing.", 'Type "Toaster" is not on the list.']);
+    expect(bad.rows[3].errors).toEqual(["Name is missing.", "Password is missing."]);
+    expect(bad.rows[4].errors).toEqual(["Line 2 has another password for this one. Keep the line that is right."]);
     // If a row slips past the check, the vault refuses it and nothing of the batch stays.
     const before = await db.credential.count({ where: { systemName: { startsWith: P } } });
     expect((await refusal(createMany(k.actor, [login("batch one"), { systemName: `${P}batch two`, kind: "server", siteId: "no-such-site", password: "x" }], null)))?.fieldErrors.siteId).toBeTruthy();
     expect(await db.credential.count({ where: { systemName: { startsWith: P } } })).toBe(before);
-    expect(elsewhere.id).toBeTruthy();
   });
 
   it("refuses files it cannot read, and rows outside the reach of whoever adds them", async () => {
-    expect((await validateVaultImport("", null)).error).toBe("The file is empty.");
-    expect((await validateVaultImport(HEAD, null)).error).toBe("The file has a header but no rows.");
-    expect((await validateVaultImport("System name,User name\nx,y", null)).error).toBe('The file has no "Password" column.');
-    expect((await validateVaultImport("System name,Password,Secret question\nx,y,z", null)).error).toBe("The first line must be the column names of the template. Column 3 of this file is not among them.");
-    // A file with no header line has a login on its first line: none of it comes back.
-    const headless = (await validateVaultImport("Core firewall,admin,S3cret-Pass!,enable secret in the safe\nx,y,z,w", null)).error!;
-    expect(headless).toMatch(/Columns 1, 2, 3, 4 of this file are not among them/);
-    for (const cell of ["Core firewall", "admin", "S3cret-Pass!", "enable secret"]) expect(headless).not.toContain(cell);
-    expect((await validateVaultImport('System name,Password\nx,"never closed', null)).error).toBe("A quoted value is never closed.");
-    // The template itself is a file the import takes (its customer and site are made up).
-    const template = await validateVaultImport(VAULT_IMPORT_TEMPLATE, null);
-    expect(template.error).toBeUndefined();
-    expect(template.rows).toHaveLength(1);
-    expect(template.rows[0].input).toMatchObject({ systemName: "Core firewall", kind: "firewall", port: 443, rotateEveryDays: 90 });
+    // Anything but the workbook the desk gives, a CSV file too.
+    for (const other of ["", "Site,Type,Name,Password\r\nPlant,Server,S1,x"]) expect((await validateVaultWorkbook(Buffer.from(other), null)).error).toMatch(/^This is not an Excel workbook \(\.xlsx\)\. Download the format/);
+    expect((await validateVaultWorkbook(passwordFormat([`${P}Any`]), null)).error).toMatch(/^The format is still empty\./);
+    const missing = await validateVaultWorkbook(xlsx([{ name: "Passwords", headers: ["Name", "Password", "Port"], rows: [["x", "y", "1"]] }]), null);
+    expect(missing.error).toMatch(/^This file is not in the desk's format\. Download the format/);
+    expect(missing.notes).toEqual(['Sheet "Passwords" is not in the format: not read. It has no column "Site", "Type". The format has no column "Port".']);
+    // A sheet with no line of column names has a login on its first line: none of it comes back.
+    const headless = await validateVaultWorkbook(xlsx([{ name: "Passwords", headers: ["Core firewall", "admin", "S3cret-Pass!", "enable secret in the safe"], rows: [["x", "y", "z", "w"]] }]), null);
+    for (const cell of ["Core firewall", "admin", "S3cret-Pass!", "enable secret"]) expect(JSON.stringify(headless)).not.toContain(cell);
 
     const mine = await db.site.create({ data: { name: `${P}Reach Mine` } });
     const theirs = await db.site.create({ data: { name: `${P}Reach Theirs` } });
-    // Someone limited to their sites learns nothing of what lies outside them: another site, its
-    // customer, an asset there and a login kept there all read as unknown.
+    // Someone limited to their sites learns nothing of what lies outside them: another site and a
+    // login kept there both read as unknown.
     const far = await db.customer.create({ data: { name: `${P}Reach Far Ltd`, sites: { connect: { id: theirs.id } } } });
     const product = await db.product.findFirstOrThrow();
     const state = await db.assetState.findFirstOrThrow();
@@ -340,17 +347,14 @@ describe("logins from a file", () => {
     const nearAsset = await db.asset.create({ data: { name: `${P}near asset`, tag: `INTP422-NEAR-${Date.now()}`, productId: product.id, stateId: state.id, siteId: mine.id } });
     const owner = await unlocked();
     await createCredential(owner.actor, login("R2", { siteId: theirs.id, kind: "server", username: "root" }), null);
-    const lines = [HEAD, `,${P}Reach Mine,${P}R1,server,,,root,a,,${nearAsset.tag},`, `,${P}Reach Theirs,${P}R2,server,,,root,b,,,`, `,,${P}R3,server,,,root,c,,,`, `${P}Reach Far Ltd,${P}Reach Mine,${P}R4,server,,,root,d,,${farAsset.tag},`].join("\n");
-    const rows = await validateVaultImport(lines, [mine.id]);
-    expect(rows.rows.map((r) => r.errors.length)).toEqual([0, 2, 1, 2]);
-    expect(rows.rows[1].errors).toEqual([`No site is named "${P}Reach Theirs".`, expect.stringMatching(/only at your own sites/)]);
+    const lines = filled([`${P}Reach Mine`, "Server", `${P}R1`, "", "", "root", "a", ""], [`${P}Reach Theirs`, "Server", `${P}R2`, "", "", "root", "b", ""], ["", "Server", `${P}R3`, "", "", "root", "c", ""]);
+    const rows = await validateVaultWorkbook(lines, [mine.id]);
+    expect(rows.rows.map((r) => r.errors)).toEqual([[], [`"${P}Reach Theirs" is not one of your sites.`], ["Site is missing."]]);
     expect(rows.rows[1].kept).toBe(false);
-    expect(rows.rows[3].errors).toEqual([expect.stringMatching(/^No customer is named/), expect.stringMatching(/^No asset has the tag/)]);
     expect(JSON.stringify(rows.rows.map(previewOf))).not.toContain("Already kept");
+    expect(JSON.stringify(rows.rows.map(previewOf))).not.toContain("Reach Far");
     // Someone who sees all is told what is really there.
-    const all = await validateVaultImport(lines, null);
-    expect(all.rows[1].kept).toBe(true);
-    expect(all.rows[3].errors).toEqual([]);
+    expect((await validateVaultWorkbook(lines, null)).rows[1]).toMatchObject({ kept: true, errors: [] });
     // Added by hand, the same holds: the site says whose the login is, and an asset elsewhere is unknown.
     const k2 = await unlocked();
     const made = await createCredential(k2.actor, login("R5", { siteId: mine.id, customerId: far.id }), [mine.id]);

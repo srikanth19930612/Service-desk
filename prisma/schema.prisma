@@ -392,6 +392,10 @@ model User {
   credentialsCreated         Credential[]               @relation("CredentialCreator")
   credentialSecrets          CredentialSecret[]         @relation("CredentialSecretCreator")
   credentialEvents           CredentialEvent[]          @relation("CredentialEventActor")
+  /// Phase 512: this person's own access to Passwords, and the access they gave.
+  passwordAccess             PasswordAccess?            @relation("PasswordAccessPerson")
+  passwordAccessGiven        PasswordAccess[]           @relation("PasswordAccessGiver")
+  automationsCreated         Automation[]               @relation("AutomationCreator")
   systemLogs                 SystemLog[]                @relation("SystemLogActor")
   piiLogs                    PiiLog[]                   @relation("PiiLogActor")
   requestBackupsSet          RequestDelegation[]        @relation("RequestDelegator")
@@ -6616,4 +6620,84 @@ model Alarm {
   @@unique([source, key])
   @@index([requestId])
   @@index([apiKeyId, openedAt])
+}
+
+/// Phase 512: who may open Passwords, person by person, beside the roles that hold the right.
+model PasswordAccess {
+  id          String              @id @default(cuid())
+  userId      String              @unique
+  user        User                @relation("PasswordAccessPerson", fields: [userId], references: [id], onDelete: Cascade)
+  level       PasswordAccessLevel @default(USE)
+  /// True: every site, and what is kept without a site. False: the customers' sites and the sites below.
+  allSites    Boolean             @default(false)
+  /// Every site of these customers, those added later too.
+  customerIds String[]            @default([])
+  siteIds     String[]            @default([])
+  givenById   String?
+  givenBy     User?               @relation("PasswordAccessGiver", fields: [givenById], references: [id], onDelete: SetNull)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+}
+
+/// USE: see and copy. CHANGE: also add and change. Who has which is said in Setup, by administrators.
+enum PasswordAccessLevel {
+  USE
+  CHANGE
+}
+
+/// Phase 513: one automation of the Automation manager: a ready-made watch with its own settings.
+model Automation {
+  id           String           @id @default(cuid())
+  /// The ready-made automation it is: a key of lib/automations/catalogue.
+  kind         String
+  name         String
+  isActive     Boolean          @default(false)
+  /// The kind's own settings (days before, weekday, hour ...).
+  params       Json             @default("{}")
+  /// "management", "owner", "technician" ... or "user:<id>".
+  recipients   String[]         @default([])
+  /// When it was last switched on: what happened before is not mailed as news.
+  activatedAt  DateTime?
+  /// When it last looked.
+  lastRunAt    DateTime?
+  lastSentAt   DateTime?
+  createdById  String?
+  createdBy    User?            @relation("AutomationCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  marks        AutomationMark[]
+  runs         AutomationRun[]
+
+  @@index([isActive, kind])
+}
+
+/// What an automation has already told, so nothing is told twice.
+model AutomationMark {
+  automationId String
+  automation   Automation @relation(fields: [automationId], references: [id], onDelete: Cascade)
+  key          String
+  at           DateTime   @default(now())
+
+  @@id([automationId, key])
+}
+
+/// What was sent, when and to whom.
+model AutomationRun {
+  id           String      @id @default(cuid())
+  automationId String?
+  automation   Automation? @relation(fields: [automationId], references: [id], onDelete: SetNull)
+  name         String
+  /// SENT | FAILED
+  status       String
+  items        Int         @default(0)
+  mails        Int         @default(0)
+  /// The names of those it went to.
+  people       String[]    @default([])
+  /// The first lines of what it listed.
+  lines        String[]    @default([])
+  error        String?
+  at           DateTime    @default(now())
+
+  @@index([at])
+  @@index([automationId, at])
 }

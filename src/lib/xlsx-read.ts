@@ -7,7 +7,8 @@ import { Parser } from "htmlparser2";
 
 export class XlsxError extends Error {}
 
-export type SheetText = { name: string; hidden: boolean; rows: { line: number; cells: string[] }[] };
+/** `typed`: the cells of a row that Excel holds as a number or a date, by column; only when asked for. */
+export type SheetText = { name: string; hidden: boolean; rows: { line: number; cells: string[]; typed?: Record<number, "number" | "date"> }[] };
 
 /** The most one part, and one workbook, may unpack to. */
 const MAX_PART = 40 * 1024 * 1024;
@@ -170,10 +171,11 @@ function columnOf(ref: string | undefined): number | null {
   return n - 1;
 }
 
-function sheetRows(xml: string, texts: string[], formats: Format[], from1904: boolean, maxRows: number): SheetText["rows"] {
+function sheetRows(xml: string, texts: string[], formats: Format[], from1904: boolean, maxRows: number, asTyped: boolean): SheetText["rows"] {
   const rows: SheetText["rows"] = [];
   let line = 0;
   let cells: string[] = [];
+  let typed: Record<number, "number" | "date"> = {};
   let column = -1;
   let type = "n";
   let style = 0;
@@ -184,6 +186,7 @@ function sheetRows(xml: string, texts: string[], formats: Format[], from1904: bo
       if (n === "row") {
         line = Number(a.r) || line + 1;
         cells = [];
+        typed = {};
         column = -1;
       } else if (n === "c") {
         column = columnOf(a.r) ?? column + 1;
@@ -200,9 +203,12 @@ function sheetRows(xml: string, texts: string[], formats: Format[], from1904: bo
       else if (n === "c" && column < MAX_COLUMNS) {
         const text =
           type === "s" ? (texts[Number(value)] ?? "") : type === "n" ? numberText(value, formats[style] ?? "number", from1904) : type === "b" ? (value === "1" ? "yes" : "no") : type === "e" ? "" : type === "d" ? value.replace("T", " ").slice(0, 16) : unescape(value);
-        if (text.trim()) cells[column] = text.trim();
+        if (text.trim()) {
+          cells[column] = asTyped ? text : text.trim();
+          if (asTyped && type === "n") typed[column] = formats[style] === "date" ? "date" : "number";
+        }
       } else if (n === "row" && cells.some(Boolean)) {
-        rows.push({ line, cells: Array.from(cells, (c) => c ?? "") });
+        rows.push({ line, cells: Array.from(cells, (c) => c ?? ""), ...(asTyped ? { typed } : {}) });
         if (rows.length > maxRows) throw new XlsxError(`A sheet has more than ${maxRows} rows. Split it and import the parts.`);
       }
     },
@@ -210,8 +216,12 @@ function sheetRows(xml: string, texts: string[], formats: Format[], from1904: bo
   return rows;
 }
 
-/** The sheets of a workbook with their filled rows as text. Hidden sheets are named, not read. */
-export function readXlsx(bytes: Uint8Array, maxRows = 5000): SheetText[] {
+/**
+ * The sheets of a workbook with their filled rows as text. Hidden sheets are named, not read.
+ * `asTyped` (Phase 512, for passwords): spaces at the ends of a cell stay, and each row says which
+ * cells Excel holds as a number or a date, for there what was typed may be lost.
+ */
+export function readXlsx(bytes: Uint8Array, maxRows = 5000, asTyped = false): SheetText[] {
   if (looksLikeOldExcel(bytes)) throw new XlsxError("This is an old .xls file, or a workbook locked with a password. Save it as .xlsx without a password and try again.");
   if (!looksLikeZip(bytes)) throw new XlsxError(BROKEN);
   const part = unzip(bytes);
@@ -237,6 +247,6 @@ export function readXlsx(bytes: Uint8Array, maxRows = 5000): SheetText[] {
     const target = targets.get(rel);
     // A chart sheet has no rows.
     const xml = hidden || !target || !/worksheets\//i.test(target) ? null : part(target);
-    return { name, hidden, rows: xml ? sheetRows(xml, texts, formats, from1904, maxRows) : [] };
+    return { name, hidden, rows: xml ? sheetRows(xml, texts, formats, from1904, maxRows, asTyped) : [] };
   });
 }

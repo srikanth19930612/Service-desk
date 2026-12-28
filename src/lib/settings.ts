@@ -765,6 +765,10 @@ export const SETTINGS = {
   }),
   /** Phase 387: Setup > Dashboards > Alert levels. A level per Helpdesk number, absent for none. */
   dashboardAlerts: alertLevelsSchema,
+  /** Phase 512: someone said the vault key is kept away from the server too; by its short name, so a new key asks again. */
+  vaultKeySaved: z.object({ keyId: z.string().max(40).default(""), at: z.string().max(40).default(""), byName: z.string().max(200).default("") }),
+  /** Phase 513: the people the Automation manager calls Management. */
+  managementList: z.object({ userIds: z.array(z.string().max(40)).max(50).default([]) }),
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS;

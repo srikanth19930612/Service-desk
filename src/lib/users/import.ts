@@ -154,8 +154,10 @@ export async function applyUserImport(rows: UserImportRow[], actorId: string, op
           await tx.userRole.deleteMany({ where: { userId: user.id } });
           await tx.userRole.createMany({ data: r.roleIds.map((roleId) => ({ userId: user.id, roleId })) });
         }
-        if (user.userType === "REQUESTER") await tx.technicianGroupMember.deleteMany({ where: { userId: user.id } });
-        else if (r.groupIds) {
+        if (user.userType === "REQUESTER") {
+          await tx.technicianGroupMember.deleteMany({ where: { userId: user.id } });
+          await tx.passwordAccess.deleteMany({ where: { userId: user.id } });
+        } else if (r.groupIds) {
           await tx.technicianGroupMember.deleteMany({ where: { userId: user.id } });
           await tx.technicianGroupMember.createMany({ data: r.groupIds.map((groupId) => ({ userId: user.id, groupId })) });
         }

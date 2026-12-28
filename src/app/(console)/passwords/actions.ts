@@ -45,6 +45,7 @@ export async function unlockAction(_: FormState, formData: FormData): Promise<Fo
   const result = await unlockVault(actor, String(formData.get("code") ?? "").slice(0, 40));
   if (!result.ok) return { error: result.error };
   revalidatePath("/passwords", "layout");
+  revalidatePath("/admin/password-manager", "layout");
   return { ok: true, message: "The vault is open." };
 }
 
@@ -52,6 +53,7 @@ export async function lockAction(): Promise<FormState> {
   const { actor } = await requireVault("view");
   await lockVault(actor);
   revalidatePath("/passwords", "layout");
+  revalidatePath("/admin/password-manager", "layout");
   return undefined;
 }
 
@@ -67,6 +69,8 @@ export async function saveCredentialAction(id: string | null, _: FormState, form
   const asset = assetTag ? await db.asset.findFirst({ where: { tag: { equals: assetTag, mode: "insensitive" }, ...(siteIds ? { siteId: { in: [...siteIds] } } : {}) }, select: { id: true } }) : null;
   if (assetTag && !asset) return { error: "Check the highlighted fields.", fieldErrors: { assetTag: ["No asset has this tag."] } };
   const data = { ...details, assetId: asset?.id ?? null };
+  // Phase 512: a new one stands at a site. The older ones without a site stay as they are.
+  if (!id && !data.siteId) return { error: "Check the highlighted fields.", fieldErrors: { siteId: ["Choose the site it is at."] } };
   let savedId = id;
   try {
     if (id) await updateCredential(actor, id, data, scope);
@@ -80,7 +84,8 @@ export async function saveCredentialAction(id: string | null, _: FormState, form
     return refused(err);
   }
   revalidatePath("/passwords", "layout");
-  if (!id) redirect(`/passwords/${savedId}?added=1`);
+  // Back to the list it now stands in, ready for the next one.
+  if (!id) redirect(`/passwords?site=${data.siteId ?? (data.customerId ? `customer-${data.customerId}` : "none")}&added=${savedId}`);
   return { ok: true, message: "Saved." };
 }
 
@@ -92,8 +97,8 @@ export async function changePasswordAction(id: string, _: FormState, formData: F
   } catch (err) {
     return refused(err);
   }
-  revalidatePath(`/passwords/${id}`);
-  return { ok: true, message: "The password is changed. The one before is kept under Earlier passwords." };
+  revalidatePath("/passwords", "layout");
+  return { ok: true, message: "The password is changed. The one before is kept under Previous passwords." };
 }
 
 /** The notes travel in a form, like a password: a plain argument would be printed by the development server's request log. */

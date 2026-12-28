@@ -57,6 +57,14 @@ describe("navigation tabs", () => {
     expect(canOpenTab(tab("/operations"), grants(["projects:view"]))).toBe(true);
     expect(canOpenTab(tab("/"), grants([]))).toBe(true);
   });
+
+  it("shows the Automation manager to administrators of the whole desk only (Phase 513)", () => {
+    const automation = NAV_TABS.find((t) => t.href === "/automation")!;
+    const asked: unknown[] = [];
+    expect(canOpenTab(automation, (...a) => (asked.push(a), true))).toBe(true);
+    expect(asked).toEqual([["admin.automation", "manage", true]]);
+    expect(canOpenTab(automation, (_m, _a, wholeDesk) => !wholeDesk)).toBe(false);
+  });
 });
 
 describe("appearance", () => {

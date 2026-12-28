@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { Card, PageHeader, Table, Td } from "@/components/ui";
+import { formatTime } from "@/lib/time";
 import { resealNeeded, sealFailed, vaultKeyState } from "@/lib/vault/key-state";
 import { unlockedUntil } from "@/lib/vault/service";
 import { requireVault } from "@/lib/vault/session";
@@ -43,7 +44,7 @@ export default async function VaultKeyPage() {
   return (
     <div className="space-y-4">
       {header}
-      <UnlockBar until={until?.toISOString() ?? null} />
+      <UnlockBar until={until?.toISOString() ?? null} time={formatTime(until)} />
 
       {state.unreadable ? (
         <Card className="max-w-3xl space-y-2 border border-red-300 bg-red-50 p-4 text-sm text-red-900" data-vault-key-alert>

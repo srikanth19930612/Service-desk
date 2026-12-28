@@ -58,6 +58,7 @@ export const JOB_LABELS: Record<string, { module: string; subModule: string; lab
   "reports.scheduled": { module: "Reports", subModule: "Schedules", label: "Scheduled reports" },
   "contracts.reminders": { module: "Contracts", subModule: "Notifications", label: "Contract expiry reminders" },
   "service-contracts.reminders": { module: "Contracts", subModule: "Notifications", label: "Service contract and visit reminders" },
+  "automations.run": { module: "Automation", subModule: "Automation manager", label: "Automations" },
   "contracts.requests": { module: "Contracts", subModule: "Requests", label: "Contract renewal requests" },
   "contracts.renewals": { module: "Contracts", subModule: "Renewals", label: "Contract auto renewal" },
   "contracts.purge-trash": { module: "Contracts", subModule: "Trash", label: "Trashed contracts deleted for good" },

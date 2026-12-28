@@ -31,6 +31,15 @@ const OPERATIONS: Record<string, string> = {
   "email.undelivered": "Email did not arrive",
   "request.technician_escalation_handled": "Technician escalation handled",
   "solution.trashed": "Solution moved to the trash",
+  "credential.added": "Password added",
+  "credential.archived": "Password archived",
+  "credential.changed": "Password changed",
+  "credential.copied": "Password copied",
+  "credential.details_changed": "Password details changed",
+  "credential.notes_shown": "Password notes shown",
+  "credential.refused": "Password refused",
+  "credential.restored": "Password restored",
+  "credential.shown": "Password shown",
   "project.milestone_trashed": "Project milestone moved to the trash",
   "purchase.submitted": "Purchase sent for approval",
   "two_factor.enabled": "Two-step sign-in turned on",
@@ -40,10 +49,21 @@ const OPERATIONS: Record<string, string> = {
   "two_factor.codes_replaced": "Recovery codes replaced",
   "two_factor.recovery_used": "Recovery code used",
   update: "Changed",
+  "vault.access_changed": "Password access changed",
+  "vault.access_given": "Password access given",
+  "vault.access_taken": "Password access taken away",
+  "vault.compared": "Passwords of a file compared",
+  "vault.imported": "Passwords added from Excel",
+  "vault.key_copy_confirmed": "Safety copy of the password key confirmed",
+  "vault.limit_reached": "Too many passwords opened",
+  "vault.resealed": "Passwords sealed again",
+  "vault.rights_added": "Password rights added",
+  "vault.unlocked": "Passwords opened with a code",
 };
 
 const RECORDS: Record<string, string> = {
   Ci: "CI",
+  Credential: "Password",
   OrgRole: "Organisation role",
   PurchaseOrder: "Purchase order",
   RecordField: "Additional field",
@@ -72,6 +92,23 @@ export function recordTypeLabel(type: string): string {
   if (rest.length && head === "Setting") return `Settings: ${words(rest.join(" "))}`;
   if (rest.length && head === "lookup") return `List: ${words(rest.join(" "))}`;
   return sentence(words(type.replace(/\./g, " ")));
+}
+
+/**
+ * Phase 512: an entry about a kept password, as the page shows it: which one, where, and what more there is to
+ * say. Null for any other entry, whose stored details are shown as they are.
+ */
+export function passwordEntry(action: string, entityType: string, changes: unknown): { name: string; place: string; detail: string } | null {
+  if (!changes || typeof changes !== "object" || Array.isArray(changes)) return null;
+  const c = changes as Record<string, unknown>;
+  const text = (k: string) => (typeof c[k] === "string" ? (c[k] as string) : "");
+  // Whose access; how many an upload brought; how long a code opens them.
+  if (action.startsWith("vault.access_") && text("person")) return { name: text("person"), place: "Access to Passwords", detail: text("access") };
+  if (action === "vault.imported") return { name: "Upload Excel", place: "", detail: `${Number(c.added) || 0} added, ${Number(c.changed) || 0} changed` };
+  // Before Phase 512 a code opened them for minutes.
+  if (action === "vault.unlocked") return { name: "Passwords", place: "", detail: Number(c.hours) ? `For ${Number(c.hours)} hours` : `For ${Number(c.minutes) || 0} minutes` };
+  if (entityType !== "Credential" || !text("name")) return null;
+  return { name: text("name"), place: [text("site"), text("customer")].filter((v, i, all) => v && all.indexOf(v) === i).join(", "), detail: text("detail") };
 }
 
 /** The codes a search in plain words may mean: those whose words contain it, and the code its own words would make. */

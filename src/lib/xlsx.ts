@@ -2,7 +2,9 @@
 // numbers and everything else as text (dates in ISO form). Built on the ZIP writer. Pure.
 import { zip } from "./zip";
 
-export type Sheet = { name: string; headers: string[]; rows: (string | number | Date | null)[][] };
+/** Phase 512, for a sheet people fill in: a column's width, whether its cells are Text (Excel changes nothing typed there), and the cells it offers as a list. */
+export type SheetColumn = { width?: number; text?: boolean; list?: { sheet: string; column: number; rows: number; say: string } };
+export type Sheet = { name: string; headers: string[]; rows: (string | number | Date | null)[][]; columns?: SheetColumn[]; /** How many lines are there to be filled in. */ lines?: number };
 
 const xml = (s: string) =>
   s
@@ -45,13 +47,28 @@ function cell(ref: string, v: string | number | Date | null, style = 0) {
   return `<c r="${ref}" t="inlineStr"${s}><is><t xml:space="preserve">${xml(text)}</t></is></c>`;
 }
 
+const TEXT_STYLE = 2;
+/** The columns' widths and format: also for the cells nobody has filled in yet. */
+const columnsOf = (columns: SheetColumn[] | undefined) =>
+  columns?.length ? `<cols>${columns.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.width ?? 14}" customWidth="1"${c.text ? ` style="${TEXT_STYLE}"` : ""}/>`).join("")}</cols>` : "";
+/** The lists of the columns that have one: a cell takes nothing that is not on it. */
+function listsOf(sheet: Sheet) {
+  const lists = (sheet.columns ?? []).flatMap((c, i) => {
+    if (!c.list?.rows) return [];
+    const [at, from] = [columnName(i), columnName(c.list.column)];
+    const cells = `'${c.list.sheet.replace(/'/g, "''")}'!$${from}$2:$${from}$${c.list.rows + 1}`;
+    return [`<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" errorTitle="${xml(sheet.headers[i])}" error="${xml(c.list.say)}" sqref="${at}2:${at}${(sheet.lines ?? 1000) + 1}"><formula1>${xml(cells)}</formula1></dataValidation>`];
+  });
+  return lists.length ? `<dataValidations count="${lists.length}">${lists.join("")}</dataValidations>` : "";
+}
+
 function worksheet(sheet: Sheet) {
   const rows = [sheet.headers, ...sheet.rows].map((row, r) => {
-    const cells = row.map((v, c) => cell(`${columnName(c)}${r + 1}`, v, r === 0 ? 1 : 0)).join("");
+    const cells = row.map((v, c) => cell(`${columnName(c)}${r + 1}`, v, r === 0 ? 1 : sheet.columns?.[c]?.text ? TEXT_STYLE : 0)).join("");
     return `<row r="${r + 1}">${cells}</row>`;
   });
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData>${rows.join("")}</sheetData></worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${columnsOf(sheet.columns)}<sheetData>${rows.join("")}</sheetData>${listsOf(sheet)}</worksheet>`;
 }
 
 export function xlsx(sheets: Sheet[], when = new Date()): Uint8Array {
@@ -88,7 +105,7 @@ export function xlsx(sheets: Sheet[], when = new Date()): Uint8Array {
       {
         name: "xl/styles.xml",
         data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="${ns}/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs></styleSheet>`,
+<styleSheet xmlns="${ns}/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>`,
       },
       ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: worksheet(s) })),
     ],

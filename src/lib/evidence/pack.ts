@@ -22,7 +22,8 @@ import { retentionSettings } from "@/lib/retention";
 import { getSetting } from "@/lib/settings";
 import { appTimeZone } from "@/lib/time";
 import { vaultKeyState } from "@/lib/vault/key-state";
-import { REVEAL_LIMIT, UNLOCK_MINUTES } from "@/lib/vault/service";
+import { FRESH_CODE_MINUTES, UNLOCK_HOURS } from "@/lib/vault/kinds";
+import { REVEAL_LIMIT } from "@/lib/vault/service";
 import { zip } from "@/lib/zip";
 
 export const EVIDENCE_PATH = "/admin/evidence";
@@ -160,7 +161,8 @@ async function tables(period: EvidencePeriod, now: Date): Promise<Table[]> {
   const [people, technicians, keepers, sessions] = await Promise.all([
     db.user.count({ where: { isActive: true } }),
     db.user.count({ where: { isActive: true, userType: "TECHNICIAN" } }),
-    db.user.count({ where: { isActive: true, roles: { some: { role: { permissions: { some: { module: "passwords" } } } } } } }),
+    // By a role, or by access of their own (Phase 512).
+    db.user.count({ where: { isActive: true, OR: [{ roles: { some: { role: { permissions: { some: { module: "passwords" } } } } } }, { userType: "TECHNICIAN", passwordAccess: { isNot: null } }] } }),
     db.session.count({ where: { expiresAt: { gt: now } } }),
   ]);
 
@@ -199,7 +201,8 @@ async function tables(period: EvidencePeriod, now: Date): Promise<Table[]> {
       ["Password vault", "Kept values (passwords, earlier passwords, notes)", vault?.total ?? 0],
       ["Password vault", "Sealed with the key in use", vault?.current ?? 0],
       ["Password vault", "Waiting to be sealed again or not readable", vault ? vault.previous + vault.older + vault.unreadable : 0],
-      ["Password vault", "Stays open after a code (minutes)", UNLOCK_MINUTES],
+      ["Password vault", "Stays open after a code, in one browser (hours)", UNLOCK_HOURS],
+      ["Password vault", "Giving access needs a code no older than (minutes)", FRESH_CODE_MINUTES],
       ["Password vault", "Passwords one person may open before it locks", `${REVEAL_LIMIT.max} in ${REVEAL_LIMIT.minutes} minutes`],
     ],
   };
@@ -299,7 +302,7 @@ async function tables(period: EvidencePeriod, now: Date): Promise<Table[]> {
   };
   const vaultTable: Table = {
     name: "15-password-vault-use.csv",
-    shows: "How often the password vault was used in the period, by kind of use. Counts only: which login and by whom is in Passwords > Log, for the vault's own keepers.",
+    shows: "How often the password vault was used in the period, by kind of use. Counts only: which login and by whom is in the desk's audit log.",
     headers: ["Kind of use", "Times"],
     rows: vaultEvents.map((v) => [v.action, v._count._all]),
   };

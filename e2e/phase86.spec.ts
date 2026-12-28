@@ -17,7 +17,7 @@ test("the audit log filters by text and time, groups by day and exports", async 
   // Today's entries sit under one day heading, and every row is the admin's.
   await expect(page.locator("tr[data-day]")).toHaveCount(1);
   const who = page.locator("tbody tr:not([data-day]) td:nth-child(2)");
-  await expect(who.first()).toHaveText("E2E Admin");
+  await expect(who.first()).toContainText("E2E Admin");
 
   // Nothing matches a range far in the past.
   await form.getByLabel("Time range").selectOption({ label: "Custom range" });
@@ -32,7 +32,7 @@ test("the audit log filters by text and time, groups by day and exports", async 
   expect(download.suggestedFilename()).toMatch(/^audit-log-\d{4}-\d{2}-\d{2}\.csv$/);
   const csv = await readFile(await download.path(), "utf8");
   const lines = csv.trim().split(/\r?\n/);
-  expect(lines[0]).toBe("When (UTC),Who,Email,Operation,Record type,Record id,Details");
+  expect(lines[0]).toBe("When (UTC),Who,Email,Operation,Record type,Record id,Details,From");
   expect(lines.length).toBeGreaterThan(1);
   expect(lines.slice(1).every((l) => l.includes("E2E Admin"))).toBe(true);
 

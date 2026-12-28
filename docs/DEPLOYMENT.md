@@ -643,7 +643,7 @@ fi
   scripts/vault-key.sh change
   ```
 
-  2. In the desk: **Passwords > Vault key**. Unlock the vault and press "Seal everything with
+  2. In the desk: **Setup > Password manager**, "For the person who looks after the server", **Vault key**. Unlock the vault and press "Seal everything with
      the key in use". The page counts what each key sealed. It changes no password and shows
      none, and can be run again.
 
@@ -673,25 +673,29 @@ fi
     writes the key's name into them, and from then on a wrong key is noticed and told at once.
   - **If the wrong key is ever in place** (after a restore, or a key line overwritten), nothing
     is lost as long as the right key exists. System status shows "Password vault key" as a
-    problem and Passwords > Vault key says what cannot be opened. Put the right key in
+    problem and the Vault key page says what cannot be opened. Put the right key in
     `VAULT_KEY_PREVIOUS`, restart, and do step 2. Do not change such a password in the desk
     before then: a change replaces what could not be read.
-- **Who may use it:** give the role *Password keeper* (Setup > Users & permissions > Technicians, then the
-  person) to the people who keep logins. Each of them needs two-factor sign-in with an authenticator app (My account): the
-  vault opens only with a fresh code from the app, for ten minutes at a time. Someone who signs in with
-  Microsoft only signs out and in again once after setting up the app.
-- **Technicians who only use the passwords** get a role with the rights *view* and *reveal* of
-  Passwords (vault): *All*, or *Site* for only the one site set on the person's page. They cannot change a login and do not see the
-  log of everyone. *Password keeper* and administrators do.
-- **Bringing a spreadsheet in:** Passwords > Add from a file. The person who owns the spreadsheet
-  uploads it themself; it is read once and not stored. Make the Password column Text in the
-  spreadsheet, or it drops leading zeros and rewrites long numbers. Keep the list as a workbook and save a
-  copy as **CSV UTF-8**; correct rows in the workbook, never in the CSV file: opened in a spreadsheet, a CSV
-  file loses the zeros again, and the desk cannot see it. Open
-  two or three logins and compare them. Afterwards, delete the spreadsheet and every
-  copy of it (mail attachments, shared folders, the recycle bin).
-- **What is recorded:** every show, copy, change and import, with the person, the site, the time and the
-  address, under Passwords > Log. No password is written there or in the application log.
+- **The safety copy.** Until an administrator presses "It is saved in two places" (Setup > Password
+  manager), the desk reminds them that the key must be kept off the server too. After a change of key it asks again.
+- **Who may use it:** Setup > Password manager > **Who has access**, for administrators whose own role opens every
+  password. Give a technician one of two levels (see and copy; change too) and all sites, whole customers or
+  single sites. It counts at once, and ends at once. The role *Password keeper* and other roles with the rights of Passwords (vault) still work,
+  and are listed there. Each person needs an authenticator app (My account): Passwords open only with a
+  code from it, for 12 hours in the browser it was typed in, so once a working day. Giving someone access asks for a
+  new code each time, unless one was typed in the last 10 minutes. Someone who signs in with Microsoft only signs out
+  and in again once after setting up the app.
+- **When someone leaves:** switch their sign-in off. *Who has access* then lists the passwords they opened or
+  set and nobody has changed since: the ones to change.
+- **Bringing a spreadsheet in:** Passwords > **Upload Excel** > **Download the format**. Only that workbook is
+  taken: one line for each password, with the site and the type chosen from lists. Its cells are Text, so that
+  Excel drops no leading zero and rewrites no long number. The person who owns the old spreadsheet copies it
+  over and uploads it themself; it is read once and not stored. Every line is shown first, without its
+  password, and nothing is kept until *Add* is pressed. Open two or three passwords and compare them.
+  Afterwards, delete both spreadsheets and every copy of them (mail attachments, shared folders, the recycle bin).
+- **What is recorded:** every show, copy, change and import, and every access given or taken away, with the
+  person, the site, the time and the address, in Setup > Data > **Audit log** (record type *Password*). No password
+  is written there or in the application log.
 
 ## 12. Malware scan
 The desk can show every file that is sent to it to a malware scanner (ClamAV) before the file is

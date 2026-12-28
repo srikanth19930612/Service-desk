@@ -3,6 +3,7 @@
 import { db } from "@/lib/db";
 import type { Grant } from "@/lib/permissions";
 import { mergePermissions, type RolePermissions } from "@/lib/projects/permissions";
+import { accessGrants, type OwnAccess } from "@/lib/vault/levels";
 
 export type CurrentUser = {
   id: string;
@@ -24,12 +25,15 @@ export type CurrentUser = {
   reporteeIds?: string[];
   /** What the person's "all projects" project roles let them do on every project, or null. */
   projectWide?: RolePermissions | null;
+  /** Phase 512: their own access to Passwords, beside what a role gives. */
+  passwordAccess?: OwnAccess | null;
 };
 
 export const USER_CONTEXT_INCLUDE = {
   roles: { include: { role: { include: { permissions: true } } } },
   technicianGroups: { select: { groupId: true } },
   directReports: { select: { id: true } },
+  passwordAccess: { select: { level: true, allSites: true, customerIds: true, siteIds: true } },
   // Project roles whose holders see every project.
   projectMemberships: { where: { role: { visibility: "ALL_PROJECTS" }, project: { isDeleted: false } }, select: { role: { select: { permissions: true } } } },
 } as const;
@@ -47,9 +51,12 @@ type UserWithRoles = {
   seesReporteeRequests?: boolean;
   directReports?: { id: string }[];
   projectMemberships?: { role: { permissions: unknown } }[];
+  passwordAccess?: OwnAccess | null;
 };
 
 export function toCurrentUser(user: UserWithRoles): CurrentUser {
+  // Only a technician's: someone made a requester again keeps no way into Passwords.
+  const passwordAccess = user.userType === "TECHNICIAN" ? (user.passwordAccess ?? null) : null;
   return {
     id: user.id,
     email: user.email,
@@ -58,7 +65,8 @@ export function toCurrentUser(user: UserWithRoles): CurrentUser {
     siteId: user.siteId,
     timeZone: user.timeZone ?? null,
     avatarVersion: user.avatarVersion ?? null,
-    grants: user.roles.flatMap((ur) => ur.role.permissions.map((p) => ({ module: p.module, action: p.action, scope: p.scope }))),
+    grants: [...user.roles.flatMap((ur) => ur.role.permissions.map((p) => ({ module: p.module, action: p.action, scope: p.scope }))), ...accessGrants(passwordAccess)],
+    passwordAccess,
     groupIds: user.technicianGroups.map((g) => g.groupId),
     siteIds: [...new Set([user.siteId, ...user.roles.map((r) => r.siteId)].filter((x): x is string => Boolean(x)))],
     reporteeIds: user.seesReporteeRequests ? (user.directReports ?? []).map((r) => r.id) : [],

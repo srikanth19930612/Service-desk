@@ -6,6 +6,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev", "--", "--port", "3100"],
       "port": 3100
+    },
+    {
+      "name": "servicedesk-demo",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["scripts/demo.mjs", "start"],
+      "port": 3100
     }
   ]
 }

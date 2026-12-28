@@ -166,7 +166,11 @@ export async function saveUser(id: string | null, _: FormState, formData: FormDa
       // A technician's groups: the active ones ticked, and (Phase 279) memberships of groups the form
       // does not list (inactive ones) kept, unless (Phase 311) ticked Remove. A requester belongs to no group.
       if (data.userType === "TECHNICIAN") await saveUserGroups(tx, user.id, groupIds, removedKept(formData));
-      else await tx.technicianGroupMember.deleteMany({ where: { userId: user.id } });
+      else {
+        await tx.technicianGroupMember.deleteMany({ where: { userId: user.id } });
+        // Phase 512: nor keeps a way into Passwords that would be back the day they are a technician again.
+        await tx.passwordAccess.deleteMany({ where: { userId: user.id } });
+      }
       if (!data.isActive || !data.loginEnabled) await tx.session.deleteMany({ where: { userId: user.id } });
       if (!id && sendInvite && data.loginEnabled) await sendPasswordLink(user, "invite", tx);
       await audit(

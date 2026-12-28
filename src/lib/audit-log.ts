@@ -27,7 +27,8 @@ export function parseAuditParams(sp: Record<string, string | string[] | undefine
 
 export function auditWhere(p: AuditParams, now = new Date()): Prisma.AuditLogWhereInput {
   const and: Prisma.AuditLogWhereInput[] = [];
-  if (p.entity) and.push({ entityType: p.entity });
+  // Phase 512: "Password" is everything about Passwords: each one, and access, uploads and codes too.
+  if (p.entity) and.push(p.entity === "Credential" ? { OR: [{ entityType: "Credential" }, { action: { startsWith: "vault." } }] } : { entityType: p.entity });
   const span = rangeSpan(p, now);
   if (span) and.push({ createdAt: span });
   if (p.q) {
@@ -38,7 +39,13 @@ export function auditWhere(p: AuditParams, now = new Date()): Prisma.AuditLogWhe
     if (operations.length) coded.push({ action: { in: operations } });
     if (records.length) coded.push({ entityType: { in: records } });
     and.push({
-      OR: [{ action: has }, { entityType: has }, { entityId: p.q }, { actor: { OR: [{ name: has }, { email: has }] } }, ...coded, ...(/^system$/i.test(p.q) ? [{ actorType: "system" }] : [])],
+      OR: [
+        { action: has }, { entityType: has }, { entityId: p.q }, { actor: { OR: [{ name: has }, { email: has }] } }, ...coded,
+        // Phase 512: a kept password is found by its name, its site and its customer; an access by whose it is.
+        { action: { startsWith: "vault.access_" }, changes: { path: ["person"], string_contains: p.q, mode: "insensitive" } },
+        ...["name", "site", "customer"].map((k): Prisma.AuditLogWhereInput => ({ entityType: "Credential", changes: { path: [k], string_contains: p.q, mode: "insensitive" } })),
+        ...(/^system$/i.test(p.q) ? [{ actorType: "system" }] : []),
+      ],
     });
   }
   return and.length ? { AND: and } : {};

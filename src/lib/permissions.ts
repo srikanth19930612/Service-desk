@@ -125,7 +125,8 @@ export const SYSTEM_ROLES: {
   },
 ];
 
-export type Grant = { module: string; action: string; scope: Scope };
+/** `by`: given by a person's own access to Passwords (Phase 512), not by a role. */
+export type Grant = { module: string; action: string; scope: Scope; by?: "access" };
 
 const SCOPE_RANK: Record<Scope, number> = { OWN: 0, GROUP: 1, SITE: 2, ALL: 3 };
 

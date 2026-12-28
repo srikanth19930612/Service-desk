@@ -8,6 +8,7 @@ import { sendAcknowledgementReminders, sendLoanDueNotices, sendDepartmentLoanDue
 import { sendExpiryReminders } from "@/lib/assets/reminders";
 import { autoRenewContracts, purgeTrashedContracts, raiseContractRequests, sendContractReminders } from "@/lib/contracts/service";
 import { sendServiceContractReminders } from "@/lib/service-contracts/service";
+import { runDueAutomations } from "@/lib/automation-manager/engine";
 import { runDueMaintenance } from "@/lib/maintenance/service";
 import { purgeTrashedMilestones } from "@/lib/projects/milestones";
 import { purgeTrashedProjects } from "@/lib/projects/service";
@@ -134,6 +135,12 @@ export const JOBS: ScheduledJob[] = [
     name: "service-contracts.reminders",
     cron: "5 3 * * *",
     run: () => sendServiceContractReminders(),
+  },
+  {
+    // Phase 513: the Automation manager: what is told at once, and the lists whose time has come.
+    name: "automations.run",
+    cron: "*/5 * * * *",
+    run: () => runDueAutomations(),
   },
   {
     name: "contracts.requests",

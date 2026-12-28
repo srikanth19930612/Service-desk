@@ -34,6 +34,7 @@ import {
   TriangleAlert,
   Users,
   X,
+  Zap,
   type LucideProps,
 } from "lucide-react";
 
@@ -52,6 +53,7 @@ const ICONS: Record<string, Icon> = {
   "/assets": Monitor,
   "/cmdb": Network,
   "/passwords": KeyRound,
+  "/automation": Zap,
   "/reports": ChartColumn,
   "/operations": Briefcase,
 };
@@ -71,6 +73,7 @@ const GROUP_OF: Record<string, string> = {
   "/assets": "Knowledge and assets",
   "/cmdb": "Knowledge and assets",
   "/passwords": "Knowledge and assets",
+  "/automation": "Insight and operations",
   "/reports": "Insight and operations",
   "/operations": "Insight and operations",
 };

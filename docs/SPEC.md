@@ -9698,8 +9698,8 @@ the menu, for those who hold its right.
   the rest of the desk is unaffected. `src/lib/vault/box.ts`.
 - **Unlocked per session, with the authenticator app.** Nothing is shown, copied, added or changed
   until the person types a fresh 6-digit code from their authenticator app; the unlock belongs to
-  that browser session alone and lasts 10 minutes (`Session.vaultUnlockedUntil`), or until "Lock
-  now". Recovery codes do not open the vault, and someone with no authenticator app set up is sent
+  that browser session alone and lasts 12 hours (`Session.vaultUnlockedUntil`; 10 minutes before
+  Phase 512), or until "Lock now". Recovery codes do not open the vault, and someone with no authenticator app set up is sent
   to set one up. Wrong codes count toward the same hold as at sign-in.
 - **A password leaves the server only on Show or Copy**, one at a time, as the answer to that
   press; the page keeps it for 30 seconds and puts the dots back. Lists, searches, previews, the
@@ -10551,7 +10551,7 @@ No migration.
 - **Not covered:** an office that is not a site's exact name is not matched to one (a table of offices and sites could come later). Mail from the other address is not matched to the person. Fax and home phones are not read. Roles, technicians and photos do not come from Microsoft.
 - **Tests:** `entra-plan.test.ts` (18), `phase480.int.test.ts` (7) against a stand-in for Graph, `e2e/phase480.spec.ts` (2).
 
-## Phase 500 — Customers' people in the portal (built, not released)
+## Phase 500 — Customers' people in the portal (built)
 
 The desk serves several customers, so the portal needs to know a person's company. Four choices, each off until it is set:
 
@@ -10565,7 +10565,7 @@ On a colleague's request, an additional field that holds personal details (the m
 - **Schema:** `PortalPage.customerIds`. `User.requestViewScope` takes `customer`; `RequestTemplate.visibility` takes `customerIds`. Migration `20270104090000_phase500_customer_access`.
 - **Code:** `lib/portal-view-scope.ts`, `lib/portal-dashboard.ts` (`areaSql` refuses a view that compares nothing), `lib/portal-scope.ts`, `lib/requests/catalog.ts`, `lib/portal-pages.ts`, `saveCompanyViewers` in `lib/customers/service.ts`.
 - **Tests:** `src/lib/phase500.int.test.ts` (9, two customers and a person with none), `e2e/phase500.spec.ts` (1), and the pure rules in `portal-scope.test.ts`, `catalog.test.ts`, `phase344.int`, `phase357.int`.
-## Phase 501 — Service contracts and visits in the portal (built, not released)
+## Phase 501 — Service contracts and visits in the portal (built)
 
 - **For whom:** the people who read all of their company's requests (Phase 500: ticked on the customer's page). One tick gives both. Nobody else, technicians included, who have the console.
 - **Off until ticked:** the Contracts tab in Setup > Portal settings. Contracts are commercial information, so unlike the other tabs an unticked one is also closed by its address.
@@ -10585,7 +10585,7 @@ Two faults found by a full self-test on 27 December 2026.
 - **Forms with files over 10 MB together** ended on an error page and the text was lost: `src/proxy.ts` runs in front of the pages with a limit of its own, 10 MB. It now takes 26 MB, as the pages do (`experimental.proxyClientMaxBodySize`). A form with more than 25 MB of files and pasted pictures says so before it sends, and keeps the text (`tooMuchToSend` in `lib/upload-limits.ts`).
 - **Schema:** none.
 - **Tests:** `src/lib/phase502.int.test.ts` (2), `upload-limits.test.ts` (2), `permissions.test.ts`, `e2e/phase502.spec.ts` (2: every Setup page by its address as a Site Administrator; 28 MB, 11 MB and three photos of 4 MB on the portal form).
-## Phase 503 — The desk in its owner's words and look (built, not released)
+## Phase 503 — The desk in its owner's words and look (built)
 
 What was fixed in the code and an administrator asked to choose:
 
@@ -10603,7 +10603,7 @@ Every number starts at what it was, so nothing changes until an administrator sa
 - **A file an email lost is told.** Too large, of a refused type or stopped by the virus check: an internal note on the request names each with the reason, and the first mail back to the sender says so (`lib/mail/refused-files.ts`). On a reply the sender hears it where "Email reply received" is switched on, once an hour at most. No new mail is sent for it.
 - **The desk's own mails to technicians and approvers** fit a phone and a dark page, as the customers' mails did (`renderEmailHtml`).
 
-## Phase 505 — One company's people only, and purchase orders to approve (built, not released)
+## Phase 505 — One company's people only, and purchase orders to approve (built)
 
 - **Whom a requester may involve, and whose requests they may read, stay inside their own company.** A department (or "everyone") may hold people of several customers, and the portal's choices by department, site or everyone did not look at the customer. `ownCompany` in `lib/portal-scope.ts` limits every choice to the person's customer, else their site's; someone of no customer has those of no customer. Technicians still show in the choices of "users". `widerRequests` in `lib/portal-view-scope.ts` limits the department and site views the same way, on the list, the request's page and the dashboard's own SQL. Requests not yet marked with a customer are left out of a customer's views until "Link people" marks them.
 - **Purchase orders waiting for a decision show under My pending approvals**, in its count and on Home (`lib/purchases/pending.ts`), by the same rule as the order's own page: the current step, the person's right and their limit. They are decided on the order.
@@ -10615,7 +10615,7 @@ Every number starts at what it was, so nothing changes until an administrator sa
 - **One answer when handing approvals on.** An address nobody has goes through the same checks in the same order as another company's person, so neither the words, nor how often they show, nor a wrong date beside them tells the two apart.
 - **Approve, Reject and Sign off keep white words on a dark page** (class `btn` in the staff mails).
 
-## Phase 507 — Smaller faults of the self-test (built, not released)
+## Phase 507 — Smaller faults of the self-test (built)
 
 - **An order asks only people who can open it.** `stepApprovers` in `lib/purchases/service.ts` leaves out those whose approval right does not reach the order (a role for another site); they were mailed about an order they could not open. When none of a step's named approvers can open it, sending the order says so. Handing a leaver's steps on checks the same.
 - **The day where the person is.** `todayIso` in `lib/time.ts` names exported files and fills "Done on" and a new contract's start; the server's clock is on yesterday until 5:30 am in India. An unpaid invoice is overdue from the desk's own midnight.
@@ -10627,7 +10627,7 @@ Every number starts at what it was, so nothing changes until an administrator sa
 - **The custom view builder keeps its rows** when the name is refused; React had emptied the form.
 - **A matrix report without its second grouping** says what to choose. The planned report's mail has the staff mails' layout, for a phone and a dark page.
 
-## Phase 508 — How pages look at the sizes people use (built, not released)
+## Phase 508 — How pages look at the sizes people use (built)
 
 - **One menu at a time on an upright tablet.** The tree of Setup, Assets, CMDB, Solutions and the portal's catalog is a line that opens below 1024 px (`TreePanel`, `TreeScreen`); beside the module menu it left 185 px for the page.
 - **No page wider than a phone.** File boxes and drop-downs are never wider than the place they stand in (base styles); the order form's lines table, the order page, checklist items and work templates keep to the page. A notice with one very long word breaks.
@@ -10636,14 +10636,14 @@ Every number starts at what it was, so nothing changes until an administrator sa
 - **A change in Properties is not lost without a word**: Update stays at the foot of the screen, and a link to another page asks first (`useLeaveQuestion` in `screens-client.tsx`). The tabs of the same request keep the change and do not ask.
 - **The chat button** stands at the page's end on a phone; floating, it covered a form's Cancel.
 
-## Phase 509 — Small things in words (built, not released)
+## Phase 509 — Small things in words (built)
 
 - **Records go by their reference** in the mails about tasks and links, in chats, on the "new from a request" forms and in the history lists: "request SR-35", not "request #35" (`requestRefs` in `lib/requests/refs.ts` for places that know the number alone). Stored history keeps its words: an earlier migration reads "Raised request #12".
 - **September is "Sep"** in the standard date format, as in the lists and charts; the language data writes "Sept" (`standard` in `lib/time.ts`).
 - **The file count of the portal's request page and list** takes in the files of the messages a requester can read (`PUBLIC_FILES`).
 - **Group & Site** has no comma before the site when a request has no group.
 
-## Phase 510 — The password manager: named in Setup, site by site, and no half passwords (built, not released)
+## Phase 510 — The password manager: named in Setup, site by site, and no half passwords (built)
 
 - **Why:** the owner did not see the password manager in production. It was there (Phase 422), but a desk without `VAULT_KEY` shows no trace of it: no menu entry, no role, no page. Asked again, he described what he wants to keep: "site 1 having 5 servers, 2 storages, 30 switches and any VMS software, the IP address, user name, host name and passwords", for technicians to use and for the management to watch. A check of the live version from end to end also found faults in the upload and in the written commands.
 - **Setup > Password manager** (`/admin/password-manager`) says on or off, for administrators of the whole desk only: the link is marked `wholeDesk` and `setupGroupsFor` leaves it out for a Site Administrator, and the page checks the scope itself. While off it shows the commands that switch it on; once on, what to do next. It never takes, makes or shows a key. A desk that keeps logins but has no key line any more (after going back to an earlier version) is told to put the saved copy back, not to make a new key, which would open none of them.
@@ -10656,7 +10656,7 @@ Every number starts at what it was, so nothing changes until an administrator sa
 - **Not covered:** a line with fewer values than columns is taken, as spreadsheets leave off empty values at the end of a line. A hand-typed line that ends soon after a password with a comma without quotes therefore still keeps half of it, and the preview may show the other half in another column. A leading zero that the spreadsheet dropped cannot be seen. No reminder is sent when a password is due; the list marks it. A role with the scope Site reaches the one site set on the person's page: a technician cannot be limited to several sites. Logins are not shown on the pages of an asset or a customer. The restore drill does not check the vault key. The pictures and PDF files of the guides are from before.
 - **Tests:** `src/lib/vault/switch-on.test.ts` (11), `src/lib/phase510.int.test.ts` (5), `e2e/phase510.spec.ts` (2).
 
-## Phase 511 — Staff mails in the desk's look, and two wide tables (built, not released)
+## Phase 511 — Staff mails in the desk's look, and two wide tables (built)
 
 - **The mails to technicians and approvers look like the customers'** (`lib/mail/staff-layout.ts`, which `renderEmailHtml` now is): a banner in the organisation's colour with its logo and name, the words on a card, one button. Approve, Reject and Sign off keep their own colours. A mail is made without the settings, so it holds the standard colour and an empty place for the logo; `withMailLook` puts in the organisation's own when it is sent (`lib/mail/deliver.ts`), as is done with the name. Outlook shows no WebP, so such a logo is left out.
 - **Mails written in plain words alone** (an approval's outcome, a delegation, "Email user", a notice about a problem) get the same look in `enqueueEmail`. An address in the words of a staff mail is a link.
@@ -10664,7 +10664,7 @@ Every number starts at what it was, so nothing changes until an administrator sa
 - **Schema:** none.
 - **Tests:** `phase511.test.ts` (5), `phase511.int.test.ts` (2), `e2e/phase511.spec.ts` (1).
 
-## Phase 454 — A refused Microsoft 365 sign-in is dropped (built, not released)
+## Phase 454 — A refused Microsoft 365 sign-in is dropped (built)
 
 - **Why:** after the mailbox or its rights were changed in Microsoft, the worker went on with the token it had, for up to an hour, and every mail and poll was refused until it was restarted.
 - **A token Microsoft refuses (401 or 403) is forgotten**, so the next request signs in again. When it was older than a minute, that is tried at once, one time; a refused request did nothing, so repeating it is safe, sending included (`graphFetch` in `lib/mail/graph.ts`). A poll that stays refused signs in once. "Slow down" (429) keeps the token.
@@ -10736,3 +10736,76 @@ on a dark grey background, with today's green.
 - Tests: `e2e/phase530.spec.ts` (in place of `phase446.spec.ts`).
 
 No migration.
+
+## Phase 512 — Passwords by site, with access per person (built)
+
+Asked for on 2026-12-28: the owner did not understand the vault of Phase 422, and wants the passwords his
+technicians keep in spreadsheets in one place: open it and see the sites, and in each its servers, switches,
+storage and applications; the last five passwords beside the one in use; only for the people he chooses; and
+kept when someone leaves.
+
+- **The page** (`/passwords`) shows the sites under their customers on the left and, for the chosen one, a
+  drop-down for each type. What is added stands where it belongs: **New site** over the sites (only for those with the
+  right to Setup > Sites), **Add hardware** and **Add application** at the chosen site; **Generate password** makes one on
+  the spot and keeps nothing. Who has access and what was done are not on this page (asked for on 2026-12-28). Each login is one line: name, host name, IP address, user name, password (Show, Copy),
+  **Previous** (up to five, with dates and who set them) and **Change**. Everywhere the words are "password" and
+  "the code from your phone app"; the key is spoken of only in Setup.
+- **Access of a person's own** (`PasswordAccess`; `src/lib/vault/access.ts`, `levels.ts`): one of two levels, and
+  all sites, whole customers or single sites. It is given in **Setup > Password manager**. It comes beside what a role gives; each keeps its own reach
+  (`vaultReach`). It carries only rights of the module "passwords", marked as given by access, and only for a
+  technician. Giving and taking it needs a code typed just now, goes to the audit log, and is told to
+  the person and the administrators. Taking it locks the person's sessions at once.
+- **Nobody reaches a password round about.** Someone with access of their own counts as holding every right of
+  Passwords when others want to change their account (`rights-ceiling.ts`), so a limited administrator of users cannot
+  reset their sign-in and open Passwords as them. Access gives nothing to hand on: no role, no access. Giving access
+  takes a role that manages users and opens every password.
+- **One code a working day** (asked for on 2026-12-28; it was 10 minutes): a code opens Passwords for 12 hours in the
+  browser it was typed in (`UNLOCK_HOURS`). Signing out, "Lock now", another browser, the limit on opening, access taken
+  away and a phone app turned off or reset each end it. The code someone signs in with does not open Passwords. What
+  the ten minutes guarded besides is kept: giving access and taking it away in Setup > Password manager want a code
+  typed in the last 10 minutes (`freshUntil`), so a computer left open is not enough to do it there. (A role that opens
+  Passwords is given under Setup > Technicians, which asks for no code, as before.) The owner knows that a computer left open and
+  signed in is less protected than before; the limit of 30 in 10 minutes stays.
+- **Leavers:** for a person whose sign-in is off, the passwords they set, or showed or copied since they were
+  last set (`passwordsKnownBy`). A changed password leaves the list.
+- **Upload Excel** (`passwordFormat`, `validateVaultWorkbook`): one format, given by the desk with the person's sites and
+  the types to choose from and every cell Text, and only that format taken back; a CSV file is refused. A login kept with another password is said to differ (`differing`, only within the
+  sites whose passwords the person may open) and changes only with a tick.
+- **What was done** is in the desk's audit log (`credential.*` beside `vault.*`; `password.*` is about a person's own sign-in), with the login's name, site and customer,
+  found by each of them; the table of Phase 422 (`CredentialEvent`) stays for the limit on opening, the leavers and
+  "last opened". The two are written in one transaction.
+- **The safety copy** (`key-saved.ts`): administrators are asked until one says the key is kept in two places. The
+  desk never shows or takes the key.
+- Not covered: the desk remembers passwords, it does not change them on the devices.
+- Tests: `src/lib/phase512.int.test.ts` (14), `e2e/phase512.spec.ts`; the screens of phases 422, 431 and 510.
+
+Migration `20270105110000_phase512_password_access` (one table).
+
+## Phase 513 — The Automation manager (built)
+
+Asked for on 2026-12-28: a mail to chosen people when contracts have ended or are about to, reminders, and
+management told of a first escalation; and more of the kind.
+
+- **Ready-made automations** (`src/lib/automation-manager/catalogue.ts`, twelve), each with a switch: contracts about
+  to end and ended, visits coming and missed, escalations, requests nobody has taken, customers waiting, late
+  requests, sites with repeated trouble, low scores, passwords to change, a morning summary. All are off until
+  switched on. The same one can be made twice with other settings.
+- **Who is told:** the owner, account manager, technician, their manager or group, the **Management** list, and
+  people by name. Own staff only: technicians, and people of the company's own directory. The engine leaves out
+  everybody else, whatever is stored, also behind a group's address.
+- **Few mails** (`engine.ts`): a list is one mail for everyone who would read the same lines; what was told is
+  marked before it is sent, so nothing is told twice; someone the desk has mailed about an escalation already is
+  left out. A contract whose end date changes starts over.
+- **Before it is on,** the editor says when the first mail goes out, how many there would be today and to whom, shows
+  the mail, and can send it to the person who asks.
+- The worker's job `automations.run` looks every five minutes. What happened before an automation was switched on is
+  no news. One that fails is listed once under **What was sent** and tried again.
+- While contracts about to end, or visits coming, are automated, the desk's own reminder about them (Phase 423) is not
+  sent as well.
+- For administrators of the whole desk only (`admin.automation`, manage, all).
+- Tests: `src/lib/automation-manager/catalogue.test.ts` (8), `src/lib/phase513.int.test.ts` (12), `e2e/phase513.spec.ts`.
+
+Migration `20270105120000_phase513_automations` (three tables).
+
+A demo desk with made-up data shows both: `node scripts/demo.mjs setup`, `start` and `code` (its own database on this
+computer; the sign-in is in the git-ignored `.env.demo`).

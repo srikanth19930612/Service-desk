@@ -24,7 +24,7 @@ import { requestWhereFor } from "@/lib/requests/scope";
 import { searchModulesFor } from "@/lib/search-modules";
 import { getSetting } from "@/lib/settings";
 import { resolveNav } from "@/lib/appearance";
-import { opensSetup } from "@/lib/permissions";
+import { opensSetup, scopeFor } from "@/lib/permissions";
 import { instanceSettings } from "@/lib/instance";
 import { BrandMark } from "@/components/brand-mark";
 
@@ -59,7 +59,7 @@ export async function ConsoleShell({ user, children }: { user: CurrentUser; chil
   const chat = await getSetting("chat");
   const chatWaiting = chat.enabled && isRepresentative(user, chat) ? await db.chatSession.count({ where: { status: "WAITING", ...representativeWhere(user) } }) : null;
   const instance = await instanceSettings();
-  const allowed = NAV_TABS.filter((n) => canOpenTab(n, (module, action) => can(user, module, action)));
+  const allowed = NAV_TABS.filter((n) => canOpenTab(n, (module, action, wholeDesk) => (wholeDesk ? scopeFor(user.grants, module, action) === "ALL" : can(user, module, action))));
   const layout = (appearance.allowPersonal ? parseNavLayout(me?.navTabs) : null) ?? parseNavLayout(navSetting);
   const tabs = arrangeTabs(allowed, layout);
   // The module menu's shape and background (Appearance): room is left for it beside or above.

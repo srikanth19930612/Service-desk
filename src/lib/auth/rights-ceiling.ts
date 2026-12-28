@@ -7,14 +7,20 @@
 import { db } from "@/lib/db";
 import { scopeFor, type Grant } from "@/lib/permissions";
 import { changeRequesterRoleId } from "@/lib/portal-changes";
+import { LEVEL_ACTIONS } from "@/lib/vault/levels";
 
 const SCOPE_RANK = { OWN: 0, GROUP: 1, SITE: 2, ALL: 3 } as const;
 
-/** The rights in `grants` the editor does not hold, or holds more narrowly. */
+/**
+ * The rights in `grants` the editor does not hold, or holds more narrowly. Phase 512: what the editor
+ * has by their own access to Passwords does not count. It reaches the sites chosen for it, and is
+ * not theirs to hand on through a role or someone's account.
+ */
 export function beyond(grants: readonly Grant[], editor: Grant[]): Grant[] {
+  const byRole = editor.filter((g) => g.by !== "access");
   const missing = new Map<string, Grant>();
   for (const g of grants) {
-    const mine = scopeFor(editor, g.module, g.action);
+    const mine = scopeFor(byRole, g.module, g.action);
     if (mine && SCOPE_RANK[mine] >= SCOPE_RANK[g.scope]) continue;
     const key = `${g.module}|${g.action}`;
     const seen = missing.get(key);
@@ -46,10 +52,15 @@ export async function grantsOfRoles(roleIds: readonly string[]): Promise<Grant[]
   return db.rolePermission.findMany({ where: { roleId: { in: ids } }, select: { module: true, action: true, scope: true } });
 }
 
-/** The rights a person holds now, leaving out the fixed requester roles. */
+/**
+ * The rights a person holds now, leaving out the fixed requester roles. Their own access to Passwords
+ * (Phase 512) counts as reaching every site, whichever it reaches: whoever could change their email
+ * or their phone app could sign in as them and open what they may open.
+ */
 export async function grantsOfUser(userId: string): Promise<Grant[]> {
-  const held = await db.userRole.findMany({ where: { userId }, select: { roleId: true } });
-  return grantsOfRoles(held.map((r) => r.roleId));
+  const [held, access] = await Promise.all([db.userRole.findMany({ where: { userId }, select: { roleId: true } }), db.passwordAccess.findUnique({ where: { userId }, select: { level: true } })]);
+  const own: Grant[] = access ? LEVEL_ACTIONS[access.level].map((action) => ({ module: "passwords", action, scope: "ALL" })) : [];
+  return [...(await grantsOfRoles(held.map((r) => r.roleId))), ...own];
 }
 
 /** Null when the editor may change or act on this person; otherwise the answer to show. */

@@ -55,6 +55,11 @@ async function cleanup() {
   // Phase 423: a customer with service contracts is not deleted, so the test's contracts go first.
   await db.serviceContract.deleteMany({ where: { customer: { name: { startsWith: "E2E " } } } });
   await db.customer.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  // Phase 513: the automations a test's administrator switched on, and the Management list it chose.
+  await db.automation.deleteMany({ where: { createdById: { in: ids } } });
+  await db.automationRun.deleteMany({ where: { name: { startsWith: "E2E " } } });
+  const management = (await db.setting.findUnique({ where: { key: "managementList" } }))?.value as { userIds?: string[] } | undefined;
+  if (management?.userIds?.some((id) => ids.includes(id))) await db.setting.update({ where: { key: "managementList" }, data: { value: { userIds: management.userIds.filter((id) => !ids.includes(id)) } } });
   // Phase 422: the vault test's logins and their log.
   await db.credentialEvent.deleteMany({ where: { OR: [{ actorId: { in: ids } }, { label: { startsWith: "E2E " } }] } });
   await db.credential.deleteMany({ where: { systemName: { startsWith: "E2E " } } });
@@ -1828,6 +1833,44 @@ async function p423(what: string | undefined, run: string | undefined) {
 }
 
 /**
+ * Phase 512: an administrator, and a technician with no way into Passwords yet, both with the
+ * password from E2E_TMP_PASSWORD, and a customer with two sites.
+ */
+async function p512(run: string | undefined) {
+  if (!run || !/^[a-z0-9]{4,12}$/.test(run)) throw new Error("Usage: p512 <run>");
+  const passwordHash = await bcrypt.hash(process.env.E2E_TMP_PASSWORD!, 10);
+  const boss = { email: `e2e-p512-boss-${run}${E2E_DOMAIN}`, name: `E2E P512 Boss ${run}` };
+  const tech = { email: `e2e-p512-tech-${run}${E2E_DOMAIN}`, name: `E2E P512 Tech ${run}` };
+  await db.user.deleteMany({ where: { email: { in: [boss.email, tech.email] } } });
+  await db.user.create({ data: { ...boss, userType: "TECHNICIAN", passwordHash, roles: { create: { role: { connect: { name: "Administrator" } } } } } });
+  await db.user.create({ data: { ...tech, userType: "TECHNICIAN", passwordHash } });
+  const [mill, depot] = [`E2E P422 ${run} Mill`, `E2E P422 ${run} Depot`];
+  const customer = `E2E P422 ${run} Textiles`;
+  await db.customer.create({ data: { name: customer, sites: { create: [{ name: mill }, { name: depot }] } } });
+  console.log(`P512 ${JSON.stringify({ boss, tech, customer, mill, depot })}`);
+}
+
+/** Phase 512: as if this person had typed the code that opened Passwords half an hour ago. */
+async function p512Later(email: string | undefined) {
+  if (!email?.endsWith(E2E_DOMAIN)) throw new Error("Usage: p512-later <email>");
+  const open = await db.session.findMany({ where: { user: { email }, vaultUnlockedUntil: { not: null } }, select: { id: true, vaultUnlockedUntil: true } });
+  for (const s of open) await db.session.update({ where: { id: s.id }, data: { vaultUnlockedUntil: new Date(s.vaultUnlockedUntil!.getTime() - 30 * 60_000) } });
+  console.log(`P512-LATER ${open.length}`);
+}
+
+/** Phase 513: two contracts that end soon, owned by the administrator of the run, and one mail in the list of what was sent. */
+async function p513(run: string | undefined) {
+  if (!run || !/^[a-z0-9]{4,12}$/.test(run)) throw new Error("Usage: p513 <run>");
+  const owner = await db.user.findUniqueOrThrow({ where: { email: E2E_ADMIN_EMAIL } });
+  const customer = await db.customer.create({ data: { name: `E2E P513 ${run} Works` } });
+  const day = (n: number) => new Date(Math.floor(Date.now() / 86_400_000) * 86_400_000 + n * 86_400_000);
+  const top = (await db.serviceContract.aggregate({ _max: { number: true } }))._max.number ?? 0;
+  for (const [i, days] of [5, 25].entries()) await db.serviceContract.create({ data: { number: top + i + 1, name: `E2E P513 ${run} contract ${i + 1}`, kind: "AMC", customerId: customer.id, startDate: day(days - 364), endDate: day(days), ownerId: owner.id } });
+  await db.automationRun.create({ data: { name: `E2E P513 ${run}`, status: "SENT", items: 2, mails: 1, people: [owner.name], lines: [`E2E P513 ${run} contract 1: 5 days`, `E2E P513 ${run} contract 2: 25 days`] } });
+  console.log(`P513 ${JSON.stringify({ customer: customer.name, owner: owner.name })}`);
+}
+
+/**
  * Phase 422: `make <email> <run>` leaves a technician nobody else signs in as (password from
  * E2E_TMP_PASSWORD) who holds the "Password keeper" role, and a customer with one site.
  * `read <run>` says what the database holds for the run's logins, and whether any of the texts in
@@ -1874,7 +1917,8 @@ async function p422(what: string | undefined, a: string | undefined, b: string |
   if (what !== "make" || !a?.endsWith(E2E_DOMAIN) || !b || !/^[a-z0-9]{4,12}$/.test(b)) throw new Error("Usage: p422 make <address of the run's own domain> <run> | read <run> | older <run>");
   await db.user.deleteMany({ where: { email: a } });
   const role = await db.role.findUniqueOrThrow({ where: { name: "Password keeper" } });
-  await db.user.create({ data: { email: a, name: "E2E P422 Keeper", userType: "TECHNICIAN", passwordHash: await bcrypt.hash(process.env.E2E_TMP_PASSWORD!, 10), roles: { create: { roleId: role.id } } } });
+  const passwordHash = await bcrypt.hash(process.env.E2E_TMP_PASSWORD!, 10);
+  await db.user.create({ data: { email: a, name: "E2E P422 Keeper", userType: "TECHNICIAN", passwordHash, roles: { create: { roleId: role.id } } } });
   const site = await db.site.create({ data: { name: `E2E P422 ${b} Plant` } });
   const customer = await db.customer.create({ data: { name: `E2E P422 ${b} Works`, sites: { connect: { id: site.id } } } });
   console.log(`P422 ${JSON.stringify({ customer: customer.name, site: site.name })}`);
@@ -3922,6 +3966,12 @@ const task = process.argv[2];(task === "setup"
   ? p421(process.argv[3], process.argv[4])
   : task === "p422"
   ? p422(process.argv[3], process.argv[4], process.argv[5])
+  : task === "p512"
+  ? p512(process.argv[3])
+  : task === "p512-later"
+  ? p512Later(process.argv[3])
+  : task === "p513"
+  ? p513(process.argv[3])
   : task === "p423"
   ? p423(process.argv[3], process.argv[4])
   : task === "p447"

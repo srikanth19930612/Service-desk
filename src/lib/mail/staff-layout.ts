@@ -32,7 +32,8 @@ const linked = (escaped: string) =>
 
 export type StaffParagraph = string | { html: string };
 
-export function renderStaffMail(title: string, paragraphs: StaffParagraph[], action?: { label: string; url: string }): string {
+/** `small`: one line of small print under the button, such as why this mail came. */
+export function renderStaffMail(title: string, paragraphs: StaffParagraph[], action?: { label: string; url: string }, small?: string): string {
   const words = `${FONT};font-size:15px;line-height:24px;color:#2b2f3a`;
   const body = paragraphs
     .map((p) => (typeof p === "string" ? `<p class="ink" style="margin:0 0 14px;${words}">${linked(mailLines(p.replace(/\r\n/g, "\n")))}</p>` : `<div class="ink rich" style="margin:0 0 14px;${words}">${p.html}</div>`))
@@ -53,7 +54,7 @@ export function renderStaffMail(title: string, paragraphs: StaffParagraph[], act
     `<tr>${mainCell('class="pad banner"', "border-radius:14px 14px 0 0;padding:22px 36px 24px")}` +
     `<table ${TABLE}><tr>${LOGO_PLACE}<td valign="middle" style="${FONT};font-size:15px;line-height:22px;font-weight:600;color:#ffffff">${nameSpan()}</td></tr></table>` +
     `<h1 class="head" style="margin:18px 0 0;${FONT};font-size:22px;line-height:30px;font-weight:600;color:#ffffff;word-break:break-word">${escapeMail(title)}</h1></td></tr>` +
-    `<tr><td class="pad" style="padding:26px 36px 22px">${body}${FILES_NOTE_PLACE}${button}</td></tr></table>` +
+    `<tr><td class="pad" style="padding:26px 36px 22px">${body}${FILES_NOTE_PLACE}${button}${small ? `<p class="soft" style="margin:4px 0 0;${FONT};font-size:12px;line-height:18px;color:#5f6575">${escapeMail(small)}</p>` : ""}</td></tr></table>` +
     `<table ${TABLE} width="100%" style="max-width:600px"><tr><td align="center" class="soft" style="padding:20px 24px 12px;${FONT};font-size:12px;line-height:19px;color:#5f6575">${nameSpan()}</td></tr></table>` +
     `<!--[if mso]></td></tr></table><![endif]-->` +
     `</td></tr></table></body></html>`

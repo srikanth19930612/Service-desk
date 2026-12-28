@@ -20,16 +20,18 @@ export const NAV_TABS = [
   { href: "/cmdb", label: "CMDB", module: "assets" },
   // The password vault, for those who hold its right (Phase 422).
   { href: "/passwords", label: "Passwords", module: "passwords" },
+  // Phase 513: the Automation manager, for administrators of the whole desk.
+  { href: "/automation", label: "Automation", module: "admin.automation", action: "manage", wholeDesk: true },
   { href: "/reports", label: "Reports", module: "reports" },
   { href: "/operations", label: "Operations", module: ["contracts", "purchases", "projects", "maintenance"] },
-] as const satisfies readonly { href: string; label: string; module: string | readonly string[] | null; action?: string }[];
+] as const satisfies readonly { href: string; label: string; module: string | readonly string[] | null; action?: string; /** Not for administrators of some sites only. */ wholeDesk?: true }[];
 export type NavTab = (typeof NAV_TABS)[number];
 
 /** Whether a person may open a tab: its module's "view" right, or the action the tab names. */
-export function canOpenTab(tab: NavTab, can: (module: string, action: string) => boolean): boolean {
+export function canOpenTab(tab: NavTab, can: (module: string, action: string, wholeDesk?: boolean) => boolean): boolean {
   if (!tab.module) return true;
   const action = "action" in tab ? tab.action : "view";
-  return typeof tab.module === "string" ? can(tab.module, action) : tab.module.some((m) => can(m, action));
+  return typeof tab.module === "string" ? can(tab.module, action, "wholeDesk" in tab) : tab.module.some((m) => can(m, action));
 }
 
 export const NavLayoutSchema = z.object({ order: z.array(z.string().max(40)).max(30).default([]), more: z.array(z.string().max(40)).max(30).default([]) });

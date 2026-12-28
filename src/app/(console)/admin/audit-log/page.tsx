@@ -2,17 +2,19 @@ import Link from "next/link";
 import { DateTime } from "luxon";
 import { DownloadLink, PageHeader, Table, Td } from "@/components/ui";
 import { AUDIT_PAGE_SIZE, auditOrder, auditQuery, auditWhere, parseAuditParams } from "@/lib/audit-log";
-import { operationLabel, recordTypeLabel } from "@/lib/audit-labels";
-import { requireAdmin } from "@/lib/auth/session";
+import { operationLabel, passwordEntry, recordTypeLabel } from "@/lib/audit-labels";
+import { can, requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { pageNumber } from "@/lib/record-number";
 import { RANGES, type RangeKey } from "@/lib/requests/queries";
 import { appTimeZone, formatDateTime } from "@/lib/time";
+import { vaultReady } from "@/lib/vault/box";
 
 const control = "h-[2rem] rounded border border-sd-input bg-white px-2 text-[0.8667rem]";
 
 export default async function AuditLogPage({ searchParams }: PageProps<"/admin/audit-log">) {
-  await requireAdmin("admin.data");
+  const user = await requireAdmin("admin.data");
+  const mayOpen = can(user, "passwords", "view");
   const sp = await searchParams;
   const p = parseAuditParams(sp);
   const page = pageNumber(sp.page);
@@ -28,6 +30,8 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/admin/a
     db.auditLog.count({ where }),
     db.auditLog.findMany({ distinct: ["entityType"], select: { entityType: true }, orderBy: { entityType: "asc" } }),
   ]);
+  // Offered from the first day Passwords is on, so that the way here from Setup > Password manager says what it shows.
+  const types = [...new Set([...entityTypes.map((e) => e.entityType), ...(vaultReady() ? ["Credential"] : [])])].sort((a, b) => recordTypeLabel(a).localeCompare(recordTypeLabel(b)));
   const pages = Math.max(1, Math.ceil(total / AUDIT_PAGE_SIZE));
   const zone = appTimeZone();
   // Entries are grouped under the day they happened on, as in the reference.
@@ -40,9 +44,9 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/admin/a
         <input name="q" defaultValue={p.q} placeholder="Filter by operation, record or person" aria-label="Filter by operation, record or person" className={`${control} w-72`} />
         <select name="entity" defaultValue={p.entity} aria-label="Record type" className={control}>
           <option value="">All record types</option>
-          {[...entityTypes].sort((a, b) => recordTypeLabel(a.entityType).localeCompare(recordTypeLabel(b.entityType))).map((e) => (
-            <option key={e.entityType} value={e.entityType}>
-              {recordTypeLabel(e.entityType)}
+          {types.map((t) => (
+            <option key={t} value={t}>
+              {recordTypeLabel(t)}
             </option>
           ))}
         </select>
@@ -79,6 +83,7 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/admin/a
         {rows.map((r, i) => {
           const day = dayOf(r.createdAt);
           const newDay = i === 0 || dayOf(rows[i - 1].createdAt) !== day;
+          const kept = passwordEntry(r.action, r.entityType, r.changes);
           return [
             newDay ? (
               <tr key={`${r.id}-day`} data-day>
@@ -89,15 +94,33 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/admin/a
             ) : null,
             <tr key={r.id}>
               <Td className="whitespace-nowrap">{formatDateTime(r.createdAt).split(", ").pop()}</Td>
-              <Td>{r.actorType === "system" ? "System" : (r.actor?.name ?? "—")}</Td>
+              <Td>
+                {r.actorType === "system" ? "System" : (r.actor?.name ?? "—")}
+                {r.ipAddress ? <span className="block whitespace-nowrap text-xs text-sd-muted">from {r.ipAddress}</span> : null}
+              </Td>
               {/* Phase 394: in words; the code itself, which the export keeps, shows on hover. */}
               <Td title={r.action}>{operationLabel(r.action)}</Td>
-              <Td className="whitespace-nowrap">
-                <span title={r.entityType}>{recordTypeLabel(r.entityType)}</span>
-                {r.entityId ? <span className="text-xs text-slate-400"> {r.entityId.slice(-8)}</span> : null}
-              </Td>
+              {kept ? (
+                <Td>
+                  {mayOpen && r.entityType === "Credential" ? (
+                    <Link href={`/passwords/${r.entityId}`} className="font-semibold text-sd-title hover:text-indigo-700 hover:underline">
+                      {kept.name}
+                    </Link>
+                  ) : (
+                    <span className="font-semibold text-sd-title">{kept.name}</span>
+                  )}
+                  {kept.place ? <span className="block text-xs text-sd-muted">{kept.place}</span> : null}
+                </Td>
+              ) : (
+                <Td className="whitespace-nowrap">
+                  <span title={r.entityType}>{recordTypeLabel(r.entityType)}</span>
+                  {r.entityId ? <span className="text-xs text-slate-400"> {r.entityId.slice(-8)}</span> : null}
+                </Td>
+              )}
               <Td>
-                {r.changes ? (
+                {kept ? (
+                  kept.detail
+                ) : r.changes ? (
                   <details>
                     <summary className="cursor-pointer text-xs text-indigo-700">Show</summary>
                     <pre className="mt-1 max-w-xl overflow-x-auto rounded bg-slate-50 p-2 text-xs">{JSON.stringify(r.changes, null, 2)}</pre>

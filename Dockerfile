@@ -1,7 +1,7 @@
 # One image for the web server, the background worker and database migrations; the compose
 # file picks the command. Build: docker build -t servicedesk .
 # Prisma looks for OpenSSL when it installs and when it starts; the slim image has none.
-FROM node:24-bookworm-slim AS base
+FROM node:26-bookworm-slim AS base
 RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
 
 FROM base AS deps

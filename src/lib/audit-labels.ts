@@ -46,6 +46,7 @@ const OPERATIONS: Record<string, string> = {
   "two_factor.disabled": "Two-step sign-in turned off",
   "two_factor.reset": "Two-step sign-in reset",
   "two_factor.code_failed": "Wrong two-step code",
+  "two_factor.microsoft_confirmed": "Confirmed with Microsoft to set up two-step sign-in",
   "two_factor.codes_replaced": "Recovery codes replaced",
   "two_factor.recovery_used": "Recovery code used",
   update: "Changed",

@@ -1,6 +1,6 @@
 import { saveProfile } from "@/app/portal/actions";
 import Link from "next/link";
-import { requireUser } from "@/lib/auth/session";
+import { requireUser, SESSION_COOKIE } from "@/lib/auth/session";
 import { ActionForm, ConfirmButton, FieldError } from "@/components/action-form";
 import { Checkbox, Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
 import { appTimeZone, dateTimeFormatExample, formatDateTime } from "@/lib/time";
@@ -21,7 +21,7 @@ import { instanceSettings } from "@/lib/instance";
 import { ChangePasswordForm } from "./change-password-form";
 import { cookies } from "next/headers";
 import { groupSecret } from "@/lib/auth/totp";
-import { openSetup, qrDataUrl, requiredForUser, SETUP_COOKIE } from "@/lib/auth/two-factor";
+import { openSetup, qrDataUrl, requiredForUser, SETUP_COOKIE, setupConfirmed } from "@/lib/auth/two-factor";
 import { canSealSecrets } from "@/lib/secret-box";
 import { TwoFactorPanel } from "./two-factor-panel";
 import { ENTRA_FAILURE_TEXT, type EntraFailure } from "@/lib/auth/entra";
@@ -73,8 +73,11 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
   // SEC-21: linking Microsoft sign-in, and the outcome of a link that just came back.
   const microsoftOffered = await entraOffered();
   const microsoftNote = typeof sp.microsoft === "string" ? sp.microsoft : null;
-  const microsoftError = microsoftNote && microsoftNote !== "linked" && Object.hasOwn(ENTRA_FAILURE_TEXT, microsoftNote) ? ENTRA_FAILURE_TEXT[microsoftNote as EntraFailure] : null;
-  const setupSecret = twoFactor.totpEnabledAt ? null : openSetup((await cookies()).get(SETUP_COOKIE)?.value, user.id);
+  const failureText = (code: unknown) => (typeof code === "string" && Object.hasOwn(ENTRA_FAILURE_TEXT, code) ? ENTRA_FAILURE_TEXT[code as EntraFailure] : null);
+  const microsoftError = failureText(microsoftNote);
+  const jar = await cookies();
+  const sealedSetup = jar.get(SETUP_COOKIE)?.value;
+  const setupSecret = twoFactor.totpEnabledAt ? null : openSetup(sealedSetup, user.id);
   const setup = setupSecret ? { qr: await qrDataUrl(setupSecret, user.email, instance.name), key: groupSecret(setupSecret) } : null;
   const orgDefault = (label: string) => ({ value: "", label: `Organisation default (${label})` });
   const access = parseAccessibility(look?.accessibility);
@@ -362,6 +365,10 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
           setup={setup}
           canSeal={canSealSecrets()}
           hasPassword={Boolean(twoFactor.passwordHash)}
+          account={`${user.name} (${user.email})`}
+          microsoft={microsoftOffered && Boolean(twoFactor.entraOid)}
+          confirmed={setupConfirmed(sealedSetup, user.id, jar.get(SESSION_COOKIE)?.value)}
+          confirmError={failureText(sp.confirm)}
         />
 
         {microsoftOffered || twoFactor.entraOid ? (

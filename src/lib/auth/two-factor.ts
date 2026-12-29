@@ -10,6 +10,7 @@ import { getSetting } from "@/lib/settings";
 import { clearCodeFailures, codeHoldMinutes, recordCodeFailure, waitText } from "./throttle";
 import { hashRecoveryCode, looksLikeRecoveryCode, matchTotp, newRecoveryCodes, OTPAUTH_QR_MAX, otpauthUri } from "./totp";
 import { twoFactorRequired, twoFactorStage, type TwoFactorStage } from "./two-factor-rule";
+import { hashToken } from "./session-token";
 import { hasSetupRights } from "./setup-rights";
 import { mailOwner } from "./owner-mail";
 import { loadUserContext } from "./user-context";
@@ -116,23 +117,40 @@ export function openPending(cookie: string | undefined, now = Date.now()): Pendi
   }
 }
 
-/** A secret being set up in My account, for its owner only. */
-export type SetupInProgress = { u: string; at: number; secret: string };
+/**
+ * A secret being set up in My account, for its owner only. `confirmed`: the session (its token's
+ * hash) in which the owner signed in at Microsoft for this set-up, so it needs no password (Phase 515).
+ */
+export type SetupInProgress = { u: string; at: number; secret: string; confirmed?: string };
+
+/** Options for the cookie `sealSetup` makes. */
+export const setupCookieOptions = () => ({ httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: SETUP_PATH, maxAge: SETUP_MINUTES * 60 });
 
 export function sealSetup(s: SetupInProgress): string {
   return sealSecret(JSON.stringify(s));
 }
 
-/** The secret being set up, from its cookie; null unless it is this person's and under 15 minutes old. */
-export function openSetup(cookie: string | undefined, userId: string, now = Date.now()): string | null {
+/** The set-up in progress, from its cookie; null unless it is this person's and under 15 minutes old. */
+function readSetup(cookie: string | undefined, userId: string, now: number): SetupInProgress | null {
   if (!cookie) return null;
   try {
     const s = JSON.parse(openSecret(cookie)) as SetupInProgress;
     if (s.u !== userId || typeof s.secret !== "string" || typeof s.at !== "number" || now - s.at > SETUP_MINUTES * 60_000 || s.at > now + 60_000) return null;
-    return s.secret;
+    return s;
   } catch {
     return null;
   }
+}
+
+/** The secret being set up; null when no set-up of this person's is in progress. */
+export function openSetup(cookie: string | undefined, userId: string, now = Date.now()): string | null {
+  return readSetup(cookie, userId, now)?.secret ?? null;
+}
+
+/** Whether the owner confirmed this set-up with Microsoft, in this very session (its token). */
+export function setupConfirmed(cookie: string | undefined, userId: string, sessionToken: string | undefined, now = Date.now()): boolean {
+  const confirmed = readSetup(cookie, userId, now)?.confirmed;
+  return typeof confirmed === "string" && Boolean(sessionToken) && confirmed === hashToken(sessionToken!);
 }
 
 /** Whether the rule in Setup asks this account for a code. */

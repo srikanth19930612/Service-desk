@@ -19,7 +19,7 @@ export const ENTRA_COOKIE_MINUTES = 10;
 export type EntraConfig = { tenant: string; clientId: string; secret: string; redirectUri: string };
 
 /** Why a sign-in failed, as a fixed code: the login page turns it into its own words. */
-export type EntraFailure = "cancelled" | "state" | "config" | "token" | "guest" | "no_account" | "disabled" | "linked_elsewhere" | "link_needed" | "oid_taken" | "unavailable";
+export type EntraFailure = "cancelled" | "state" | "config" | "token" | "guest" | "no_account" | "disabled" | "linked_elsewhere" | "link_needed" | "oid_taken" | "unavailable" | "no_auth_time" | "not_fresh" | "other_account";
 
 export class EntraError extends Error {
   constructor(
@@ -43,6 +43,10 @@ export const ENTRA_FAILURE_TEXT: Record<EntraFailure, string> = {
   link_needed: "Sign in with your password first, then link your Microsoft account in My account. Technician and administrator accounts are not linked automatically.",
   oid_taken: "That Microsoft account is already linked to another service desk account. Ask your administrator.",
   unavailable: "Microsoft could not be reached. Try again in a moment.",
+  // Phase 515: only when confirming with Microsoft in My account.
+  no_auth_time: "Microsoft did not say when you signed in, so this cannot confirm that it is you. Use your service desk password instead, and tell your administrator.",
+  not_fresh: "Microsoft did not ask you to sign in again. Try again and sign in there, or use your service desk password instead.",
+  other_account: "That is not the Microsoft account of this service desk account. Sign in at Microsoft with the same email address, or use your service desk password instead.",
 };
 
 const b64url = (b: Buffer) => b.toString("base64url");
@@ -65,8 +69,8 @@ export function sameText(a: string, b: string) {
 const base = (c: Pick<EntraConfig, "tenant">) => `${graphEndpoints().login}/${encodeURIComponent(c.tenant)}`;
 export const expectedIssuer = (c: Pick<EntraConfig, "tenant">) => `${graphEndpoints().login}/${c.tenant.toLowerCase()}/v2.0`;
 
-/** Where the browser is sent to sign in. */
-export function authorizeUrl(c: EntraConfig, p: { state: string; nonce: string; challenge: string }) {
+/** Where the browser is sent to sign in. `again`: the user name Microsoft asks to sign in once more, even when the browser is still signed in there. */
+export function authorizeUrl(c: EntraConfig, p: { state: string; nonce: string; challenge: string; again?: string }) {
   const u = new URL(`${base(c)}/oauth2/v2.0/authorize`);
   u.search = new URLSearchParams({
     client_id: c.clientId,
@@ -79,7 +83,7 @@ export function authorizeUrl(c: EntraConfig, p: { state: string; nonce: string; 
     nonce: p.nonce,
     code_challenge: p.challenge,
     code_challenge_method: "S256",
-    prompt: "select_account",
+    ...(p.again ? { prompt: "login", login_hint: p.again } : { prompt: "select_account" }),
   }).toString();
   return u.toString();
 }
@@ -132,7 +136,8 @@ async function signingKeys(c: EntraConfig, refresh: boolean): Promise<Jwk[]> {
   return keys;
 }
 
-export type EntraClaims = { oid: string; tid: string; name: string | null; username: string | null };
+/** `authTime`: when the person last really signed in at Microsoft, in seconds; null unless the app registration adds the claim. */
+export type EntraClaims = { oid: string; tid: string; name: string | null; username: string | null; authTime: number | null };
 
 function part(s: string) {
   try {
@@ -174,5 +179,6 @@ export async function verifyIdToken(idToken: string, c: EntraConfig, nonce: stri
     tid: String(claims.tid).toLowerCase(),
     name: typeof claims.name === "string" ? claims.name.slice(0, 200) : null,
     username: typeof claims.preferred_username === "string" ? claims.preferred_username.trim().toLowerCase().slice(0, 320) : null,
+    authTime: typeof claims.auth_time === "number" ? claims.auth_time : null,
   };
 }

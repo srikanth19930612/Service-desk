@@ -1,7 +1,7 @@
 // Run by global setup/teardown through tsx (the Prisma client is ESM).
 // Usage: tsx e2e/db-tasks.ts setup|teardown  (setup reads passwords from env)
 import "dotenv/config";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import bcrypt from "bcryptjs";
@@ -43,6 +43,24 @@ async function p437(run: string) {
   await db.announcement.create({ data: { title: `${tag} news`, body: "For the desk.", startsAt: new Date(Date.now() - 1000), createdById: admin.id } });
 }
 
+/**
+ * Phase 515: "on": sign-in with Microsoft is offered and the account is linked to a Microsoft user;
+ * prints the setting as it was. "off": puts that setting back.
+ */
+async function p515(what: string, email?: string) {
+  const key = "entraSignIn";
+  if (what === "off") {
+    const before = JSON.parse(process.env.E2E_P515_BEFORE!) as Prisma.InputJsonValue | null;
+    if (before === null) await db.setting.deleteMany({ where: { key } });
+    else await db.setting.update({ where: { key }, data: { value: before } });
+    return;
+  }
+  const before = (await db.setting.findUnique({ where: { key } }))?.value ?? null;
+  const value = { ...((before ?? {}) as Prisma.JsonObject), enabled: true, tenant: "0e0e0e0e-5151-2222-3333-444444444444", clientId: "c2c2c2c2-5151-bbbb-cccc-dddddddddddd", secret: "v1:e2e-not-a-real-secret" } as Prisma.InputJsonObject;
+  await db.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
+  await db.user.update({ where: { email }, data: { entraOid: randomUUID() } });
+  console.log(`P515 ${JSON.stringify(before)}`);
+}
 async function cleanup() {
   // Phase 418: a privacy notice a failed run left on would send every later sign-in to it.
   await db.setting.deleteMany({ where: { key: "privacyNotice" } });
@@ -3972,6 +3990,8 @@ const task = process.argv[2];(task === "setup"
   ? p512Later(process.argv[3])
   : task === "p513"
   ? p513(process.argv[3])
+  : task === "p515"
+  ? p515(process.argv[3], process.argv[4])
   : task === "p423"
   ? p423(process.argv[3], process.argv[4])
   : task === "p447"

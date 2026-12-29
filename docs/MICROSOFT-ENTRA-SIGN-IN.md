@@ -20,6 +20,7 @@ administrator with Setup rights for step 3.
 3. On the Overview page, note the **Application (client) ID** and the **Directory (tenant) ID**. Both are GUIDs.
 4. Under Certificates & secrets, add a **client secret**. Copy its Value at once, because Entra shows it only once. Note its expiry date: on that day sign-in with Microsoft stops until a new secret is entered in Setup.
 5. Under API permissions, the default **Microsoft Graph > User.Read** (delegated) is enough. The desk asks only for `openid profile`.
+6. Under **Token configuration**, choose **Add optional claim**, token type **ID**, tick **auth_time**, and choose **Add**. It tells the desk when the person last really signed in at Microsoft. **Confirm with Microsoft** in My account needs it (see below); signing in works without it. If mail and sign-in use two app registrations, this is the one for sign-in.
 
 **Recommended:** under Enterprise applications > your app > Properties, set **Assignment required** to **Yes**. Then assign the users or groups who may use the desk. Microsoft then refuses everyone else before they reach the desk.
 
@@ -37,6 +38,10 @@ This can be the same app registration as Microsoft 365 mail (docs/MICROSOFT-365.
   - Any account can link this way, whatever its Microsoft user name.
   - Only the account that started the link, still signed in in that browser, is linked.
   - A Microsoft user already linked to another desk account is refused.
+- **Confirm with Microsoft:** in **My account > Two-factor sign-in**, a linked person can sign in at Microsoft once more instead of typing a service desk password, before a phone app is set up.
+  - The desk asks Microsoft for a new sign-in (`prompt=login`). That alone proves nothing, because it stands in an address the browser can change. So the desk accepts only a token whose signed `auth_time` is later than the moment the button was pressed (one minute is allowed for clocks). The token's issue time is never used instead.
+  - The Microsoft user must be the linked one, and its user name must equal the account's email address. An account linked to a Microsoft user with another name uses the service desk password.
+  - It signs nobody in and links nothing. It ends in `two_factor.microsoft_confirmed` in the audit log, or in `login.entra_failed` with `no_auth_time`, `not_fresh` or `other_account`.
 - **Mail on every link:** the owner gets a mail whenever their account is linked, at sign-in or from My account. A sync mails only the technicians it links, since its first run links many requesters.
 - **Email claim:** the email claim in the token is never used for this. Microsoft warns that it can be wrong and must not decide access.
 - **Guests:** guests of the organisation (users from other tenants) are refused.
@@ -138,14 +143,14 @@ Email addresses are never changed, and nobody is turned back on by a sync.
   - It must not be expired, and the nonce must match the one sent.
 - **Errors:** they return to the sign-in page with the desk's own short message. The full reason goes to the audit log (`login.entra_failed`), for example a wrong or expired secret (AADSTS7000215).
 - **Signing out** ends the desk's session only, not the Microsoft one.
-- **Audit entries:** `login.entra`, `user.entra_linked`, `user.entra_created`, `user.entra_manager` (a sync changed Reports to), `login.entra_refused`, `login.entra_failed`, `login.password_refused`, `user.entra_link_started` and `user.entra_link_refused`.
+- **Audit entries:** `login.entra`, `user.entra_linked`, `user.entra_created`, `user.entra_manager` (a sync changed Reports to), `login.entra_refused`, `login.entra_failed`, `login.password_refused`, `user.entra_link_started`, `user.entra_link_refused` and `two_factor.microsoft_confirmed`.
 
 ## Sources
 
 - ID token claims (oid, tid, idp, preferred_username, email): https://learn.microsoft.com/entra/identity-platform/id-token-claims-reference
 - Validating tokens and the signing keys (`discovery/v2.0/keys`, `appid`): https://learn.microsoft.com/entra/identity-platform/access-tokens#validate-tokens
 - Not using the email claim for authorization: https://learn.microsoft.com/graph/applications-authenticationbehaviors#prevent-the-issuance-of-email-claims-with-unverified-domain-owners
-- Optional claims, including `xms_edov`: https://learn.microsoft.com/entra/identity-platform/optional-claims-reference
+- Optional claims, including `xms_edov` and `auth_time`: https://learn.microsoft.com/entra/identity-platform/optional-claims-reference and how to add one: https://learn.microsoft.com/entra/identity-platform/optional-claims
 - List users (User.Read.All, `$select`, pages of up to 999): https://learn.microsoft.com/graph/api/user-list?view=graph-rest-1.0
 - List group transitive members (GroupMember.Read.All, `ConsistencyLevel: eventual`): https://learn.microsoft.com/graph/api/group-list-transitivemembers?view=graph-rest-1.0
 - Paging with `@odata.nextLink`: https://learn.microsoft.com/graph/paging

@@ -10809,3 +10809,26 @@ Migration `20270105120000_phase513_automations` (three tables).
 
 A demo desk with made-up data shows both: `node scripts/demo.mjs setup`, `start` and `code` (its own database on this
 computer; the sign-in is in the git-ignored `.env.demo`).
+
+## Phase 515 — Setting up the phone app without a service desk password (built)
+
+Asked for on 2026-12-28: people who sign in with Microsoft could not set up the app that opens Passwords. The form
+asked for a service desk password they do not use, took their Microsoft password for a wrong one, and held the
+account after five tries.
+
+- **Confirm with Microsoft** (`/auth/entra/confirm`) in My account, for accounts linked to Microsoft while that sign-in
+  is on: the person signs in there once more and comes back to the QR code; only the app's code is asked. The service
+  desk password stays as the other way.
+- **What counts** (`confirmOwner` in `entra-flow.ts`): the linked Microsoft user, with the account's own email address,
+  whose signed `auth_time` is later than the start. A missing or older one is refused; the token's issue time is never
+  used. It holds for 15 minutes, one set-up and the session that started it. It signs nobody in and links nothing.
+- **Before it works,** the app registration for sign-in must send the optional claim `auth_time` in the ID token
+  (docs/MICROSOFT-ENTRA-SIGN-IN.md, step 1). Until then the page says so, and the password way works as before.
+- **The form:** the password typed stays after a wrong code; a wrong one is emptied; an empty box is told and not
+  counted. It names the account being set up, and says that it is not the Microsoft password that is asked for.
+- **Passwords** says that the check Microsoft makes at sign-in does not count there.
+- **Not changed:** an account without a service desk password sets the app up from an open session with the code alone,
+  and then has to sign in again before Passwords opens.
+- Tests: `src/lib/phase515.int.test.ts` (18), `e2e/phase515.spec.ts` (2).
+
+No migration.

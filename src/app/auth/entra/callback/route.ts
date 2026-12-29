@@ -2,17 +2,21 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { audit } from "@/lib/audit";
 import { ENTRA_COOKIE, EntraError } from "@/lib/auth/entra";
-import { completeEntraSignIn } from "@/lib/auth/entra-flow";
+import { completeEntraSignIn, pendingSignIn } from "@/lib/auth/entra-flow";
 import { entraConfig } from "@/lib/auth/entra-settings";
-import { createSession, getCurrentUser } from "@/lib/auth/session";
+import { createSession, getCurrentUser, hashToken, SESSION_COOKIE } from "@/lib/auth/session";
 import { noteDevice } from "@/lib/auth/sign-in";
 import { clientIp } from "@/lib/auth/throttle";
+import { newTotpSecret } from "@/lib/auth/totp";
+import { sealSetup, SETUP_COOKIE, setupCookieOptions } from "@/lib/auth/two-factor";
 
 /**
  * Phase 162: Microsoft sends the browser back here with a code. Any failure returns to the
  * sign-in page with a fixed code (never Microsoft's own text) and leaves a system audit entry.
  * SEC-21: a link started from My account comes back here too; it links the account signed in
  * in this browser, keeps its session, and returns to My account.
+ * Phase 515: so does "Confirm with Microsoft". It starts the set-up of the phone app there, marked
+ * as confirmed for this session: the form then asks for the app's code only.
  */
 export async function GET(request: Request) {
   const jar = await cookies();
@@ -35,7 +39,14 @@ export async function GET(request: Request) {
   } catch (err) {
     const e = err instanceof EntraError ? err : new EntraError("unavailable", String((err as Error)?.message ?? err));
     await audit({ actorType: "system", action: "login.entra_failed", entityType: "User", ipAddress: ip, changes: { code: e.code, detail: e.message.slice(0, 500) } });
+    if (me && pendingSignIn(cookie)?.confirm) redirect(`/account?confirm=${e.code}#two-factor`);
     redirect(me ? `/account?microsoft=${e.code}#microsoft` : `/login?sso=${e.code}`);
+  }
+  if (done.confirm) {
+    await audit({ actorId: done.id, action: "two_factor.microsoft_confirmed", entityType: "User", entityId: done.id, ipAddress: ip });
+    const session = jar.get(SESSION_COOKIE)?.value ?? "";
+    jar.set(SETUP_COOKIE, sealSetup({ u: done.id, at: Date.now(), secret: newTotpSecret(), confirmed: hashToken(session) }), setupCookieOptions());
+    redirect("/account#two-factor");
   }
   if (done.link) redirect("/account?microsoft=linked#microsoft");
   await createSession(done.id);

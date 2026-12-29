@@ -55,7 +55,7 @@ export function UnlockBar({ until, time, appReady = true, forAccess = false }: {
     return (
       <div data-vault="no-app" className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-[0.8125rem] text-amber-900">
         <p>
-          <strong className="font-semibold">Set up your phone app once.</strong> Passwords open with a 6-digit code from an authenticator app on your phone, such as Microsoft Authenticator.{" "}
+          <strong className="font-semibold">Set up your phone app once.</strong> Passwords open with a 6-digit code from an authenticator app on your phone, such as Microsoft Authenticator. The check Microsoft makes when you sign in there does not count here: this service desk needs an entry of its own in the app.{" "}
           <Link href="/account#two-factor" className="font-semibold underline">
             Set it up in My account
           </Link>

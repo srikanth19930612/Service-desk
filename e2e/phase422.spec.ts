@@ -36,6 +36,9 @@ test("a password keeper unlocks the vault and keeps logins; nobody else gets in"
 
   // The keeper sets up an authenticator app in My account.
   await signIn(page, email, password);
+  // Phase 515: until then the vault says what to do, and that Microsoft's own check is another one.
+  await page.goto("/passwords");
+  await expect(page.locator("[data-vault=no-app]")).toContainText("The check Microsoft makes when you sign in there does not count here");
   await page.goto("/account");
   await page.getByRole("button", { name: "Set up two-factor sign-in" }).click();
   const key = (await page.getByTestId("setup-key").textContent())!.trim();
